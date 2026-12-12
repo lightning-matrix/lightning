@@ -2034,6 +2034,423 @@ private Q_SLOTS:
         QCOMPARE(h.releases.count(), 2);
         QCOMPARE(h.releases.last().at(0).toULongLong(), quint64(VIEW + 1));
     }
+
+    void malformedFieldsAreRejectedWithoutStateChange()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        QVERIFY(h.controller.armFollow());
+        const QString nonce = h.controller.pendingNonce();
+        h.deliverSample(5, MID_ID, 1, BOB, 1'000, true, reply(nonce, ALICE),
+                        QStringLiteral("$first:example.org"));
+        QCOMPARE(h.starts.count(), 1);
+
+        QList<QVariantMap> rejected;
+        QVariantMap mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("v"), QStringLiteral("1"));
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("v"), true);
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("v"), quint64(2));
+        rejected.append(mutated);
+        rejected.append(control(0, MID_ID, 9'000, true));
+        rejected.append(control(1'000'001, MID_ID, 9'000, true));
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("clock"), qint64(-5));
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("clock"), QStringLiteral("6"));
+        rejected.append(mutated);
+        rejected.append(control(6, QString(32, QLatin1Char('A')), 9'000, true));
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("rate_milli"), 999);
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("rate_milli"), QStringLiteral("1000"));
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("position_ms"), qint64(-1));
+        rejected.append(mutated);
+        rejected.append(control(6, MID_ID, qint64(MAX_MS) + 1, true));
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.remove(QStringLiteral("position_ms"));
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("playing"), 1);
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("source_revision"),
+                       QString(64, QLatin1Char('0')));
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        QVariantMap badRelation = relation();
+        badRelation.insert(QStringLiteral("rel_type"),
+                           QStringLiteral("m.thread"));
+        mutated.insert(QStringLiteral("m.relates_to"), badRelation);
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        QVariantMap wrongSession = relation();
+        wrongSession.insert(QStringLiteral("event_id"),
+                            QStringLiteral("$other:example.org"));
+        mutated.insert(QStringLiteral("m.relates_to"), wrongSession);
+        rejected.append(mutated);
+        mutated = control(6, MID_ID, 9'000, true);
+        mutated.insert(QStringLiteral("kind"), QStringLiteral("seek"));
+        rejected.append(mutated);
+        mutated = sample(5, MID_ID, 9'001, 9'000, true);
+        mutated.insert(QStringLiteral("sample_seq"), qint64(-1));
+        rejected.append(mutated);
+        mutated = sample(5, MID_ID, 9'002, 9'000, true);
+        mutated.insert(QStringLiteral("sample_seq"), QStringLiteral("9002"));
+        rejected.append(mutated);
+        rejected.append(sample(5, MID_ID, 9'003, -500, true));
+        mutated = sample(5, MID_ID, 9'004, 9'000, true);
+        mutated.remove(QStringLiteral("position_ms"));
+        rejected.append(mutated);
+        rejected.append(sample(5, MID_ID, 9'005, qint64(MAX_MS) + 1, true));
+        mutated = sample(5, MID_ID, 9'006, 9'000, true);
+        mutated.insert(QStringLiteral("playing"), 1);
+        rejected.append(mutated);
+
+        int sequence = 0;
+        for (const QVariantMap &content : rejected) {
+            h.deliver(QStringLiteral("$malformed:%1").arg(++sequence), BOB,
+                      content);
+            QCOMPARE(h.controller.positionMs(), qint64(1'000));
+            QCOMPARE(h.controller.candidateCount(), 1);
+            QCOMPARE(h.starts.count(), 1);
+            QCOMPARE(h.pauses.count(), 0);
+            QCOMPARE(h.seeks.count(), 0);
+            QCOMPARE(h.requests.count(), 1);
+            QCOMPARE(h.samples.count(), 0);
+            QCOMPARE(h.controls.count(), 0);
+            QVERIFY(h.controller.leaseLive());
+            QVERIFY(h.controller.followArmed());
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Following);
+        }
+
+        h.deliver(QStringLiteral("$no-sender:example.org"), QString(),
+                  control(6, MID_ID, 9'000, true));
+        QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        h.deliver(QStringLiteral("no-dollar-event"), BOB,
+                  control(6, MID_ID, 9'000, true));
+        QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        h.controller.handlePlaybackEvent(
+            QStringLiteral("!other:example.org"), SESSION,
+            QStringLiteral("$wrong-room:example.org"), BOB,
+            control(6, MID_ID, 9'000, true), false, false, VIEW);
+        QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        h.controller.handlePlaybackEvent(
+            ROOM, QStringLiteral("$other:example.org"),
+            QStringLiteral("$wrong-session:example.org"), BOB,
+            control(6, MID_ID, 9'000, true), false, false, VIEW);
+        QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        h.controller.handlePlaybackEvent(
+            ROOM, SESSION, QStringLiteral("$wrong-view:example.org"), BOB,
+            control(6, MID_ID, 9'000, true), false, false, VIEW + 99);
+        QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        QCOMPARE(h.starts.count(), 1);
+        QCOMPARE(h.seeks.count(), 0);
+
+        h.now = 2'000;
+        h.deliverSample(5, MID_ID, 2, BOB, 2'000, true, {},
+                        QStringLiteral("$legit:example.org"));
+        QCOMPARE(h.controller.positionMs(), qint64(2'000));
+        QCOMPARE(h.seeks.count(), 0);
+        QCOMPARE(h.starts.count(), 1);
+    }
+
+    void replayedEventIdWithMutatedContentIsIgnored()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, false,
+                         QStringLiteral("$duplicate:example.org"));
+        h.deliverControl(6, MID_ID, BOB, 9'000, true,
+                         QStringLiteral("$duplicate:example.org"));
+        QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        QCOMPARE(h.controller.candidateCount(), 1);
+        QCOMPARE(h.starts.count(), 0);
+
+        h.deliverControl(6, MID_ID, BOB, 2'000, false,
+                         QStringLiteral("$legit:example.org"));
+        QCOMPARE(h.controller.positionMs(), qint64(2'000));
+        QCOMPARE(h.controller.candidateCount(), 2);
+    }
+
+    void joinRejectsMalformedIdentityWithoutSubscribing()
+    {
+        SharedPlaybackController controller;
+        QSignalSpy subscribed(&controller,
+                              &SharedPlaybackController::subscriptionRequested);
+        QCOMPARE(controller.join(ROOM, SESSION, SOURCE, REV, MAX_MS),
+                 quint64(0));
+        controller.setAccount(ALICE, 1);
+        const quint64 sessionMax = SharedPlaybackController::kSessionMaxMs;
+        QCOMPARE(controller.join(QStringLiteral("playback:example.org"),
+                                 SESSION, SOURCE, REV, MAX_MS),
+                 quint64(0));
+        QCOMPARE(controller.join(ROOM, QStringLiteral("session"), SOURCE, REV,
+                                 MAX_MS),
+                 quint64(0));
+        QCOMPARE(controller.join(ROOM, QStringLiteral("$"), SOURCE, REV,
+                                 MAX_MS),
+                 quint64(0));
+        QCOMPARE(controller.join(ROOM, SESSION, QStringLiteral("media"), REV,
+                                 MAX_MS),
+                 quint64(0));
+        QCOMPARE(controller.join(ROOM, SESSION, SOURCE,
+                                 QStringLiteral("abc"), MAX_MS),
+                 quint64(0));
+        QCOMPARE(controller.join(ROOM, SESSION, SOURCE,
+                                 QString(64, QLatin1Char('A')), MAX_MS),
+                 quint64(0));
+        QCOMPARE(controller.join(ROOM, SESSION, SOURCE,
+                                 REV.left(63), MAX_MS),
+                 quint64(0));
+        QCOMPARE(controller.join(ROOM, SESSION, SOURCE, REV, 0), quint64(0));
+        QCOMPARE(controller.join(ROOM, SESSION, SOURCE, REV, sessionMax + 1),
+                 quint64(0));
+        QCOMPARE(subscribed.count(), 0);
+        QCOMPARE(controller.state(), SharedPlaybackController::State::Idle);
+        QVERIFY(controller.sessionId().isEmpty());
+
+        QVERIFY(controller.join(ROOM, SESSION, SOURCE, REV, MAX_MS) != 0);
+        QCOMPARE(subscribed.count(), 1);
+    }
+
+    void sameSessionWithADifferentSourceRequiresLeave()
+    {
+        Harness h;
+        h.joinReady();
+        QSignalSpy subscribed(&h.controller,
+                              &SharedPlaybackController::subscriptionRequested);
+        const QString otherRevision(64, QLatin1Char('f'));
+        QCOMPARE(h.controller.join(ROOM, SESSION, SOURCE, otherRevision,
+                                   MAX_MS),
+                 quint64(0));
+        QCOMPARE(h.controller.join(
+                     ROOM, SESSION, QStringLiteral("$other:example.org"), REV,
+                     MAX_MS),
+                 quint64(0));
+        QCOMPARE(h.controller.sourceRevision(), REV);
+        QCOMPARE(h.controller.sourceEventId(), SOURCE);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::JoinedPaused);
+        QCOMPARE(subscribed.count(), 0);
+
+        h.controller.leave();
+        QVERIFY(h.controller.join(ROOM, SESSION, SOURCE, otherRevision,
+                                  MAX_MS) != 0);
+        QCOMPARE(h.controller.sourceRevision(), otherRevision);
+    }
+
+    void endStampConvergesRegardlessOfDeliveryOrder()
+    {
+        for (const bool reversed : {false, true}) {
+            Harness h;
+            h.joinReady();
+            h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                             QStringLiteral("$control:example.org"));
+            QVERIFY(h.controller.armFollow());
+            h.deliverSample(5, MID_ID, 1, BOB, 1'000, true,
+                            reply(h.controller.pendingNonce(), ALICE),
+                            QStringLiteral("$first:example.org"));
+            QCOMPARE(h.starts.count(), 1);
+
+            if (reversed) {
+                h.deliverControl(7, MID_ID, BOB, 3'000, true,
+                                 QStringLiteral("$newer:example.org"));
+                h.deliverEnd(6, HIGH_ID, CAROL,
+                             QStringLiteral("$end:example.org"));
+            } else {
+                h.deliverEnd(6, HIGH_ID, CAROL,
+                             QStringLiteral("$end:example.org"));
+                h.deliverControl(7, MID_ID, BOB, 3'000, true,
+                                 QStringLiteral("$newer:example.org"));
+            }
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::JoinedPaused);
+            QCOMPARE(h.controller.positionMs(), qint64(3'000));
+            QCOMPARE(h.starts.count(), 1);
+            QCOMPARE(h.pauses.count(), 1);
+            QVERIFY(!h.controller.leaseLive());
+            QVERIFY(!h.controller.playing());
+        }
+
+        for (const bool reversed : {false, true}) {
+            Harness h;
+            h.joinReady();
+            if (reversed) {
+                h.deliverEnd(8, MID_ID, BOB,
+                             QStringLiteral("$end:example.org"));
+                h.deliverControl(7, MID_ID, BOB, 3'000, true,
+                                 QStringLiteral("$older:example.org"));
+            } else {
+                h.deliverControl(7, MID_ID, BOB, 3'000, true,
+                                 QStringLiteral("$older:example.org"));
+                h.deliverEnd(8, MID_ID, BOB,
+                             QStringLiteral("$end:example.org"));
+            }
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Ended);
+            QCOMPARE(h.starts.count(), 0);
+        }
+    }
+
+    void sessionAgeExpiryEndsAndStaysTerminal()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        QVERIFY(h.controller.armFollow());
+        h.deliverSample(5, MID_ID, 1, BOB, 1'000, true,
+                        reply(h.controller.pendingNonce(), ALICE),
+                        QStringLiteral("$first:example.org"));
+        QCOMPARE(h.starts.count(), 1);
+
+        h.now += qint64(MAX_MS);
+        h.controller.tick(h.now);
+        QCOMPARE(h.controller.state(), SharedPlaybackController::State::Ended);
+        QCOMPARE(h.pauses.count(), 1);
+        QVERIFY(!h.controller.followArmed());
+        QVERIFY(!h.controller.leaseLive());
+        QVERIFY(!h.controller.timerActiveForTest());
+        QVERIFY(!h.controller.armFollow());
+        QVERIFY(!h.controller.publishPlay());
+
+        h.deliverControl(9, MID_ID, BOB, 2'000, true,
+                         QStringLiteral("$after-age:example.org"));
+        QCOMPARE(h.controller.state(), SharedPlaybackController::State::Ended);
+        QCOMPARE(h.starts.count(), 1);
+        QCOMPARE(h.releases.count(), 0);
+
+        h.controller.leave();
+        QCOMPARE(h.releases.count(), 1);
+        h.controller.leave();
+        QCOMPARE(h.releases.count(), 1);
+    }
+
+    void publishGuardsRejectEveryNonLiveStateWithNoEmissions()
+    {
+        {
+            Harness h;
+            h.controller.join(ROOM, SESSION, SOURCE, REV, MAX_MS);
+            h.controller.setViewGeneration(VIEW);
+            QVERIFY(!h.controller.publishPlay());
+            QVERIFY(!h.controller.publishPause());
+            QVERIFY(!h.controller.publishSeek(0));
+            QVERIFY(!h.controller.publishEnd());
+            QCOMPARE(h.controls.count(), 0);
+        }
+        {
+            Harness h;
+            h.joinReady();
+            h.controller.handleDisconnected();
+            QVERIFY(!h.controller.publishPlay());
+            QVERIFY(!h.controller.publishPause());
+            QVERIFY(!h.controller.publishSeek(0));
+            QVERIFY(!h.controller.publishEnd());
+            QCOMPARE(h.controls.count(), 0);
+            QCOMPARE(h.samples.count(), 0);
+        }
+        {
+            Harness h;
+            h.joinReady();
+            h.deliverEnd(5, MID_ID, BOB,
+                         QStringLiteral("$end:example.org"));
+            QVERIFY(!h.controller.publishPlay());
+            QVERIFY(!h.controller.publishPause());
+            QVERIFY(!h.controller.publishSeek(0));
+            QVERIFY(!h.controller.publishEnd());
+            QCOMPARE(h.controls.count(), 0);
+        }
+    }
+
+    void oversizedReplyListCannotRenewTheLease()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        QVERIFY(h.controller.armFollow());
+        const QString nonce = h.controller.pendingNonce();
+        QVariantList replies = reply(nonce, ALICE);
+        for (int index = 0; index < 8; ++index) {
+            QVariantMap extra;
+            extra.insert(QStringLiteral("request_id"),
+                         QStringLiteral("%1").arg(index + 100, 32, 10,
+                                                   QLatin1Char('0')));
+            extra.insert(QStringLiteral("requester_user_id"), BOB);
+            replies.append(extra);
+        }
+        QCOMPARE(replies.size(), 9);
+        h.deliverSample(5, MID_ID, 1, BOB, 9'000, true, replies,
+                        QStringLiteral("$oversized:example.org"));
+        QCOMPARE(h.starts.count(), 0);
+        QVERIFY(!h.controller.leaseLive());
+        QCOMPARE(h.controller.positionMs(), qint64(1'000));
+        QCOMPARE(h.controller.pendingNonce(), nonce);
+
+        h.deliverSample(5, MID_ID, 2, BOB, 1'000, true, reply(nonce, ALICE),
+                        QStringLiteral("$legit:example.org"));
+        QCOMPARE(h.starts.count(), 1);
+        QVERIFY(h.controller.leaseLive());
+    }
+
+    void malformedSampleRequestsAdmitNothing()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        const QString localId = h.controller.localControlId();
+        h.controls.clear();
+        const QString validNonce =
+            QStringLiteral("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        h.deliver(QStringLiteral("$upper:example.org"), BOB,
+                  requestSample(1, localId,
+                                QStringLiteral(
+                                    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")));
+        QCOMPARE(h.controller.pendingChallengeCount(), 0);
+        h.deliver(QStringLiteral("$short:example.org"), BOB,
+                  requestSample(1, localId, QStringLiteral("abc")));
+        QCOMPARE(h.controller.pendingChallengeCount(), 0);
+        h.deliver(QStringLiteral("$wrong-clock:example.org"), BOB,
+                  requestSample(2, localId, validNonce));
+        QCOMPARE(h.controller.pendingChallengeCount(), 0);
+        h.deliver(QStringLiteral("$wrong-control:example.org"), BOB,
+                  requestSample(1, HIGH_ID, validNonce));
+        QCOMPARE(h.controller.pendingChallengeCount(), 0);
+        h.deliver(QStringLiteral("$no-sender:example.org"), QString(),
+                  requestSample(1, localId, validNonce));
+        QCOMPARE(h.controller.pendingChallengeCount(), 0);
+
+        h.deliver(QStringLiteral("$valid:example.org"), BOB,
+                  requestSample(1, localId, validNonce));
+        QCOMPARE(h.controller.pendingChallengeCount(), 1);
+    }
+
+    void candidateCapIsExactWhenNotLoading()
+    {
+        Harness h;
+        h.joinReady();
+        for (int index = 1; index <= 100; ++index) {
+            h.now = 1'000 + qint64(index) * 300;
+            h.deliverControl(quint64(index), MID_ID, BOB, index, true,
+                             QStringLiteral("$cap:%1").arg(index));
+        }
+        QCOMPARE(h.controller.candidateCount(),
+                 SharedPlaybackController::kMaxCandidates);
+        QCOMPARE(h.controller.seenEventCount(), 100);
+        QCOMPARE(h.controller.positionMs(), qint64(100));
+        QCOMPARE(h.starts.count(), 0);
+    }
 };
 
 QTEST_GUILESS_MAIN(SharedPlaybackControllerTest)

@@ -142,6 +142,10 @@ quint64 SharedPlaybackPlayer::load(quint64 joinGeneration,
     if (m_shared && m_shared->accountId() != m_accountId) {
         return 0;
     }
+    if (m_shared && m_shared->sessionGeneration() != 0
+        && joinGeneration != m_shared->sessionGeneration()) {
+        return 0;
+    }
     if (m_joinGeneration == joinGeneration && m_mediaKey == mediaKey
         && (m_loaded || m_fetching)) {
         return m_loadGeneration;
