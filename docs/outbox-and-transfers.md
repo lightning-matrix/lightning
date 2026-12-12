@@ -379,3 +379,12 @@ Privacy: preview comes only from the queue's in-memory event content; it is
 truncated, attachments keep a display name with any directory removed, and
 nothing here is written to disk or logged. `error_category` is a fixed
 category, never server text or identifiers.
+
+`AttachmentQueueTest` and `AttachmentOrderTest` compare the captured transmit
+bytes to the reviewed copy for a main-room file, a same-length rewrite, an
+in-place mutation, a symlink retarget, an unreadable source, a thread file, a
+spoiler file, a metadata-stripped image, a video mutated during poster
+preparation and a scheduled file. The inspected-photo, edited-image, clipboard
+and folder archive routes send owned bytes or an owned rendition. Portal
+revocation is exercised only as an unreadable source, where dispatch fails
+explicitly.

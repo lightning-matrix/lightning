@@ -494,9 +494,17 @@ void CacheStore::updateEvent(const TimelineEvent &e)
 void CacheStore::markEventRedacted(const QString &eventId)
 {
     if (!isOpen() || eventId.isEmpty()) return;
+    // The tombstone keeps the row, but nothing a redacted event carried may
+    // survive: reply previews name another user's message and media fields
+    // describe the removed attachment.
     QSqlQuery q(database());
     q.prepare(QStringLiteral(
-        "UPDATE events SET redacted=1, body='' WHERE event_id=:id"));
+        "UPDATE events SET redacted=1, body='', edited=0,"
+        "   reply_to='', reply_sender='', reply_preview='',"
+        "   media_mxc=NULL, media_mimetype=NULL, media_filename=NULL,"
+        "   media_size=0, media_width=0, media_height=0, media_thumb=NULL,"
+        "   reactions='[]'"
+        " WHERE event_id=:id"));
     q.bindValue(QStringLiteral(":id"), eventId);
     q.exec();
 }

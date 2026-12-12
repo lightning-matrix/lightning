@@ -967,6 +967,8 @@ public:
                        int timeoutClass = 0) override;
     quint64 fetchMxcThumbnail(const QString &mxc, int width, int height) override;
     void cancelMediaFetch(quint64 opId) override;
+    MediaEvictionReport evictEventMedia(const QString &roomId,
+                                        const QString &eventId) override;
     qint64 maxUploadSize() const override { return m_maxUploadSize; }
 
 Q_SIGNALS:

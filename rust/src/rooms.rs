@@ -10357,9 +10357,12 @@ mod rel_s04 {
             .flatten()
     }
 
-    // MediaSource has no PartialEq in the pinned ruma; compare the serialized form.
-    fn same_source(a: &MediaSource, b: &MediaSource) -> bool {
-        serde_json::to_string(a).ok() == serde_json::to_string(b).ok()
+    // ruma 0.34's MediaSource has no PartialEq; its URI is the identity.
+    fn media_url(source: &MediaSource) -> String {
+        match source {
+            MediaSource::Plain(uri) => uri.to_string(),
+            MediaSource::Encrypted(file) => file.url.to_string(),
+        }
     }
 
     async fn queued_attachment(
@@ -10478,8 +10481,10 @@ mod rel_s04 {
         let (after_txn, after_file, after_thumbnail) =
             queued_attachment(&client, room_id).await;
         assert_eq!(after_txn, transaction_id, "the send-queue transaction changed");
-        assert!(same_source(&after_file, &file), "the attachment was re-keyed");
-        assert!(same_source(&after_thumbnail, &thumbnail), "the thumbnail was re-keyed");
+        assert_eq!(media_url(&after_file), media_url(&file),
+                   "the attachment was re-keyed");
+        assert_eq!(media_url(&after_thumbnail), media_url(&thumbnail),
+                   "the thumbnail was re-keyed");
         assert_eq!(
             store_bytes(&client, &after_file).await.as_deref(),
             Some(&b"queued attachment bytes"[..]),
