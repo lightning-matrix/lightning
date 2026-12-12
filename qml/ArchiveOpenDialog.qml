@@ -125,7 +125,9 @@ Dialog {
     NativeFileDialog {
         id: fileDialog
         objectName: "archiveFileDialog"
+        purpose: "archive"
         fileMode: "open"
+        nameFilters: [ qsTr("Encrypted archive (*.age)"), qsTr("All files (*)") ]
         title: qsTr("Choose an encrypted archive")
         currentFolder: (typeof app !== "undefined" && app)
                        ? app.defaultFileDialogFolder() : ""

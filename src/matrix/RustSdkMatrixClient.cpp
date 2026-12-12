@@ -9194,9 +9194,11 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             return;
         }
         const QJsonValue direction = event.value(QStringLiteral("we_started"));
-        if (!direction.isBool())
+        if (!direction.isBool() && !flowId.isEmpty())
             return;
-        const int weStarted = direction.toBool() ? 1 : 0;
+        const int weStarted = direction.isBool()
+            ? (direction.toBool() ? 1 : 0)
+            : -1;
         const qint64 attempt = event.value(QStringLiteral("attempt")).toInteger(0);
         if (attempt < 0)
             return;

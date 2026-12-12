@@ -1431,6 +1431,7 @@ ApplicationWindow {
         id: archiveViewerComponent
         ArchiveViewer {}
     }
+    property var archiveViewer: null
 
     Connections {
         target: app
