@@ -7546,6 +7546,8 @@ if(BUILD_TESTING)
         src/app/GuiStallTracer.cpp
         src/models/SlashCommands.h
         src/models/SlashCommands.cpp
+        src/models/RichComposition.h
+        src/models/RichComposition.cpp
         src/threads/ThreadManager.h
         src/threads/ThreadManager.cpp
         src/models/MentionTokenizer.h
