@@ -46,12 +46,15 @@ pub(crate) fn spawn(client: Client, policy: RecoveryPolicy) {
             matrix_sdk::ruma::OwnedRoomId,
             (u32, std::time::Instant),
         > = std::collections::HashMap::new();
+        // A request wedged in an earlier run emits no error now.
+        discard_wedged_reactions(&client).await;
         loop {
             let error = match tokio::time::timeout(Duration::from_secs(60), errors.recv()).await {
                 Err(_) => {
                     if !client.is_active() {
                         return;
                     }
+                    discard_wedged_reactions(&client).await;
                     continue;
                 }
                 Ok(Ok(error)) => error,
@@ -65,9 +68,10 @@ pub(crate) fn spawn(client: Client, policy: RecoveryPolicy) {
                 // item, Cancel removes it, and only then do queued sends move.
                 eprintln!(
                     "lightning.send_queue: room={room} unrecoverable category={} \
-(request wedged); later sends wait for Retry/Cancel",
+(request wedged); later sends wait for Retry/Cancel unless it is a reaction, which is discarded",
                     category(&error.error)
                 );
+                discard_wedged_reactions(&client).await;
                 continue;
             }
             let now = std::time::Instant::now();
@@ -104,6 +108,53 @@ queue disabled; re-enabling in {} ms (attempt {})",
             });
         }
     });
+}
+
+/// A reaction the room refuses can never succeed, and while wedged it blocks
+/// every later request in its room; text and attachments are never dropped here.
+pub(crate) async fn discard_wedged_reactions(client: &Client) -> usize {
+    use matrix_sdk::send_queue::LocalEchoContent;
+    use matrix_sdk_base::store::QueuedRequestKind;
+    let Ok(rooms) = client.state_store().load_rooms_with_unsent_requests().await else {
+        return 0;
+    };
+    let mut discarded = 0;
+    for room_id in rooms {
+        let Some(room) = client.get_room(&room_id) else { continue };
+        let Ok(requests) = client.state_store().load_send_queue_requests(&room_id).await else {
+            continue;
+        };
+        let Ok((echoes, _updates)) = room.send_queue().subscribe().await else { continue };
+        for request in requests {
+            let QueuedRequestKind::Event { content, .. } = &request.kind else { continue };
+            let (_raw, event_type) = content.clone().into_raw();
+            if request.error.is_none() || event_type != "m.reaction" {
+                continue;
+            }
+            let handle = echoes.iter().find_map(|echo| match &echo.content {
+                LocalEchoContent::Event { send_handle, .. }
+                    if echo.transaction_id == request.transaction_id =>
+                {
+                    Some(send_handle.clone())
+                }
+                _ => None,
+            });
+            if let Some(handle) = handle {
+                if matches!(
+                    handle.abort_if_unsent().await,
+                    Ok(matrix_sdk::send_queue::SendAbortOutcome::RemovedQueued)
+                ) {
+                    discarded += 1;
+                    eprintln!(
+                        "lightning.send_queue: room={} discarded a refused reaction that \
+blocked the room's queue",
+                        redact(room_id.as_str())
+                    );
+                }
+            }
+        }
+    }
+    discarded
 }
 
 pub(crate) enum QueuedSend {
@@ -379,7 +430,14 @@ pub(crate) async fn await_queued(
 mod tests {
     use super::*;
     use matrix_sdk::{
-        ruma::{event_id, events::room::message::RoomMessageEventContent, room_id},
+        ruma::{
+            event_id,
+            events::{
+                reaction::ReactionEventContent, relation::Annotation,
+                room::message::RoomMessageEventContent, MessageLikeEventType,
+            },
+            room_id,
+        },
         send_queue::RoomSendQueueUpdate,
         test_utils::mocks::MatrixMockServer,
     };
@@ -819,6 +877,131 @@ mod tests {
         // 0.20 keeps the room's queue blocked by the wedged request, preserving
         // order; only Retry/Cancel releases the messages behind it.
         assert!(!delivered_without_user_action(Failure::Wedged, true).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_reaction_the_room_refuses_does_not_hold_the_rooms_later_sends() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = server.sync_joined_room(&client, room_id!("!reaction:localhost")).await;
+        spawn(client.clone(), RecoveryPolicy::production());
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_room_send()
+            .for_type(MessageLikeEventType::Reaction)
+            .respond_with_code_and_json(
+                403,
+                serde_json::json!({
+                    "errcode": "M_FORBIDDEN",
+                    "error": "sender does not have enough power for m.reaction"
+                }),
+            )
+            .mount()
+            .await;
+        server
+            .mock_room_send()
+            .for_type(MessageLikeEventType::RoomMessage)
+            .ok(event_id!("$text"))
+            .mount()
+            .await;
+        let queue = room.send_queue();
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        let reaction = ReactionEventContent::new(Annotation::new(
+            event_id!("$target").to_owned(),
+            "+".to_owned(),
+        ));
+        queue.send(reaction.into()).await.unwrap();
+        queue.send(RoomMessageEventContent::text_plain("behind").into()).await.unwrap();
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while let Ok(Ok(update)) = tokio::time::timeout_at(deadline, updates.recv()).await {
+            if matches!(update, RoomSendQueueUpdate::SentEvent { .. }) {
+                return;
+            }
+        }
+        panic!("the text queued behind a refused reaction was never sent");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_reaction_wedged_in_an_earlier_run_is_discarded_and_text_is_kept() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = server.sync_joined_room(&client, room_id!("!earlier:localhost")).await;
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_room_send()
+            .for_type(MessageLikeEventType::Reaction)
+            .respond_with_code_and_json(
+                403,
+                serde_json::json!({
+                    "errcode": "M_FORBIDDEN",
+                    "error": "sender does not have enough power for m.reaction"
+                }),
+            )
+            .mount()
+            .await;
+        server
+            .mock_room_send()
+            .for_type(MessageLikeEventType::RoomMessage)
+            .ok(event_id!("$text"))
+            .mount()
+            .await;
+        let queue = room.send_queue();
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        let reaction = ReactionEventContent::new(Annotation::new(
+            event_id!("$target").to_owned(),
+            "+".to_owned(),
+        ));
+        queue.send(reaction.into()).await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while let Ok(Ok(update)) = tokio::time::timeout_at(deadline, updates.recv()).await {
+            if matches!(update, RoomSendQueueUpdate::SendError { is_recoverable: false, .. }) {
+                break;
+            }
+        }
+        queue.send(RoomMessageEventContent::text_plain("kept").into()).await.unwrap();
+
+        assert_eq!(discard_wedged_reactions(&client).await, 1);
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while let Ok(Ok(update)) = tokio::time::timeout_at(deadline, updates.recv()).await {
+            if matches!(update, RoomSendQueueUpdate::SentEvent { .. }) {
+                return;
+            }
+        }
+        panic!("the text was not sent after the wedged reaction was discarded");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_wedged_text_is_never_discarded() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = server.sync_joined_room(&client, room_id!("!text:localhost")).await;
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_room_send()
+            .for_type(MessageLikeEventType::RoomMessage)
+            .respond_with_code_and_json(
+                403,
+                serde_json::json!({ "errcode": "M_FORBIDDEN", "error": "no" }),
+            )
+            .mount()
+            .await;
+        let queue = room.send_queue();
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        queue.send(RoomMessageEventContent::text_plain("keep").into()).await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let mut wedged = false;
+        while let Ok(Ok(update)) = tokio::time::timeout_at(deadline, updates.recv()).await {
+            if matches!(update, RoomSendQueueUpdate::SendError { is_recoverable: false, .. }) {
+                wedged = true;
+                break;
+            }
+        }
+        assert!(wedged, "the text never wedged");
+
+        assert_eq!(discard_wedged_reactions(&client).await, 0);
+        assert_eq!(queue.subscribe().await.unwrap().0.len(), 1);
     }
 
     #[tokio::test(flavor = "multi_thread")]
