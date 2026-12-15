@@ -2210,50 +2210,7 @@ QList<MessageComposer::EmoticonRef>
 MessageComposer::emoticonRefsFromHtml(const QString &text,
                                       const QString &sanitizedHtml)
 {
-    QList<EmoticonRef> refs;
-    if (sanitizedHtml.isEmpty() || text.isEmpty())
-        return refs;
-    static const QRegularExpression img(
-        QStringLiteral("<img data-mx-emoticon src=\"(mxc://[^\"]+)\"([^>]*)>"));
-    static const QRegularExpression altAttr(QStringLiteral(" alt=\"([^\"]*)\""));
-    static const QRegularExpression titleAttr(QStringLiteral(" title=\"([^\"]*)\""));
-    const auto unescape = [](QString v) {
-        v.replace(QLatin1String("&quot;"), QLatin1String("\""));
-        v.replace(QLatin1String("&lt;"), QLatin1String("<"));
-        v.replace(QLatin1String("&gt;"), QLatin1String(">"));
-        v.replace(QLatin1String("&#39;"), QLatin1String("'"));
-        v.replace(QLatin1String("&amp;"), QLatin1String("&"));
-        return v;
-    };
-    qsizetype from = 0;
-    auto it = img.globalMatch(sanitizedHtml);
-    while (it.hasNext()) {
-        const QRegularExpressionMatch m = it.next();
-        const QString attrs = m.captured(2);
-        QString key = unescape(titleAttr.match(attrs).captured(1));
-        const QString alt = unescape(altAttr.match(attrs).captured(1));
-        if (key.isEmpty())
-            key = alt;
-        if (key.size() > 2 && key.startsWith(QLatin1Char(':'))
-            && key.endsWith(QLatin1Char(':')))
-            key = key.mid(1, key.size() - 2);
-        if (key.isEmpty())
-            continue;
-        const QString code = QLatin1Char(':') + key + QLatin1Char(':');
-        const qsizetype at = text.indexOf(code, from);
-        if (at < 0)
-            continue;
-        EmoticonRef ref;
-        ref.displayText = code;
-        ref.url = unescape(m.captured(1));
-        ref.body = (alt == key) ? QString() : alt;
-        ref.key = key;
-        ref.start = int(at);
-        ref.length = int(code.size());
-        refs.append(ref);
-        from = at + code.size();
-    }
-    return refs;
+    return RichComposition::emoticonSpansFromHtml(text, sanitizedHtml);
 }
 
 QList<MessageComposer::EmoticonRef>
@@ -2489,50 +2446,14 @@ void MessageComposer::beginReply(const QString &eventId,
         m_draftDebounce.start();
 }
 
-namespace {
-// A message that is one /spoiler span reopens as "/spoiler <text>" so saving
-// keeps it hidden; a partly hidden one has no editable form here.
-enum class SpoilerShape { None, Whole, Partial };
-
-SpoilerShape spoilerShapeOf(const QString &sanitizedHtml, QString *inner)
-{
-    static const QRegularExpression open(
-        QStringLiteral("<a href=\"spoiler:toggle\"[^>]*><span[^>]*>"));
-    static const QString close = QStringLiteral("</span></a>");
-    const QString html = sanitizedHtml.trimmed();
-    const qsizetype count = html.count(open);
-    if (count == 0)
-        return SpoilerShape::None;
-    const QRegularExpressionMatch m = open.match(html);
-    if (count > 1 || m.capturedStart() != 0)
-        return SpoilerShape::Partial;
-    // The spoiler's own </span> must be the one that ends the message.
-    static const QRegularExpression span(QStringLiteral("<(/?)span\\b[^>]*>"));
-    int depth = 1;
-    auto it = span.globalMatch(html, m.capturedEnd());
-    while (it.hasNext()) {
-        const QRegularExpressionMatch tag = it.next();
-        depth += tag.captured(1).isEmpty() ? 1 : -1;
-        if (depth > 0)
-            continue;
-        if (tag.capturedStart() != html.size() - close.size()
-            || !html.endsWith(close))
-            return SpoilerShape::Partial;
-        *inner = html.mid(m.capturedEnd(), tag.capturedStart() - m.capturedEnd());
-        return SpoilerShape::Whole;
-    }
-    return SpoilerShape::Partial;
-}
-}
-
 void MessageComposer::beginEdit(const QString &eventId,
                                  const QString &currentBody,
                                  const QString &sanitizedHtml,
                                  const QString &timelineId)
 {
     QString spoilerInner;
-    const SpoilerShape spoiler = spoilerShapeOf(sanitizedHtml, &spoilerInner);
-    if (spoiler == SpoilerShape::Partial) {
+    const RichComposition::SpoilerShape spoiler = RichComposition::spoilerShapeOf(sanitizedHtml, &spoilerInner);
+    if (spoiler == RichComposition::SpoilerShape::Partial) {
         setCommandError(tr("Part of this message is hidden as a spoiler, so it "
                            "cannot be edited here."));
         return;
@@ -2560,7 +2481,7 @@ void MessageComposer::beginEdit(const QString &eventId,
     QString seedBody = currentBody;
     QString seedHtml = sanitizedHtml;
     QString prefix;
-    if (spoiler == SpoilerShape::Whole) {
+    if (spoiler == RichComposition::SpoilerShape::Whole) {
         prefix = QStringLiteral("/spoiler ");
         seedHtml = spoilerInner;
         seedBody = RichComposition::plainTextOfSanitizedHtml(spoilerInner);

@@ -4,6 +4,7 @@
 
 #include "models/MessageHtml.h"
 #include "models/SlashCommands.h"
+#include "models/RichComposition.h"
 
 #include "app/DraftStore.h"
 #include "app/JoinErrorText.h"
@@ -14,6 +15,7 @@
 
 #include <QBuffer>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -138,7 +140,7 @@ ThreadController::ThreadController(QObject *parent)
 
 void ThreadController::saveDraftNow()
 {
-    if (!m_drafts || m_restoringDraft)
+    if (!m_drafts || m_restoringDraft || !m_editEventId.isEmpty())
         return;
     const QString key = timelineId();
     if (key.isEmpty())
@@ -503,6 +505,7 @@ void ThreadController::openThread(const QString &roomId,
     m_rootEventId = rootEventId;
     m_failureCategory.clear();
     cancelReply();
+    resetEditState();
     clearComposerText();
     restoreDraft();
     m_attachments->restoreEntries(m_parkedAttachments.take(timelineId()));
@@ -547,6 +550,7 @@ void ThreadController::close()
     m_failureCategory.clear();
     m_model.setRoomId(QString{});
     cancelReply();
+    resetEditState();
     clearComposerText();
     clearNavigation(true);
     resetFollowState();
@@ -581,6 +585,14 @@ void ThreadController::sendTextInternal(const QString &body, bool allowCommands)
     if (outBody.isEmpty())
         outBody = body.trimmed();
     const QStringList mentionIds = expansion.userIds;
+
+    if (!m_editEventId.isEmpty()) {
+        if (m_text == m_editSeedText)
+            cancelEdit();
+        else
+            sendEdit(outBody, mentionIds, QVariantMap());
+        return;
+    }
 
     if (allowCommands && !outBody.isEmpty()) {
         const SlashCommands::Parse parsed = SlashCommands::parse(outBody);
@@ -688,6 +700,20 @@ void ThreadController::sendPrepared(const QString &body, const QString &html,
     if (!m_client || m_state == Closed || m_roomId.isEmpty()
         || m_rootEventId.isEmpty() || body.trimmed().isEmpty())
         return;
+    if (!m_editEventId.isEmpty()) {
+        if (m_text.trimmed() == m_editSeedText.trimmed()) {
+            cancelEdit();
+            return;
+        }
+        sendEdit(body, mentionUserIds,
+                 html.isEmpty()
+                     ? QVariantMap{ { QStringLiteral("format"),
+                                      QStringLiteral("plain") } }
+                     : QVariantMap{ { QStringLiteral("format"),
+                                      QStringLiteral("html") },
+                                    { QStringLiteral("html"), html } });
+        return;
+    }
     dispatchAttachments();
     sendThreadBody(body, mentionUserIds,
                    html.isEmpty()
@@ -697,6 +723,55 @@ void ThreadController::sendPrepared(const QString &body, const QString &html,
                                         QStringLiteral("html") },
                                       { QStringLiteral("html"), html } });
     retireComposerDraft();
+}
+
+void ThreadController::sendEdit(const QString &bodyIn,
+                                const QStringList &mentionIds,
+                                const QVariantMap &specIn)
+{
+    if (bodyIn.trimmed().isEmpty()) {
+        setCommandError(QCoreApplication::translate(
+            "MessageComposer",
+            "An edit cannot be empty. Delete the message instead."));
+        return;
+    }
+    const auto submit = [this, &mentionIds](QString body, QVariantMap spec) {
+        if (m_outgoingEmoji)
+            m_outgoingEmoji(body, spec);
+        QVariantMap emoticons = spec.value(QStringLiteral("emoticons")).toMap();
+        for (auto it = m_editEmoticons.cbegin(); it != m_editEmoticons.cend();
+             ++it) {
+            if (body.contains(it.key()) && !emoticons.contains(it.key()))
+                emoticons.insert(it.key(), it.value());
+        }
+        if (!emoticons.isEmpty()) {
+            if (!spec.contains(QStringLiteral("format")))
+                spec.insert(QStringLiteral("format"), QStringLiteral("markdown"));
+            spec.insert(QStringLiteral("emoticons"), emoticons);
+        }
+        if (spec.isEmpty())
+            m_client->editMessage(m_editTimelineId, m_editEventId, body,
+                                  mentionIds);
+        else
+            m_client->editMessage(m_editTimelineId, m_editEventId, body,
+                                  mentionIds, spec);
+    };
+    const SlashCommands::Parse parsed = SlashCommands::parse(bodyIn);
+    if (specIn.isEmpty() && parsed.kind == SlashCommands::Parse::Known
+        && parsed.name == QLatin1String("spoiler")) {
+        SlashCommands::Actions actions;
+        actions.send = [&submit](const QString &b, const QStringList &,
+                                 const QVariantMap &spec) { submit(b, spec); };
+        const SlashCommands::Outcome outcome =
+            SlashCommands::execute(parsed, mentionIds, actions);
+        if (!outcome.error.isEmpty()) {
+            setCommandError(outcome.error);
+            return;
+        }
+    } else {
+        submit(bodyIn, specIn);
+    }
+    cancelEdit();
 }
 
 void ThreadController::sendThreadBody(const QString &bodyIn,
@@ -1267,6 +1342,90 @@ void ThreadController::cancelReply()
     Q_EMIT replyStateChanged();
 }
 
+void ThreadController::beginEdit(const QString &eventId, const QString &body,
+                                 const QString &sanitizedHtml,
+                                 const QString &editTimelineId)
+{
+    if (m_state == Closed || eventId.isEmpty())
+        return;
+    QString spoilerInner;
+    const RichComposition::SpoilerShape spoiler =
+        RichComposition::spoilerShapeOf(sanitizedHtml, &spoilerInner);
+    if (spoiler == RichComposition::SpoilerShape::Partial) {
+        setCommandError(QCoreApplication::translate(
+            "MessageComposer", "Part of this message is hidden as a spoiler, "
+                               "so it cannot be edited here."));
+        return;
+    }
+    if (m_editEventId.isEmpty()) {
+        m_draftDebounce.stop();
+        saveDraftNow();
+    }
+    cancelReply();
+    m_editEventId = eventId;
+    m_editTimelineId = MatrixClient::isContextTimelineId(editTimelineId)
+        ? MatrixClient::threadTimelineRoomId(editTimelineId) : editTimelineId;
+    QString seedBody = body;
+    QString seedHtml = sanitizedHtml;
+    QString prefix;
+    if (spoiler == RichComposition::SpoilerShape::Whole) {
+        prefix = QStringLiteral("/spoiler ");
+        seedHtml = spoilerInner;
+        seedBody = RichComposition::plainTextOfSanitizedHtml(spoilerInner);
+    } else if (!sanitizedHtml.isEmpty()
+               && !RichComposition::markdownShowsAs(body, sanitizedHtml)) {
+        seedBody = RichComposition::markdownOfSanitizedHtml(sanitizedHtml);
+    }
+    const mention::Recovery recovered = mention::recoverFromBody(seedBody);
+    const QString formatted = prefix.isEmpty()
+        ? RichComposition::markdownFromSanitizedHtml(seedHtml, recovered.text)
+        : QString();
+    m_text = formatted.isEmpty() ? recovered.text : formatted;
+    m_mentionRefs = recovered.refs;
+    if (m_mentionRefs.isEmpty() && !seedHtml.isEmpty())
+        m_mentionRefs = mention::refsFromSanitizedHtml(m_text, seedHtml);
+    m_text.prepend(prefix);
+    for (mention::MentionRef &ref : m_mentionRefs)
+        ref.start += prefix.size();
+    m_editSeedText = m_text;
+    m_editEmoticons.clear();
+    for (const RichComposition::EmoticonSpan &span :
+         RichComposition::emoticonSpansFromHtml(m_text, seedHtml)) {
+        m_editEmoticons.insert(span.displayText, QVariantMap{
+            { QStringLiteral("url"), span.url },
+            { QStringLiteral("body"), span.body },
+        });
+    }
+    m_editPreview = sanitizedHtml.isEmpty()
+        ? recovered.text
+        : RichComposition::plainTextOfSanitizedHtml(sanitizedHtml);
+    setCommandError(QString());
+    Q_EMIT textChanged();
+    Q_EMIT mentionRangesChanged();
+    Q_EMIT editStateChanged();
+}
+
+void ThreadController::cancelEdit()
+{
+    if (m_editEventId.isEmpty())
+        return;
+    resetEditState();
+    clearComposerText();
+    restoreDraft();
+}
+
+void ThreadController::resetEditState()
+{
+    if (m_editEventId.isEmpty())
+        return;
+    m_editEventId.clear();
+    m_editTimelineId.clear();
+    m_editSeedText.clear();
+    m_editEmoticons.clear();
+    m_editPreview.clear();
+    Q_EMIT editStateChanged();
+}
+
 void ThreadController::onEventRedacted(const QString &roomId,
                                        const QString &eventId)
 {
@@ -1274,6 +1433,8 @@ void ThreadController::onEventRedacted(const QString &roomId,
         return;
     if (m_replyToEventId == eventId)
         cancelReply();
+    if (m_editEventId == eventId)
+        cancelEdit();
 }
 
 QStringList ThreadController::participants() const

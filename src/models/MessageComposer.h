@@ -5,6 +5,7 @@
 #include "media/ImageSendPrep.h"
 #include "models/AttachmentQueueModel.h"
 #include "models/MentionTokenizer.h"
+#include "models/RichComposition.h"
 #include "models/SlashCommands.h"
 #include "models/VimKeymap.h"
 
@@ -432,14 +433,7 @@ private:
     // occupy in m_text. Kept in memory only (per draftKey() while switching
     // rooms and inline threads, dropped at logout), so an encrypted-room
     // draft's selections never reach disk.
-    struct EmoticonRef {
-        QString displayText;
-        QString url;
-        QString body;
-        QString key;
-        int start = 0;
-        int length = 0;
-    };
+    using EmoticonRef = RichComposition::EmoticonSpan;
     QList<EmoticonRef> m_emoticonRefs;
     QHash<QString, QList<EmoticonRef>> m_emoticonRefsByKey;
     void parkEmoticonRefs();

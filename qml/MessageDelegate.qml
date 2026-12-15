@@ -1393,6 +1393,14 @@ Item {
     readonly property string aiPaneId:
         typeof app.localAiPaneIdForModel === "function"
             ? app.localAiPaneIdForModel(root.timelineModel) : ""
+    function beginEditOf(eventId) {
+        var target = root.inThreadPanel ? pane.thread : pane.composer
+        target.beginEdit(
+            eventId,
+            root.timelineModel.visibleTextForEvent(eventId),
+            root.timelineModel.sanitizedHtmlForEvent(eventId),
+            root.timelineModel.roomId)
+    }
     function beginReply(eventId) {
         if (root.postForbiddenFor(eventId))
             return
@@ -3863,12 +3871,7 @@ Item {
                                : -implicitHeight - AppTheme.spacingXS
                         }
                         onClicked: {
-                            var id = root.eventIdForActions()
-                            pane.composer.beginEdit(
-                                id,
-                                root.timelineModel.visibleTextForEvent(id),
-                                root.timelineModel.sanitizedHtmlForEvent(id),
-                                root.timelineModel.roomId)
+                            root.beginEditOf(root.eventIdForActions())
                         }
                     }
                     IconButton {
@@ -5023,10 +5026,7 @@ Item {
             return true
         case "timeline.editMessage":
             if (root.timelineModel.canEditEvent(root.menuEventId))
-                pane.composer.beginEdit(root.menuEventId,
-                    root.timelineModel.visibleTextForEvent(root.menuEventId),
-                    root.timelineModel.sanitizedHtmlForEvent(root.menuEventId),
-                    root.timelineModel.roomId)
+                root.beginEditOf(root.menuEventId)
             return true
         case "timeline.reactToMessage":
             if (root.timelineModel.messagePermalink(root.menuEventId).length > 0
@@ -5541,11 +5541,7 @@ Item {
                 accel: moreMenu.menuKeys.edit
                 enabled: root.timelineModel.canEditEvent(root.menuEventId)
                 visible: enabled
-                onTriggered: pane.composer.beginEdit(
-                    root.menuEventId,
-                    root.timelineModel.visibleTextForEvent(root.menuEventId),
-                    root.timelineModel.sanitizedHtmlForEvent(root.menuEventId),
-                    root.timelineModel.roomId)
+                onTriggered: root.beginEditOf(root.menuEventId)
             }
             AppMenuSeparator {}
             AppMenuItem {

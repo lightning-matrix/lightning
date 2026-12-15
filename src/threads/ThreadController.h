@@ -59,6 +59,8 @@ class ThreadController : public QObject
     Q_PROPERTY(QString replyToEventId READ replyToEventId NOTIFY replyStateChanged)
     Q_PROPERTY(QString replyToSender READ replyToSender NOTIFY replyStateChanged)
     Q_PROPERTY(QString replyToPreview READ replyToPreview NOTIFY replyStateChanged)
+    Q_PROPERTY(bool inEdit READ inEdit NOTIFY editStateChanged)
+    Q_PROPERTY(QString editPreview READ editPreview NOTIFY editStateChanged)
     Q_PROPERTY(bool followSupported READ followSupported NOTIFY followStateChanged)
     Q_PROPERTY(bool followed READ followed NOTIFY followStateChanged)
     Q_PROPERTY(bool followAutomatic READ followAutomatic NOTIFY followStateChanged)
@@ -124,6 +126,8 @@ public:
     QString replyToEventId() const { return m_replyToEventId; }
     QString replyToSender() const { return m_replyToSender; }
     QString replyToPreview() const { return m_replyToPreview; }
+    bool inEdit() const { return !m_editEventId.isEmpty(); }
+    QString editPreview() const { return m_editPreview; }
     bool followSupported() const { return m_followSupported; }
     bool followed() const { return m_followed; }
     bool followAutomatic() const { return m_followAutomatic; }
@@ -162,6 +166,10 @@ public:
     Q_INVOKABLE void requestQuote(const QString &text);
     Q_INVOKABLE void beginReply(const QString &eventId);
     Q_INVOKABLE void cancelReply();
+    Q_INVOKABLE void beginEdit(const QString &eventId, const QString &body,
+                               const QString &sanitizedHtml,
+                               const QString &timelineId);
+    Q_INVOKABLE void cancelEdit();
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
     Q_INVOKABLE void addDroppedAttachments(const QList<QUrl> &urls,
                                            const QString &portalKey);
@@ -233,6 +241,7 @@ Q_SIGNALS:
     void mentionRangesChanged();
     void quoteInsertRequested(const QString &text);
     void replyStateChanged();
+    void editStateChanged();
     void followStateChanged();
     void listStateChanged();
     void aboutToOpenThread(const QString &roomId, const QString &rootEventId);
@@ -292,9 +301,17 @@ private:
     QString m_replyToEventId;
     QString m_replyToSender;
     QString m_replyToPreview;
+    QString m_editEventId;
+    QString m_editTimelineId;
+    QString m_editSeedText;
+    QVariantMap m_editEmoticons;
+    QString m_editPreview;
     QString m_text;
     QList<mention::MentionRef> m_mentionRefs;
     void clearComposerText();
+    void resetEditState();
+    void sendEdit(const QString &body, const QStringList &mentionIds,
+                  const QVariantMap &spec);
     void sendTextInternal(const QString &body, bool allowCommands);
     void sendThreadBody(const QString &body, const QStringList &mentionIds,
                         const QVariantMap &bodySpec);

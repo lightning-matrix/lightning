@@ -121,7 +121,9 @@ Rectangle {
                 || !VimEditing.actionMatches(app, "composer.vimNormalEscape",
                                              event))
             return false
-        if (pane.thread.inReply)
+        if (pane.thread.inEdit)
+            pane.thread.cancelEdit()
+        else if (pane.thread.inReply)
             pane.thread.cancelReply()
         else
             panel.closeRequested()
@@ -130,7 +132,8 @@ Rectangle {
     }
     function vimClaimsKey(event) {
         if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier
-                && (pane.thread.inReply || threadMentionPopup.visible
+                && (pane.thread.inEdit || pane.thread.inReply
+                    || threadMentionPopup.visible
                     || threadEmojiPopup.visible))
             return true
         var pressed = VimEditing.pressedSequence(app, event)
@@ -488,6 +491,12 @@ Rectangle {
         target: pane.thread
         function onReplyStateChanged() {
             if (pane.thread.active && pane.thread.inReply)
+                Qt.callLater(function () {
+                    panel.activeThreadEditor().forceActiveFocus()
+                })
+        }
+        function onEditStateChanged() {
+            if (pane.thread.active && pane.thread.inEdit)
                 Qt.callLater(function () {
                     panel.activeThreadEditor().forceActiveFocus()
                 })
@@ -2510,6 +2519,65 @@ Rectangle {
             }
         }
 
+        RowLayout {
+            id: threadEditBanner
+            objectName: "threadEditBanner"
+            visible: pane.thread.inEdit
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing12 + 4
+            Layout.rightMargin: AppTheme.spacing12
+            Layout.topMargin: AppTheme.spacing4
+            spacing: AppTheme.spacing8
+            Accessible.role: Accessible.StaticText
+            Accessible.name: qsTr("Editing message")
+
+            Rectangle {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 2
+                radius: 1
+                color: AppTheme.accent
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 0
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Editing message")
+                    textFormat: Text.PlainText
+                    color: AppTheme.textPrimary
+                    font.pixelSize: AppTheme.textMeta
+                    font.weight: AppTheme.weightStrong
+                    elide: Label.ElideRight
+                    maximumLineCount: 1
+                }
+                Label {
+                    objectName: "threadEditPreview"
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: panel.previewLine(pane.thread.editPreview)
+                    textFormat: Text.PlainText
+                    color: AppTheme.textSecondary
+                    font.pixelSize: AppTheme.textMeta
+                    elide: Label.ElideRight
+                    maximumLineCount: 1
+                }
+            }
+            IconButton {
+                objectName: "threadEditCancelButton"
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: 24; implicitHeight: 24
+                radius: AppTheme.radiusControl
+                iconName: "close"
+                iconSize: 16
+                Accessible.name: qsTr("Cancel editing")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                onClicked: pane.thread.cancelEdit()
+            }
+        }
+
         Label {
             objectName: "threadPostingBlockedReason"
             Layout.fillWidth: true
@@ -3058,7 +3126,9 @@ Rectangle {
                                     } else if (event.key === Qt.Key_Escape
                                                && (!panel.vimEnabled
                                                    || panel.vimNormal)) {
-                                        if (pane.thread.inReply)
+                                        if (pane.thread.inEdit)
+                                            pane.thread.cancelEdit()
+                                        else if (pane.thread.inReply)
                                             pane.thread.cancelReply()
                                         else
                                             panel.closeRequested()
@@ -3384,7 +3454,9 @@ Rectangle {
                                 } else if (event.key === Qt.Key_Escape
                                            && (!panel.vimEnabled
                                                || panel.vimNormal)) {
-                                    if (pane.thread.inReply)
+                                    if (pane.thread.inEdit)
+                                        pane.thread.cancelEdit()
+                                    else if (pane.thread.inReply)
                                         pane.thread.cancelReply()
                                     else
                                         panel.closeRequested()
@@ -4773,8 +4845,8 @@ Rectangle {
     readonly property int editLastThreadScanRows: 200
     function editLastOwnThreadMessage() {
         if (pane.thread.state !== ThreadController.Ready
-                || pane.thread.hasAttachments || pane.composer.isEditing
-                || pane.composer.text.length > 0)
+                || pane.thread.hasAttachments || pane.thread.inEdit
+                || pane.thread.text.length > 0)
             return false
         var empty = panel.richMode
             ? threadRichInput.getText(0, threadRichInput.length).trim().length === 0
@@ -4789,8 +4861,8 @@ Rectangle {
             var id = m.eventIdAt(row)
             if (id === "" || !m.canEditEvent(id))
                 continue
-            pane.composer.beginEdit(id, m.visibleTextForEvent(id),
-                                   m.sanitizedHtmlForEvent(id), m.roomId)
+            pane.thread.beginEdit(id, m.visibleTextForEvent(id),
+                                  m.sanitizedHtmlForEvent(id), m.roomId)
             return true
         }
         return false

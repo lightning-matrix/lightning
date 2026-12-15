@@ -4,6 +4,7 @@
 // root/reply identity, thread and room switches, failure states, and the
 // thread-only send path.
 
+#include "app/DraftStore.h"
 #include "app/GuiStallTracer.h"
 #include "matrix/MockMatrixClient.h"
 #include "media/AttachmentArtifact.h"
@@ -63,6 +64,37 @@ public:
     {
         return 777;
     }
+};
+
+class EditRecordingClient final : public MockMatrixClient
+{
+    Q_OBJECT
+public:
+    struct Edit
+    {
+        QString roomId;
+        QString target;
+        QString body;
+        QVariantMap spec;
+    };
+    using MockMatrixClient::editMessage;
+    void editMessage(const QString &roomId, const QString &targetEventId,
+                     const QString &newBody,
+                     const QStringList &mentionUserIds) override
+    {
+        edits.append({ roomId, targetEventId, newBody, {} });
+        MockMatrixClient::editMessage(roomId, targetEventId, newBody,
+                                      mentionUserIds);
+    }
+    void editMessage(const QString &roomId, const QString &targetEventId,
+                     const QString &newBody, const QStringList &mentionUserIds,
+                     const QVariantMap &bodySpec) override
+    {
+        edits.append({ roomId, targetEventId, newBody, bodySpec });
+        MockMatrixClient::editMessage(roomId, targetEventId, newBody,
+                                      mentionUserIds);
+    }
+    QList<Edit> edits;
 };
 
 /// A mock whose thread timeline arrives on the next event-loop turn, as the
@@ -891,6 +923,206 @@ private Q_SLOTS:
         const int rows = controller.model()->rowCount();
         controller.sendText(QStringLiteral("   "));
         QCOMPARE(controller.model()->rowCount(), rows);
+    }
+
+    void editingAThreadMessageStaysInTheThreadComposer()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        const int rows = controller.model()->rowCount();
+
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("old text"),
+                             QString(), kGeneral);
+        QVERIFY(controller.inEdit());
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+        QCOMPARE(controller.editPreview(), QStringLiteral("old text"));
+
+        controller.setText(QStringLiteral("new text"));
+        controller.sendText(QStringLiteral("new text"));
+
+        QCOMPARE(client.edits.size(), 1);
+        QCOMPARE(client.edits.first().roomId, kGeneral);
+        QCOMPARE(client.edits.first().target, QStringLiteral("$mine"));
+        QCOMPARE(client.edits.first().body, QStringLiteral("new text"));
+        QVERIFY(!controller.inEdit());
+        QVERIFY(controller.text().isEmpty());
+        QCOMPARE(controller.model()->rowCount(), rows);
+    }
+
+    void anUnchangedOrEmptyThreadEditSendsNothing()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("same"),
+                             QString(), kGeneral);
+        controller.sendText(QStringLiteral("same"));
+        QVERIFY(client.edits.isEmpty());
+        QVERIFY(!controller.inEdit());
+
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("same"),
+                             QString(), kGeneral);
+        controller.setText(QString());
+        controller.sendText(QString());
+        QVERIFY(client.edits.isEmpty());
+        QVERIFY(controller.inEdit());
+        QVERIFY(!controller.commandError().isEmpty());
+
+        controller.cancelEdit();
+        QVERIFY(!controller.inEdit());
+        QVERIFY(controller.text().isEmpty());
+    }
+
+    void anEditEndsWhenTheThreadChangesOrCloses()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("x"),
+                             QString(), kGeneral);
+        QVERIFY(controller.inEdit());
+        controller.openThread(kDevs, firstThreadRootId(client, kDevs));
+        QVERIFY(!controller.inEdit());
+        QVERIFY(controller.text().isEmpty());
+
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("x"),
+                             QString(), kDevs);
+        QVERIFY(controller.inEdit());
+        controller.close();
+        QVERIFY(!controller.inEdit());
+        QVERIFY(controller.text().isEmpty());
+    }
+
+    void cancellingAThreadEditGivesTheDraftBack()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        DraftStore drafts;
+        drafts.setClient(&client);
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.setDraftStore(&drafts);
+        controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.setText(QStringLiteral("half-typed reply"));
+
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("old"),
+                             QString(), kGeneral);
+        QCOMPARE(controller.text(), QStringLiteral("old"));
+        controller.cancelEdit();
+        QVERIFY(!controller.inEdit());
+        QCOMPARE(controller.text(), QStringLiteral("half-typed reply"));
+        QVERIFY(client.edits.isEmpty());
+    }
+
+    void aThreadEditTargetsTheThreadTimeline()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        const QString root = firstThreadRootId(client, kGeneral);
+        controller.openThread(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("old"),
+                             QString(),
+                             MatrixClient::threadTimelineId(kGeneral, root));
+        controller.setText(QStringLiteral("changed"));
+        controller.sendText(QStringLiteral("changed"));
+        QCOMPARE(client.edits.size(), 1);
+        QCOMPARE(client.edits.first().roomId,
+                 MatrixClient::threadTimelineId(kGeneral, root));
+    }
+
+    void aPartlyHiddenSpoilerIsRefusedAndAWholeOneIsEditable()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+
+        controller.beginEdit(
+            QStringLiteral("$mine"), QStringLiteral("a [Spoiler] b"),
+            QStringLiteral("a <a href=\"spoiler:toggle\"><span>x</span></a> b"),
+            kGeneral);
+        QVERIFY(!controller.inEdit());
+        QVERIFY(controller.commandError().contains(QStringLiteral("spoiler")));
+
+        controller.beginEdit(
+            QStringLiteral("$mine"), QStringLiteral("[Spoiler]"),
+            QStringLiteral("<a href=\"spoiler:toggle\"><span>secret</span></a>"),
+            kGeneral);
+        QVERIFY(controller.inEdit());
+        QCOMPARE(controller.text(), QStringLiteral("/spoiler secret"));
+        controller.setText(QStringLiteral("/spoiler other"));
+        controller.sendText(QStringLiteral("/spoiler other"));
+        QCOMPARE(client.edits.size(), 1);
+        QCOMPARE(client.edits.first().body, QStringLiteral("[Spoiler]"));
+        QVERIFY(client.edits.first().spec.value(QStringLiteral("html"))
+                    .toString().contains(QStringLiteral("other")));
+        QVERIFY(!controller.inEdit());
+    }
+
+    void redactingTheEditedMessageEndsTheEdit()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.beginEdit(QStringLiteral("$mine"), QStringLiteral("old"),
+                             QString(), kGeneral);
+        Q_EMIT client.eventRedacted(kGeneral, QStringLiteral("$other"));
+        QVERIFY(controller.inEdit());
+        Q_EMIT client.eventRedacted(kGeneral, QStringLiteral("$mine"));
+        QVERIFY(!controller.inEdit());
+        QVERIFY(controller.text().isEmpty());
+    }
+
+    void editingAThreadMessageKeepsItsCustomEmoji()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.beginEdit(
+            QStringLiteral("$mine"), QStringLiteral(":blob: hi"),
+            QStringLiteral("<img data-mx-emoticon src=\"mxc://x/blob\" "
+                           "alt=\":blob:\" title=\":blob:\"> hi"),
+            kGeneral);
+        controller.setText(QStringLiteral(":blob: hello"));
+        controller.sendText(QStringLiteral(":blob: hello"));
+        QCOMPARE(client.edits.size(), 1);
+        const QVariantMap emoticons =
+            client.edits.first().spec.value(QStringLiteral("emoticons")).toMap();
+        QCOMPARE(emoticons.value(QStringLiteral(":blob:")).toMap()
+                     .value(QStringLiteral("url")).toString(),
+                 QStringLiteral("mxc://x/blob"));
     }
 
     void encryptedThreadLoadsWithUndecryptableReply()

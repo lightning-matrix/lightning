@@ -49,6 +49,22 @@ bool markdownShowsAs(const QString &markdown, const QString &sanitizedHtml);
 // edit seed when the plain body is only a fallback.
 QString markdownOfSanitizedHtml(const QString &sanitizedHtml);
 
+// A /spoiler span that is the whole message reopens as an edit; a partly
+// hidden one has no editable form.
+enum class SpoilerShape { None, Whole, Partial };
+SpoilerShape spoilerShapeOf(const QString &sanitizedHtml, QString *inner);
+
+struct EmoticonSpan {
+    QString displayText;
+    QString url;
+    QString body;
+    QString key;
+    int start = 0;
+    int length = 0;
+};
+QList<EmoticonSpan> emoticonSpansFromHtml(const QString &text,
+                                          const QString &sanitizedHtml);
+
 QVariantList spellSkipRanges(const QTextDocument &document);
 bool documentIsBlank(const QTextDocument &document);
 void replaceRange(QTextDocument *document, int start, int length,

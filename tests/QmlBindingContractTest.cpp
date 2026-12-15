@@ -1412,7 +1412,9 @@ private Q_SLOTS:
             QStringLiteral("openReactionPickerFor(root.eventIdForActions()")));
         QVERIFY(!delegate.contains(QStringLiteral("id: reactionPicker")));
         QVERIFY(delegate.contains(QStringLiteral("pane.composer.beginReply")));
-        QVERIFY(delegate.contains(QStringLiteral("pane.composer.beginEdit")));
+        QVERIFY(delegate.contains(
+            QStringLiteral("root.inThreadPanel ? pane.thread : pane.composer")));
+        QVERIFY(delegate.contains(QStringLiteral("target.beginEdit(")));
         QVERIFY(delegate.contains(QStringLiteral("acceptedButtons: Qt.RightButton")));
         QVERIFY(delegate.contains(QStringLiteral("Qt.Key_Menu")));
         QVERIFY(delegate.contains(QStringLiteral("id: moreMenu")));
@@ -1918,7 +1920,13 @@ private Q_SLOTS:
         const int fn = panel.indexOf(QStringLiteral(
             "function editLastOwnThreadMessage()"));
         QVERIFY(panel.mid(fn, 600).contains(QStringLiteral(
-            "pane.composer.text.length > 0")));
+            "pane.thread.text.length > 0")));
+        QVERIFY2(panel.contains(QStringLiteral("pane.thread.beginEdit(")),
+                 "the thread composer starts the edit itself");
+        QVERIFY2(!panel.contains(QStringLiteral("pane.composer.beginEdit")),
+                 "an edit started in a thread opens in the room composer");
+        QVERIFY(panel.contains(QStringLiteral("objectName: \"threadEditBanner\"")));
+        QVERIFY(panel.contains(QStringLiteral("pane.thread.cancelEdit()")));
     }
 
     void theComposerCaretStopsBlinkingWhenIdle()
