@@ -794,6 +794,7 @@ pub(crate) struct RtcMember {
     pub display_name: String,
     pub avatar_mxc: String,
     pub event_id: String,
+    pub state_key: String,
     /// Wire protocol that produced this row. Stable and legacy rows are
     /// merged only when the same device is proven on both.
     pub protocol: RtcProtocol,
@@ -926,6 +927,7 @@ pub(crate) fn parse_session_membership(
         display_name: String::new(),
         avatar_mxc: String::new(),
         event_id: String::new(),
+        state_key: String::new(),
         protocol: RtcProtocol::Legacy3401,
         member_instance: member_id,
         authenticated_device: None,
@@ -1481,6 +1483,7 @@ pub(crate) fn read_slots(
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RtcSession {
     pub members: Vec<RtcMember>,
+    pub retractions: BTreeMap<(String, String), u64>,
     pub slot_closed: bool,
     pub slot_present: bool,
     pub stable_slot_closed: bool,
@@ -1591,6 +1594,7 @@ fn stable_member_row(
         display_name: String::new(),
         avatar_mxc: String::new(),
         event_id: event_id.to_owned(),
+        state_key: String::new(),
         protocol: RtcProtocol::Stable4143,
         member_instance: member_id.to_owned(),
         authenticated_device,
@@ -2785,12 +2789,26 @@ fn session_incomplete(
     sticky_incomplete || !stable_membership.authoritative()
 }
 
+fn legacy_retraction_ts(
+    object: &serde_json::Map<String, serde_json::Value>,
+) -> Option<(String, String, u64)> {
+    let content = object.get("content")?.as_object()?;
+    if !content.is_empty() {
+        return None;
+    }
+    let sender = sane_string(object.get("sender"), MAX_WIRE_LEN)?;
+    let state_key = sane_string(object.get("state_key"), MAX_WIRE_LEN)?;
+    let origin_server_ts = object.get("origin_server_ts")?.as_u64()?;
+    Some((sender, state_key, origin_server_ts))
+}
+
 async fn read_session(
     room: &Room,
     now_ms: u64,
     prefer_server: bool,
 ) -> RtcSession {
     let mut members = Vec::new();
+    let mut retractions: BTreeMap<(String, String), u64> = BTreeMap::new();
 
     let (raw_members, source, raw_capped, server_state) =
         read_membership_events(room, now_ms, prefer_server).await;
@@ -2799,6 +2817,11 @@ async fn read_session(
 
     for value in raw_members.iter() {
         let Some(object) = value.as_object() else { continue };
+        if let Some((sender, state_key, ts)) = legacy_retraction_ts(object) {
+            let entry = retractions.entry((sender, state_key)).or_insert(0);
+            *entry = (*entry).max(ts);
+            continue;
+        }
         let Some(sender) = object.get("sender").and_then(|v| v.as_str()) else {
             continue;
         };
@@ -2812,6 +2835,8 @@ async fn read_session(
         {
             // Keep missing server timestamps at 0 so local clock cannot fake progression.
             member.origin_server_ts = server_ts.unwrap_or(0);
+            member.state_key = sane_string(object.get("state_key"), MAX_WIRE_LEN)
+                .unwrap_or_default();
             let Ok(user_id) = matrix_sdk::ruma::UserId::parse(&member.user_id)
             else { continue };
             // A state event can outlive the sender's room membership (Sable
@@ -2869,6 +2894,7 @@ async fn read_session(
 
     RtcSession {
         members,
+        retractions,
         slot_closed: active_slot.closed,
         slot_present: active_slot.present,
         stable_slot_closed: slots.stable.closed,
@@ -3061,6 +3087,8 @@ fn media_key_bindings_for_session(
             device_id: member.device_id.clone(),
             lane: MediaKeyLane::Legacy,
             member_id: Some(member.rtc_identity.clone()),
+            state_key: (!member.state_key.is_empty())
+                .then(|| member.state_key.clone()),
             origin_server_ts: member.origin_server_ts,
         })
         .collect()
@@ -3123,10 +3151,11 @@ pub(crate) fn request_session(
                     return;
                 }
                 match admission.lock() {
-                    Ok(mut table) => table.sync_members(
+                    Ok(mut table) => table.sync_members_with_retractions(
                         lifecycle,
                         &room_id,
                         media_key_bindings_for_session(&room_id, &session),
+                        &session.retractions,
                         media_key_snapshot_authoritative(session.source),
                         now,
                     ),
@@ -6722,6 +6751,7 @@ pub(crate) struct MediaKeyBindingMember {
     pub device_id: String,
     pub lane: MediaKeyLane,
     pub member_id: Option<String>,
+    pub state_key: Option<String>,
     pub origin_server_ts: u64,
 }
 
@@ -6775,6 +6805,7 @@ struct QuarantinedMediaKey {
 struct BoundMediaKeyMember {
     lane: MediaKeyLane,
     member_id: Option<String>,
+    state_key: Option<String>,
     origin_server_ts: u64,
 }
 
@@ -6782,8 +6813,35 @@ struct BoundMediaKeyMember {
 struct DepartedMediaKeyMember {
     lane: MediaKeyLane,
     member_id: Option<String>,
+    state_key: Option<String>,
     origin_server_ts: Option<u64>,
     left_at: u64,
+}
+
+fn legacy_retraction_ts_for(
+    retractions: &BTreeMap<(String, String), u64>,
+    sender: &str,
+    device_id: &str,
+    state_key: Option<&str>,
+) -> Option<u64> {
+    if retractions.is_empty() {
+        return None;
+    }
+    let exact = state_key.and_then(|key| {
+        retractions.get(&(sender.to_owned(), key.to_owned())).copied()
+    });
+    let by_device = retractions
+        .iter()
+        .filter(|((retract_sender, key), _)| {
+            retract_sender.as_str() == sender
+                && state_key_belongs_to(key, sender, device_id)
+        })
+        .map(|(_, &ts)| ts)
+        .max();
+    match (exact, by_device) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 impl DepartedMediaKeyMember {
@@ -6847,8 +6905,9 @@ impl MediaKeyAdmissionTable {
             return;
         }
         self.quarantine.retain(|key| key.room_id != room_id);
-        self.departed
-            .retain(|(room, _, _, _), _| room.as_str() != room_id);
+        self.departed.retain(|(room, _, _, _), left| {
+            room.as_str() != room_id || left.origin_server_ts.is_some()
+        });
     }
 
     pub(crate) fn admit(
@@ -6972,6 +7031,7 @@ impl MediaKeyAdmissionTable {
     /// Applies one room snapshot and returns keys waiting for newly admitted
     /// members. Only an authoritative snapshot may retire a member; an
     /// interim unknown snapshot keeps both the binding and its early keys.
+    #[cfg(test)]
     pub(crate) fn sync_members(
         &mut self,
         generation: u64,
@@ -6980,10 +7040,49 @@ impl MediaKeyAdmissionTable {
         authoritative: bool,
         now_ms: u64,
     ) -> Vec<MediaKeyInstall> {
+        self.sync_members_with_retractions(
+            generation,
+            room_id,
+            members,
+            &BTreeMap::new(),
+            authoritative,
+            now_ms,
+        )
+    }
+
+    pub(crate) fn sync_members_with_retractions(
+        &mut self,
+        generation: u64,
+        room_id: &str,
+        members: Vec<MediaKeyBindingMember>,
+        retractions: &BTreeMap<(String, String), u64>,
+        authoritative: bool,
+        now_ms: u64,
+    ) -> Vec<MediaKeyInstall> {
         if !self.begin_generation(generation) {
             return Vec::new();
         }
         self.expire(now_ms);
+
+        if authoritative && !retractions.is_empty() {
+            for ((dep_room, sender, device_id, lane), left) in
+                self.departed.iter_mut()
+            {
+                if dep_room.as_str() != room_id || *lane != MediaKeyLane::Legacy {
+                    continue;
+                }
+                if let Some(retract_ts) = legacy_retraction_ts_for(
+                    retractions,
+                    sender,
+                    device_id,
+                    left.state_key.as_deref(),
+                ) {
+                    if let Some(old_ts) = left.origin_server_ts.as_mut() {
+                        *old_ts = (*old_ts).max(retract_ts);
+                    }
+                }
+            }
+        }
 
         let previous = self.members.get(room_id).cloned().unwrap_or_default();
         let mut incoming: BTreeMap<(String, String), BoundMediaKeyMember> =
@@ -7000,26 +7099,45 @@ impl MediaKeyAdmissionTable {
                 .as_deref()
                 .and_then(|value| sane(value, MAX_WIRE_LEN))
                 .map(ToOwned::to_owned);
+            let state_key = member
+                .state_key
+                .as_deref()
+                .and_then(|value| sane(value, MAX_WIRE_LEN))
+                .map(ToOwned::to_owned);
             let key = (member.sender, member.device_id);
             let mut binding = BoundMediaKeyMember {
                 lane: member.lane,
                 member_id,
+                state_key,
                 origin_server_ts: member.origin_server_ts,
             };
-            let departed_key =
-                (room_id.to_owned(), key.0.clone(), key.1.clone(), binding.lane);
-            if let Some(left) = self.departed.get(&departed_key) {
-                if !authoritative || !left.replaced_by(&binding) {
-                    continue;
-                }
-            }
             if let Some(prev) = previous.get(&key) {
                 if prev.lane == binding.lane
+                    && (prev.origin_server_ts > binding.origin_server_ts
+                        || (binding.lane == MediaKeyLane::Stable
+                            && prev.member_id != binding.member_id
+                            && prev.origin_server_ts == binding.origin_server_ts))
+                {
+                    binding = prev.clone();
+                } else if prev.lane == binding.lane
+                    && binding.state_key.is_none()
                     && (binding.lane == MediaKeyLane::Legacy
                         || prev.member_id == binding.member_id)
                 {
-                    binding.origin_server_ts =
-                        binding.origin_server_ts.max(prev.origin_server_ts);
+                    binding.state_key = prev.state_key.clone();
+                }
+            }
+            let departed_key =
+                (room_id.to_owned(), key.0.clone(), key.1.clone(), binding.lane);
+            if let Some(left) = self.departed.get(&departed_key) {
+                let already_bound = previous.get(&key).is_some_and(|prev| {
+                    prev.lane == binding.lane
+                        && (binding.lane == MediaKeyLane::Legacy
+                            || prev.member_id == binding.member_id)
+                });
+                if (!authoritative && !already_bound) || !left.replaced_by(&binding)
+                {
+                    continue;
                 }
             }
             match incoming.get(&key) {
@@ -7044,9 +7162,11 @@ impl MediaKeyAdmissionTable {
                 match merged.get(&key) {
                     Some(existing)
                         if existing.lane == binding.lane
-                            && (binding.lane == MediaKeyLane::Legacy
-                                || existing.member_id == binding.member_id)
-                            && existing.origin_server_ts > binding.origin_server_ts => {}
+                            && (existing.origin_server_ts > binding.origin_server_ts
+                                || (binding.lane == MediaKeyLane::Stable
+                                    && existing.member_id != binding.member_id
+                                    && existing.origin_server_ts
+                                        == binding.origin_server_ts)) => {}
                     _ => {
                         merged.insert(key, binding);
                     }
@@ -7058,11 +7178,41 @@ impl MediaKeyAdmissionTable {
             current = current.into_iter().take(MAX_BOUND_MEDIA_MEMBERS).collect();
         }
         if authoritative {
+            for (key, member) in current.iter() {
+                let was_same_instance = previous.get(key).is_some_and(|prev| {
+                    prev.lane == member.lane
+                        && (member.lane == MediaKeyLane::Legacy
+                            || prev.member_id == member.member_id)
+                });
+                if !was_same_instance {
+                    self.departed.remove(&(
+                        room_id.to_owned(),
+                        key.0.clone(),
+                        key.1.clone(),
+                        member.lane,
+                    ));
+                }
+            }
             for (key, member) in previous.iter() {
-                let still_same_lane = current
-                    .get(key)
-                    .is_some_and(|cur| cur.lane == member.lane);
-                if !still_same_lane {
+                let still_same_instance = current.get(key).is_some_and(|cur| {
+                    cur.lane == member.lane
+                        && (member.lane == MediaKeyLane::Legacy
+                            || cur.member_id == member.member_id)
+                });
+                if !still_same_instance {
+                    let departed_ts = if member.lane == MediaKeyLane::Legacy {
+                        legacy_retraction_ts_for(
+                            retractions,
+                            &key.0,
+                            &key.1,
+                            member.state_key.as_deref(),
+                        )
+                        .map_or(member.origin_server_ts, |ts| {
+                            member.origin_server_ts.max(ts)
+                        })
+                    } else {
+                        member.origin_server_ts
+                    };
                     self.departed.insert(
                         (
                             room_id.to_owned(),
@@ -7073,19 +7223,12 @@ impl MediaKeyAdmissionTable {
                         DepartedMediaKeyMember {
                             lane: member.lane,
                             member_id: member.member_id.clone(),
-                            origin_server_ts: Some(member.origin_server_ts),
+                            state_key: member.state_key.clone(),
+                            origin_server_ts: Some(departed_ts),
                             left_at: now_ms,
                         },
                     );
                 }
-            }
-            for (key, member) in current.iter() {
-                self.departed.remove(&(
-                    room_id.to_owned(),
-                    key.0.clone(),
-                    key.1.clone(),
-                    member.lane,
-                ));
             }
         }
         let bound_lanes = current.clone();
@@ -7133,19 +7276,33 @@ impl MediaKeyAdmissionTable {
                 None
             }
         });
-        let (member_id, origin_server_ts) = match removed {
-            Some(member) => (member.member_id, Some(member.origin_server_ts)),
-            None => (None, None),
-        };
-        self.departed.insert(
-            (room_id.to_owned(), key.0, key.1, lane),
-            DepartedMediaKeyMember {
-                lane,
-                member_id,
-                origin_server_ts,
-                left_at: now_ms,
-            },
-        );
+        let departed_key = (room_id.to_owned(), key.0, key.1, lane);
+        match removed {
+            Some(member) => {
+                self.departed.insert(
+                    departed_key,
+                    DepartedMediaKeyMember {
+                        lane,
+                        member_id: member.member_id,
+                        state_key: member.state_key,
+                        origin_server_ts: Some(member.origin_server_ts),
+                        left_at: now_ms,
+                    },
+                );
+            }
+            None => {
+                self.departed
+                    .entry(departed_key)
+                    .and_modify(|existing| existing.left_at = now_ms)
+                    .or_insert(DepartedMediaKeyMember {
+                        lane,
+                        member_id: None,
+                        state_key: None,
+                        origin_server_ts: None,
+                        left_at: now_ms,
+                    });
+            }
+        }
         self.quarantine.retain(|key| {
             key.room_id != room_id
                 || key.sender != sender
@@ -8817,6 +8974,7 @@ mod tests {
             device_id: device_id.to_owned(),
             lane: MediaKeyLane::Legacy,
             member_id: member_id.map(ToOwned::to_owned),
+            state_key: None,
             origin_server_ts: 1_000,
         }
     }
@@ -8833,6 +8991,7 @@ mod tests {
             device_id: device_id.to_owned(),
             lane: MediaKeyLane::Stable,
             member_id: Some(member_id.to_owned()),
+            state_key: None,
             origin_server_ts: 1_000,
         }
     }
@@ -9545,14 +9704,17 @@ mod tests {
     }
 
     #[test]
-    fn media_key_rejoin_parked_key_and_tombstone_do_not_survive_call_teardown() {
+    fn media_key_rejoin_parked_key_does_not_survive_call_teardown() {
         let admission = register_media_key_admission(9_201, false);
-        let registry: RtcCallRegistry = Arc::new(Mutex::new(None));
         let room_a = "!a:x";
         let room_b = "!b:x";
         let member_a = MediaKeyBindingMember {
             origin_server_ts: 1_000,
             ..bound_media_member(room_a, "@a:x", "DEVA", Some("@a:x:DEVA"))
+        };
+        let member_a_call2 = MediaKeyBindingMember {
+            origin_server_ts: 6_000,
+            ..member_a.clone()
         };
         let member_b = MediaKeyBindingMember {
             origin_server_ts: 1_000,
@@ -9583,16 +9745,20 @@ mod tests {
             ));
         }
 
-        note_rtc_call(&registry, room_a, 7);
-        let cleared = clear_rtc_call(&registry).expect("active call cleared");
-        assert_eq!(cleared.room_id, room_a);
-        assert!(clear_rtc_call(&registry).is_none());
-        clear_room_media_key_admission(9_201, 1, &cleared.room_id);
+        clear_room_media_key_admission(9_201, 1, room_a);
         clear_room_media_key_admission(9_201, 0, room_b);
 
         let mut table = admission.lock().unwrap();
-        let next_call = table.sync_members(1, room_a, vec![member_a], true, 5_000);
+        assert!(table
+            .sync_members(1, room_a, vec![member_a], true, 5_000)
+            .is_empty());
+        assert_eq!(table.departed.len(), 1);
+        assert!(table.members.get(room_a).unwrap().is_empty());
+
+        let next_call =
+            table.sync_members(1, room_a, vec![member_a_call2], true, 5_050);
         assert!(next_call.is_empty());
+        assert!(table.departed.is_empty());
         assert!(matches!(
             table.admit(
                 1,
@@ -9605,6 +9771,717 @@ mod tests {
         let room_b_admitted = table.sync_members(1, room_b, vec![member_b], true, 5_200);
         assert_eq!(room_b_admitted.len(), 1);
         assert_eq!(room_b_admitted[0].sender, "@b:x");
+    }
+
+    #[test]
+    fn media_key_rejoin_sfu_disconnect_preserves_parked_keys_and_tombstones() {
+        let bridge = crate::tests::test_bridge();
+        let lifecycle = bridge.timelines.lifecycle();
+        let admission = register_media_key_admission(bridge.bridge_id, false);
+        let room = "!r:x";
+        let old = MediaKeyBindingMember {
+            origin_server_ts: 1_000,
+            ..bound_media_member(room, "@a:x", "DEVA", Some("@a:x:DEVA"))
+        };
+        let new = MediaKeyBindingMember {
+            origin_server_ts: 4_000,
+            ..old.clone()
+        };
+        let other = MediaKeyBindingMember {
+            origin_server_ts: 2_000,
+            ..bound_media_member(room, "@b:x", "DEVB", Some("@b:x:DEVB"))
+        };
+
+        {
+            let mut table = admission.lock().unwrap();
+            table.sync_members(lifecycle, room, vec![old.clone()], true, 1_000);
+            table.sync_members(lifecycle, room, Vec::new(), true, 2_000);
+            assert!(matches!(
+                table.admit(
+                    lifecycle,
+                    legacy_media_key(room, None, "DEVA", 0),
+                    olm_origin("@a:x", "DEVA", true),
+                    3_000,
+                ),
+                MediaKeyAdmission::Quarantine
+            ));
+            assert!(matches!(
+                table.admit(
+                    lifecycle,
+                    legacy_media_key(room, None, "DEVB", 0),
+                    olm_origin("@b:x", "DEVB", true),
+                    3_100,
+                ),
+                MediaKeyAdmission::Quarantine
+            ));
+        }
+
+        note_rtc_call(&bridge.rtc_call, room, 7);
+        crate::sfu::disconnect(&bridge);
+        assert!(current_rtc_call(&bridge.rtc_call).is_none());
+
+        let mut table = admission.lock().unwrap();
+        assert_eq!(table.quarantined_len(3_200), 2);
+        assert_eq!(table.departed.len(), 1);
+        assert!(table
+            .sync_members(lifecycle, room, vec![old], true, 3_300)
+            .is_empty());
+        assert_eq!(table.departed.len(), 1);
+
+        let admitted =
+            table.sync_members(lifecycle, room, vec![new, other], true, 4_000);
+        assert_eq!(admitted.len(), 2);
+        assert!(table.departed.is_empty());
+    }
+
+    #[test]
+    fn media_key_rejoin_clear_room_keeps_timestamped_tombstones_until_expiry() {
+        let mut table = MediaKeyAdmissionTable::default();
+        let room = "!r:x";
+        let old = MediaKeyBindingMember {
+            origin_server_ts: 1_000,
+            ..bound_media_member(room, "@a:x", "DEVA", Some("@a:x:DEVA"))
+        };
+        let older = MediaKeyBindingMember {
+            origin_server_ts: 500,
+            ..old.clone()
+        };
+        let unbound_member = MediaKeyBindingMember {
+            origin_server_ts: 1_500,
+            ..bound_media_member(room, "@u:x", "UDEV", None)
+        };
+
+        table.sync_members(1, room, vec![old.clone()], true, 1_000);
+        table.sync_members(1, room, Vec::new(), true, 2_000);
+        table.leave_member(1, room, "@u:x", "UDEV", MediaKeyLane::Legacy, 2_000);
+        assert_eq!(table.departed.len(), 2);
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "DEVA", 0),
+                olm_origin("@a:x", "DEVA", true),
+                2_500,
+            ),
+            MediaKeyAdmission::Quarantine
+        ));
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "UDEV", 0),
+                olm_origin("@u:x", "UDEV", true),
+                2_600,
+            ),
+            MediaKeyAdmission::Quarantine
+        ));
+
+        table.clear_room(1, room);
+        assert_eq!(table.quarantined_len(3_000), 0);
+        assert_eq!(table.departed.len(), 1);
+
+        assert!(table
+            .sync_members(1, room, vec![unbound_member.clone()], true, 3_100)
+            .is_empty());
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "UDEV", 1),
+                olm_origin("@u:x", "UDEV", true),
+                3_200,
+            ),
+            MediaKeyAdmission::Install(_)
+        ));
+
+        assert!(table
+            .sync_members(
+                1,
+                room,
+                vec![unbound_member.clone(), older],
+                true,
+                3_300,
+            )
+            .is_empty());
+        assert!(table
+            .sync_members(
+                1,
+                room,
+                vec![unbound_member.clone(), old.clone()],
+                true,
+                3_400,
+            )
+            .is_empty());
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "DEVA", 1),
+                olm_origin("@a:x", "DEVA", true),
+                3_500,
+            ),
+            MediaKeyAdmission::Quarantine
+        ));
+
+        let expired = 2_000 + MEDIA_KEY_QUARANTINE_MS + 1;
+        assert!(table
+            .sync_members(1, room, vec![unbound_member, old], true, expired)
+            .is_empty());
+        assert!(table.departed.is_empty());
+        assert_eq!(table.quarantined_len(expired), 0);
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "DEVA", 2),
+                olm_origin("@a:x", "DEVA", true),
+                expired + 100,
+            ),
+            MediaKeyAdmission::Install(_)
+        ));
+    }
+
+    #[test]
+    fn media_key_rejoin_stable_binding_cannot_downgrade_to_older_member_id() {
+        let mut table = MediaKeyAdmissionTable::default();
+        let room = "!r:x";
+        let m1 = MediaKeyBindingMember {
+            origin_server_ts: 1_000,
+            ..bound_stable_member(room, "@a:x", "STA", "member-1")
+        };
+        let m2 = MediaKeyBindingMember {
+            origin_server_ts: 3_000,
+            ..bound_stable_member(room, "@a:x", "STA", "member-2")
+        };
+        let m2_equal_other = MediaKeyBindingMember {
+            origin_server_ts: 3_000,
+            ..bound_stable_member(room, "@a:x", "STA", "member-other")
+        };
+        let origin = olm_origin("@a:x", "STA", true);
+
+        table.sync_members(1, room, vec![m1.clone()], true, 1_000);
+        table.sync_members(1, room, vec![m2.clone()], true, 2_000);
+
+        let dep_key = (
+            room.to_owned(),
+            "@a:x".to_owned(),
+            "STA".to_owned(),
+            MediaKeyLane::Stable,
+        );
+        let tombstone = table
+            .departed
+            .get(&dep_key)
+            .expect("direct rejoin must tombstone replaced Stable instance");
+        assert_eq!(tombstone.member_id.as_deref(), Some("member-1"));
+        assert_eq!(tombstone.origin_server_ts, Some(1_000));
+
+        assert!(table
+            .sync_members(1, room, vec![m1.clone()], false, 2_500)
+            .is_empty());
+        assert!(table
+            .sync_members(1, room, vec![m1.clone()], true, 2_600)
+            .is_empty());
+        assert!(table
+            .sync_members(1, room, vec![m2_equal_other.clone()], false, 2_650)
+            .is_empty());
+        assert!(table
+            .sync_members(1, room, vec![m2_equal_other], true, 2_700)
+            .is_empty());
+        assert!(matches!(
+            table.admit(
+                1,
+                stable_media_key(room, "member-2", 0),
+                origin.clone(),
+                2_800,
+            ),
+            MediaKeyAdmission::Install(_)
+        ));
+        assert!(matches!(
+            table.admit(
+                1,
+                stable_media_key(room, "member-1", 1),
+                origin.clone(),
+                2_900,
+            ),
+            MediaKeyAdmission::Reject("member id does not match the bound member")
+        ));
+
+        let after_tombstone = 2_000 + MEDIA_KEY_QUARANTINE_MS + 1;
+        assert!(table
+            .sync_members(1, room, vec![m1.clone()], false, after_tombstone)
+            .is_empty());
+        assert!(table
+            .sync_members(1, room, vec![m1.clone()], true, after_tombstone + 100)
+            .is_empty());
+        assert!(matches!(
+            table.admit(
+                1,
+                stable_media_key(room, "member-2", 2),
+                origin.clone(),
+                after_tombstone + 200,
+            ),
+            MediaKeyAdmission::Install(_)
+        ));
+        assert!(matches!(
+            table.admit(
+                1,
+                stable_media_key(room, "member-1", 3),
+                origin.clone(),
+                after_tombstone + 300,
+            ),
+            MediaKeyAdmission::Reject("member id does not match the bound member")
+        ));
+
+        let mut via_empty = MediaKeyAdmissionTable::default();
+        via_empty.sync_members(1, room, vec![m1.clone()], true, 1_000);
+        via_empty.sync_members(1, room, Vec::new(), true, 2_000);
+        via_empty.sync_members(1, room, vec![m2], true, 3_000);
+        assert!(via_empty.departed.is_empty());
+        assert!(via_empty
+            .sync_members(1, room, vec![m1.clone()], false, 3_500)
+            .is_empty());
+        assert!(via_empty
+            .sync_members(1, room, vec![m1], true, 3_600)
+            .is_empty());
+        assert!(matches!(
+            via_empty.admit(
+                1,
+                stable_media_key(room, "member-2", 0),
+                origin.clone(),
+                3_700,
+            ),
+            MediaKeyAdmission::Install(_)
+        ));
+        assert!(matches!(
+            via_empty.admit(
+                1,
+                stable_media_key(room, "member-1", 1),
+                origin,
+                3_800,
+            ),
+            MediaKeyAdmission::Reject("member id does not match the bound member")
+        ));
+    }
+
+    #[test]
+    fn media_key_rejoin_retraction_ts_blocks_stale_pre_leave_refresh() {
+        let mut table = MediaKeyAdmissionTable::default();
+        let room = "!r:x";
+        let alice_t0 = MediaKeyBindingMember {
+            state_key: Some("_@alice:x_DEV_m.call".to_owned()),
+            origin_server_ts: 1_000,
+            ..bound_media_member(room, "@alice:x", "DEV", Some("@alice:x:DEV"))
+        };
+        let bob_t0 = MediaKeyBindingMember {
+            state_key: Some("custom-bob-key".to_owned()),
+            origin_server_ts: 1_000,
+            ..bound_media_member(room, "@bob:x", "BDEV", Some("@bob:x:BDEV"))
+        };
+
+        let mut retractions = BTreeMap::new();
+        for event in [
+            retraction_event("@alice:x", "DEV", 62_000),
+            retraction_event("@alice:x", "DEV2", 999_000),
+            json!({
+                "type": EV_MEMBER_LEGACY,
+                "sender": "@mallory:x",
+                "state_key": "_@alice:x_DEV_m.call",
+                "origin_server_ts": 999_000u64,
+                "content": {},
+            }),
+            json!({
+                "type": EV_MEMBER_LEGACY,
+                "sender": "@bob:x",
+                "state_key": "custom-bob-key",
+                "origin_server_ts": 62_000u64,
+                "content": {},
+            }),
+            membership_event("@alice:x", "DEV", 700_000, 300_000),
+            json!({
+                "type": EV_MEMBER_LEGACY,
+                "sender": "@alice:x",
+                "state_key": "_@alice:x_DEV_m.call",
+                "content": {},
+            }),
+        ] {
+            if let Some((sender, key, ts)) =
+                event.as_object().and_then(legacy_retraction_ts)
+            {
+                let entry = retractions.entry((sender, key)).or_insert(0);
+                *entry = (*entry).max(ts);
+            }
+        }
+        assert_eq!(retractions.len(), 4);
+
+        table.sync_members(
+            1,
+            room,
+            vec![alice_t0.clone(), bob_t0.clone()],
+            true,
+            1_000,
+        );
+        table.sync_members_with_retractions(
+            1,
+            room,
+            Vec::new(),
+            &retractions,
+            true,
+            62_000,
+        );
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "DEV", 0),
+                olm_origin("@alice:x", "DEV", true),
+                62_100,
+            ),
+            MediaKeyAdmission::Quarantine
+        ));
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "BDEV", 0),
+                olm_origin("@bob:x", "BDEV", true),
+                62_200,
+            ),
+            MediaKeyAdmission::Quarantine
+        ));
+
+        let alice_t1 = MediaKeyBindingMember {
+            origin_server_ts: 61_000,
+            ..alice_t0.clone()
+        };
+        let bob_t1 = MediaKeyBindingMember {
+            origin_server_ts: 61_000,
+            ..bob_t0.clone()
+        };
+        assert!(table
+            .sync_members(1, room, vec![alice_t1, bob_t1], true, 62_300)
+            .is_empty());
+        assert_eq!(table.departed.len(), 2);
+        assert_eq!(table.quarantined_len(62_300), 2);
+
+        let alice_t2 = MediaKeyBindingMember {
+            origin_server_ts: 62_000,
+            ..alice_t0.clone()
+        };
+        let bob_t2 = MediaKeyBindingMember {
+            origin_server_ts: 62_000,
+            ..bob_t0.clone()
+        };
+        assert!(table
+            .sync_members(1, room, vec![alice_t2, bob_t2], true, 62_400)
+            .is_empty());
+        assert_eq!(table.departed.len(), 2);
+
+        let alice_t3 = MediaKeyBindingMember {
+            origin_server_ts: 63_000,
+            ..alice_t0
+        };
+        let bob_t3 = MediaKeyBindingMember {
+            origin_server_ts: 63_000,
+            ..bob_t0
+        };
+        let admitted =
+            table.sync_members(1, room, vec![alice_t3, bob_t3], true, 63_000);
+        assert_eq!(admitted.len(), 2);
+        assert!(table.departed.is_empty());
+    }
+
+    #[tokio::test]
+    async fn media_key_rejoin_read_session_folds_retraction_ts_from_server_state() {
+        use matrix_sdk::ruma::api::client::sync::sync_events::msc4186 as v5;
+        use matrix_sdk::ruma::serde::Raw;
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk_base::RequestedRequiredStates;
+        use wiremock::{
+            matchers::{method, path_regex},
+            Mock, ResponseTemplate,
+        };
+
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room_id = matrix_sdk::ruma::room_id!("!retract-ts-server:localhost");
+        let now = now_ms();
+        let t0 = now.saturating_sub(65_000);
+        let t1 = now.saturating_sub(3_000);
+        let t2 = now.saturating_sub(2_000);
+        let t3 = now.saturating_sub(1_000);
+        let own = client
+            .user_id()
+            .map(|user| user.as_str().to_owned())
+            .unwrap_or_else(|| "@example:localhost".to_owned());
+
+        let mut initial_member =
+            membership_event("@alice:localhost", "DEV", t0, 300_000);
+        initial_member["event_id"] = json!("$m0:localhost");
+        let create = json!({
+            "type": "m.room.create",
+            "state_key": "",
+            "sender": own.clone(),
+            "event_id": "$create:localhost",
+            "origin_server_ts": 1_700_000_000_000u64,
+            "content": { "creator": own.clone(), "room_version": "10" },
+        });
+        let open_slot_event = json!({
+            "type": EV_SLOT,
+            "state_key": SLOT_KEY_LEGACY,
+            "sender": own.clone(),
+            "event_id": "$slot:localhost",
+            "origin_server_ts": t0,
+            "content": {
+                "status": "open",
+                "application": { "type": "m.call" },
+            },
+        });
+        let member_event = |user: &str, event_id: &str| {
+            json!({
+                "type": "m.room.member",
+                "state_key": user,
+                "sender": user,
+                "event_id": event_id,
+                "origin_server_ts": 1_700_000_000_000u64,
+                "content": { "membership": "join" },
+            })
+        };
+        let raw_state = |value: &serde_json::Value| {
+            Raw::<matrix_sdk::ruma::events::AnySyncStateEvent>::from_json_string(
+                value.to_string(),
+            )
+            .expect("stored state")
+        };
+        let raw_timeline = |value: &serde_json::Value| {
+            Raw::<matrix_sdk::ruma::events::AnySyncTimelineEvent>::from_json_string(
+                value.to_string(),
+            )
+            .expect("timeline state")
+        };
+
+        let mut response = v5::Response::new("pos-1".to_owned());
+        let mut entry = v5::response::Room::default();
+        entry.required_state = vec![
+            raw_state(&create),
+            raw_state(&open_slot_event),
+            raw_state(&member_event(&own, "$ownmember:localhost")),
+            raw_state(&member_event("@alice:localhost", "$alicemember:localhost")),
+            raw_state(&initial_member),
+        ];
+        response.rooms.insert(room_id.to_owned(), entry);
+        client
+            .process_sliding_sync_test_helper(
+                &response,
+                &RequestedRequiredStates::default(),
+            )
+            .await
+            .expect("sync processed");
+
+        let room = client.get_room(room_id).expect("stored room");
+        let mut table = MediaKeyAdmissionTable::default();
+
+        let initial = read_session(&room, now, false).await;
+        assert_eq!(initial.members.len(), 1);
+        assert_eq!(initial.members[0].origin_server_ts, t0);
+        assert_eq!(initial.members[0].state_key, "_@alice:localhost_DEV_m.call");
+        assert!(table
+            .sync_members_with_retractions(
+                1,
+                room_id.as_str(),
+                media_key_bindings_for_session(room_id.as_str(), &initial),
+                &initial.retractions,
+                media_key_snapshot_authoritative(initial.source),
+                now,
+            )
+            .is_empty());
+
+        let mut retracted = retraction_event("@alice:localhost", "DEV", t2);
+        retracted["event_id"] = json!("$retract:localhost");
+        Mock::given(method("GET"))
+            .and(path_regex(r"^/_matrix/client/v3/rooms/[^/]+/state$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!([retracted])),
+            )
+            .mount(server.server())
+            .await;
+
+        let after_leave = read_session(&room, now, true).await;
+        assert!(after_leave.members.is_empty());
+        assert_eq!(
+            after_leave.retractions.get(&(
+                "@alice:localhost".to_owned(),
+                "_@alice:localhost_DEV_m.call".to_owned(),
+            )),
+            Some(&t2)
+        );
+        assert!(table
+            .sync_members_with_retractions(
+                1,
+                room_id.as_str(),
+                media_key_bindings_for_session(room_id.as_str(), &after_leave),
+                &after_leave.retractions,
+                media_key_snapshot_authoritative(after_leave.source),
+                now,
+            )
+            .is_empty());
+
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room_id.as_str(), None, "DEV", 0),
+                olm_origin("@alice:localhost", "DEV", true),
+                now + 100,
+            ),
+            MediaKeyAdmission::Quarantine
+        ));
+
+        let mut stale_refresh =
+            membership_event("@alice:localhost", "DEV", t1, 300_000);
+        stale_refresh["event_id"] = json!("$m1:localhost");
+        let mut response2 = v5::Response::new("pos-2".to_owned());
+        let mut entry2 = v5::response::Room::default();
+        entry2.timeline = vec![raw_timeline(&stale_refresh)];
+        response2.rooms.insert(room_id.to_owned(), entry2);
+        client
+            .process_sliding_sync_test_helper(
+                &response2,
+                &RequestedRequiredStates::default(),
+            )
+            .await
+            .expect("refresh sync processed");
+
+        let from_stale_store = read_session(&room, now, false).await;
+        assert_eq!(from_stale_store.source, "store");
+        assert_eq!(from_stale_store.members.len(), 1);
+        assert_eq!(from_stale_store.members[0].origin_server_ts, t1);
+        assert!(table
+            .sync_members_with_retractions(
+                1,
+                room_id.as_str(),
+                media_key_bindings_for_session(
+                    room_id.as_str(),
+                    &from_stale_store,
+                ),
+                &from_stale_store.retractions,
+                media_key_snapshot_authoritative(from_stale_store.source),
+                now + 200,
+            )
+            .is_empty());
+        assert_eq!(table.departed.len(), 1);
+        assert_eq!(table.quarantined_len(now + 200), 1);
+
+        let mut genuine_rejoin =
+            membership_event("@alice:localhost", "DEV", t3, 300_000);
+        genuine_rejoin["event_id"] = json!("$m3:localhost");
+        let mut response3 = v5::Response::new("pos-3".to_owned());
+        let mut entry3 = v5::response::Room::default();
+        entry3.timeline = vec![raw_timeline(&genuine_rejoin)];
+        response3.rooms.insert(room_id.to_owned(), entry3);
+        client
+            .process_sliding_sync_test_helper(
+                &response3,
+                &RequestedRequiredStates::default(),
+            )
+            .await
+            .expect("rejoin sync processed");
+
+        let after_rejoin = read_session(&room, now, false).await;
+        assert_eq!(after_rejoin.source, "store");
+        assert_eq!(after_rejoin.members.len(), 1);
+        assert_eq!(after_rejoin.members[0].origin_server_ts, t3);
+        let admitted = table.sync_members_with_retractions(
+            1,
+            room_id.as_str(),
+            media_key_bindings_for_session(room_id.as_str(), &after_rejoin),
+            &after_rejoin.retractions,
+            media_key_snapshot_authoritative(after_rejoin.source),
+            now + 300,
+        );
+        assert_eq!(admitted.len(), 1);
+        assert_eq!(admitted[0].sender, "@alice:localhost");
+        assert!(table.departed.is_empty());
+    }
+
+    #[test]
+    fn media_key_rejoin_duplicate_leave_member_preserves_tombstone_and_refreshes_expiry() {
+        let mut table = MediaKeyAdmissionTable::default();
+        let room = "!r:x";
+        let old = MediaKeyBindingMember {
+            origin_server_ts: 1_000,
+            ..bound_media_member(room, "@a:x", "DEV", Some("@a:x:DEV"))
+        };
+        let new = MediaKeyBindingMember {
+            origin_server_ts: 60_000,
+            ..old.clone()
+        };
+        let origin = olm_origin("@a:x", "DEV", true);
+
+        table.sync_members(1, room, vec![old.clone()], true, 1_000);
+        table.leave_member(1, room, "@a:x", "DEV", MediaKeyLane::Legacy, 2_000);
+        table.leave_member(1, room, "@a:x", "DEV", MediaKeyLane::Legacy, 50_000);
+
+        let dep_key = (
+            room.to_owned(),
+            "@a:x".to_owned(),
+            "DEV".to_owned(),
+            MediaKeyLane::Legacy,
+        );
+        let tombstone = table
+            .departed
+            .get(&dep_key)
+            .expect("tombstone must remain after duplicate leave");
+        assert_eq!(tombstone.member_id.as_deref(), Some("@a:x:DEV"));
+        assert_eq!(tombstone.origin_server_ts, Some(1_000));
+        assert_eq!(tombstone.left_at, 50_000);
+
+        let past_first_expiry = 2_000 + MEDIA_KEY_QUARANTINE_MS + 1;
+        assert!(table
+            .sync_members(1, room, vec![old], true, past_first_expiry)
+            .is_empty());
+        assert!(table.departed.contains_key(&dep_key));
+
+        assert!(table
+            .sync_members(1, room, vec![new], true, past_first_expiry + 100)
+            .is_empty());
+        assert!(!table.departed.contains_key(&dep_key));
+        assert!(matches!(
+            table.admit(
+                1,
+                legacy_media_key(room, None, "DEV", 0),
+                origin,
+                past_first_expiry + 200,
+            ),
+            MediaKeyAdmission::Install(_)
+        ));
+
+        let mut stable = MediaKeyAdmissionTable::default();
+        let old_s = MediaKeyBindingMember {
+            origin_server_ts: 1_000,
+            ..bound_stable_member(room, "@b:x", "STA", "member-1")
+        };
+        let new_s = MediaKeyBindingMember {
+            origin_server_ts: 60_000,
+            ..bound_stable_member(room, "@b:x", "STA", "member-2")
+        };
+        let stable_origin = olm_origin("@b:x", "STA", true);
+        stable.sync_members(1, room, vec![old_s], true, 1_000);
+        stable.leave_member(1, room, "@b:x", "STA", MediaKeyLane::Stable, 2_000);
+        stable.leave_member(1, room, "@b:x", "STA", MediaKeyLane::Stable, 50_000);
+
+        assert!(matches!(
+            stable.admit(
+                1,
+                stable_media_key(room, "member-1", 0),
+                stable_origin.clone(),
+                50_100,
+            ),
+            MediaKeyAdmission::Reject("member has left")
+        ));
+        assert!(matches!(
+            stable.admit(
+                1,
+                stable_media_key(room, "member-2", 0),
+                stable_origin,
+                50_200,
+            ),
+            MediaKeyAdmission::Quarantine
+        ));
+        let admitted = stable.sync_members(1, room, vec![new_s], true, 51_000);
+        assert_eq!(admitted.len(), 1);
+        assert_eq!(admitted[0].envelope.member_id(), Some("member-2"));
     }
 
     #[test]
@@ -10729,6 +11606,7 @@ mod tests {
             display_name: String::new(),
             avatar_mxc: String::new(),
             event_id: String::new(),
+            state_key: String::new(),
             protocol: RtcProtocol::Legacy3401,
             member_instance: format!("{user}:{device}"),
             authenticated_device: None,
