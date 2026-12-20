@@ -113,48 +113,46 @@ queue disabled; re-enabling in {} ms (attempt {})",
 /// A reaction the room refuses can never succeed, and while wedged it blocks
 /// every later request in its room; text and attachments are never dropped here.
 pub(crate) async fn discard_wedged_reactions(client: &Client) -> usize {
-    use matrix_sdk::send_queue::LocalEchoContent;
-    use matrix_sdk_base::store::QueuedRequestKind;
+    use matrix_sdk::send_queue::{LocalEchoContent, SendAbortOutcome};
     let Ok(rooms) = client.state_store().load_rooms_with_unsent_requests().await else {
         return 0;
     };
     let mut discarded = 0;
     for room_id in rooms {
         let Some(room) = client.get_room(&room_id) else { continue };
-        let Ok(requests) = client.state_store().load_send_queue_requests(&room_id).await else {
-            continue;
-        };
         let Ok((echoes, _updates)) = room.send_queue().subscribe().await else { continue };
-        for request in requests {
-            let QueuedRequestKind::Event { content, .. } = &request.kind else { continue };
-            let (_raw, event_type) = content.clone().into_raw();
-            if request.error.is_none() || event_type != "m.reaction" {
+        for echo in echoes {
+            let LocalEchoContent::Event { serialized_event, send_handle, send_error, .. } =
+                echo.content
+            else {
+                continue;
+            };
+            if !is_refused(send_error.as_ref()) {
                 continue;
             }
-            let handle = echoes.iter().find_map(|echo| match &echo.content {
-                LocalEchoContent::Event { send_handle, .. }
-                    if echo.transaction_id == request.transaction_id =>
-                {
-                    Some(send_handle.clone())
-                }
-                _ => None,
-            });
-            if let Some(handle) = handle {
-                if matches!(
-                    handle.abort_if_unsent().await,
-                    Ok(matrix_sdk::send_queue::SendAbortOutcome::RemovedQueued)
-                ) {
-                    discarded += 1;
-                    eprintln!(
-                        "lightning.send_queue: room={} discarded a refused reaction that \
+            let (_raw, event_type) = serialized_event.into_raw();
+            if event_type != "m.reaction" {
+                continue;
+            }
+            if matches!(send_handle.abort_if_unsent().await, Ok(SendAbortOutcome::RemovedQueued))
+            {
+                discarded += 1;
+                eprintln!(
+                    "lightning.send_queue: room={} discarded a refused reaction that \
 blocked the room's queue",
-                        redact(room_id.as_str())
-                    );
-                }
+                    redact(room_id.as_str())
+                );
             }
         }
     }
     discarded
+}
+
+/// Only a server refusal is permanent: an expired token is retried after the
+/// refresh, and the E2EE wedges succeed once the user resolves them.
+fn is_refused(error: Option<&matrix_sdk::QueueWedgeError>) -> bool {
+    matches!(error, Some(matrix_sdk::QueueWedgeError::GenericApiError { msg })
+        if msg.contains("M_FORBIDDEN"))
 }
 
 pub(crate) enum QueuedSend {
@@ -1069,6 +1067,43 @@ mod tests {
             }
         }
         panic!("the text was not sent after the wedged reaction was discarded");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_reaction_wedged_by_an_expired_token_is_kept() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = server.sync_joined_room(&client, room_id!("!token:localhost")).await;
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_room_send()
+            .for_type(MessageLikeEventType::Reaction)
+            .respond_with_code_and_json(
+                401,
+                serde_json::json!({ "errcode": "M_UNKNOWN_TOKEN", "error": "expired" }),
+            )
+            .mount()
+            .await;
+        let queue = room.send_queue();
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        let reaction = ReactionEventContent::new(Annotation::new(
+            event_id!("$target").to_owned(),
+            "+".to_owned(),
+        ));
+        queue.send(reaction.into()).await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let mut wedged = false;
+        while let Ok(Ok(update)) = tokio::time::timeout_at(deadline, updates.recv()).await {
+            if matches!(update, RoomSendQueueUpdate::SendError { is_recoverable: false, .. }) {
+                wedged = true;
+                break;
+            }
+        }
+        assert!(wedged, "the reaction never wedged on the rejected token");
+
+        assert_eq!(discard_wedged_reactions(&client).await, 0);
+        let (echoes, _) = queue.subscribe().await.unwrap();
+        assert_eq!(echoes.len(), 1, "the reaction must stay queued for the token refresh");
     }
 
     #[tokio::test(flavor = "multi_thread")]
