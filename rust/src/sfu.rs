@@ -2019,7 +2019,13 @@ pub(crate) fn send_command(bridge: &RustClient, command: SfuCommand) {
 }
 
 pub(crate) fn disconnect(bridge: &RustClient) {
-    crate::rtc::clear_rtc_call(&bridge.rtc_call);
+    if let Some(call) = crate::rtc::clear_rtc_call(&bridge.rtc_call) {
+        crate::rtc::clear_room_media_key_admission(
+            bridge.bridge_id,
+            bridge.timelines.lifecycle(),
+            &call.room_id,
+        );
+    }
     bridge.sfu_generation.fetch_add(1, Ordering::SeqCst);
     let sessions = bridge.sfu.take_sessions();
     for (_, session) in sessions {
