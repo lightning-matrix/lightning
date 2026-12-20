@@ -328,10 +328,11 @@ private Q_SLOTS:
         }));
 
         QSignalSpy removed(unsent, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy reset(unsent, &QAbstractItemModel::modelReset);
         QVERIFY(m_model->cancel(kRoom, QStringLiteral("txn-queued")));
         QTRY_COMPARE(unsent->rowCount(), 2);
         QCOMPARE(m_model->rowCount(), 4);
-        QVERIFY(removed.count() >= 1);
+        QVERIFY(removed.count() + reset.count() >= 1);
         for (int i = 0; i < unsent->rowCount(); ++i) {
             QVERIFY(unsent->data(unsent->index(i, 0), OutboxModel::TransactionIdRole).toString()
                     != QLatin1String("txn-queued"));

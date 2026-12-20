@@ -606,8 +606,12 @@ private Q_SLOTS:
         const QString block = src.mid(edit, more - edit);
         QVERIFY2(block.contains(QStringLiteral("canEditEvent(")),
                  "Edit must use the same gate as the context menu's Edit");
-        QVERIFY2(block.contains(QStringLiteral("pane.composer.beginEdit(")),
+        QVERIFY2(block.contains(QStringLiteral("root.beginEditOf(")),
                  "Edit must start the composer's edit, not a menu");
+        const int helper = src.indexOf(QStringLiteral("function beginEditOf("));
+        QVERIFY2(helper > 0, "beginEditOf is missing");
+        QVERIFY2(src.mid(helper, 200).contains(QStringLiteral("pane.composer")),
+                 "beginEditOf must route to the composer's edit");
     }
 
     void thePopoutCanFillItselfWithTheShare()
