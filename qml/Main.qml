@@ -883,7 +883,7 @@ ApplicationWindow {
         target: app.media
         function onNoticeReported(message) { infoToast.show(message) }
     }
-    Rectangle {
+    header: Rectangle {
         id: softwareRendererNotice
         objectName: "softwareRendererNotice"
         visible: !!app && app.softwareRendererNoticeVisible === true
@@ -891,26 +891,21 @@ ApplicationWindow {
         readonly property string noticeContext:
             !!app && typeof app.softwareRendererNoticeContext === "string"
                 ? app.softwareRendererNoticeContext : "generic"
-        parent: Overlay.overlay
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: AppTheme.spacing16
-        z: 1000
-        radius: AppTheme.radiusLg
         color: AppTheme.stormPanel
         border.color: AppTheme.stormBorder
         border.width: 1
-        width: Math.min(parent.width - AppTheme.spacing16 * 2, 560)
-        height: noticeColumn.implicitHeight + AppTheme.spacing16 * 2
-        ColumnLayout {
-            id: noticeColumn
+        implicitHeight: visible ? noticeRow.implicitHeight + AppTheme.spacing8 * 2 : 0
+        RowLayout {
+            id: noticeRow
             anchors.fill: parent
-            anchors.margins: AppTheme.spacing16
+            anchors.margins: AppTheme.spacing8
+            anchors.leftMargin: AppTheme.spacing16
+            anchors.rightMargin: AppTheme.spacing16
             spacing: AppTheme.spacing8
             Label {
                 objectName: "softwareRendererNoticeText"
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
+                wrapMode: Text.Wrap
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
                 text: {
@@ -926,26 +921,21 @@ ApplicationWindow {
                     }
                 }
             }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing8
-                Item { Layout.fillWidth: true }
-                AppButton {
-                    storm: true
-                    objectName: "softwareRendererNoticeHelpButton"
-                    visible: softwareRendererNotice.noticeContext === "appimage-nixos"
-                    text: qsTr("How to fix")
-                    onClicked: {
-                        app.media.openWebUrl("https://github.com/lightning-matrix/lightning/blob/main/docs/install.md#nixos-appimage-and-gpu-acceleration")
-                    }
+            AppButton {
+                storm: true
+                objectName: "softwareRendererNoticeHelpButton"
+                visible: softwareRendererNotice.noticeContext === "appimage-nixos"
+                text: qsTr("How to fix")
+                onClicked: {
+                    app.media.openWebUrl("https://github.com/lightning-matrix/lightning/blob/main/docs/install.md#nixos-appimage-and-gpu-acceleration")
                 }
-                AppButton {
-                    storm: true
-                    kind: "primary"
-                    objectName: "softwareRendererNoticeDismissButton"
-                    text: qsTr("Dismiss")
-                    onClicked: app.dismissSoftwareRendererNotice()
-                }
+            }
+            AppButton {
+                storm: true
+                kind: "primary"
+                objectName: "softwareRendererNoticeDismissButton"
+                text: qsTr("Dismiss")
+                onClicked: app.dismissSoftwareRendererNotice()
             }
         }
     }

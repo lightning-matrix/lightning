@@ -1191,7 +1191,28 @@ Dialog {
                     objectName: "fileChooserFilter"
                     storm: true
                     visible: root.filters.length > 0 && !root.pickingFolder
-                    Layout.preferredWidth: 220
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    implicitWidth: {
+                        void filterMetrics.font
+                        void filterMenuMetrics.font
+                        const widths = root.filters.map(filter => Math.max(
+                            filterMetrics.advanceWidth(filter.label),
+                            filterMenuMetrics.advanceWidth(filter.label)))
+                        const label = contentItem
+                        return Math.ceil(Math.max(0, ...widths)) + leftPadding + rightPadding
+                            + (label ? label.leftPadding + label.rightPadding : 0)
+                    }
+                    FontMetrics {
+                        id: filterMetrics
+                        font: filterBox.font
+                    }
+                    FontMetrics {
+                        id: filterMenuMetrics
+                        font.family: AppTheme.menuFont
+                        font.pixelSize: AppTheme.textBody
+                        font.weight: AppTheme.weightStrong
+                    }
                     model: root.filters.map(function(f) { return f.label })
                     Accessible.name: qsTr("File type")
                     onActivated: (index) => root.chooseFilter(index)

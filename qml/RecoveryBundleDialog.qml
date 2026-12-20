@@ -13,8 +13,9 @@ AppDialog {
                             : implicitHeight)
     title: root.mode === "export" ? qsTr("Back up this account")
                                   : qsTr("Restore recovery bundle")
-    standardButtons: root.mode === "export" && !(root.bundle && root.bundle.busy)
-                     ? Dialog.Close : Dialog.NoButton
+    standardButtons: (root.mode === "export" ? root.bundle && root.bundle.busy
+                                              : root.restore && root.restore.busy)
+                     ? Dialog.NoButton : Dialog.Close
 
     property string mode: "export"
     property var bundle: (typeof app !== "undefined" && app && app.recoveryBundleExport)

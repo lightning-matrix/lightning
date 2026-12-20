@@ -531,7 +531,7 @@ Dialog {
                                 id: answerRow
                                 anchors.fill: parent
                                 anchors.margins: AppTheme.spacing4
-                                spacing: AppTheme.spacing8
+                                spacing: root.dateMode ? AppTheme.spacing4 : AppTheme.spacing8
                                 AppTextField {
                                     id: answerFieldItem
                                     storm: true
@@ -554,7 +554,14 @@ Dialog {
                                     visible: root.dateMode
                                     objectName: "pollDateField"
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: Math.ceil(datePlaceholder.advanceWidth)
+                                                           + leftPadding + rightPadding
                                     placeholderText: qsTr("YYYY-MM-DD")
+                                    TextMetrics {
+                                        id: datePlaceholder
+                                        font: dateFieldItem.font
+                                        text: dateFieldItem.placeholderText
+                                    }
                                     text: model.dateText || ""
                                     Accessible.name: qsTr("Date option %1").arg(index + 1)
                                     onTextEdited: {
@@ -569,8 +576,16 @@ Dialog {
                                     storm: true
                                     visible: root.dateMode
                                     objectName: "pollTimeField"
-                                    Layout.preferredWidth: 66
+                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: implicitWidth
+                                    implicitWidth: Math.ceil(timePlaceholder.advanceWidth)
+                                                   + leftPadding + rightPadding
                                     placeholderText: qsTr("HH:mm")
+                                    TextMetrics {
+                                        id: timePlaceholder
+                                        font: timeFieldItem.font
+                                        text: timeFieldItem.placeholderText
+                                    }
                                     text: model.timeText || ""
                                     Accessible.name: qsTr("Start time for option %1")
                                                     .arg(index + 1)
@@ -582,10 +597,27 @@ Dialog {
                                     onAccepted: root.acceptOption(index)
                                 }
                                 AppComboBox {
+                                    id: durationField
                                     storm: true
                                     visible: root.dateMode
                                     objectName: "pollDurationField"
-                                    Layout.preferredWidth: 82
+                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: implicitWidth
+                                    leftPadding: AppTheme.spacing4
+                                    rightPadding: AppTheme.spacing4
+                                    implicitWidth: {
+                                        void durationMetrics.font
+                                        const widths = root.durationValues.map(value =>
+                                            durationMetrics.advanceWidth(String(value)))
+                                        const label = contentItem
+                                        return Math.ceil(Math.max(...widths))
+                                            + leftPadding + rightPadding
+                                            + (label ? label.leftPadding + label.rightPadding : 0)
+                                    }
+                                    FontMetrics {
+                                        id: durationMetrics
+                                        font: durationField.font
+                                    }
                                     model: root.durationValues
                                     currentIndex: answerDelegate.initialDuration
                                     Accessible.name: qsTr("Duration for option %1, minutes")
