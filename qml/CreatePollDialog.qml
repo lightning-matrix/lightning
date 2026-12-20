@@ -515,6 +515,7 @@ Dialog {
                         model: root.answerModel
                         delegate: Rectangle {
                             id: answerDelegate
+                            readonly property int rowIndex: index
                             readonly property alias answerField: answerFieldItem
                             readonly property alias dateField: dateFieldItem
                             readonly property alias timeField: timeFieldItem
@@ -624,7 +625,7 @@ Dialog {
                                                     .arg(index + 1)
                                     onActivated: {
                                         root.answerModel.setProperty(
-                                            index, "durationIndex", currentIndex)
+                                            answerDelegate.rowIndex, "durationIndex", currentIndex)
                                         root.bumpAnswerRevision()
                                     }
                                 }

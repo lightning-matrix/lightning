@@ -821,6 +821,27 @@ private Q_SLOTS:
         teardown();
     }
 
+    void choosingADurationUpdatesThatOptionRow()
+    {
+        setup();
+        eval(QStringLiteral("dateMode = true; bumpAnswerRevision()"));
+        settle();
+        const QVariant set = eval(QStringLiteral(
+            "(function() {"
+            "  function find(item) {"
+            "    if (item.objectName === 'pollDurationField') return item;"
+            "    for (var i = 0; i < item.children.length; ++i) {"
+            "      var f = find(item.children[i]); if (f) return f; }"
+            "    return null; }"
+            "  var box = find(answerRepeater.itemAt(1));"
+            "  if (!box) return false;"
+            "  box.currentIndex = 8; box.activated(8); return true; })()"));
+        QVERIFY2(set.toBool(), "fixture: the second row has a duration field");
+        QCOMPARE(eval(QStringLiteral("answerModel.get(1).durationIndex")).toInt(), 8);
+        QVERIFY(eval(QStringLiteral("answerModel.get(0).durationIndex")).toInt() != 8);
+        teardown();
+    }
+
     void aDatePollSendsItsIdsAndAppendsTheCloseTime()
     {
         setup();
