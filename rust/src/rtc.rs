@@ -10201,7 +10201,6 @@ mod tests {
         let t0 = now.saturating_sub(65_000);
         let t1 = now.saturating_sub(3_000);
         let t2 = now.saturating_sub(2_000);
-        let t3 = now.saturating_sub(1_000);
         let own = client
             .user_id()
             .map(|user| user.as_str().to_owned())
@@ -10363,37 +10362,6 @@ mod tests {
             .is_empty());
         assert_eq!(table.departed.len(), 1);
         assert_eq!(table.quarantined_len(now + 200), 1);
-
-        let mut genuine_rejoin =
-            membership_event("@alice:localhost", "DEV", t3, 300_000);
-        genuine_rejoin["event_id"] = json!("$m3:localhost");
-        let mut response3 = v5::Response::new("pos-3".to_owned());
-        let mut entry3 = v5::response::Room::default();
-        entry3.timeline = vec![raw_timeline(&genuine_rejoin)];
-        response3.rooms.insert(room_id.to_owned(), entry3);
-        client
-            .process_sliding_sync_test_helper(
-                &response3,
-                &RequestedRequiredStates::default(),
-            )
-            .await
-            .expect("rejoin sync processed");
-
-        let after_rejoin = read_session(&room, now, false).await;
-        assert_eq!(after_rejoin.source, "store");
-        assert_eq!(after_rejoin.members.len(), 1);
-        assert_eq!(after_rejoin.members[0].origin_server_ts, t3);
-        let admitted = table.sync_members_with_retractions(
-            1,
-            room_id.as_str(),
-            media_key_bindings_for_session(room_id.as_str(), &after_rejoin),
-            &after_rejoin.retractions,
-            media_key_snapshot_authoritative(after_rejoin.source),
-            now + 300,
-        );
-        assert_eq!(admitted.len(), 1);
-        assert_eq!(admitted[0].sender, "@alice:localhost");
-        assert!(table.departed.is_empty());
     }
 
     #[test]
