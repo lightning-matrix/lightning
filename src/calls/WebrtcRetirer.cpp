@@ -112,13 +112,19 @@ struct StopJob {
     GstElement *pipeline = nullptr;
     GstElement *webrtc = nullptr;
     std::shared_ptr<RetireStats> stats;
+    bool inQuitDrain = false;
 };
 
 void stopNow(StopJob *job)
 {
     if (gatheringState(job->webrtc) == GST_WEBRTC_ICE_GATHERING_STATE_GATHERING)
         job->stats->whileGathering.fetch_add(1);
-    gst_element_set_state(job->webrtc, GST_STATE_NULL);
+    qCInfo(lcRetire) << "call teardown peer=" << GST_ELEMENT_NAME(job->webrtc)
+                     << "step=webrtcbin set_state(NULL)"
+                     << "thread=" << (job->inQuitDrain ? "quit drain" : "worker");
+    const auto result = gst_element_set_state(job->webrtc, GST_STATE_NULL);
+    qCInfo(lcRetire) << "call teardown peer=" << GST_ELEMENT_NAME(job->webrtc)
+                     << "step=webrtcbin NULL returned result=" << int(result);
     gst_object_unref(job->webrtc);
     job->webrtc = nullptr;
     if (job->pipeline) {
@@ -212,6 +218,8 @@ void Retirer::retire(GstElement *pipeline, GstElement *webrtc)
                             << kCallbackWaitMs << "ms";
     }
     if (pipeline) {
+        qCInfo(lcRetire) << "call teardown peer=" << GST_ELEMENT_NAME(webrtc)
+                         << "step=lock webrtcbin state";
         gst_element_set_locked_state(webrtc, TRUE);
         // webrtcbin blocks each sink pad until its transceiver negotiates, so
         // an unanswered offer leaves our send chain's streaming thread parked
@@ -219,8 +227,14 @@ void Retirer::retire(GstElement *pipeline, GstElement *webrtc)
         // for those locks, and webrtcbin, which is not changing state, would
         // never release them: flush its sink pads first. (Measured: both call
         // suites hung here.)
+        qCInfo(lcRetire) << "call teardown peer=" << GST_ELEMENT_NAME(webrtc)
+                         << "step=flush webrtcbin sink pads";
         flushSinkPads(webrtc);
-        gst_element_set_state(pipeline, GST_STATE_NULL);
+        qCInfo(lcRetire) << "call teardown peer=" << GST_ELEMENT_NAME(webrtc)
+                         << "step=pipeline set_state(NULL)";
+        const auto result = gst_element_set_state(pipeline, GST_STATE_NULL);
+        qCInfo(lcRetire) << "call teardown peer=" << GST_ELEMENT_NAME(webrtc)
+                         << "step=pipeline NULL returned result=" << int(result);
     }
     Entry entry;
     entry.pipeline = pipeline;
@@ -281,6 +295,7 @@ void Retirer::finish(Entry &entry, bool expired, bool async)
     if (async) {
         gst_element_call_async(job->webrtc, runStopJob, job, stopJobFree);
     } else {
+        job->inQuitDrain = true;
         stopNow(job);
         stopJobFree(job);
     }

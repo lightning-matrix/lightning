@@ -49,6 +49,7 @@
 #include <future>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -84,6 +85,57 @@
 #endif
 #define GST_USE_UNSTABLE_API
 #include <gst/webrtc/webrtc.h>
+
+namespace lightning::calls {
+class SfuTeardownDiagnostics
+{
+public:
+    struct Step {
+        const char *branch;
+        int applicationIndex;
+        std::atomic<const char *> stage;
+    };
+
+    std::shared_ptr<Step> begin(const char *branch, const char *stage,
+                                int applicationIndex = -1)
+    {
+        auto step = std::make_shared<Step>();
+        step->branch = branch;
+        step->applicationIndex = applicationIndex;
+        step->stage.store(stage);
+        QMutexLocker lock(&m_mutex);
+        std::erase_if(m_pending, [](const auto &entry) { return entry.expired(); });
+        m_pending.emplace_back(step);
+        return step;
+    }
+
+    QStringList outstanding()
+    {
+        QMutexLocker lock(&m_mutex);
+        QStringList result;
+        for (const auto &entry : m_pending) {
+            if (const auto step = entry.lock()) {
+                if (result.size() == 16) {
+                    result.append(QStringLiteral("additional steps omitted"));
+                    break;
+                }
+                QString line = QStringLiteral("branch=%1 step=%2")
+                                   .arg(QLatin1String(step->branch),
+                                        QLatin1String(step->stage.load()));
+                if (step->applicationIndex >= 0)
+                    line += QStringLiteral(" applicationIndex=%1")
+                                .arg(step->applicationIndex);
+                result.append(line);
+            }
+        }
+        return result;
+    }
+
+private:
+    QMutex m_mutex;
+    std::vector<std::weak_ptr<Step>> m_pending;
+};
+}
 
 namespace {
 // The high generation half identifies the engine, so two connections' taps
@@ -123,6 +175,7 @@ void noteCaptureFormatFailure(GObject *bin)
 const QLatin1String kShareBackupSuffix("-vp8");
 
 Q_LOGGING_CATEGORY(lcSfuMedia, "lightning.calls.sfu")
+using TeardownStep = lightning::calls::SfuTeardownDiagnostics::Step;
 
 // GStreamer calls back on its own threads, so a marshalled lambda must never
 // run against a destroyed engine. The queued invocation uses the engine as
@@ -1357,6 +1410,8 @@ SfuMediaEngine::SfuMediaEngine(QObject *parent)
     : QObject(parent)
     , m_captionGenerationBase(g_captionConnectionEpoch.fetch_add(1) << 32)
     , m_sendCryptor(std::make_unique<CallFrameCryptor>())
+    , m_teardownDiagnostics(
+          std::make_unique<lightning::calls::SfuTeardownDiagnostics>())
 {
     m_echoReference = std::make_shared<calls::noise::EchoReference>();
     m_shareKeepAliveTimer.setInterval(200);
@@ -1451,38 +1506,58 @@ void SfuMediaEngine::teardown(bool endOfCall)
         m_captionPublications.clear();
     }
     for (const QString &cid : m_asyncStarts.keys())
-        detachPendingStart(cid, m_publishedBins.value(cid, nullptr),
-true);
+        detachPendingStart(cid, m_publishedBins.value(cid, nullptr), true,
+                           publishBranchName(cid));
     m_asyncStarts.clear();
     // A lowered bin finishes its frame at the lowest priority, so the
     // pipeline's NULL would join it on this thread for as long as a game
     // keeps the CPU. It stops off this thread, possibly after this engine is
     // gone, so its gate closes first.
-    for (GstElement *bin : std::as_const(m_publishedBins)) {
+    for (auto it = m_publishedBins.cbegin(); it != m_publishedBins.cend(); ++it) {
+        GstElement *bin = it.value();
         if (!m_publisher.pipeline
             || GST_OBJECT_PARENT(bin) != GST_OBJECT(m_publisher.pipeline)
             || !g_object_get_data(G_OBJECT(bin), kLowPriorityKey))
             continue;
+        const char *branch = publishBranchName(it.key());
+        qCInfo(lcSfuMedia) << "call teardown branch=" << branch
+                           << "step=close probe gate";
         closeProbeGate(bin);
+        qCInfo(lcSfuMedia) << "call teardown branch=" << branch << "step=detach";
         gst_object_ref(bin);
-        gst_bin_remove(GST_BIN(m_publisher.pipeline), bin);
+        const bool detached = gst_bin_remove(GST_BIN(m_publisher.pipeline), bin);
+        qCInfo(lcSfuMedia) << "call teardown branch=" << branch
+                           << "step=detach returned success=" << detached;
+        auto step = m_teardownDiagnostics->begin(branch, "queued for NULL");
         m_pendingTeardowns->fetch_add(1);
-        auto *pending = new std::shared_ptr<std::atomic<int>>(m_pendingTeardowns);
+        struct Stop {
+            std::shared_ptr<std::atomic<int>> pending;
+            std::shared_ptr<TeardownStep> step;
+        };
+        auto *stop = new Stop{m_pendingTeardowns, std::move(step)};
         gst_element_call_async(
             bin,
             [](GstElement *element, gpointer data) {
-                gst_element_set_state(element, GST_STATE_NULL);
-                (*static_cast<std::shared_ptr<std::atomic<int>> *>(data))
-                    ->fetch_sub(1);
+                auto *job = static_cast<Stop *>(data);
+                job->step->stage.store("set_state(NULL)");
+                qCInfo(lcSfuMedia) << "call teardown branch=" << job->step->branch
+                                   << "step=set_state(NULL)";
+                const auto result = gst_element_set_state(element, GST_STATE_NULL);
+                qCInfo(lcSfuMedia) << "call teardown branch=" << job->step->branch
+                                   << "step=NULL returned result=" << int(result);
+                job->step.reset();
+                job->pending->fetch_sub(1);
             },
-            pending,
-            [](gpointer data) {
-                delete static_cast<std::shared_ptr<std::atomic<int>> *>(data);
-            });
+            stop,
+            [](gpointer data) { delete static_cast<Stop *>(data); });
         gst_object_unref(bin);
     }
     m_publishedBins.clear();
     m_shareBackups.clear();
+    if (!m_screenVideoCids.isEmpty()) {
+        qCInfo(lcSfuMedia) << "call teardown branch=screen share video"
+                           << "step=release keep-alive buffers";
+    }
     m_screenVideoCids.clear();
     m_shareKeepAliveTimer.stop();
     for (auto it = m_publishWatch.cbegin(); it != m_publishWatch.cend(); ++it)
@@ -1508,6 +1583,11 @@ true);
     {
         QMutexLocker lock(&m_recvHealthMutex);
         m_recvHealth.clear();
+    }
+    if (!m_shareAudioAnyCid.isEmpty()) {
+        qCInfo(lcSfuMedia) << "call teardown branch=share audio"
+                           << "step=close capture scan; pipeline owns capture stop"
+                           << "perApplication=" << m_shareAudioPerApplication;
     }
     resetShareAudioState();
     destroyPeer(m_publisher);
@@ -1566,6 +1646,20 @@ true);
         m_keyArrivals.clear();
     }
     Q_EMIT connectionStateChanged(QStringLiteral("closed"));
+}
+
+const char *SfuMediaEngine::publishBranchName(const QString &cid) const
+{
+    if (m_screenVideoCids.contains(cid))
+        return cid.endsWith(kShareBackupSuffix) ? "screen share VP8 backup"
+                                               : "screen share video";
+    if (cid == m_shareAudioAnyCid)
+        return "share audio";
+    if (cid == m_micCid)
+        return "microphone";
+    if (m_cameraPublishCids.contains(cid))
+        return "camera";
+    return "publish bin";
 }
 
 namespace {
@@ -1947,6 +2041,11 @@ GstBusSyncReply onBusMessage(GstBus *, GstMessage *message, void *userData)
 
 void SfuMediaEngine::destroyPeer(Peer &peer)
 {
+    if (peer.pipeline || peer.webrtc) {
+        qCInfo(lcSfuMedia) << "call teardown branch="
+                           << (&peer == &m_publisher ? "publisher" : "subscriber")
+                           << "step=disconnect callbacks";
+    }
     if (peer.webrtc)
         g_signal_handlers_disconnect_by_data(peer.webrtc, this);
     if (peer.pipeline) {
@@ -3337,15 +3436,18 @@ struct BranchStart {
     bool failForTest = false;
     std::shared_ptr<std::atomic<bool>> shareAlive;
     std::shared_ptr<std::atomic<int>> outstanding;
+    std::shared_ptr<TeardownStep> step;
 };
 
 void branchStartFree(gpointer data)
 {
     auto *ctx = static_cast<BranchStart *>(data);
+    ctx->step->stage.store("release branch-start references");
     if (ctx->mixer)
         gst_object_unref(ctx->mixer);
     if (ctx->shareBin)
         gst_object_unref(ctx->shareBin);
+    ctx->step.reset();
     if (ctx->outstanding)
         ctx->outstanding->fetch_sub(1);
     delete ctx;
@@ -3360,16 +3462,19 @@ void branchStartFree(gpointer data)
 void branchStartAsync(GstElement *branch, gpointer data)
 {
     auto *ctx = static_cast<BranchStart *>(data);
+    ctx->step->stage.store("start capture");
     if (ctx->delayMsForTest > 0)
         std::this_thread::sleep_for(std::chrono::milliseconds(ctx->delayMsForTest));
     bool ok = false;
     if (ctx->shareAlive && ctx->shareAlive->load())
         ok = !ctx->failForTest && gst_element_sync_state_with_parent(branch);
     if (ok && ctx->shareAlive && !ctx->shareAlive->load()) {
+        ctx->step->stage.store("stop late capture start");
         gst_element_set_state(branch, GST_STATE_NULL);
         ok = false;
     }
     if (!ok) {
+        ctx->step->stage.store("unlink failed capture");
         GstPad *src = gst_element_get_static_pad(branch, "src");
         GstPad *peer = src ? gst_pad_get_peer(src) : nullptr;
         if (src && peer)
@@ -3380,7 +3485,9 @@ void branchStartAsync(GstElement *branch, gpointer data)
         }
         if (src)
             gst_object_unref(src);
+        ctx->step->stage.store("stop failed capture");
         gst_element_set_state(branch, GST_STATE_NULL);
+        ctx->step->stage.store("remove failed capture");
         gst_bin_remove(GST_BIN(ctx->shareBin), branch);
     }
     SfuMediaEngine *engine = ctx->engine;
@@ -3494,6 +3601,8 @@ bool SfuMediaEngine::addShareAudioBranch(
     }
     ctx->shareAlive = m_shareAudioAlive;
     ctx->outstanding = m_pendingTeardowns;
+    ctx->step = m_teardownDiagnostics->begin("share audio application",
+                                             "queued to start", index);
     gst_element_call_async(branch, branchStartAsync, ctx, branchStartFree);
     return true;
 }
@@ -3591,15 +3700,18 @@ struct BranchTakeOut {
     GstElement *shareBin = nullptr;
     GstElement *mixer = nullptr;
     std::shared_ptr<std::atomic<int>> outstanding;
+    std::shared_ptr<TeardownStep> step;
 };
 
 void branchTakeOutFree(gpointer data)
 {
     auto *ctx = static_cast<BranchTakeOut *>(data);
+    ctx->step->stage.store("release branch-retirement references");
     if (ctx->mixer)
         gst_object_unref(ctx->mixer);
     if (ctx->shareBin)
         gst_object_unref(ctx->shareBin);
+    ctx->step.reset();
     if (ctx->outstanding)
         ctx->outstanding->fetch_sub(1);
     delete ctx;
@@ -3611,7 +3723,9 @@ void branchTakeOutFree(gpointer data)
 void branchTakeOutAsync(GstElement *branch, gpointer data)
 {
     auto *ctx = static_cast<BranchTakeOut *>(data);
+    ctx->step->stage.store("remove application bin");
     gst_bin_remove(GST_BIN(ctx->shareBin), branch);
+    ctx->step->stage.store("set_state(NULL)");
     gst_element_set_state(branch, GST_STATE_NULL);
 }
 
@@ -3619,6 +3733,7 @@ GstPadProbeReturn branchTakeOutProbe(GstPad *pad, GstPadProbeInfo *,
                                      gpointer data)
 {
     auto *ctx = static_cast<BranchTakeOut *>(data);
+    ctx->step->stage.store("unlink mixer pad");
     if (GstPad *peer = gst_pad_get_peer(pad)) {
         gst_pad_unlink(pad, peer);
         gst_element_release_request_pad(ctx->mixer, peer);
@@ -3629,6 +3744,7 @@ GstPadProbeReturn branchTakeOutProbe(GstPad *pad, GstPadProbeInfo *,
         branchTakeOutFree(ctx);
         return GST_PAD_PROBE_REMOVE;
     }
+    ctx->step->stage.store("queued to retire");
     gst_element_call_async(branch, branchTakeOutAsync, ctx, branchTakeOutFree);
     gst_object_unref(branch);
     return GST_PAD_PROBE_REMOVE;
@@ -3651,7 +3767,9 @@ void SfuMediaEngine::takeOutShareAudioBranch(GstElement *bin, GstElement *mixer,
     m_pendingTeardowns->fetch_add(1);
     auto *ctx = new BranchTakeOut{
         GST_ELEMENT(gst_object_ref(bin)), GST_ELEMENT(gst_object_ref(mixer)),
-        m_pendingTeardowns};
+        m_pendingTeardowns,
+        m_teardownDiagnostics->begin("share audio application",
+                                     "waiting for idle pad", index)};
     gst_pad_add_probe(src, GST_PAD_PROBE_TYPE_IDLE, branchTakeOutProbe, ctx,
                       nullptr);
     gst_object_unref(src);
@@ -7065,19 +7183,26 @@ struct AbandonedStart {
     int fd = -1;
     SfuMediaEngine *engine = nullptr;
     QString cid;
+    const char *branch = nullptr;
 };
 
 void finishAbandonedStart(GstElement *bin, gpointer data)
 {
-    GST_STATE_LOCK(bin);
-    gst_element_set_state(bin, GST_STATE_NULL);
-    GST_STATE_UNLOCK(bin);
     auto *ctx = static_cast<AbandonedStart *>(data);
-    if (ctx && ctx->fd > 0) {
+    qCInfo(lcSfuMedia) << "call teardown branch=" << ctx->branch
+                       << "step=wait for capture state lock";
+    GST_STATE_LOCK(bin);
+    qCInfo(lcSfuMedia) << "call teardown branch=" << ctx->branch
+                       << "step=set_state(NULL)";
+    const auto result = gst_element_set_state(bin, GST_STATE_NULL);
+    GST_STATE_UNLOCK(bin);
+    qCInfo(lcSfuMedia) << "call teardown branch=" << ctx->branch
+                       << "step=NULL returned result=" << int(result);
+    if (ctx->fd > 0) {
         ::close(ctx->fd);
         ctx->fd = -1;
     }
-    if (ctx && !ctx->cid.isEmpty()) {
+    if (!ctx->cid.isEmpty()) {
         SfuMediaEngine *engine = ctx->engine;
         const QString cid = ctx->cid;
         marshal(engine, [engine, cid] {
@@ -7093,7 +7218,7 @@ void abandonedStartFree(gpointer data)
 }
 
 bool SfuMediaEngine::detachPendingStart(const QString &cid, GstElement *bin,
-                                        bool force)
+                                        bool force, const char *branch)
 {
     const AsyncStart start = m_asyncStarts.take(cid);
     if (!start.gate)
@@ -7105,12 +7230,13 @@ bool SfuMediaEngine::detachPendingStart(const QString &cid, GstElement *bin,
     if (!bin || !m_publisher.pipeline
         || (!force && !start.pending->load()))
         return false;
+    qCInfo(lcSfuMedia) << "call teardown branch=" << branch << "step=detach";
     gst_object_ref(bin);
     const bool stateLocked = g_rec_mutex_trylock(GST_STATE_GET_LOCK(bin));
     gst_bin_remove(GST_BIN(m_publisher.pipeline), bin);
     if (stateLocked)
         GST_STATE_UNLOCK(bin);
-    auto *ctx = new AbandonedStart{m_publishedFds.take(cid), this, cid};
+    auto *ctx = new AbandonedStart{m_publishedFds.take(cid), this, cid, branch};
     if (ctx->fd == 0)
         ctx->fd = -1;
     gst_element_call_async(bin, finishAbandonedStart, ctx,
@@ -7141,11 +7267,13 @@ struct PublishTeardown {
     quint64 generation = 0;
     std::shared_ptr<std::atomic<int>> outstanding;
     std::shared_ptr<std::atomic<int>> publishOutstanding;
+    std::shared_ptr<TeardownStep> step;
 };
 
 struct ReceiveTeardown {
     GstElement *pipeline = nullptr;
     std::shared_ptr<std::atomic<int>> outstanding;
+    std::shared_ptr<TeardownStep> step;
 };
 
 struct RtpReclaim {
@@ -7166,8 +7294,10 @@ void rtpReclaimFree(gpointer data)
 void receiveTeardownFree(gpointer data)
 {
     auto *ctx = static_cast<ReceiveTeardown *>(data);
+    ctx->step->stage.store("release receive references");
     if (ctx->pipeline)
         gst_object_unref(ctx->pipeline);
+    ctx->step.reset();
     if (ctx->outstanding)
         ctx->outstanding->fetch_sub(1);
     delete ctx;
@@ -7179,8 +7309,11 @@ void receiveTeardownFree(gpointer data)
 void receiveTeardownAsync(GstElement *bin, gpointer data)
 {
     auto *ctx = static_cast<ReceiveTeardown *>(data);
+    ctx->step->stage.store("detach echo reference");
     calls::noise::EchoReference::detach(bin);
+    ctx->step->stage.store("remove receive bin");
     gst_bin_remove(GST_BIN(ctx->pipeline), bin);
+    ctx->step->stage.store("set_state(NULL)");
     gst_element_set_state(bin, GST_STATE_NULL);
 }
 
@@ -7220,12 +7353,14 @@ QString transceiverMidOf(GstPad *pad)
 void publishTeardownFree(gpointer data)
 {
     auto *ctx = static_cast<PublishTeardown *>(data);
+    ctx->step->stage.store("release publish references");
     if (ctx->peer)
         gst_object_unref(ctx->peer);
     if (ctx->webrtc)
         gst_object_unref(ctx->webrtc);
     if (ctx->pipeline)
         gst_object_unref(ctx->pipeline);
+    ctx->step.reset();
     if (ctx->outstanding)
         ctx->outstanding->fetch_sub(1);
     if (ctx->publishOutstanding)
@@ -7239,9 +7374,12 @@ void publishTeardownFree(gpointer data)
 void publishTeardownAsync(GstElement *bin, gpointer data)
 {
     auto *ctx = static_cast<PublishTeardown *>(data);
+    ctx->step->stage.store("remove publish bin");
     gst_bin_remove(GST_BIN(ctx->pipeline), bin);
+    ctx->step->stage.store("set_state(NULL)");
     gst_element_set_state(bin, GST_STATE_NULL);
 
+    ctx->step->stage.store("notify publish completion");
     SfuMediaEngine *engine = ctx->engine;
     const QString cid = ctx->cid;
     const quint64 generation = ctx->generation;
@@ -7259,6 +7397,7 @@ GstPadProbeReturn publishTeardownProbe(GstPad *pad, GstPadProbeInfo *,
         publishTeardownFree(ctx);
         return GST_PAD_PROBE_REMOVE;
     }
+    ctx->step->stage.store("queued to retire");
     gst_element_call_async(bin, publishTeardownAsync, ctx,
                            publishTeardownFree);
     gst_object_unref(bin);
@@ -7314,6 +7453,7 @@ void SfuMediaEngine::maybeEmitHandoffQuiesced()
 
 void SfuMediaEngine::unpublish(const QString &cid)
 {
+    const char *branch = publishBranchName(cid);
     if (const QString backup = m_shareBackups.take(cid); !backup.isEmpty())
         unpublish(backup);
     m_shareTargets.remove(cid);
@@ -7352,7 +7492,7 @@ void SfuMediaEngine::unpublish(const QString &cid)
         resetShareAudioState();
     }
     if (!bin || !m_publisher.pipeline) {
-        detachPendingStart(cid, nullptr);
+        detachPendingStart(cid, nullptr, false, branch);
         const bool portal = m_publishedFds.contains(cid);
         releasePublishedFd(cid);
         if (portal)
@@ -7392,8 +7532,9 @@ void SfuMediaEngine::unpublish(const QString &cid)
     m_publishTeardowns->fetch_add(1);
     auto *ctx = new PublishTeardown{
         this, GST_ELEMENT(gst_object_ref(m_publisher.pipeline)),
-nullptr,nullptr, cid,
-        m_generation.load(), m_pendingTeardowns, m_publishTeardowns};
+        nullptr, nullptr, cid, m_generation.load(), m_pendingTeardowns,
+        m_publishTeardowns,
+        m_teardownDiagnostics->begin(branch, "unlink publish pad")};
     if (GstPad *peer = gst_pad_get_peer(srcPad)) {
         // Set the direction to inactive: releasing the request pad drops the
         // msid but leaves the section `a=sendrecv`, which the far end renders
@@ -7418,12 +7559,13 @@ nullptr,nullptr, cid,
         gst_object_unref(peer);
     }
 
-    if (detachPendingStart(cid, bin,deliveredNothing)) {
+    if (detachPendingStart(cid, bin, deliveredNothing, branch)) {
         publishTeardownFree(ctx);
         gst_object_unref(srcPad);
         renegotiatePublisher();
         return;
     }
+    ctx->step->stage.store("waiting for idle pad");
     gst_pad_add_probe(srcPad, GST_PAD_PROBE_TYPE_IDLE, publishTeardownProbe,
                       ctx, nullptr);
     gst_object_unref(srcPad);
@@ -7581,6 +7723,8 @@ void SfuMediaEngine::awaitPublishTeardowns()
         qCWarning(lcSfuMedia)
             << "publish teardown did not finish within its budget; still"
             << left << "outstanding after" << kTeardownWaitMs << "ms";
+        for (const QString &step : m_teardownDiagnostics->outstanding())
+            qCWarning(lcSfuMedia).noquote() << "call teardown pending" << step;
     }
 }
 
@@ -10623,7 +10767,10 @@ void SfuMediaEngine::teardownReceiveBin(const ReceiveBin &entry,
     }
     detachCaptionTap(entry.bin, entry.trackKey);
     auto *ctx = new ReceiveTeardown{
-        GST_ELEMENT(gst_object_ref(pipeline)), m_pendingTeardowns};
+        GST_ELEMENT(gst_object_ref(pipeline)), m_pendingTeardowns,
+        m_teardownDiagnostics->begin(
+            entry.kind == QLatin1String("audio") ? "receive audio" : "receive video",
+            "queued to retire")};
     m_pendingTeardowns->fetch_add(1);
     gst_element_call_async(entry.bin, receiveTeardownAsync, ctx,
                            receiveTeardownFree);

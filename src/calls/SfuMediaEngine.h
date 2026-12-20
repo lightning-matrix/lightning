@@ -46,6 +46,7 @@ class CaptionAudioMixer;
 class SfuVideoRouter;
 namespace lightning::calls {
 struct CaptureClockHold;
+class SfuTeardownDiagnostics;
 }
 
 class SfuMediaEngine : public QObject
@@ -922,6 +923,7 @@ private:
     void renegotiatePublisher();
     void releasePublishedFd(const QString &cid);
     void awaitPublishTeardowns();
+    const char *publishBranchName(const QString &cid) const;
     bool consumePublishLinkFailure();
     /// Releases (and unrefs) a webrtcbin request pad after a failed link. A
     /// leftover pad is a transceiver and adds an empty m= section to the next
@@ -1003,7 +1005,7 @@ private:
                              std::shared_ptr<ProbeGate> gate = {},
                              bool h264 = false);
     bool detachPendingStart(const QString &cid, GstElement *bin,
-                            bool force = false);
+                            bool force, const char *branch);
     void installDecryptProbe(GstPad *pad, bool video, const QString &streamId,
                              const QString &videoCodec = QString(),
                              std::shared_ptr<lightning::calls::StreamInfoStats> stats = {},
@@ -1214,6 +1216,7 @@ private:
     bool m_cameraEverLive = false;
     std::shared_ptr<std::atomic<int>> m_pendingTeardowns
         = std::make_shared<std::atomic<int>>(0);
+    std::unique_ptr<lightning::calls::SfuTeardownDiagnostics> m_teardownDiagnostics;
     std::shared_ptr<std::atomic<int>> m_publishTeardowns
         = std::make_shared<std::atomic<int>>(0);
     bool m_handoffQuiesce = false;

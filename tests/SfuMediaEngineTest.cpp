@@ -13399,6 +13399,30 @@ false,-1, fd);
         engine.stop();
     }
 
+    void aTeardownTimeoutNamesTheOutstandingShareAudioBranch()
+    {
+        LogCapture log;
+        SfuMediaEngine engine;
+        engine.setTestSourceMode(true);
+        auto listing = std::make_shared<ScriptedListing>();
+        const QString streamId = QStringLiteral("61");
+        listing->live = {scriptedStream(streamId, QStringLiteral("tonea"))};
+        installListing(engine, listing, false);
+        engine.setShareAudioStartDelayForTest(3000);
+        engine.start();
+        lightning::shareaudio::Selection system;
+        system.mode = lightning::shareaudio::Mode::System;
+        engine.publishShareAudio(QStringLiteral("cid-share-audio"), system);
+        QVERIFY(engine.shareAudioBranchStartingForTest(streamId));
+
+        engine.stop();
+
+        QCOMPARE(log.count("call teardown pending branch=share audio application step="),
+                 1);
+        QVERIFY(log.contains("applicationIndex="));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.pendingTeardownsForTest(), 0, 10000);
+    }
+
     void aCancelledHandoffQuiesceIssuesAFreshToken()
     {
         SfuMediaEngine engine;
