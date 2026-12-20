@@ -6131,24 +6131,24 @@ EXIF ориентация: %4</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+377"/>
+        <location line="+385"/>
         <source>Microphone muted</source>
         <translation>Микрофонът е заглушен</translation>
     </message>
     <message>
-        <location line="-375"/>
-        <location line="+273"/>
+        <location line="-383"/>
+        <location line="+281"/>
         <source>Sharing their screen</source>
         <translation>Споделя екрана си</translation>
     </message>
     <message>
-        <location line="-271"/>
-        <location line="+262"/>
+        <location line="-279"/>
+        <location line="+270"/>
         <source>Hand raised</source>
         <translation>Вдигната ръка</translation>
     </message>
     <message>
-        <location line="-260"/>
+        <location line="-268"/>
         <source>Reacted with %1</source>
         <translation>Реагира с %1</translation>
     </message>
@@ -6159,7 +6159,7 @@ EXIF ориентация: %4</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+247"/>
+        <location line="+255"/>
         <source>Poor connection</source>
         <translation>Лоша връзка</translation>
     </message>
@@ -6174,7 +6174,7 @@ EXIF ориентация: %4</translation>
         <translation>Камерата е изключена</translation>
     </message>
     <message>
-        <location line="-432"/>
+        <location line="-440"/>
         <source>Can&apos;t play this video: %1 isn&apos;t supported by this build</source>
         <translation>Това видео не може да се възпроизвежда: %1 не се поддържа от тази версия</translation>
     </message>
@@ -6184,7 +6184,7 @@ EXIF ориентация: %4</translation>
         <translation>%1 не може да се възпроизведе: в тази версия липсва декодерът му</translation>
     </message>
     <message>
-        <location line="+561"/>
+        <location line="+569"/>
         <location line="+104"/>
         <source>Volume for %1</source>
         <translation>Сила за %1</translation>
@@ -6545,19 +6545,19 @@ EXIF ориентация: %4</translation>
         <translation>Заглушаване на звука от споделянето</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+53"/>
         <source>Resolution</source>
         <translation>Разделителна способност</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+23"/>
-        <location line="+27"/>
+        <location line="+1"/>
+        <location line="+9"/>
+        <location line="+8"/>
         <source>Auto</source>
         <translation>Авто</translation>
     </message>
     <message>
-        <location line="-49"/>
+        <location line="-16"/>
         <source>720p</source>
         <translation>720p</translation>
     </message>
@@ -6577,12 +6577,12 @@ EXIF ориентация: %4</translation>
         <translation>4K</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+4"/>
         <source>Frame rate</source>
         <translation>Честота на кадрите</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+2"/>
         <source>15 fps</source>
         <translation>15 fps</translation>
     </message>
@@ -6597,17 +6597,17 @@ EXIF ориентация: %4</translation>
         <translation>60 fps</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-25"/>
         <source>%1 — slow</source>
         <translation>%1 — бавно</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+29"/>
         <source>Bitrate limit</source>
         <translation>Лимит на битрейта</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+2"/>
         <source>0.5 Mbps</source>
         <translation>0.5 Mbps</translation>
     </message>
@@ -6857,7 +6857,7 @@ EXIF ориентация: %4</translation>
         <translation>Вашият микрофон не улавя нищо, така че никой тук не може да ви чува. Проверете кой микрофон е избран в настройките на обаждането.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+91"/>
         <source>Show screen shares (%1)</source>
         <translation>Показване на споделяните екрани (%1)</translation>
     </message>
@@ -14416,18 +14416,18 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+752"/>
+        <location line="+756"/>
         <location line="+1"/>
         <source>Open in browser</source>
         <translation>Отваряне в браузъра</translation>
     </message>
     <message>
-        <location line="-745"/>
+        <location line="-749"/>
         <source>Close</source>
         <translation>Затваряне</translation>
     </message>
     <message>
-        <location line="+320"/>
+        <location line="+324"/>
         <source>This image is too large to preview. Download it to view it.</source>
         <translation>Това изображение е твърде голямо за преглед. Изтеглете го, за да го видите.</translation>
     </message>
@@ -14468,7 +14468,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7004"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7000"/>
         <source>Image %1 of %2</source>
         <translation>Изображение %1 от %2</translation>
     </message>
@@ -15769,7 +15769,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LocalizationManager</name>
     <message>
-        <location filename="../src/i18n/LocalizationManager.cpp" line="+231"/>
+        <location filename="../src/i18n/LocalizationManager.cpp" line="+232"/>
         <location line="+1"/>
         <source>System default</source>
         <translation>Системно по подразбиране</translation>
@@ -18179,6 +18179,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+97"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+777"/>
         <source>An edit cannot be empty. Delete the message instead.</source>
         <translation>Редакция не може да бъде празна. Изтрийте съобщението вместо това.</translation>
     </message>
@@ -18188,7 +18189,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>Това съобщение е твърде дълго за изпращане (%1 KB; лимитът е около %2 KB). Съкратете го или го разделете на няколко съобщения.</translation>
     </message>
     <message>
-        <location line="+909"/>
+        <location line="+830"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+710"/>
         <source>Part of this message is hidden as a spoiler, so it cannot be edited here.</source>
         <translation>Част от това съобщение е скрита като спойлер, така че то не може да бъде редактирано тук.</translation>
     </message>
@@ -18196,7 +18198,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1163"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1181"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Добавяне на връзка</translation>
@@ -18386,18 +18388,18 @@ Signing out and signing in again is the only fix.</source>
         <translation>Стая</translation>
     </message>
     <message>
-        <location line="-44"/>
-        <location line="+58"/>
+        <location line="-2277"/>
+        <location line="+2233"/>
         <source>Thread: %1</source>
         <translation>Нишка: %1</translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="+2"/>
         <source>Send to %1</source>
         <translation>Изпращане до %1</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+134"/>
         <source>Loading threads…</source>
         <translation>Зареждане на нишките…</translation>
     </message>
@@ -18761,7 +18763,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Записване на гласово съобщение</translation>
     </message>
     <message>
-        <location line="-4240"/>
+        <location line="-4303"/>
         <source>A recording is already in progress.</source>
         <translation>Запис вече е в ход.</translation>
     </message>
@@ -18781,7 +18783,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Записът на глас не е наличен.</translation>
     </message>
     <message>
-        <location line="+3935"/>
+        <location line="+3998"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Още</translation>
@@ -18903,7 +18905,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5150"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5138"/>
         <source>Today</source>
         <translation>Днес</translation>
     </message>
@@ -18952,13 +18954,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+108"/>
         <location line="+1141"/>
-        <location line="+1640"/>
-        <location line="+1649"/>
+        <location line="+1632"/>
+        <location line="+1645"/>
         <source>Reply</source>
         <translation>Отговор</translation>
     </message>
     <message>
-        <location line="-4414"/>
+        <location line="-4402"/>
         <source>(original message not loaded)</source>
         <translation>(оригиналното съобщение не е заредено)</translation>
     </message>
@@ -19008,17 +19010,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Настройки за сигурност</translation>
     </message>
     <message>
-        <location line="-2313"/>
+        <location line="-2321"/>
         <source>Link</source>
         <translation>Връзка</translation>
     </message>
     <message>
-        <location line="+3363"/>
+        <location line="+3366"/>
         <source>Open this thread</source>
         <translation>Отваряне на тази нишка</translation>
     </message>
     <message>
-        <location line="-980"/>
+        <location line="-975"/>
         <source>Show the link preview again</source>
         <translation>Показване на прегледа на връзката отново</translation>
     </message>
@@ -19054,71 +19056,71 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3225"/>
+        <location line="+3213"/>
         <location line="+1320"/>
         <location line="+1395"/>
         <source>Retry</source>
         <translation>Повторен опит</translation>
     </message>
     <message>
-        <location line="-5878"/>
-        <location line="+1648"/>
+        <location line="-5866"/>
+        <location line="+1640"/>
         <source>Cancel</source>
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-1643"/>
+        <location line="-1635"/>
         <source>Cancel sending this message</source>
         <translation>Отказ от изпращането на това съобщение</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+2126"/>
+        <location line="+2114"/>
         <source>Hide image</source>
         <translation>Скриване на изображение</translation>
     </message>
     <message>
-        <location line="-2122"/>
+        <location line="-2110"/>
         <source>Hide</source>
         <translation>Скриване</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3305"/>
+        <location line="+3293"/>
         <source>React to message</source>
         <translation>Реакция към съобщението</translation>
     </message>
     <message>
-        <location line="-3301"/>
-        <location line="+3302"/>
+        <location line="-3289"/>
+        <location line="+3290"/>
         <source>React</source>
         <translation>Реакция</translation>
     </message>
     <message>
-        <location line="-3279"/>
-        <location line="+3292"/>
+        <location line="-3267"/>
+        <location line="+3280"/>
         <source>Reply to message</source>
         <translation>Отговор на съобщението</translation>
     </message>
     <message>
-        <location line="-3246"/>
+        <location line="-3234"/>
         <source>Edit message</source>
         <translation>Редактиране на съобщение</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <location line="+3234"/>
+        <location line="+20"/>
+        <location line="+3227"/>
         <source>More message actions</source>
         <translation>Още действия за съобщението</translation>
     </message>
     <message>
-        <location line="-3230"/>
-        <location line="+3231"/>
+        <location line="-3223"/>
+        <location line="+3224"/>
         <source>More</source>
         <translation>Още</translation>
     </message>
     <message>
-        <location line="-3096"/>
+        <location line="-3089"/>
         <source>%1 and %2</source>
         <translation>%1 и %2</translation>
     </message>
@@ -19174,14 +19176,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>Прочетено от %1, %2 и %3 други</translation>
     </message>
     <message>
-        <location line="+821"/>
+        <location line="+818"/>
         <source>Message · %1 · %2</source>
         <translation>Съобщение · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1421"/>
+        <location line="-1413"/>
         <location line="+4"/>
-        <location line="+1628"/>
+        <location line="+1620"/>
         <source>Reply in thread</source>
         <translation>Отговор в нишка</translation>
     </message>
@@ -19279,18 +19281,18 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+2916"/>
+        <location line="+2924"/>
         <source>Review identity</source>
         <translation>Преглед на самоличността</translation>
     </message>
     <message>
-        <location line="-2137"/>
+        <location line="-2145"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation>Копирано</translation>
     </message>
     <message>
-        <location line="+1194"/>
+        <location line="+1202"/>
         <source>Your message, replied to by %1</source>
         <translation>Вашето съобщение, на което %1 отговори</translation>
     </message>
@@ -19376,12 +19378,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+2126"/>
+        <location line="+2114"/>
         <source>Hidden image limit reached</source>
         <translation>Достигнат лимит на скритите изображения</translation>
     </message>
     <message numerus="yes">
-        <location line="-1873"/>
+        <location line="-1866"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 и %n друг</numerusform>
@@ -19390,23 +19392,23 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+5410"/>
+        <location line="+5403"/>
         <source>Replies (%1)</source>
         <translation>Отговори (%1)</translation>
     </message>
     <message>
-        <location line="-5398"/>
-        <location line="+1213"/>
+        <location line="-5391"/>
+        <location line="+1210"/>
         <source>View replies</source>
         <translation>Преглед на отговорите</translation>
     </message>
     <message>
-        <location line="-1133"/>
+        <location line="-1130"/>
         <source>thread (%1)</source>
         <translation>нишка (%1)</translation>
     </message>
     <message>
-        <location line="+824"/>
+        <location line="+821"/>
         <source>Reason (optional)</source>
         <translation>Причина (незадължително)</translation>
     </message>
@@ -19441,7 +19443,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Отваряне в стаята</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+19"/>
         <source>Pin message</source>
         <translation>Закачване на съобщението</translation>
     </message>
@@ -19783,8 +19785,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>Все още не е получена позиция.</translation>
     </message>
     <message>
-        <location line="-5030"/>
-        <location line="+1680"/>
+        <location line="-5018"/>
+        <location line="+1672"/>
         <source>Edit</source>
         <translation>Редактиране</translation>
     </message>
@@ -19805,45 +19807,45 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+736"/>
+        <location line="+744"/>
         <source>Sticker</source>
         <translation>Стикер</translation>
     </message>
     <message>
-        <location line="-733"/>
+        <location line="-741"/>
         <source>Voice message</source>
         <translation>Гласово съобщение</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+730"/>
+        <location line="+738"/>
         <source>Audio</source>
         <translation>Аудио</translation>
     </message>
     <message>
-        <location line="-728"/>
-        <location line="+726"/>
-        <location line="+4681"/>
+        <location line="-736"/>
+        <location line="+734"/>
+        <location line="+4669"/>
         <location line="+478"/>
         <location line="+802"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6687"/>
+        <location line="-6683"/>
         <location line="+53"/>
-        <location line="+672"/>
-        <location line="+5585"/>
+        <location line="+680"/>
+        <location line="+5573"/>
         <source>Image</source>
         <translation>Изображение</translation>
     </message>
     <message>
-        <location line="-6308"/>
+        <location line="-6304"/>
         <source>Attachment</source>
         <translation>Прикачване</translation>
     </message>
     <message numerus="yes">
-        <location line="+709"/>
+        <location line="+717"/>
         <source>%n image(s)</source>
         <translation>
             <numerusform>%n изображение</numerusform>
@@ -19869,13 +19871,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>Отваряне на нишка</translation>
     </message>
     <message>
-        <location line="+2260"/>
+        <location line="+2255"/>
         <source>Back to the room</source>
         <translation>Назад към стаята</translation>
     </message>
     <message>
-        <location line="-3888"/>
-        <location line="+3920"/>
+        <location line="-3891"/>
+        <location line="+3923"/>
         <source>in thread</source>
         <translation>в нишка</translation>
     </message>
@@ -19885,7 +19887,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>нишка</translation>
     </message>
     <message>
-        <location line="-1477"/>
+        <location line="-1472"/>
         <source>Message deleted</source>
         <translation>Съобщението е изтрито</translation>
     </message>
@@ -19900,13 +19902,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 • не е изпратено: сървърът го отказа</translation>
     </message>
     <message>
-        <location line="-2982"/>
-        <location line="+3008"/>
+        <location line="-2990"/>
+        <location line="+3016"/>
         <source>(edited)</source>
         <translation>(редактирано)</translation>
     </message>
     <message>
-        <location line="+2423"/>
+        <location line="+2411"/>
         <source>Add :%1: to my emoji</source>
         <translation>Добавяне на :%1: към моите емоджи</translation>
     </message>
@@ -19946,14 +19948,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>Докладване на съобщението</translation>
     </message>
     <message>
-        <location line="-2488"/>
-        <location line="+1279"/>
-        <location line="+1223"/>
+        <location line="-2476"/>
+        <location line="+1274"/>
+        <location line="+1216"/>
         <source>Delete</source>
         <translation>Изтриване</translation>
     </message>
     <message>
-        <location line="-1217"/>
+        <location line="-1210"/>
         <source>Remove message?</source>
         <translation>Премахване на съобщението?</translation>
     </message>
@@ -19968,7 +19970,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Премахване</translation>
     </message>
     <message>
-        <location line="+1286"/>
+        <location line="+1279"/>
         <source>Message details</source>
         <translation>Детайли на съобщението</translation>
     </message>
@@ -20045,12 +20047,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Цел на отговора</translation>
     </message>
     <message>
-        <location line="-2830"/>
+        <location line="-2818"/>
         <source>Show preview</source>
         <translation>Показване на прегледа</translation>
     </message>
     <message>
-        <location line="+2668"/>
+        <location line="+2656"/>
         <source>Remove edits?</source>
         <translation>Премахване на редакциите?</translation>
     </message>
@@ -20070,19 +20072,19 @@ Signing out and signing in again is the only fix.</source>
         <translation>Това затваря гласуването и публикува резултата. Анкета не може да бъде отворена отново.</translation>
     </message>
     <message>
-        <location line="-2444"/>
-        <location line="+1279"/>
+        <location line="-2432"/>
+        <location line="+1274"/>
         <source>Delete message?</source>
         <translation>Изтриване на съобщението?</translation>
     </message>
     <message>
-        <location line="-1278"/>
-        <location line="+1279"/>
+        <location line="-1273"/>
+        <location line="+1274"/>
         <source>This removes the message for everyone in the room. It cannot be undone.</source>
         <translation>Това премахва съобщението за всички в стаята. Не може да бъде отменено.</translation>
     </message>
     <message>
-        <location line="+1489"/>
+        <location line="+1482"/>
         <source>Open link in browser</source>
         <translation>Отваряне на връзката в браузъра</translation>
     </message>
@@ -20164,10 +20166,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>Стикерът не се зареди — щракнете за повторен опит</translation>
     </message>
     <message>
-        <location line="-7108"/>
+        <location line="-7104"/>
         <location line="+57"/>
-        <location line="+675"/>
-        <location line="+5583"/>
+        <location line="+683"/>
+        <location line="+5571"/>
         <location line="+1076"/>
         <location line="+93"/>
         <source>Video</source>
@@ -20180,9 +20182,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>видео</translation>
     </message>
     <message>
-        <location line="-7495"/>
-        <location line="+728"/>
-        <location line="+5687"/>
+        <location line="-7491"/>
+        <location line="+736"/>
+        <location line="+5675"/>
         <location line="+1279"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -42174,7 +42176,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SoundRegistry</name>
     <message>
-        <location filename="../src/calls/SoundRegistry.cpp" line="+392"/>
+        <location filename="../src/calls/SoundRegistry.cpp" line="+438"/>
         <source>That sound cannot be changed.</source>
         <translation>Този звук не може да бъде променен.</translation>
     </message>
@@ -47512,7 +47514,7 @@ Proposed audience
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+890"/>
+        <location filename="../src/threads/ThreadController.cpp" line="-522"/>
         <location line="+12"/>
         <location line="+18"/>
         <source>Attachments are not supported on this backend.</source>
@@ -47566,7 +47568,7 @@ Proposed audience
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+702"/>
+        <location filename="../qml/ThreadPanel.qml" line="+711"/>
         <location line="+52"/>
         <source>Mark this thread read</source>
         <translation>Маркиране на тази нишка като прочетена</translation>
@@ -47585,7 +47587,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2308"/>
+        <location line="-2317"/>
         <source>This room has been replaced.</source>
         <translation>Тази стая е била заменена.</translation>
     </message>
@@ -47595,12 +47597,12 @@ Proposed audience
         <translation>Нямате разрешение да публикувате в тази стая.</translation>
     </message>
     <message>
-        <location line="+318"/>
+        <location line="+321"/>
         <source>Yesterday</source>
         <translation>Вчера</translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+212"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>Назад към стаята</translation>
@@ -47716,7 +47718,7 @@ Proposed audience
         <translation>Отваряне в стаята</translation>
     </message>
     <message>
-        <location line="-958"/>
+        <location line="-964"/>
         <source>Message deleted</source>
         <translation>Съобщението е изтрито</translation>
     </message>
@@ -47731,7 +47733,7 @@ Proposed audience
         <translation>Копирано</translation>
     </message>
     <message>
-        <location line="+307"/>
+        <location line="+313"/>
         <location line="+107"/>
         <source>Open in new pane</source>
         <translation>Отваряне в нов панел</translation>
@@ -47905,7 +47907,18 @@ Proposed audience
         <translation>Отказ от отговора</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+19"/>
+        <location line="+14"/>
+        <source>Editing message</source>
+        <translation type="unfinished">Редактиране на съобщение</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Cancel editing</source>
+        <translation type="unfinished">Отказ от редактирането</translation>
+    </message>
+    <message>
+        <location line="+83"/>
         <source>Processing…</source>
         <translation>Обработка…</translation>
     </message>
@@ -47976,12 +47989,12 @@ Proposed audience
     </message>
     <message>
         <location line="+1"/>
-        <location line="+895"/>
+        <location line="+899"/>
         <source>Attach files</source>
         <translation>Прикачване на файлове</translation>
     </message>
     <message>
-        <location line="-894"/>
+        <location line="-898"/>
         <source>Attach</source>
         <translation>Прикачване</translation>
     </message>
@@ -47996,12 +48009,12 @@ Proposed audience
         <translation>Създаване на анкета…</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+254"/>
         <source>Reply…</source>
         <translation>Отговор…</translation>
     </message>
     <message>
-        <location line="+383"/>
+        <location line="+385"/>
         <source>Dictate (on this device)</source>
         <translation>Диктовка (на това устройство)</translation>
     </message>
@@ -48091,14 +48104,14 @@ Proposed audience
         <translation>Приближаване към лимита за запис от %1 минути; записът ще спре и ще бъде запазен за преглед.</translation>
     </message>
     <message>
-        <location line="-1162"/>
-        <location line="+209"/>
+        <location line="-1166"/>
+        <location line="+211"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>Натиснете Enter отново, за да го изпратите като съобщение.</translation>
     </message>
     <message>
-        <location line="-166"/>
-        <location line="+184"/>
+        <location line="-168"/>
+        <location line="+186"/>
         <source>Reply in thread</source>
         <translation>Отговор в нишка</translation>
     </message>
@@ -48133,7 +48146,7 @@ Proposed audience
         <translation>Избиране на всичко</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+187"/>
         <source>Insert emoji</source>
         <translation>Вмъкване на емоджи</translation>
     </message>
@@ -51391,7 +51404,7 @@ Proposed audience
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="+2651"/>
+        <location filename="../src/main.cpp" line="+2657"/>
         <source>Native Qt/QML Matrix client. Backend: --backend={mock,http,rust}. Default: rust (http in builds without the Rust SDK).</source>
         <translation>Нативен Qt/QML клиент на Matrix. Бекенд: --backend={mock,http,rust}. По подразбиране: rust (http в версии без Rust SDK).</translation>
     </message>
