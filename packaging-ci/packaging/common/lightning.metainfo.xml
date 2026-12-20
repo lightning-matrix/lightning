@@ -72,27 +72,27 @@
       English values.
     -->
     <screenshot type="default">
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.10.7/docs/screenshots/flathub/01-conversation.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.0/docs/screenshots/flathub/01-conversation.png</image>
       <caption>A room conversation with a shared picture, replies, reactions and a thread</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.10.7/docs/screenshots/flathub/02-call.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.0/docs/screenshots/flathub/02-call.png</image>
       <caption>A group call in a room with a screen share on the stage</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.10.7/docs/screenshots/flathub/03-threads.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.0/docs/screenshots/flathub/03-threads.png</image>
       <caption>A thread and its replies, opened from the conversation it started in</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.10.7/docs/screenshots/flathub/04-themes.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.0/docs/screenshots/flathub/04-themes.png</image>
       <caption>Building a custom theme with a gradient conversation background</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.10.7/docs/screenshots/flathub/05-settings.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.0/docs/screenshots/flathub/05-settings.png</image>
       <caption>Appearance settings with themes that follow the system light or dark style</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.10.7/docs/screenshots/flathub/06-verification.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.0/docs/screenshots/flathub/06-verification.png</image>
       <caption>Verifying a new session by comparing emoji</caption>
     </screenshot>
   </screenshots>
@@ -159,13 +159,21 @@
   </content_rating>
 
   <releases>
-    <release version="0.11.0" date="2026-12-18" type="stable">
+    <release version="0.11.0" date="2026-12-20" type="stable">
       <url type="details">https://github.com/lightning-matrix/lightning/releases/tag/v0.11.0</url>
       <description>
         <p>
-          A large features and fixes release: calls, screen sharing, threads,
-          the timeline, rooms and spaces, notifications and Windows packaging
-          all moved forward. Full notes to follow with the release.
+          A features and fixes release. You can keep rooms and threads side by
+          side in workspaces, review unsent messages and files in Activity, and
+          set reminders or quiet hours. Calls have a pre-join device check,
+          clearer connection and media status, and a way to move an ongoing call
+          to another trusted device. Screen sharing can pause and recover when
+          the source changes size. The timeline adds attributed quotes, the
+          draft shelf keeps earlier drafts, and the interface is now available
+          in Bulgarian and Polish. There is no macOS build for 0.11.0, and the
+          0.10.7 macOS build remains available. Thanks to cryptomilk, cyryllo,
+          f-o-o-g-s, goodboy, jostreff and LTSCommerce for their code and
+          translation contributions.
         </p>
       </description>
     </release>
