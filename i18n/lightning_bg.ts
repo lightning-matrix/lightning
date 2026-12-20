@@ -38900,7 +38900,7 @@ Escape и няколко клавиша, които Lightning използва �
     <message>
         <location line="-1"/>
         <source>she/her, they/them</source>
-        <translation>she/her, they/them</translation>
+        <translation>тя/нея, те/тях</translation>
     </message>
     <message>
         <location line="+25"/>
@@ -47106,7 +47106,7 @@ Proposed audience
     <message>
         <location line="+8"/>
         <source>@you</source>
-        <translation>@you</translation>
+        <translation>@вие</translation>
     </message>
     <message>
         <location line="+21"/>
