@@ -347,6 +347,7 @@ QVariantMap FileChooser::describeRequest(const Request &request)
         {QStringLiteral("acceptLabel"), request.acceptLabel},
         {QStringLiteral("filters"), filters},
         {QStringLiteral("filterIndex"), filterIndex},
+        {QStringLiteral("inAppHost"), QVariant::fromValue(request.inAppHost.data())},
     };
 }
 
@@ -379,6 +380,9 @@ int FileChooser::open(const QVariantMap &options)
     request.currentName = QFileInfo(name).fileName();
     request.acceptLabel = options.value(QStringLiteral("acceptLabel")).toString();
     request.purpose = options.value(QStringLiteral("purpose")).toString();
+    request.inAppHost =
+        options.value(QStringLiteral("inAppHost")).value<QObject *>();
+    request.hasInAppHost = !request.inAppHost.isNull();
     return open(request, {});
 }
 
@@ -386,6 +390,8 @@ int FileChooser::open(const Request &in, Completion done)
 {
     Request request = in;
     request.id = m_nextId++;
+    if (!request.inAppHost.isNull())
+        request.hasInAppHost = true;
     if (request.mode == Mode::SaveFile)
         request.currentName = savenaming::suggestedFileName(request.currentName, {});
     if (!request.purpose.isEmpty() && m_recall) {
@@ -513,6 +519,10 @@ void FileChooser::runFallback(const Request &request)
 void FileChooser::runInApp(const Request &request)
 {
     const int id = request.id;
+    if (request.hasInAppHost && request.inAppHost.isNull()) {
+        complete(id, Route::InApp, false, {}, {});
+        return;
+    }
     if (!isSignalConnected(QMetaMethod::fromSignal(&FileChooser::inAppRequested))) {
         qCWarning(lcChooser) << "no in-app file chooser host; request id=" << id
                              << "answered as cancelled";

@@ -569,7 +569,7 @@ Dialog {
                                     storm: true
                                     visible: root.dateMode
                                     objectName: "pollTimeField"
-                                    Layout.preferredWidth: 82
+                                    Layout.preferredWidth: 66
                                     placeholderText: qsTr("HH:mm")
                                     text: model.timeText || ""
                                     Accessible.name: qsTr("Start time for option %1")
@@ -585,7 +585,7 @@ Dialog {
                                     storm: true
                                     visible: root.dateMode
                                     objectName: "pollDurationField"
-                                    Layout.preferredWidth: 92
+                                    Layout.preferredWidth: 82
                                     model: root.durationValues
                                     currentIndex: answerDelegate.initialDuration
                                     Accessible.name: qsTr("Duration for option %1, minutes")

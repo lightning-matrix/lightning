@@ -2073,6 +2073,8 @@ Popup {
 
                     Flickable {
                         id: roleScroll
+                        readonly property bool softwareRendering:
+                            typeof app !== "undefined" && app && app.softwareRenderer
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         visible: root.level > 0
@@ -2261,6 +2263,7 @@ Popup {
                             Repeater {
                                 model: root.roleGroups
                                 delegate: ColumnLayout {
+                                    id: roleGroup
                                     required property var modelData
                                     Layout.fillWidth: true
                                     spacing: 2
@@ -2438,7 +2441,16 @@ Popup {
                                                                 + roleRow.modelData.key
                                                             anchors.fill: parent
                                                             anchors.margins: 2
+                                                            // The software Shape can paint past the Flickable clip.
                                                             visible: roleRow.gradientSpec !== null
+                                                                     && (!roleScroll.softwareRendering
+                                                                         || insideViewport)
+                                                            readonly property bool insideViewport: {
+                                                                const rowTop = roleGroup.y + roleRow.y
+                                                                return rowTop >= roleScroll.contentY
+                                                                    && rowTop + roleRow.height
+                                                                       <= roleScroll.contentY + roleScroll.height
+                                                            }
                                                             role: roleRow.modelData.key
                                                             flatFill: false
                                                             specOverride: roleRow.gradientSpec

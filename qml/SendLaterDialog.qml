@@ -28,6 +28,14 @@ Dialog {
     property bool openerCaptured: false
     property string openedRoomId: ""
     property string openedAccountId: ""
+    property double clockMs: Date.now()
+    Timer {
+        interval: 15000
+        repeat: true
+        triggeredOnStart: true
+        running: root.visible
+        onTriggered: root.clockMs = Date.now()
+    }
 
     function openFor(snapshot) {
         openerPane = pane
@@ -36,6 +44,7 @@ Dialog {
         message = snapshot || ({})
         openedRoomId = pane ? pane.roomId : ""
         openedAccountId = app.accounts ? app.accounts.activeUserId : ""
+        clockMs = Date.now()
         choice = "30m"
         repeatChoice = "none"
         editingId = ""
@@ -64,6 +73,7 @@ Dialog {
     }
 
     function submit() {
+        root.clockMs = Date.now()
         if (!root.hasMessage || root.customInvalid || !root.targetStillOpen())
             return
         var at = root.sendAtMs()
@@ -112,7 +122,7 @@ Dialog {
     }
 
     function sendAtMs() {
-        var now = new Date()
+        var now = new Date(root.clockMs)
         switch (root.choice) {
         case "30m": return now.getTime() + 30 * 60 * 1000
         case "tonight": {

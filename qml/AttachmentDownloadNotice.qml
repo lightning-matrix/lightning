@@ -125,7 +125,12 @@ Rectangle {
         + (showsRetry ? retryButton.implicitWidth + strip.spacing : 0)
         + strip.spacing
     readonly property real naturalWidth:
-        Math.min(maxWidth, fixedWidth + strip.spacing + statusLabel.implicitWidth)
+        Math.min(maxWidth, fixedWidth + strip.spacing + statusWidth)
+    readonly property real statusWidth: {
+        const bounds = statusMetrics.boundingRect
+        return Math.ceil(Math.max(statusMetrics.advanceWidth, bounds.x + bounds.width))
+               + statusLabel.leftPadding + statusLabel.rightPadding + 1
+    }
 
     height: stripHeight
 
@@ -177,7 +182,7 @@ Rectangle {
             return out
         var w = Math.min(naturalWidth, out.span)
         out.label = w - fixedWidth - strip.spacing
-                    >= Math.min(40, statusLabel.implicitWidth)
+                    >= Math.min(40, statusWidth)
         out.width = out.label ? w : fixedWidth
         out.x = ownBubble ? end - out.width : start
         for (var j = 0; j < collisionItems.length; ++j) {
@@ -251,6 +256,12 @@ Rectangle {
     border.width: 1
     border.color: AppTheme.borderSubtle
 
+    TextMetrics {
+        id: statusMetrics
+        font: statusLabel.font
+        text: notice.statusText
+    }
+
     Rectangle {
         z: -1
         anchors.fill: parent
@@ -301,6 +312,7 @@ Rectangle {
             visible: notice.showLabel
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            Layout.preferredWidth: notice.statusWidth
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: notice.failed ? AppTheme.danger : AppTheme.textMuted

@@ -143,7 +143,7 @@ ColumnLayout {
             Label {
                 objectName: "developerSpecVersions"
                 Layout.fillWidth: true
-                wrapMode: Text.WrapAnywhere
+                wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
                 font.family: AppTheme.monoFont

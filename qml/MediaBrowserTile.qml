@@ -21,6 +21,7 @@ Item {
     required property string sender
     required property string eventId
     required property bool spoiler
+    property string linkHost: ""
 
     readonly property bool covered: {
         var revision = SpoilerState.revision
@@ -172,7 +173,8 @@ Item {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
-                text: tile.filename.length > 0 ? tile.filename : tile.body
+                text: tile.kind === "link" && tile.linkHost.length > 0 ? tile.linkHost
+                    : tile.filename.length > 0 ? tile.filename : tile.body
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
                 elide: Label.ElideMiddle

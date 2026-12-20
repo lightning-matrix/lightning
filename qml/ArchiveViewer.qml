@@ -43,8 +43,13 @@ Window {
             root.archiveOpen.closeArchive();
     }
 
+    FileChooserDialog {
+        inAppHost: root.contentItem
+    }
+
     ArchiveOpenDialog {
         id: openDialog
+        inAppHost: root.contentItem
         onAcceptedPath: function(path, passphrase) {
             if (root.archiveOpen)
                 root.archiveOpen.openArchive(path, passphrase);
@@ -95,6 +100,7 @@ Window {
     NativeFileDialog {
         id: saveDialog
         objectName: "archiveSaveDialog"
+        inAppHost: root.contentItem
         fileMode: "save"
         title: qsTr("Save archive room as text")
         currentFolder: (typeof app !== "undefined" && app)

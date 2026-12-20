@@ -3,17 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "archiveOpenDialog"
     title: qsTr("Open offline archive")
-    modal: true
-    standardButtons: Dialog.NoButton
-    anchors.centerIn: parent
+    parent: Overlay.overlay
     width: Math.min(520, (parent ? parent.width : 520) - AppTheme.spacing24 * 2)
-    padding: AppTheme.spacing16
 
     signal acceptedPath(string path, string passphrase)
+    property alias inAppHost: fileDialog.inAppHost
 
     property var archiveOpen: (typeof app !== "undefined" && app) ? app.archiveOpen : null
 
@@ -37,22 +35,32 @@ Dialog {
             root.accept();
     }
 
-    footer: RowLayout {
-        spacing: AppTheme.spacing8
+    footer: Pane {
+        padding: AppTheme.dialogInset
+        topPadding: AppTheme.dialogFooterGap
+        background: Item {}
 
-        Item { Layout.fillWidth: true }
+        contentItem: RowLayout {
+            spacing: AppTheme.spacing8
 
-        Button {
-            objectName: "archiveOpenCancelButton"
-            text: qsTr("Cancel")
-            onClicked: root.reject()
-        }
+            Item { Layout.fillWidth: true }
 
-        Button {
-            objectName: "archiveOpenConfirmButton"
-            text: qsTr("Open")
-            enabled: pathField.text.trim() !== ""
-            onClicked: root.submit()
+            AppButton {
+                objectName: "archiveOpenCancelButton"
+                storm: true
+                text: qsTr("Cancel")
+                onClicked: root.reject()
+            }
+
+            AppButton {
+                objectName: "archiveOpenConfirmButton"
+                storm: true
+                kind: "primary"
+                text: qsTr("Open")
+                enabled: pathField.text.trim() !== ""
+                inkOverride: enabled ? "transparent" : AppTheme.stormTextMuted
+                onClicked: root.submit()
+            }
         }
     }
 
@@ -61,7 +69,10 @@ Dialog {
         clearPassphrase();
         pathField.forceActiveFocus();
     }
-    onClosed: clearPassphrase()
+    onClosed: {
+        clearPassphrase();
+        fileDialog.discardSelection();
+    }
     onAccepted: {
         const local = decodePath(pathField.text.trim());
         const passphrase = passphraseField.text;
@@ -94,8 +105,10 @@ Dialog {
                 Keys.onEnterPressed: root.submit()
             }
 
-            Button {
+            AppButton {
                 objectName: "archiveBrowseButton"
+                storm: true
+                enabled: !fileDialog.busy
                 text: qsTr("Choose…")
                 onClicked: fileDialog.open()
             }

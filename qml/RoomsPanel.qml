@@ -384,6 +384,10 @@ Rectangle {
                                     event.accepted = true
                                 }
                             }
+                            Keys.onShortcutOverride: (event) => {
+                                if (event.key === Qt.Key_Escape && roomSearch.text.length > 0)
+                                    event.accepted = true
+                            }
                             Keys.onEscapePressed: (event) => {
                                 if (roomSearch.text.length > 0)
                                     roomSearch.clear()

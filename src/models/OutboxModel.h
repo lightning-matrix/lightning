@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QHash>
 #include <QObject>
+#include <QSortFilterProxyModel>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -22,6 +23,7 @@ class OutboxModel : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY countChanged)
     Q_PROPERTY(QString health READ health NOTIFY healthChanged)
+    Q_PROPERTY(QAbstractItemModel *unsentItems READ unsentItems CONSTANT)
 
 public:
     enum Roles {
@@ -56,6 +58,7 @@ public:
     int count() const { return int(m_rows.size()); }
     int pendingCount() const;
     QString health() const { return m_health; }
+    QAbstractItemModel *unsentItems() const { return m_unsentItems; }
 
     Q_INVOKABLE bool retry(const QString &roomId, const QString &transactionId);
     Q_INVOKABLE bool cancel(const QString &roomId, const QString &transactionId);
@@ -98,6 +101,7 @@ private:
                    const QVariantList &rows);
 
     MatrixClient *m_client = nullptr;
+    QSortFilterProxyModel *m_unsentItems;
     QVector<Row> m_rows;
     QHash<quint64, PendingAction> m_pendingActions;
     QString m_health = QStringLiteral("unavailable");

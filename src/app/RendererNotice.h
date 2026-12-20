@@ -33,9 +33,10 @@ inline bool shouldShowSoftwareRendererNotice(const QString &glRenderer,
                                              const QString &quickBackend,
                                              const QString &rhiBackend,
                                              const QString &dismissedVersion,
-                                             const QString &currentVersion)
+                                             const QString &currentVersion,
+                                             bool softwareSceneGraph = false)
 {
-    if (!isSoftwareRasterizerRenderer(glRenderer))
+    if (!softwareSceneGraph && !isSoftwareRasterizerRenderer(glRenderer))
         return false;
     if (softwareRenderingChosenByUser(quickBackend, rhiBackend))
         return false;

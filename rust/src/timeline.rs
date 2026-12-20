@@ -780,9 +780,40 @@ impl ThreadTally {
         if u64::from(latest.timestamp.get()) >= entry.since_ms {
             entry.counted.insert(latest.event_id.clone());
         }
-        if entry.latest.as_ref().map_or(true, |known| latest.timestamp >= known.timestamp) {
+        if entry.latest.as_ref().is_none_or(|known| {
+            (latest.timestamp, &latest.event_id) > (known.timestamp, &known.event_id)
+        }) {
             entry.latest = Some(latest.clone());
         }
+    }
+
+    fn observe_replies(
+        &mut self,
+        root: &EventId,
+        ids: HashSet<OwnedEventId>,
+        latest: Option<ThreadListItemEvent>,
+    ) -> bool {
+        let Some(entry) = self.threads.get_mut(root).filter(|entry| entry.base == 0) else {
+            return false;
+        };
+        let before = entry.counted.len();
+        entry.counted.extend(ids);
+        let mut latest_changed = false;
+        if let Some(latest) = latest {
+            let replace = match entry.latest.as_ref() {
+                None => true,
+                Some(known) => {
+                    (latest.timestamp, &latest.event_id) > (known.timestamp, &known.event_id)
+                        || (latest.event_id == known.event_id
+                            && latest_display(&latest) != latest_display(known))
+                }
+            };
+            if replace {
+                entry.latest = Some(latest);
+                latest_changed = true;
+            }
+        }
+        latest_changed || entry.counted.len() != before
     }
 
     fn edit_root(&mut self, root: &EventId, edit: RootEdit) -> bool {
@@ -825,6 +856,33 @@ impl ThreadTally {
         }
         out
     }
+
+    fn item_json(&self, item: &ThreadListItem) -> serde_json::Value {
+        let corrected = self.corrected(item);
+        let root = &item.root_event.event_id;
+        let mut json = thread_list_item_to_json(&corrected);
+        if item.num_replies == 0 || self.threads.get(root).is_some_and(|entry| entry.base == 0) {
+            let bundled = self.roots.get(root).and_then(|record| bundled_thread_count(&record.raw));
+            json["reply_count"] = match bundled {
+                Some(count) => count.max(u64::from(corrected.num_replies)).into(),
+                None if corrected.num_replies == 0 => serde_json::Value::Null,
+                None => corrected.num_replies.into(),
+            };
+        }
+        if self.root_media_spoiler(root) {
+            json["root_preview"] = spoiler_media_preview(item.root_event.content.as_ref()).into();
+        }
+        json
+    }
+}
+
+fn latest_display(event: &ThreadListItemEvent) -> (Option<String>, Option<&str>) {
+    let preview = event.content.as_ref().map(content_preview);
+    let name = match &event.sender_profile {
+        TimelineDetails::Ready(profile) => profile.display_name.as_deref(),
+        _ => None,
+    };
+    (preview, name)
 }
 
 fn thread_list_now_ms() -> u64 {
@@ -6504,6 +6562,9 @@ async fn open_thread_task(
             "items": snapshot,
         }),
     );
+    if registry.thread_view_current(&room_id, &root_event_id, thread_gen, lifecycle) {
+        refresh_list_from_thread(&registry, &room_id, &root_event_id, lifecycle, &items);
+    }
     if shows_thread_reply(items.iter(), &root_event_id)
         && forget_hidden_thread_replies(&room, &root_event_id)
     {
@@ -6619,6 +6680,15 @@ async fn open_thread_task(
                 if !polls_seen.is_empty() {
                     poll_view.refresh(&mut stable_polls, &polls_seen, &tail).await;
                 }
+                if shows_reply
+                    && registry.thread_view_current(&room_id, &root_event_id, thread_gen, lifecycle)
+                {
+                    if let Some(items) = tail.items() {
+                        refresh_list_from_thread(
+                            &registry, &room_id, &root_event_id, lifecycle, items,
+                        );
+                    }
+                }
                 if shows_reply && forget_hidden_thread_replies(&room, &root_event_id) {
                     registry.request_hidden_reply_refresh(&room_id, &root_event_id);
                 }
@@ -6636,6 +6706,53 @@ async fn open_thread_task(
                 }
             }
         }
+    }
+}
+
+fn refresh_list_from_thread(
+    registry: &TimelineRegistry,
+    room_id: &str,
+    root_id: &str,
+    lifecycle: u64,
+    items: &Vector<Arc<TimelineItem>>,
+) {
+    let active = {
+        let Ok(guard) = registry.active_thread_list.lock() else { return };
+        guard.as_ref().filter(|list| list.room_id == room_id).and_then(|list| {
+            Some((list.list_gen, Arc::clone(list.service.as_ref()?), Arc::clone(&list.tally)))
+        })
+    };
+    let Some((list_gen, service, tally)) = active else { return };
+    if !registry.thread_list_current(list_gen, lifecycle) {
+        return;
+    }
+    let Ok(root) = EventId::parse(root_id) else { return };
+    let mut ids = HashSet::new();
+    let latest = items
+        .iter()
+        .filter_map(|item| {
+            let event = item.as_event()?;
+            let id = event.event_id()?;
+            (!event.is_local_echo() && !event.content().is_redacted()
+                && id.as_str() != root_id && ids.insert(id.to_owned()))
+                .then_some((id, event))
+        })
+        .max_by(|(id_a, ev_a), (id_b, ev_b)| {
+            ev_a.timestamp().cmp(&ev_b.timestamp()).then_with(|| id_a.as_str().cmp(id_b.as_str()))
+        })
+        .map(|(id, event)| ThreadListItemEvent {
+            event_id: id.to_owned(),
+            sender: event.sender().to_owned(),
+            timestamp: event.timestamp(),
+            is_own: event.is_own(),
+            sender_profile: event.sender_profile().clone(),
+            content: Some(event.content().clone()),
+        });
+    let changed = lock_tally(&tally).observe_replies(&root, ids, latest);
+    if changed && registry.thread_list_current(list_gen, lifecycle) {
+        emit_thread_list_snapshot(
+            &registry.events, room_id, list_gen, lifecycle, &service, &tally, false,
+        );
     }
 }
 
@@ -7160,7 +7277,7 @@ async fn look_up_root_edits(
     service: &ThreadListService,
     tally: &Mutex<ThreadTally>,
 ) -> bool {
-    let pending: Vec<OwnedEventId> = {
+    let pending: Vec<_> = {
         let tally = lock_tally(tally);
         service
             .items()
@@ -7168,30 +7285,67 @@ async fn look_up_root_edits(
             .map(|item| item.root_event.event_id)
             .chain(tally.fresh.iter().map(|(item, _)| item.root_event.event_id.clone()))
             .filter(|root| !tally.roots.contains_key(root))
+            .map(|root| {
+                let needs_count = tally.threads.get(&root).is_some_and(|entry| entry.base == 0);
+                (root, needs_count)
+            })
             .collect()
     };
     if pending.is_empty() {
         return false;
     }
     let found: Vec<_> = futures_util::stream::iter(pending)
-        .map(|root| async move {
+        .map(|(root, needs_count)| async move {
+            let replies = if needs_count {
+                cached_list_replies(room, &root).await
+            } else {
+                None
+            };
             let found = look_up_root(room, &root).await;
-            (root, found)
+            (root, found, replies)
         })
         .buffer_unordered(ROOT_LOOKUPS_IN_FLIGHT)
         .collect()
         .await;
     let mut tally = lock_tally(tally);
     let mut changed = false;
-    for (root, found) in found {
+    for (root, found, replies) in found {
+        if let Some((ids, latest)) = replies {
+            changed |= tally.observe_replies(&root, ids, latest);
+        }
         let Some((record, edit)) = found else { continue };
         changed |= record.redacted;
+        changed |= tally.threads.get(&root).is_some_and(|entry| entry.base == 0)
+            && bundled_thread_count(&record.raw).is_some();
         tally.roots.insert(root.clone(), record);
         if let Some(edit) = edit {
             changed |= tally.edit_root(&root, edit);
         }
     }
     changed
+}
+
+async fn cached_list_replies(
+    room: &matrix_sdk::Room,
+    root: &EventId,
+) -> Option<(HashSet<OwnedEventId>, Option<ThreadListItemEvent>)> {
+    use matrix_sdk::ruma::events::relation::RelationType;
+    let (cache, _handles) = crate::sdk_room_cache(room).await.ok()?;
+    let replies = cache.find_event_relations(root, Some(vec![RelationType::Thread])).await.ok()?;
+    let rules = room.clone_info().room_version_rules_or_default();
+    let mut ids = HashSet::new();
+    let latest = replies
+        .iter()
+        .filter(|reply| {
+            !is_redacted(reply.raw())
+                && matrix_sdk::serde_helpers::extract_thread_root(reply.raw()).as_deref() == Some(root)
+                && reply.raw().deserialize().is_ok_and(|event| shown_by_filter(&event, &rules, false))
+                && reply.event_id().is_some_and(|id| ids.insert(id.to_owned()))
+        })
+        .max_by(|a, b| {
+            a.timestamp().cmp(&b.timestamp()).then_with(|| a.event_id().cmp(&b.event_id()))
+        })?;
+    Some((ids, list_event(room, latest).await))
 }
 
 /// The next room event cache update, or `None` when updates were missed.
@@ -7423,32 +7577,21 @@ fn emit_thread_list_snapshot(
     use matrix_sdk_ui::timeline::thread_list_service::ThreadListPaginationState;
     let now = thread_list_now_ms();
     let mut tally = tally.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let items: Vec<serde_json::Value> = service
-        .items()
+    let service_items = service.items();
+    let items: Vec<serde_json::Value> = service_items
         .iter()
         .map(|item| {
             tally.observe(item, now);
-            let mut json = thread_list_item_to_json(&tally.corrected(item));
-            if tally.root_media_spoiler(&item.root_event.event_id) {
-                json["root_preview"] = spoiler_media_preview(item.root_event.content.as_ref()).into();
-            }
-            json
+            tally.item_json(item)
         })
         .collect();
     let listed: HashSet<OwnedEventId> =
-        service.items().into_iter().map(|item| item.root_event.event_id).collect();
+        service_items.into_iter().map(|item| item.root_event.event_id).collect();
     let fresh: Vec<serde_json::Value> = tally
         .fresh
         .iter()
         .filter(|(item, _)| !listed.contains(&item.root_event.event_id))
-        .map(|(item, _)| {
-            let mut json = thread_list_item_to_json(&tally.corrected(item));
-            if tally.root_media_spoiler(&item.root_event.event_id) {
-                json["root_preview"] =
-                    spoiler_media_preview(item.root_event.content.as_ref()).into();
-            }
-            json
-        })
+        .map(|(item, _)| tally.item_json(item))
         .collect();
     let items: Vec<serde_json::Value> = fresh.into_iter().chain(items).collect();
     drop(tally);
@@ -15413,14 +15556,16 @@ mod start_check_claim_tests {
 
 #[cfg(test)]
 mod thread_list_tally_tests {
-    use super::{thread_list_item_to_json, ThreadTally};
+    use super::{thread_list_item_to_json, RootRecord, ThreadTally};
     use matrix_sdk::ruma::{
-        owned_mxc_uri, EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, UserId,
+        owned_mxc_uri, serde::Raw, EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, UserId,
     };
     use matrix_sdk_ui::timeline::{
         thread_list_service::{ThreadListItem, ThreadListItemEvent},
         Profile, TimelineDetails,
     };
+    use serde_json::json;
+    use std::collections::HashSet;
 
     fn event(id: &str, ts: u32) -> ThreadListItemEvent {
         ThreadListItemEvent {
@@ -15480,6 +15625,123 @@ mod thread_list_tally_tests {
     fn the_root_senders_avatar_is_reported() {
         let json = thread_list_item_to_json(&item(0, None));
         assert_eq!(json["root_sender_avatar_url"], "mxc://example.org/bo");
+    }
+
+    #[test]
+    fn missing_summary_merges_observed_and_live_replies_without_double_counting() {
+        let mut tally = ThreadTally::default();
+        let root = EventId::parse("$root:example.org").unwrap();
+        let empty = item(0, None);
+        tally.observe(&empty, 5_000);
+        assert_eq!(tally.item_json(&empty)["reply_count"], serde_json::Value::Null);
+
+        let r1 = EventId::parse("$r1:example.org").unwrap();
+        let r2 = EventId::parse("$r2:example.org").unwrap();
+        let r3 = EventId::parse("$r3:example.org").unwrap();
+        let r4 = EventId::parse("$r4:example.org").unwrap();
+
+        let mut unprofiled_r2 = event("$r2:example.org", 1_200);
+        unprofiled_r2.sender_profile = TimelineDetails::Unavailable;
+        assert!(tally.observe_replies(
+            &root,
+            HashSet::from([r1.clone(), r2.clone()]),
+            Some(unprofiled_r2.clone()),
+        ));
+        let json = tally.item_json(&empty);
+        assert_eq!(json["reply_count"], 2);
+        assert_eq!(json["latest_timestamp_ms"], 1_200);
+        assert!(json.get("latest_sender_name").is_none());
+
+        assert!(tally.observe_replies(
+            &root,
+            HashSet::from([r1.clone(), r2.clone()]),
+            Some(event("$r2:example.org", 1_200)),
+        ));
+        // A re-observation of the stale service item must not overwrite the fresher latest event.
+        tally.observe(&item(0, Some(unprofiled_r2)), 5_100);
+        assert_eq!(tally.item_json(&empty)["latest_sender_name"], "Bo");
+
+        assert!(tally.observe_replies(
+            &root,
+            HashSet::from([r1.clone(), r2.clone(), r3.clone()]),
+            Some(event("$r3:example.org", 1_300)),
+        ));
+        assert_eq!(tally.item_json(&empty)["reply_count"], 3);
+        assert_eq!(tally.item_json(&empty)["latest_timestamp_ms"], 1_300);
+
+        assert!(!tally.observe_replies(
+            &root,
+            HashSet::from([r1.clone(), r2.clone(), r3.clone()]),
+            Some(event("$r3:example.org", 1_300)),
+        ));
+
+        let live = item(1, Some(event("$r4:example.org", 7_000)));
+        tally.observe(&live, 7_100);
+        assert_eq!(tally.item_json(&live)["reply_count"], 4);
+        assert_eq!(tally.item_json(&live)["latest_timestamp_ms"], 7_000);
+
+        assert!(!tally.observe_replies(
+            &root,
+            HashSet::from([r1, r2, r3, r4]),
+            Some(event("$r4:example.org", 7_000)),
+        ));
+        assert_eq!(tally.item_json(&live)["reply_count"], 4);
+    }
+
+    #[test]
+    fn observed_replies_never_inflate_a_known_server_base_count() {
+        let mut tally = ThreadTally::default();
+        let root = EventId::parse("$root:example.org").unwrap();
+        let listed = item(3, None);
+        tally.observe(&listed, 5_000);
+        assert!(!tally.observe_replies(
+            &root,
+            HashSet::from([
+                EventId::parse("$r1:example.org").unwrap(),
+                EventId::parse("$r2:example.org").unwrap(),
+                EventId::parse("$r3:example.org").unwrap(),
+            ]),
+            Some(event("$r3:example.org", 1_300)),
+        ));
+        assert_eq!(tally.item_json(&listed)["reply_count"], 3);
+    }
+
+    #[test]
+    fn bundled_root_count_distinguishes_zero_and_never_double_counts() {
+        let mut tally = ThreadTally::default();
+        let root = EventId::parse("$root:example.org").unwrap();
+        let empty = item(0, None);
+        tally.observe(&empty, 5_000);
+
+        let record = |count: u64| RootRecord {
+            raw: Raw::from_json_string(
+                json!({ "unsigned": { "m.relations": { "m.thread": { "count": count } } } })
+                    .to_string(),
+            )
+            .unwrap(),
+            encryption: None,
+            redacted: false,
+        };
+
+        tally.roots.insert(root.clone(), record(0));
+        assert_eq!(tally.item_json(&empty)["reply_count"], 0);
+
+        tally.roots.insert(root.clone(), record(5));
+        assert_eq!(tally.item_json(&empty)["reply_count"], 5);
+
+        let ids: HashSet<OwnedEventId> = ["$r1:x", "$r2:x", "$r3:x"]
+            .into_iter()
+            .map(|id| EventId::parse(id).unwrap())
+            .collect();
+        assert!(tally.observe_replies(&root, ids, Some(event("$r3:x", 1_300))));
+        assert_eq!(tally.item_json(&empty)["reply_count"], 5);
+
+        let more: HashSet<OwnedEventId> = ["$r4:x", "$r5:x", "$r6:x"]
+            .into_iter()
+            .map(|id| EventId::parse(id).unwrap())
+            .collect();
+        assert!(tally.observe_replies(&root, more, Some(event("$r6:x", 1_600))));
+        assert_eq!(tally.item_json(&empty)["reply_count"], 6);
     }
 }
 

@@ -2438,6 +2438,7 @@ Item {
         }
 
         Flow {
+            id: attachmentFlow
             visible: pane.composer.hasAttachments
             Layout.fillWidth: true
             spacing: AppTheme.spacingXS
@@ -2453,14 +2454,20 @@ Item {
                     border.color: model.state === "failed" ? AppTheme.danger
                                                            : AppTheme.border
                     border.width: 1
-                    implicitWidth: Math.min(chipLayout.implicitWidth + AppTheme.spacingS * 2, 280)
+                    implicitWidth: chipLayout.implicitWidth + AppTheme.spacingS * 2
+                    width: attachmentFlow.width > 0
+                           ? Math.min(implicitWidth, attachmentFlow.width)
+                           : implicitWidth
                     implicitHeight: Math.max(
                         chipLayout.implicitHeight,
                         attachmentChip.previewTileHeight) + AppTheme.spacingS
 
                     RowLayout {
                         id: chipLayout
-                        anchors.centerIn: parent
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.margins: AppTheme.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
                         spacing: AppTheme.spacingXS
 
                         readonly property string previewSource:
@@ -2479,8 +2486,8 @@ Item {
                         Rectangle {
                             visible: chipLayout.hasPreview
                                      && (model.isImage || chipLayout.isVideoChip)
-                            width: 64
-                            height: attachmentChip.previewTileHeight
+                            implicitWidth: 64
+                            implicitHeight: attachmentChip.previewTileHeight
                             radius: AppTheme.radiusSm
                             color: AppTheme.surface
                             clip: true
@@ -2584,6 +2591,8 @@ Item {
                             size: 16
                         }
                         ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 0
                             Label {
                                 // Untrusted text: never markup.
@@ -2593,6 +2602,8 @@ Item {
                                 font.pixelSize: AppTheme.textMeta
                                 font.weight: AppTheme.weightMedium
                                 elide: Label.ElideMiddle
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.maximumWidth: 140
                             }
                             Label {
@@ -2615,6 +2626,8 @@ Item {
                                 wrapMode: (model.state === "failed"
                                            || model.state === "unresolved")
                                           ? Text.WordWrap : Text.NoWrap
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.maximumWidth: 140
                                 textFormat: Text.PlainText
                                 Accessible.name: text

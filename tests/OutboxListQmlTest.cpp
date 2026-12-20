@@ -737,6 +737,43 @@ private Q_SLOTS:
         QTRY_VERIFY(!panel->property("visible").toBool());
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
+
+    void sentRowsStayOutOfActivityUnsentWhileUnknownStaysVisible()
+    {
+        Fixture f;
+        QVERIFY(f.create({ outboxRow(QStringLiteral("done"), QStringLiteral("sent")) },
+                         QStringLiteral("healthy"), QStringLiteral("kept")));
+        QVERIFY(f.open(kPanelWindowQml));
+        auto *panel = f.window->property("panel").value<QObject *>();
+        QVERIFY(panel);
+        QVERIFY(QMetaObject::invokeMethod(panel, "openPanel"));
+        Fixture::settle();
+        QCOMPARE(f.outbox->rowCount(), 1);
+        QVERIFY(!panel->property("unsentAvailable").toBool());
+        QVERIFY(!findVisualItem(f.window->contentItem(),
+                                QStringLiteral("activityFilter_unsent")));
+
+        f.client->setOutboxRowsForTest(
+            { outboxRow(QStringLiteral("done"), QStringLiteral("sent")),
+              outboxRow(QStringLiteral("uncertain"), QStringLiteral("unknown")) },
+            QStringLiteral("healthy"));
+        f.outbox->refresh();
+        QTRY_VERIFY(panel->property("unsentAvailable").toBool());
+        QQuickItem *segment = nullptr;
+        QTRY_VERIFY((segment = findVisualItem(f.window->contentItem(),
+                                              QStringLiteral("activityFilter_unsent")))
+                    != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(segment, "clicked"));
+        Fixture::settle();
+        auto *list = findVisualItem(f.window->contentItem(),
+                                    QStringLiteral("outboxList"));
+        QVERIFY(list);
+        QCOMPARE(list->property("count").toInt(), 1);
+        QTRY_VERIFY(rowAt(list, 0));
+        QCOMPARE(stateText(rowAt(list, 0)), QStringLiteral("Outcome unknown"));
+        QVERIFY(!rowAt(list, 1));
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(OutboxListQmlTest)

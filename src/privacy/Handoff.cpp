@@ -126,7 +126,7 @@ Fields fieldsFrom(const QVariantMap &map, const QTimeZone &zone)
     const QTime time = QTime::fromString(map.value(QStringLiteral("time")).toString(),
                                          QStringLiteral("HH:mm"));
     if (date.isValid() && time.isValid())
-        f.start = QDateTime(date, time, zone);
+        f.start = QDateTime(date, time, zone.isValid() ? zone : QTimeZone::utc());
     f.durationMinutes = std::clamp(
         map.value(QStringLiteral("durationMinutes"), 60).toInt(), 1, kMaxDurationMinutes);
     return f;

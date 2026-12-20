@@ -1338,14 +1338,6 @@ AppDialog {
 
                                         readonly property string uid:
                                             modelData.userId || ""
-                                        readonly property int _colon:
-                                            uid.indexOf(":")
-                                        readonly property string localpart:
-                                            _colon > 0 ? uid.substring(0, _colon)
-                                                       : uid
-                                        readonly property string server:
-                                            _colon > 0 ? uid.substring(_colon + 1)
-                                                       : ""
                                         readonly property bool menuOpenHere:
                                             memberMenu.opened
                                             && memberMenu.targetUserId === uid
@@ -1411,25 +1403,17 @@ AppDialog {
                                                 font.family: AppTheme.uiFont
                                                 font.pixelSize: AppTheme.textMicro
                                             }
-                                            ColumnLayout {
-                                                spacing: 0
-                                                Label {
-                                                    textFormat: Text.PlainText
-                                                    Layout.alignment: Qt.AlignRight
-                                                    text: memberRow.localpart
-                                                    color: AppTheme.stormTextSecondary
-                                                    font.family: AppTheme.monoFont
-                                                    font.pixelSize: AppTheme.textMicro
-                                                }
-                                                Label {
-                                                    textFormat: Text.PlainText
-                                                    Layout.alignment: Qt.AlignRight
-                                                    visible: memberRow.server.length > 0
-                                                    text: memberRow.server
-                                                    color: AppTheme.stormTextMuted
-                                                    font.family: AppTheme.monoFont
-                                                    font.pixelSize: AppTheme.textMicro
-                                                }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                                text: memberRow.uid
+                                                textFormat: Text.PlainText
+                                                horizontalAlignment: Text.AlignRight
+                                                elide: Label.ElideMiddle
+                                                color: AppTheme.stormTextSecondary
+                                                font.family: AppTheme.monoFont
+                                                font.pixelSize: AppTheme.textMicro
                                             }
                                             IconButton {
                                                 id: memberMenuButton

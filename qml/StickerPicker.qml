@@ -197,6 +197,7 @@ AnchoredPopup {
                 storm: true
                 size: "md"
                 iconName: "edit_square"
+                visible: picker.stickers.selectedPackId.length > 0
                 enabled: picker.stickers.available
                          && picker.stickers.selectedPackId.length > 0
                          && !picker.stickers.editing

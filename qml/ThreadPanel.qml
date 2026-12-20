@@ -1699,7 +1699,7 @@ Rectangle {
                     clearButton: true
                     placeholderText: qsTr("Search replies")
                     Accessible.name: qsTr("Search replies in this thread")
-                    onTextEdited: panel.threadSearchQuery = text
+                    onTextChanged: panel.threadSearchQuery = text
                 }
                 IconButton {
                     iconName: "close"

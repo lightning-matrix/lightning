@@ -24,6 +24,7 @@ Dialog {
                                    ? app.files : null
 
     property int requestId: -1
+    property Item inAppHost: null
     property string mode: "open"
     property string acceptLabel: ""
     property string heading: ""
@@ -53,6 +54,8 @@ Dialog {
     Connections {
         target: root.chooser
         function onInAppRequested(id, request) {
+            if ((request.inAppHost || null) !== root.inAppHost)
+                return
             var copy = request
             copy.id = id
             if (root.active) {
@@ -62,6 +65,15 @@ Dialog {
                 return
             }
             root.begin(copy)
+        }
+    }
+
+    Connections {
+        target: root.inAppHost ? root.inAppHost.Window.window : null
+        function onVisibleChanged() {
+            const win = root.inAppHost ? root.inAppHost.Window.window : null
+            if (root.active && (!win || !win.visible))
+                root.cancel()
         }
     }
 
@@ -88,6 +100,12 @@ Dialog {
     }
 
     function begin(request) {
+        if (inAppHost && (!inAppHost.Window.window || !inAppHost.Window.window.visible)) {
+            if (chooser)
+                chooser.answerInApp(request.id, false, [], "")
+            next()
+            return
+        }
         requestId = request.id
         mode = request.mode || "open"
         heading = request.title || ""

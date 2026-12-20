@@ -5,9 +5,39 @@
 #include <QSet>
 #include <utility>
 
+namespace {
+
+class UnsentItemsModel final : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return sourceModel() ? sourceModel()->roleNames()
+                             : QSortFilterProxyModel::roleNames();
+    }
+
+protected:
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override
+    {
+        const auto *source = sourceModel();
+        if (!source)
+            return false;
+        return source->index(row, 0, parent).data(filterRole()).toString()
+            != QLatin1String("sent");
+    }
+};
+
+} // namespace
+
 OutboxModel::OutboxModel(QObject *parent)
     : QAbstractListModel(parent)
+    , m_unsentItems(new UnsentItemsModel(this))
 {
+    m_unsentItems->setDynamicSortFilter(true);
+    m_unsentItems->setFilterRole(StateRole);
+    m_unsentItems->setSourceModel(this);
 }
 
 void OutboxModel::setClient(MatrixClient *client)

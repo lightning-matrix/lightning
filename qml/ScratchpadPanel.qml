@@ -103,6 +103,7 @@ Dialog {
             Accessible.name: qsTr("Private scratchpad")
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.preferredHeight: 180
             wrapMode: TextArea.Wrap
             color: AppTheme.stormText
             placeholderText: qsTr("Half-thoughts, context for later…")
@@ -135,29 +136,29 @@ Dialog {
         ListView {
             id: targetList
             objectName: "scratchpadRoomList"
+            readonly property int rowHeight: Math.max(36, AppTheme.buttonHeight)
+                                              + AppTheme.spacing8 * 2
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.preferredHeight: 180
+            Layout.minimumHeight: rowHeight
             clip: true
             spacing: AppTheme.spacing4
-            model: app.allRooms
+            model: RoomPickerModel {
+                sourceModel: app.allRooms
+                query: searchField.text
+                onQueryChanged: targetList.positionViewAtBeginning()
+            }
             ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
             delegate: Rectangle {
                 id: row
                 required property string roomId
                 required property string name
                 required property string avatarUrl
-                required property bool isSpace
-                required property string membership
                 readonly property string visibleName:
                     name.length > 0 ? name : roomId
-                readonly property bool shown:
-                    !isSpace && membership === "joined"
-                    && (searchField.text.trim().length === 0
-                        || visibleName.toLowerCase().indexOf(
-                               searchField.text.trim().toLowerCase()) !== -1)
                 width: targetList.width
-                height: shown ? 52 : 0
-                visible: shown
+                height: targetList.rowHeight
                 radius: AppTheme.radiusMd
                 color: rowHover.hovered ? AppTheme.stormSelection
                                         : "transparent"

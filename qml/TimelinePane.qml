@@ -1311,10 +1311,11 @@ Rectangle {
                 || pane.roomId !== root.documentsSheetRoomId
                 || root.documentsSheetRoomId.length === 0)
             return
+        if (!app.document.createDocument(root.documentsSheetRoomId, title, ""))
+            return
         documentsSheet.close()
         documentEditor.returnFocusItem = roomHeaderOverflowButton
         documentEditor.titleText = title
-        app.document.createDocument(root.documentsSheetRoomId, title, "")
         documentEditor.openEditor()
     }
 

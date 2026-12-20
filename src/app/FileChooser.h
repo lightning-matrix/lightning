@@ -31,6 +31,7 @@
 #include <QList>
 #include <QObject>
 #include <QPair>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -61,6 +62,8 @@ public:
         QString currentName;
         QString acceptLabel;
         QString purpose;
+        QPointer<QObject> inAppHost;
+        bool hasInAppHost = false;
     };
 
     struct Environment

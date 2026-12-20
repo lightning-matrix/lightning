@@ -66,6 +66,15 @@ private slots:
                                                   "0.10.0"));
     }
 
+    void softwareSceneGraphUsesTheSameNoticePolicy()
+    {
+        QVERIFY(shouldShowSoftwareRendererNotice("", "", "", "", "0.10.0", true));
+        QVERIFY(!shouldShowSoftwareRendererNotice("", "software", "", "", "0.10.0", true));
+        QVERIFY(!shouldShowSoftwareRendererNotice("", "", "software", "", "0.10.0", true));
+        QVERIFY(!shouldShowSoftwareRendererNotice("", "", "", "0.10.0", "0.10.0", true));
+        QVERIFY(shouldShowSoftwareRendererNotice("", "", "", "0.10.0", "0.10.1", true));
+    }
+
     void theNoticeNamesOnlyThePlatformItIsOn()
     {
         QVERIFY(isNixOsProductType(QStringLiteral("nixos")));

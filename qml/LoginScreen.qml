@@ -287,7 +287,10 @@ Item {
         onHeightChanged: if (repairCard.visible) Qt.callLater(root.revealRepairCard)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
-        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: AppScrollBar {
+            policy: loginFlick.contentHeight > loginFlick.height
+                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
         SmoothWheelArea {}
 
         Rectangle {

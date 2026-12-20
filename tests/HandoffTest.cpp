@@ -210,6 +210,17 @@ private Q_SLOTS:
         QCOMPARE(start(QStringLiteral("2026-03-30")), QStringLiteral("20260330T070000Z"));
     }
 
+    void anInvalidTimeZoneFallsBackToUtc()
+    {
+        const Fields f = fieldsFrom(eventFields(QStringLiteral("2026-12-01"),
+                                                QStringLiteral("09:30")),
+                                    QTimeZone());
+        QVERIFY(f.start.isValid());
+        const QString out = ics(f, QDateTime::currentDateTimeUtc());
+        QCOMPARE(line(out, QStringLiteral("DTSTART")), QStringLiteral("20261201T093000Z"));
+        QCOMPARE(line(out, QStringLiteral("DTEND")), QStringLiteral("20261201T103000Z"));
+    }
+
     void reExportingTheSameMessageUpdatesInsteadOfDuplicating()
     {
         const QString a = line(payloads(taskFields(QStringLiteral("x"))).at(1), QStringLiteral("UID"));

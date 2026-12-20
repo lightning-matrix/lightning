@@ -57,15 +57,11 @@ ColumnLayout {
         // Height from the model, never contentHeight: contentHeight depends on
         // how many delegates the view creates, which depends on its height, so
         // it settles early and clips the last row.
-        readonly property int rowHeight: 42
-        Layout.preferredHeight: {
-            if (!visible)
-                return 0
-            var n = root.members ? root.members.length : 0
-            if (n <= 0)
-                return 0
-            return Math.min(180, n * rowHeight + (n - 1) * spacing)
-        }
+        readonly property int rowHeight: Math.max(42, AppTheme.scaled(42))
+        readonly property int visibleRows: Math.min(count, 4)
+        Layout.preferredHeight: visible
+            ? visibleRows * rowHeight + Math.max(0, visibleRows - 1) * spacing
+            : 0
         clip: true
         spacing: 2
         model: root.members
@@ -74,7 +70,9 @@ ColumnLayout {
             id: memberRow
             required property var modelData
             width: memberList.width
-            implicitHeight: memberList.rowHeight
+            height: memberList.rowHeight
+            topPadding: 0
+            bottomPadding: 0
             hoverEnabled: true
             onClicked: root.userToggled(modelData.userId || "")
             Accessible.name: modelData.displayName
@@ -120,6 +118,8 @@ ColumnLayout {
                     }
                 }
                 CheckBox {
+                    topPadding: 0
+                    bottomPadding: 0
                     palette.windowText: AppTheme.textPrimary
                     checked: root.selectedValues.indexOf(
                                  memberRow.modelData.userId) >= 0

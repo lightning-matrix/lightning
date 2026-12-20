@@ -11,6 +11,7 @@ QtObject {
     property string currentName: ""
     property string acceptLabel: ""
     property string purpose: ""
+    property Item inAppHost: null
 
     property url selectedFile
     property var selectedFiles: []
@@ -38,7 +39,8 @@ QtObject {
             folder: dialog.currentFolder,
             currentName: dialog.currentName,
             acceptLabel: dialog.acceptLabel,
-            purpose: dialog.purpose
+            purpose: dialog.purpose,
+            inAppHost: dialog.inAppHost
         })
     }
 

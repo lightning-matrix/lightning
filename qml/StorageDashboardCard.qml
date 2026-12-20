@@ -9,8 +9,10 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: AppTheme.spacing8
 
-    readonly property var storage: (typeof app !== "undefined" && app
-                                    && app.storage) ? app.storage : null
+    readonly property var storageController:
+        typeof storage !== "undefined" && storage ? storage
+        : ((typeof app !== "undefined" && app && app.storage)
+           ? app.storage : null)
 
     function fmt(bytes) {
         if (!isFinite(bytes) || bytes <= 0)
@@ -91,7 +93,7 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
                     font.pixelSize: AppTheme.textMeta
-                    text: root.storage && root.storage.scanning
+                    text: root.storageController && root.storageController.scanning
                           ? qsTr("Measuring…")
                           : qsTr("Sizes are measured on request; press Scan "
                                  + "again after using media.")
@@ -101,14 +103,14 @@ ColumnLayout {
                     objectName: "storageScanButton"
                     storm: true
                     text: qsTr("Scan")
-                    enabled: !!root.storage && !root.storage.scanning
-                    onClicked: root.storage.scan()
+                    enabled: !!root.storageController && !root.storageController.scanning
+                    onClicked: root.storageController.scan()
                     Accessible.name: qsTr("Measure storage again")
                 }
             }
 
             Repeater {
-                model: root.storage ? root.storage.categories : []
+                model: root.storageController ? root.storageController.categories : []
                 delegate: RowLayout {
                     required property var modelData
                     width: parent.width
@@ -144,9 +146,9 @@ ColumnLayout {
                         kind: "ghost"
                         size: "sm"
                         visible: modelData.cleanable
-                        enabled: !!root.storage && !root.storage.scanning
+                        enabled: !!root.storageController && !root.storageController.scanning
                         text: qsTr("Clean")
-                        onClicked: root.storage.cleanup(modelData.key)
+                        onClicked: root.storageController.cleanup(modelData.key)
                         Accessible.name: qsTr("Clean %1").arg(root.label(modelData.key))
                     }
                 }
@@ -169,7 +171,7 @@ ColumnLayout {
     property string resultText: ""
     property bool resultIsError: false
     Connections {
-        target: root.storage
+        target: root.storageController
         ignoreUnknownSignals: true
         function onCleaned(key, freedBytes, error) {
             root.resultIsError = error.length > 0

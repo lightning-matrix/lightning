@@ -465,34 +465,20 @@ ColumnLayout {
                         colorKey: sectionItem.modelData.identityColorKey
                                   || sectionItem.modelData.roomId || ""
                     }
-                    Label {
+                    LobbyLabel {
                         objectName: "spaceLobbySectionTitle"
                         text: sectionItem.title
-                        textFormat: Text.PlainText
                         color: AppTheme.text
-                        font.family: AppTheme.uiFont
                         font.pixelSize: AppTheme.textBody
                         font.weight: AppTheme.weightStrong
-                        elide: Label.ElideRight
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.preferredWidth: Math.min(implicitWidth,
-                                                        sectionHeader.width * 0.5)
-                        Layout.maximumWidth: Math.min(implicitWidth,
-                                                      sectionHeader.width * 0.5)
                     }
-                    Label {
+                    LobbyLabel {
                         text: qsTranslate("TimelinePane", "%n room(s)",
                                           "rooms inside a Space",
                                           Number(sectionItem.modelData
                                                      .roomCount || 0))
                         color: AppTheme.textMuted
-                        font.family: AppTheme.uiFont
                         font.pixelSize: AppTheme.textMeta
-                        elide: Label.ElideRight
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.maximumWidth: implicitWidth
                     }
                     SuggestedChip {
                         visible: !sectionItem.isRoot
@@ -687,28 +673,19 @@ ColumnLayout {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: AppTheme.spacing6
-                                        Label {
+                                        LobbyLabel {
                                             objectName: "spaceLobbyRowName"
                                             text: row.displayName
-                                            textFormat: Text.PlainText
                                             color: AppTheme.text
-                                            font.family: AppTheme.uiFont
                                             font.pixelSize: AppTheme.textBody
                                             font.weight: (row.modelData.hasUnread === true && !row.muted)
                                                          ? AppTheme.weightBold
                                                          : AppTheme.weightMedium
-                                            elide: Label.ElideRight
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: Math.min(implicitWidth,
-                                                                            row.width * 0.55)
-                                            Layout.maximumWidth: Math.min(implicitWidth,
-                                                                          row.width * 0.55)
                                         }
                                         SuggestedChip {
                                             visible: row.modelData.suggested === true
                                         }
-                                        Label {
+                                        LobbyLabel {
                                             objectName: "spaceLobbyRowMeta"
                                             visible: text.length > 0
                                             text: {
@@ -727,15 +704,7 @@ ColumnLayout {
                                                 return ""
                                             }
                                             color: AppTheme.textMuted
-                                            font.family: AppTheme.uiFont
                                             font.pixelSize: AppTheme.textMeta
-                                            elide: Label.ElideRight
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: Math.min(implicitWidth,
-                                                                            row.width * 0.3)
-                                            Layout.maximumWidth: Math.min(implicitWidth,
-                                                                          row.width * 0.3)
                                         }
                                         Item { Layout.fillWidth: true }
                                     }
@@ -892,6 +861,24 @@ ColumnLayout {
             danger: true
             text: qsTr("Remove from this Space")
             onTriggered: root.removeRequested([sectionMenu.target.roomId])
+        }
+    }
+
+    component LobbyLabel: Text {
+        id: label
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        font.family: AppTheme.uiFont
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        readonly property int naturalWidth: Math.ceil(metrics.advanceWidth) + 1
+        Layout.preferredWidth: naturalWidth
+        Layout.maximumWidth: naturalWidth
+
+        TextMetrics {
+            id: metrics
+            font: label.font
+            text: label.text
         }
     }
 

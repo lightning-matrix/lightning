@@ -13682,6 +13682,8 @@ void AppController::setSoftwareRenderer(bool software)
         return;
     m_softwareRenderer = software;
     Q_EMIT softwareRendererChanged();
+    if (software)
+        setGlRenderer({});
 }
 
 namespace {
@@ -13696,7 +13698,7 @@ void AppController::setGlRenderer(const QString &glRenderer)
         glRenderer, qEnvironmentVariable("QT_QUICK_BACKEND"),
         qEnvironmentVariable("QSG_RHI_BACKEND"),
         store.value(kSoftwareNoticeDismissedKey).toString(),
-        QCoreApplication::applicationVersion());
+        QCoreApplication::applicationVersion(), m_softwareRenderer);
     if (show) {
         const bool appImage = lightning::update::detectInstallType()
             == lightning::update::InstallType::LinuxAppImage;

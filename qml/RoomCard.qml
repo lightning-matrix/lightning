@@ -229,12 +229,12 @@ Rectangle {
                 enabled: !card.busy
                 text: qsTr("Cancel event")
                 onClicked: {
-                    var d = {
-                        title: card.info.title, start: card.info.start, end: card.info.end || 0,
-                        tz: card.info.tz, location: card.info.location || "",
-                        link: card.info.link || "", cancelled: true
-                    }
-                    app.roomCards.edit(card.roomId, card.eventId, d)
+                    cancelConfirm.targetRoomId = card.roomId
+                    cancelConfirm.targetEventId = card.eventId
+                    if (cancelConfirm.item)
+                        cancelConfirm.item.open()
+                    else
+                        cancelConfirm.active = true
                 }
             }
         }
@@ -259,6 +259,41 @@ Rectangle {
         nameFilters: [ qsTr("Calendar (*.ics)"), qsTr("All files (*)") ]
         onAccepted: if (!app.roomCards.saveIcs(card.info, card.roomId, selectedFile))
             card.failure = qsTr("The calendar file could not be saved.")
+    }
+    Loader {
+        id: cancelConfirm
+        active: false
+        property string targetRoomId
+        property string targetEventId
+        onLoaded: item.open()
+        sourceComponent: AppDialog {
+            objectName: "roomCardCancelConfirm"
+            parent: Overlay.overlay
+            width: Math.min(AppTheme.scaled(380),
+                            parent ? parent.width - AppTheme.spacing24 * 2 : 380)
+            destructive: true
+            title: qsTr("Cancel this event?")
+            standardButtons: Dialog.Yes | Dialog.No
+            contentItem: Label {
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: AppTheme.stormText
+                text: qsTr("Members will see it as cancelled.")
+            }
+            onAccepted: {
+                if (card.roomId !== cancelConfirm.targetRoomId
+                        || card.eventId !== cancelConfirm.targetEventId
+                        || card.readOnly || card.busy || card.info.can_edit !== true
+                        || card.info.cancelled === true || card.info.deleted === true)
+                    return
+                var d = {
+                    title: card.info.title, start: card.info.start, end: card.info.end || 0,
+                    tz: card.info.tz, location: card.info.location || "",
+                    link: card.info.link || "", cancelled: true
+                }
+                app.roomCards.edit(card.roomId, card.eventId, d)
+            }
+        }
     }
     Loader {
         id: editLoader

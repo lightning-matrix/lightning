@@ -229,7 +229,19 @@ ColumnLayout {
             AppComboBox {
                 id: personalPackUsage
                 objectName: "stickerPackPersonalUsage"
-                implicitWidth: 150
+                implicitWidth: {
+                    if (!model || !model.length)
+                        return 150
+                    const widths = model.map(option => packUsageMetrics.advanceWidth(option.label))
+                    const contentPad = contentItem
+                        ? contentItem.leftPadding + contentItem.rightPadding : 0
+                    return Math.max(150, Math.ceil(Math.max(...widths)) + 2
+                                    + leftPadding + rightPadding + contentPad)
+                }
+                FontMetrics {
+                    id: packUsageMetrics
+                    font: personalPackUsage.font
+                }
                 textRole: "label"
                 valueRole: "value"
                 model: [ { label: qsTr("Emoji and stickers"), value: "both" },

@@ -240,7 +240,7 @@ Item {
                 id: searchField
                 objectName: "mediaBrowserSearch"
                 Layout.fillWidth: true
-                placeholderText: qsTr("Search filename, caption, sender, link…")
+                placeholderText: qsTr("Search this room's media")
                 onTextChanged: if (root.model) root.model.query = text
                 Accessible.name: qsTr("Search this room's media")
             }
@@ -271,7 +271,10 @@ Item {
                 id: fromField
                 objectName: "mediaBrowserFromDate"
                 Layout.fillWidth: true
-                placeholderText: qsTr("From YYYY-MM-DD")
+                placeholderText: qsTr("From date")
+                ToolTip.text: qsTr("Format: YYYY-MM-DD")
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
                 inputMethodHints: Qt.ImhDate
                 onTextChanged: root.applyDates()
                 Accessible.name: qsTr("Show media from this date")
@@ -280,7 +283,10 @@ Item {
                 id: toField
                 objectName: "mediaBrowserToDate"
                 Layout.fillWidth: true
-                placeholderText: qsTr("To YYYY-MM-DD")
+                placeholderText: qsTr("To date")
+                ToolTip.text: qsTr("Format: YYYY-MM-DD")
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
                 inputMethodHints: Qt.ImhDate
                 onTextChanged: root.applyDates()
                 Accessible.name: qsTr("Show media up to and including this date")
@@ -470,6 +476,8 @@ Item {
                             root.requestMore()
                     }
                     delegate: MediaBrowserTile {
+                        required property string host
+                        linkHost: host
                         width: grid.cellWidth
                         height: grid.cellHeight
                         onActivated: { grid.currentIndex = index; root.activate(index) }

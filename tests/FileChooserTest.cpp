@@ -20,6 +20,8 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
+#include <memory>
+
 namespace {
 
 constexpr auto kPortalService = "org.freedesktop.portal.Desktop";
@@ -186,6 +188,7 @@ private Q_SLOTS:
     void withNoInAppHostTheRequestIsCancelledNotHung();
     void theBaseNameIsWhatIsPreselected();
     void withoutAPortalTheInAppChooserIsUsed();
+    void destroyedInAppHostCancelsWithoutFallingBackToMainHost();
 
 private:
     QProcess m_daemon;
@@ -769,6 +772,31 @@ void FileChooserTest::withoutAPortalTheInAppChooserIsUsed()
     QCOMPARE(m_fake->calls, portalCallsBefore);
     QCOMPARE(chooser.route(), FileChooser::Route::InApp);
     QCOMPARE(routeChanged.count(), 1);
+}
+
+void FileChooserTest::destroyedInAppHostCancelsWithoutFallingBackToMainHost()
+{
+    FileChooser::Environment env;
+    env.linuxDesktop = true;
+    FileChooser chooser(env);
+    int inAppCalls = 0;
+    connect(&chooser, &FileChooser::inAppRequested, &chooser,
+            [&](int id, const QVariantMap &) {
+                ++inAppCalls;
+                chooser.answerInApp(id, true,
+                                    {QUrl::fromLocalFile(QStringLiteral("/tmp/x.txt"))}, {});
+            });
+    QSignalSpy finished(&chooser, &FileChooser::finished);
+    auto host = std::make_unique<QObject>();
+    const int id = chooser.open(QVariantMap{
+        {QStringLiteral("mode"), QStringLiteral("open")},
+        {QStringLiteral("inAppHost"), QVariant::fromValue(host.get())},
+    });
+    host.reset();
+    QTRY_COMPARE(finished.count(), 1);
+    QCOMPARE(finished.at(0).at(0).toInt(), id);
+    QCOMPARE(finished.at(0).at(1).toBool(), false);
+    QCOMPARE(inAppCalls, 0);
 }
 
 QTEST_GUILESS_MAIN(FileChooserTest)

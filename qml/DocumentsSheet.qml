@@ -149,7 +149,8 @@ Dialog {
                 maximumLength: 120
                 placeholderText: qsTr("Document title")
                 Accessible.name: qsTr("Document title")
-                onAccepted: createButton.clicked()
+                enabled: root.canCreate && !root._unavailable
+                onAccepted: if (createButton.enabled) createButton.clicked()
             }
             AppButton {
                 id: createButton
@@ -157,7 +158,8 @@ Dialog {
                 text: qsTr("New document")
                 kind: "primary"
                 storm: true
-                enabled: root.canCreate && titleField.text.trim().length > 0
+                enabled: root.canCreate && !root._unavailable
+                         && titleField.text.trim().length > 0
                 Accessible.name: qsTr("New document")
                 onClicked: {
                     root.newDocumentRequested(titleField.text.trim())

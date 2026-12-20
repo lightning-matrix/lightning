@@ -294,6 +294,50 @@ private Q_SLOTS:
         QCOMPARE(m_model->pendingCount(), 1);
     }
 
+    void unsentItemsExcludesSentAndForwardsRoleNamesAndUpdates()
+    {
+        QAbstractItemModel *unsent = m_model->unsentItems();
+        QVERIFY(unsent);
+        QAbstractItemModelTester proxyTester(
+            unsent, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QCOMPARE(unsent->roleNames(), m_model->roleNames());
+
+        const QVariantList rows{
+            outboxRow(kRoom, QStringLiteral("txn-queued"), QStringLiteral("queued")),
+            outboxRow(kRoom, QStringLiteral("txn-sent"), QStringLiteral("sent"), false, false),
+            outboxRow(kRoom, QStringLiteral("txn-unknown"), QStringLiteral("unknown"), false, false),
+            outboxRow(kRoom, QStringLiteral("txn-attention"), QStringLiteral("action_needed"), true, true),
+        };
+        m_client->setOutboxRowsForTest(rows, QStringLiteral("healthy"));
+        m_client->setOutboxCancelCategoryForTest(QStringLiteral("too_late"));
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 4);
+        QCOMPARE(unsent->rowCount(), 3);
+
+        QStringList shownTxns;
+        for (int i = 0; i < unsent->rowCount(); ++i) {
+            const QModelIndex idx = unsent->index(i, 0);
+            QVERIFY(unsent->data(idx, OutboxModel::StateRole).toString()
+                    != QLatin1String("sent"));
+            shownTxns << unsent->data(idx, OutboxModel::TransactionIdRole).toString();
+        }
+        QCOMPARE(shownTxns, (QStringList{
+            QStringLiteral("txn-queued"),
+            QStringLiteral("txn-unknown"),
+            QStringLiteral("txn-attention"),
+        }));
+
+        QSignalSpy removed(unsent, &QAbstractItemModel::rowsRemoved);
+        QVERIFY(m_model->cancel(kRoom, QStringLiteral("txn-queued")));
+        QTRY_COMPARE(unsent->rowCount(), 2);
+        QCOMPARE(m_model->rowCount(), 4);
+        QVERIFY(removed.count() >= 1);
+        for (int i = 0; i < unsent->rowCount(); ++i) {
+            QVERIFY(unsent->data(unsent->index(i, 0), OutboxModel::TransactionIdRole).toString()
+                    != QLatin1String("txn-queued"));
+        }
+    }
+
 private:
     std::unique_ptr<MockMatrixClient> m_client;
     std::unique_ptr<OutboxModel> m_model;

@@ -142,10 +142,11 @@ void SettingsMediaCardsQmlTest::theStorageDashboardOffersCleaningOnlyWhereItIsSa
     StorageController storage;
     storage.setAccountProvider([this] { return cacheRoot(); });
 
-    StubApp app(nullptr, &storage);
+    StubApp app(nullptr, nullptr);
     storage.scan();
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+    engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
     QStringList warnings;
     QObject::connect(&engine, &QQmlEngine::warnings, this,
                      [&warnings](const QList<QQmlError> &errors) {

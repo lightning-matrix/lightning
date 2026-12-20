@@ -2624,6 +2624,27 @@ Item {
                         spacing: AppTheme.spacing4
 
                         Label {
+                            objectName: "settingsSearchMatchCounter"
+                            Layout.fillWidth: true
+                            visible: root.matchedSearchResults.length > 0
+                            text: {
+                                var sections = 0
+                                for (var k in root.matchedSearchSections) {
+                                    if (root.matchedSearchSections[k] === true)
+                                        sections++
+                                }
+                                return qsTr("Matches · %1").arg(
+                                    qsTr("%n section(s)", "", sections) + " · "
+                                    + qsTr("%n setting(s)", "",
+                                           root.matchedSearchResults.length))
+                            }
+                            font.pixelSize: AppTheme.settingsHintSize
+                            font.weight: AppTheme.weightMedium
+                            color: AppTheme.stormTextMuted
+                            elide: Label.ElideRight
+                        }
+
+                        Label {
                             objectName: "settingsSearchNoResults"
                             visible: root.matchedSearchResults.length === 0
                             Layout.fillWidth: true
@@ -3067,40 +3088,6 @@ Item {
                         navLabel: qsTr("Labs")
                     }
                     Item { Layout.fillHeight: true }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        visible: !root.navCollapsed
-                                 && root.settingsSearchQuery.trim().length > 0
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 1
-                            color: AppTheme.stormBorder
-                        }
-                        Label {
-                            objectName: "settingsSearchMatchCounter"
-                            Layout.fillWidth: true
-                            Layout.topMargin: AppTheme.spacing8
-                            Layout.bottomMargin: AppTheme.spacing4
-                            Layout.leftMargin: AppTheme.spacing8
-                            text: {
-                                var sections = 0
-                                for (var k in root.matchedSearchSections) {
-                                    if (root.matchedSearchSections[k] === true)
-                                        sections++
-                                }
-                                return qsTr("Matches · %1").arg(
-                                    qsTr("%n section(s)", "", sections) + " · "
-                                    + qsTr("%n setting(s)", "",
-                                           root.matchedSearchResults.length))
-                            }
-                            font.pixelSize: AppTheme.settingsHintSize
-                            font.weight: AppTheme.weightMedium
-                            color: AppTheme.stormTextMuted
-                            elide: Label.ElideRight
-                        }
-                    }
 
                     SettingsNavGroupLabel {
                         objectName: "settingsNavGroup_about"
@@ -5099,6 +5086,8 @@ Item {
                                         delegate: ColumnLayout {
                                             required property var modelData
                                             Layout.fillWidth: true
+                                            Layout.fillHeight: false
+                                            Layout.alignment: Qt.AlignTop
                                             spacing: AppTheme.spacing4
                                             AppButton {
                                                 storm: true
@@ -6343,6 +6332,12 @@ Item {
                                             onClicked: app.spell.removeFromDictionary(wordRow.modelData)
                                         }
                                     }
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: AppTheme.spacing8
+                                    implicitHeight: 1
+                                    color: AppTheme.settingsDivider
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -10951,11 +10946,11 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    visible: !(app.activityPause
-                                               && app.activityPause.active)
                                     spacing: AppTheme.spacing8
                                     AppButton {
                                         objectName: "pauseActivityButton"
+                                        visible: !(app.activityPause
+                                                   && app.activityPause.active)
                                         storm: true
                                         kind: "primary"
                                         size: "sm"
@@ -10975,6 +10970,8 @@ Item {
                                     }
                                     AppButton {
                                         objectName: "pauseActivity15Button"
+                                        visible: !(app.activityPause
+                                                   && app.activityPause.active)
                                         storm: true
                                         size: "sm"
                                         text: qsTr("15 minutes")

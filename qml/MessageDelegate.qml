@@ -9506,6 +9506,7 @@ Item {
                     Popup {
                         objectName: "pollVotersPopup"
                         parent: Overlay.overlay
+                        anchors.centerIn: Overlay.overlay
                         modal: true
                         focus: true
                         padding: AppTheme.spacing12

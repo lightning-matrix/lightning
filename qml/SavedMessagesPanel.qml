@@ -479,14 +479,15 @@ Dialog {
                                     size: "sm"
                                     text: qsTr("Save")
                                     onClicked: {
+                                        // setCollectionsFor can rebuild the list and destroy this delegate mid-handler
+                                        var store = root.saved
+                                        var roomId = modelData.roomId
+                                        var eventId = modelData.eventId
                                         var tags = collectionsField.text.split(",")
-                                        root.saved.setCollectionsFor(
-                                            modelData.roomId, modelData.eventId,
-                                            tags)
-                                        root.saved.setNoteFor(
-                                            modelData.roomId, modelData.eventId,
-                                            noteField.text)
+                                        var note = noteField.text
                                         savedRow.editing = false
+                                        store.setNoteFor(roomId, eventId, note)
+                                        store.setCollectionsFor(roomId, eventId, tags)
                                     }
                                 }
                             }

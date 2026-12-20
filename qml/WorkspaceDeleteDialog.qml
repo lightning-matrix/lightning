@@ -9,7 +9,7 @@ AppDialog {
     property string workspaceId: ""
     property string workspaceName: ""
     focus: true
-    title: qsTr("Delete workspace…")
+    title: qsTr("Delete workspace")
     standardButtons: Dialog.NoButton
 
     function openFor(id, name) {

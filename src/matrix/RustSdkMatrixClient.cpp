@@ -6298,7 +6298,7 @@ void RustSdkMatrixClient::handleThreadListReset(const QJsonObject &event)
                          obj.value(QStringLiteral("root_timestamp_ms"))
                              .toDouble(0))));
         entry.insert(QStringLiteral("replyCount"),
-                     obj.value(QStringLiteral("reply_count")).toInt(0));
+                     obj.value(QStringLiteral("reply_count")).toInt(-1));
         entry.insert(QStringLiteral("latestSender"),
                      obj.value(QStringLiteral("latest_sender")).toString());
         entry.insert(QStringLiteral("latestSenderName"),

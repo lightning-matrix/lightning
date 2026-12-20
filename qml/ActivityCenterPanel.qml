@@ -26,7 +26,7 @@ Dialog {
     property point lastResultPointerPosition: Qt.point(-1, -1)
     property bool unsentFilter: false
     readonly property bool unsentAvailable: !!outbox
-        && (outbox.count > 0 || outbox.health !== "healthy")
+        && (unsentList.count > 0 || outbox.health !== "healthy")
     readonly property bool showingUnsent: unsentFilter
     onUnsentAvailableChanged: {
         if (!unsentAvailable && unsentFilter)
@@ -475,7 +475,7 @@ Dialog {
                                 tip: qsTr("Messages you marked as needing a reply or waiting") })
                 if (root.unsentAvailable)
                     tabs.push({ value: "unsent", label: qsTr("Unsent"),
-                                tip: qsTr("Messages and files that have not reached the server yet") })
+                                tip: qsTr("Messages and files waiting to send or needing attention") })
                 if (!root.activity || root.activity.reactionsVisible !== false)
                     tabs.push({ value: "reactions", label: qsTr("Reactions") })
                 tabs.push({ value: "invites", label: qsTr("Invites") },
@@ -1106,6 +1106,7 @@ Dialog {
                 anchors.fill: parent
                 visible: root.showingUnsent
                 outbox: root.outbox
+                model: root.outbox ? root.outbox.unsentItems : null
                 Keys.forwardTo: [dialogKeySink]
                 onConversationOpened: root.close()
             }

@@ -220,19 +220,28 @@ AppDialog {
             sourceModel: root.rooms
         }
         ListView {
+            id: roomList
             objectName: "archiveExportRoomList"
+            readonly property int rowHeight: Math.max(48, AppTheme.scaled(48))
+            readonly property int visibleRows: Math.max(1, Math.floor(160 / rowHeight))
             enabled: !root.busy
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(contentHeight, 160)
+            Layout.preferredHeight: Math.min(count, visibleRows) * rowHeight
             visible: !root.allRooms
             clip: true
+            snapMode: ListView.SnapToItem
             model: !root.allRooms ? roomPickerModel : null
-            ScrollBar.vertical: AppScrollBar {}
+            ScrollBar.vertical: AppScrollBar {
+                policy: roomList.count > roomList.visibleRows
+                        ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
             delegate: ItemDelegate {
                 required property int index
                 required property string roomId
                 required property string name
                 width: ListView.view.width
+                height: roomList.rowHeight
+                verticalPadding: 0
                 activeFocusOnTab: visible
                 highlighted: visualFocus
                 onClicked: root.toggleRoom(roomId, name)
