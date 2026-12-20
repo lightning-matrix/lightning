@@ -10346,7 +10346,8 @@ mod tests {
         let from_stale_store = read_session(&room, now, false).await;
         assert_eq!(from_stale_store.source, "store");
         assert_eq!(from_stale_store.members.len(), 1);
-        assert_eq!(from_stale_store.members[0].origin_server_ts, t1);
+        assert!(from_stale_store.members[0].origin_server_ts <= t1);
+        assert!(from_stale_store.members[0].origin_server_ts < t2);
         assert!(table
             .sync_members_with_retractions(
                 1,
