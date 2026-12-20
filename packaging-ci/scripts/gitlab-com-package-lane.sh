@@ -20,7 +20,7 @@
 # validated. linux-arm64 is optional: whatever validated is collected, and a
 # red arm64 job neither fails the lane nor this script. macos is required in a
 # release or when BUILD_MACOS_PACKAGES=true, and optional when only
-# PACKAGE_FORMATS names it.
+# PACKAGE_FORMATS names it. RELEASE_WITHOUT_MACOS=true disables it.
 #
 # Writes dist/gitlab-com-lane.env (GITLAB_COM_LANE_PIPELINE=<id>) and, per
 # collected group, dist/gitlab-com-lane-<group>.json.
@@ -68,6 +68,9 @@ done
 if [[ -n "${collect[*]:-}" && ",$GITLAB_COM_COLLECT," == *,none,* ]]; then
     die "GITLAB_COM_COLLECT cannot combine none with a group"
 fi
+if [[ "${RELEASE_WITHOUT_MACOS:-false}" == true ]]; then
+    unset 'collect[macos]'
+fi
 
 API="$GITLAB_COM_API/projects/$GITLAB_COM_PROJECT_ID"
 WORK="$(mktemp -d)"
@@ -105,9 +108,14 @@ if [[ -z "$pipeline" ]]; then
         sleep 30
     done
     ( umask 077; printf '%s' "$GITLAB_COM_TRIGGER_TOKEN" >"$WORK/trigger" )
+    macos_args=()
+    if [[ "${RELEASE_WITHOUT_MACOS:-false}" == true ]]; then
+        macos_args=(--data-urlencode 'variables[RELEASE_WITHOUT_MACOS]=true')
+    fi
     pipeline="$(curl -fsS --max-time 120 -X POST \
         --data-urlencode "token@$WORK/trigger" \
         --data-urlencode "ref=$GITLAB_COM_REF" \
+        "${macos_args[@]}" \
         --data-urlencode "variables[PACKAGE_LANE]=1" \
         --data-urlencode "variables[RUN_TESTS]=0" \
         --data-urlencode "variables[SOURCE_REF]=$SOURCE_REF" \
@@ -132,6 +140,9 @@ var() { jq -r --arg k "$1" '[.[] | select(.key == $k) | .value][0] // ""' "$WORK
 [[ "$(var BUILD_MACOS_PACKAGES)" == "${BUILD_MACOS_PACKAGES:-false}" || \
    ( -z "$(var BUILD_MACOS_PACKAGES)" && "${BUILD_MACOS_PACKAGES:-false}" == false ) ]] || \
     die "pipeline $pipeline ran with BUILD_MACOS_PACKAGES=$(var BUILD_MACOS_PACKAGES)"
+lane_without_macos="$(var RELEASE_WITHOUT_MACOS)"
+[[ "${lane_without_macos:-false}" == "${RELEASE_WITHOUT_MACOS:-false}" ]] || \
+    die "pipeline $pipeline ran with RELEASE_WITHOUT_MACOS=${lane_without_macos:-false}"
 [[ "$(var RELEASE_VERSION)" == "${RELEASE_VERSION:-}" ]] || \
     die "pipeline $pipeline ran with RELEASE_VERSION=$(var RELEASE_VERSION)"
 if [[ "${PUBLISH_PACKAGES:-false}" == true ]]; then
@@ -176,6 +187,10 @@ curl -fsS --retry 5 --retry-all-errors --max-time 120 -K "$WORK/auth" -D "$WORK/
 total="$(tr -d '\r' <"$WORK/jobs.headers" | awk -F': ' 'tolower($1) == "x-total" { print $2 }')"
 [[ "$total" =~ ^[0-9]+$ ]] && (( total <= 100 )) || die "pipeline $pipeline lists '$total' jobs; expected at most one page"
 (( $(jq length "$WORK/jobs.json") == total )) || die "pipeline $pipeline's job list is incomplete"
+if [[ "${RELEASE_WITHOUT_MACOS:-false}" == true ]] &&
+        jq -e 'any(.[]; .name == "build-macos")' "$WORK/jobs.json" >/dev/null; then
+    die "gitlab.com pipeline $pipeline has build-macos despite RELEASE_WITHOUT_MACOS=true"
+fi
 # Only the arm64 lane, and an unrequested macOS build, may have failed the
 # pipeline.
 publishing=false

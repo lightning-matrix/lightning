@@ -82,7 +82,7 @@ EOF
     export MOCK_SOURCE_SHA="$SHA" MOCK_RELEASE_VERSION="$VER" MOCK_JQ="$JQ"
     unset CI MOCK_TAG_EXISTS MOCK_RELEASE_EXISTS MOCK_TAG_SHA MOCK_CONFLICT_FILE \
           MOCK_FAIL_UPLOAD MOCK_PRESEED_LINKS MOCK_CREATE_LINKS MOCK_COMMIT_REACHABLE \
-          RELEASE_NOTES_B64 SOURCE_REF PUBLISH_API_BASE
+          RELEASE_NOTES_B64 SOURCE_REF PUBLISH_API_BASE RELEASE_WITHOUT_MACOS
 }
 no_leak() { grep -q 'mock-secret-value' "$1" && bad "credential leaked in $1" || true; }
 run() { "$@" >"$TR/out.log" 2>&1; local rc=$?; no_leak "$TR/out.log"; return $rc; }
@@ -139,6 +139,11 @@ grep -q "$(basename "$MACZIP")" "$TR/dist/SHA256SUMS" && note "macOS bundle is i
 LIGHTNING_REQUIRE_MACOS_ASSET=true run "$ROOT/scripts/write-manifest.sh" \
     && note "a required macOS bundle that is present publishes" \
     || bad "a required macOS bundle that is present was refused"
+RELEASE_WITHOUT_MACOS=true LIGHTNING_REQUIRE_MACOS_ASSET=true run "$ROOT/scripts/write-manifest.sh" \
+    && "$JQ" -e 'all(.entries[]; .format != "macos-arm64")' "$M" >/dev/null \
+    && ! grep -qF "$(basename "$MACZIP")" "$TR/dist/SHA256SUMS" \
+    && note "opt-out excludes even an existing macOS zip from the manifest and checksums" \
+    || bad "opt-out kept the macOS zip"
 rm -f "$MACZIP"
 if LIGHTNING_REQUIRE_MACOS_ASSET=true run "$ROOT/scripts/write-manifest.sh"; then
     bad "a required macOS bundle that is ABSENT still produced a manifest"
@@ -263,11 +268,23 @@ if run "$ROOT/scripts/finalize-release.sh"; then bad "moved tag accepted"; else 
 printf '== finalize create ==\n'
 setup; export RELEASE_ACTION=create SOURCE_REF=$SHA MOCK_TAG_EXISTS=false MOCK_RELEASE_EXISTS=false MOCK_COMMIT_REACHABLE=true
 export RELEASE_NOTES_B64="$(printf '## Lightning %s\nNotes.\n' "$VER" | base64 | tr -d '\n')"
-run "$ROOT/scripts/write-manifest.sh" && run "$ROOT/scripts/publish-packages.sh" && run "$ROOT/scripts/verify-published-packages.sh"
+export RELEASE_WITHOUT_MACOS=true
+LIGHTNING_REQUIRE_MACOS_ASSET=true run "$ROOT/scripts/write-manifest.sh" \
+    && run "$ROOT/scripts/publish-packages.sh" && run "$ROOT/scripts/verify-published-packages.sh" \
+    && note "opt-out publishes and verifies without a macOS zip" || bad "opt-out publication or verification failed"
 export MOCK_CREATE_LINKS="$($JQ -c '[.entries[]|{name:.asset_name,url:.registry_url,link_type:"package"}]' "$TR/dist/manifest.json")"
 : >"$MLOG"
 run "$ROOT/scripts/finalize-release.sh" && note "create succeeded" || bad "create failed"
 [[ "$(grep -c '^POST .*/releases$' "$MLOG")" == 1 ]] && note "release created via API" || bad "release POST"
+run "$ROOT/scripts/report-optional-assets.sh" \
+    && grep -q '0 of 5 optional arm64 assets' "$TR/out.log" \
+    && note "opt-out report still checks optional arm64 assets" || bad "opt-out release report failed"
+if RELEASE_WITHOUT_MACOS=false run "$ROOT/scripts/report-optional-assets.sh"; then
+    bad "default report accepted a missing macOS zip"
+else
+    grep -q 'a required asset is missing' "$TR/out.log" \
+        && note "default report still requires the macOS link" || bad "default report failed for the wrong reason"
+fi
 
 printf '== create rejects existing tag/release ==\n'
 setup; export RELEASE_ACTION=create SOURCE_REF=$SHA MOCK_TAG_EXISTS=true MOCK_RELEASE_EXISTS=false MOCK_COMMIT_REACHABLE=true RELEASE_NOTES_B64=$(printf x|base64)

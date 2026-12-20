@@ -6,13 +6,17 @@
 # PACKAGE_ARCH (all|amd64|arm64) and PACKAGE_FORMATS (all, or a comma list of
 # deb,rpm,appimage,snap,flatpak,windows,macos; snap needs appimage) narrow a
 # rerun. macOS is built only in a release, with BUILD_MACOS_PACKAGES=true, or
-# when PACKAGE_FORMATS names it. It publishes nothing: packages leave as job
-# artifacts. Keep the package lists in step with .gitlab-ci.yml.
+# when PACKAGE_FORMATS names it, unless RELEASE_WITHOUT_MACOS=true.
+# Packages leave as job artifacts. Keep the lists in step with .gitlab-ci.yml.
 
 variables:
   PACKAGE_ARCH: "all"
   PACKAGE_FORMATS: "all"
   BUILD_MACOS_PACKAGES: "false"
+  RELEASE_WITHOUT_MACOS:
+    value: "false"
+    options: ["false", "true"]
+    description: "Set true to skip the macOS package build."
   LIGHTNING_REPOSITORY: "https://gitlab.smetonis.net/Mizerd/lightning.git"
   SOURCE_REF: $CI_COMMIT_SHA
   # A shared runner's clone of this repository fails transiently and GitLab
@@ -761,6 +765,8 @@ build-windows-amd64:
 build-macos:
   extends: .pkg-job
   rules:
+    - if: '$RELEASE_WITHOUT_MACOS == "true"'
+      when: never
     - if: '$PACKAGE_LANE == "1" && $PACKAGE_ARCH =~ /^(all|arm64)$/ && $PUBLISH_PACKAGES == "true"'
     - if: '$PACKAGE_LANE == "1" && $PACKAGE_ARCH =~ /^(all|arm64)$/ && $BUILD_MACOS_PACKAGES == "true"'
     - if: '$PACKAGE_LANE == "1" && $PACKAGE_ARCH =~ /^(all|arm64)$/ && $PACKAGE_FORMATS =~ /(^|,)macos(,|$)/'

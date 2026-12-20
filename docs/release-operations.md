@@ -123,23 +123,23 @@ succeeded. Build-only pipelines (`PUBLISH_PACKAGES=false`) are unchanged.
 - No job in a release pipeline is `allow_failure`. `copr-srpm`,
   `build-rpm-opensuse`, `validate-rpm-leap` and `macos-package-test` set it
   per RULE: `false` on the publishing rule, `true` on the build-only ones.
-- `publish-packages` needs every build and validate job, macOS, COPR,
-  openSUSE and Leap included, and no need is `optional`. A failure anywhere
-  stops the pipeline before the registry is written or the tag exists.
-- **macOS is no longer optional.** A publishing pipeline always builds it,
-  whatever `BUILD_MACOS_PACKAGES` says, and `write-manifest.sh` refuses to
-  publish without the bundle. A sleeping or offline Mac now HOLDS the release:
-  wake it and retry the job (one failed job: retry that job, not the
-  pipeline). This reverses the 0.7.5 rule that "the release never depends on
-  the Mac".
+- `publish-packages` needs every build and validate job, COPR, openSUSE and
+  Leap included. The two macOS needs are `optional` site alternatives; macOS
+  is enforced by `write-manifest.sh` refusing a missing zip unless
+  `RELEASE_WITHOUT_MACOS=true`. A failure anywhere stops the pipeline before
+  the registry is written or the tag exists.
+- Set `RELEASE_WITHOUT_MACOS=true` on the release trigger to skip macOS on
+  either build site and publish without the macOS zip. The default (`false`
+  or unset) requires the macOS build and zip regardless of
+  `BUILD_MACOS_PACKAGES`. All other release checks still apply.
 - The jobs after the tag (`flathub-update-pr`, `mirror-update-manifest-to-github`,
   `report-optional-assets`) cannot block a release that already exists, but a
   failure now turns the pipeline RED, not yellow. Retry the job.
 - The voice-delay self-test's `VERDICT: fail` is a hard failure in a release
   pipeline (`assert_queue_selftest` in `packaging-ci/scripts/lib.sh`) and still
   only warns in a build-only one.
-- `packaging-ci/tests/test-pipeline-config.py` evaluates the rules over 144
-  release trigger shapes (both build sites) and asserts all of the above, and
+- `packaging-ci/tests/test-pipeline-config.py` evaluates the rules for both
+  build sites and both macOS modes, and
   pins the build-only shapes to their jobs and canaries.
 
 Anything below (or in `packaging-ci/docs/`) that calls a job `allow_failure`,
@@ -219,11 +219,11 @@ is unchanged), running the same `build-macos.sh` after installing Homebrew Qt
 and openssl@3, the pinned GStreamer framework and the lane's Rust toolchain on
 the fresh VM; `build-info.json` records the versions. `gitlab-com-macos`
 collects the zip, its `.sha256` and `build-info.json` into `dist/macos/`, and
-is REQUIRED like `macos-package-test` was: `build-macos` is not an `-arm64`
-job, so a red one fails the collection. `macos-package-test` now runs only
+is blocking when present, as is `macos-package-test`. A red `build-macos`
+fails the collection. `macos-package-test` now runs only
 with `PACKAGE_BUILD_SITE=home`; the release consumers need both with
-`optional: true` as site alternatives, and `write-manifest.sh` still refuses a
-missing zip. With gitlab.com, `BUILD_MACOS_PACKAGES=true` in a build-only
+`optional: true` to support the build site and macOS selections.
+With gitlab.com, `BUILD_MACOS_PACKAGES=true` in a build-only
 pipeline runs the whole lane (it cannot be narrowed); for macOS alone trigger
 the mirror directly with `PACKAGE_ARCH=arm64 PACKAGE_FORMATS=macos`. Hosted
 macOS minutes cost 6x (medium M1). To use the Mac mini again, run the release

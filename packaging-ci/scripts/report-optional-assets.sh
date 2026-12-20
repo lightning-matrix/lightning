@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Fail the pipeline when the published release lacks the macOS asset, and
-# report which optional arm64 assets it carries.
-#
-# Since 2026-10-07 a release cannot publish without a green macOS build
-# (gitlab-com-macos or, at home, macos-package-test; never allow_failure, and
-# write-manifest.sh refuses a missing bundle), so this is the after-the-fact
-# proof that the bytes really reached the release. It runs last, after the
-# release is complete, and checks the published release itself, not job
-# status. It is not allow_failure: a miss turns the pipeline red.
+# Check the required macOS link and report optional arm64 assets.
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./scripts/lib.sh
@@ -26,16 +18,14 @@ trap 'rm -rf "$tmp_dir"' EXIT
 
 missing=0
 
-# --- macOS ------------------------------------------------------------------
-#
-# Every publishing pipeline builds macOS now, on either site, whatever
-# BUILD_MACOS_PACKAGES says, so the asset is always required.
 links_json="$tmp_dir/links.json"
 api_json_get "/releases/${RELEASE_TAG}/assets/links?per_page=100" "$links_json"
 
 # Match the filename suffix, not the editorial link name; the website
 # (data-lg-match) and check-assets.py key on the same suffix.
-if jq -e '[.[] | select(.url | endswith("-macos-arm64.zip"))] | length > 0' \
+if [[ "${RELEASE_WITHOUT_MACOS:-false}" == true ]]; then
+    printf 'macOS asset omitted from this run (RELEASE_WITHOUT_MACOS=true)\n'
+elif jq -e '[.[] | select(.url | endswith("-macos-arm64.zip"))] | length > 0' \
         "$links_json" >/dev/null; then
     printf 'ok: the macOS bundle is attached to %s\n' "$RELEASE_TAG"
 else

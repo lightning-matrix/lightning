@@ -135,7 +135,8 @@ add_variable() {
 # Runs the collector in a fresh project dir; extra NAME=VALUE arguments go to env.
 lane() {
     rm -rf "$FAKE_DIR/project"; mkdir -p "$FAKE_DIR/project"
-    env -u GITLAB_COM_PIPELINE_ID -u GITLAB_COM_COLLECT -u GITLAB_COM_REF -u BUILD_MACOS_PACKAGES \
+    env -u GITLAB_COM_PIPELINE_ID -u GITLAB_COM_COLLECT -u GITLAB_COM_REF \
+        -u BUILD_MACOS_PACKAGES -u RELEASE_WITHOUT_MACOS \
         PATH="$WORK/bin:$PATH" CI_PROJECT_DIR="$FAKE_DIR/project" \
         GITLAB_COM_API=https://gitlab.example/api/v4 GITLAB_COM_PROJECT_ID=88402223 \
         GITLAB_COM_FAKE_API_FOR_TESTS=1 \
@@ -237,6 +238,46 @@ if lane GITLAB_COM_PIPELINE_ID=777 PUBLISH_PACKAGES=true RELEASE_ACTION=create R
 else
     grep -q 'has no successful build-macos' "$FAKE_DIR/out.log" \
         && note "a release refuses a lane without build-macos" || bad "missing build-macos refused for the wrong reason"
+fi
+release_args=(PUBLISH_PACKAGES=true RELEASE_ACTION=create "RELEASE_VERSION=$VER")
+if lane "${release_args[@]}" GITLAB_COM_PIPELINE_ID=777 RELEASE_WITHOUT_MACOS=true; then
+    bad "opt-out adopted a lane without a matching opt-out"
+else
+    grep -q 'ran with RELEASE_WITHOUT_MACOS=false' "$FAKE_DIR/out.log" \
+        && note "opt-out requires a matching lane" || bad "lane mismatch rejected for the wrong reason"
+fi
+add_variable RELEASE_WITHOUT_MACOS true
+if lane "${release_args[@]}" RELEASE_WITHOUT_MACOS=true; then
+    grep -qxF 'variables[RELEASE_WITHOUT_MACOS]=true' "$FAKE_DIR/post.log" \
+        && [[ ! -e "$(dist)/macos" && ! -e "$(dist)/gitlab-com-lane-macos.json" \
+              && -f "$(dist)/gitlab-com-lane-linux-amd64.json" \
+              && -f "$(dist)/gitlab-com-lane-linux-arm64.json" \
+              && -f "$(dist)/gitlab-com-lane-windows.json" ]] \
+        && note "opt-out is forwarded and collects only Linux and Windows" || bad "opt-out trigger or artifacts"
+else
+    bad "release opt-out failed: $(tail -1 "$FAKE_DIR/out.log")"
+fi
+if lane "${release_args[@]}" GITLAB_COM_PIPELINE_ID=777 RELEASE_WITHOUT_MACOS=false; then
+    bad "default release adopted an opted-out lane"
+else
+    grep -q 'ran with RELEASE_WITHOUT_MACOS=true' "$FAKE_DIR/out.log" \
+        && note "default release refuses an opted-out lane" || bad "lane mismatch rejected for the wrong reason"
+fi
+set_job copr-srpm failed; set_pipeline '.status = "failed"'
+if lane "${release_args[@]}" GITLAB_COM_PIPELINE_ID=777 RELEASE_WITHOUT_MACOS=true GITLAB_COM_COLLECT=none; then
+    bad "opt-out accepted a red non-macOS job"
+else
+    grep -q 'failed outside the optional arm64 lane: copr-srpm' "$FAKE_DIR/out.log" \
+        && note "opt-out still rejects a red non-macOS job" || bad "red lane rejected for the wrong reason"
+fi
+set_job copr-srpm success; set_pipeline '.status = "success"'
+jq '. + [{name:"build-macos", id:999, status:"success"}]' "$FAKE_DIR/jobs.json" >"$FAKE_DIR/jobs.tmp"
+mv "$FAKE_DIR/jobs.tmp" "$FAKE_DIR/jobs.json"
+if lane "${release_args[@]}" GITLAB_COM_PIPELINE_ID=777 RELEASE_WITHOUT_MACOS=true GITLAB_COM_COLLECT=none; then
+    bad "opt-out accepted a lane that created build-macos"
+else
+    grep -q 'has build-macos despite RELEASE_WITHOUT_MACOS=true' "$FAKE_DIR/out.log" \
+        && note "opt-out refuses a lane that created build-macos" || bad "unexpected macOS job rejected for the wrong reason"
 fi
 setup; add_variable BUILD_MACOS_PACKAGES true
 if lane GITLAB_COM_PIPELINE_ID=777; then bad "a lane asked for macOS was adopted by a run that did not ask"; else note "BUILD_MACOS_PACKAGES must match the adopted lane"; fi

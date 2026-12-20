@@ -32,8 +32,26 @@ def check(cond, msg):
         errors.append(msg)
 
 
+class _RefLoader(yaml.SafeLoader):
+    pass
+
+
+_RefLoader.add_constructor(
+    "!reference", lambda loader, node: ("!reference", loader.construct_sequence(node)))
 with open(CI) as fh:
-    doc = yaml.safe_load(fh)
+    doc = yaml.load(fh, Loader=_RefLoader)
+
+# Expand GitLab rules references before evaluating the job graph.
+for _job_def in doc.values():
+    if isinstance(_job_def, dict) and "rules" in _job_def:
+        _rules = []
+        for _rule in _job_def["rules"]:
+            if isinstance(_rule, tuple):
+                _target, _key = _rule[1]
+                _rules.extend(doc[_target][_key])
+            else:
+                _rules.append(_rule)
+        _job_def["rules"] = _rules
 
 # --- stages ---
 required_stages = ["resolve", "build", "validate", "publish", "verify",
@@ -725,9 +743,7 @@ check(_publish_inputs <= _mirror_inputs,
 _missing = sorted(_publish_inputs - _mirror_inputs)
 if _missing:
     print("     missing from mirror-release-to-github: %s" % ", ".join(_missing))
-# A release depends on macOS (Rokas, 2026-10-07). Its needs are optional only
-# as site alternatives; the release matrix below proves each publishing
-# pipeline holds its site's macOS job, so neither can be silently absent.
+# A release depends on its site's macOS job unless explicitly opted out.
 # A requested build-only macOS run blocks too (Rokas, 2026-10-15).
 for _consumer in ("publish-packages", "mirror-release-to-github", "mirror-release-to-gitlab-com"):
     for _mac_job in ("macos-package-test", "gitlab-com-macos"):
@@ -735,7 +751,7 @@ for _consumer in ("publish-packages", "mirror-release-to-github", "mirror-releas
                            if isinstance(n, dict) and n["job"] == _mac_job), {})
         check(macos_need.get("artifacts", True) is True and macos_need.get("job") == _mac_job
               and macos_need.get("optional") is True,
-              f"{_consumer} takes {_mac_job}'s bytes, optional only as a site alternative")
+              f"{_consumer} takes {_mac_job}'s bytes when the job is included")
 check("allow_failure" not in doc["macos-package-test"],
       "the macOS job sets allow_failure per rule, never job-wide")
 check(all(rule.get("allow_failure", False) is False
@@ -2448,6 +2464,7 @@ HOME_PACKAGE_JOBS = {
     "validate-appimage", "validate-snap", "macos-package-test",
 }
 SITE_JOBS = {"gitlab.com": GITLAB_COM_JOBS, "home": HOME_PACKAGE_JOBS}
+MACOS_JOBS = {"gitlab-com-macos", "macos-package-test"}
 # The optional arm64 assets (Rokas, 2026-11-04): the one job a release
 # tolerates failing.
 OPTIONAL_ASSET_JOBS = {"gitlab-com-packages-arm64"}
@@ -2456,6 +2473,11 @@ check(str((doc["variables"].get("PACKAGE_BUILD_SITE") or {}).get("value")) == "g
 check(set((doc["variables"].get("PACKAGE_BUILD_SITE") or {}).get("options", []))
       == {"gitlab.com", "home"},
       "PACKAGE_BUILD_SITE offers exactly gitlab.com and home")
+_without_macos = doc["variables"].get("RELEASE_WITHOUT_MACOS", {})
+check(_without_macos.get("value") == "false"
+      and _without_macos.get("options") == ["false", "true"]
+      and bool(_without_macos.get("description")),
+      "RELEASE_WITHOUT_MACOS is an explicit opt-in")
 
 _release_configs = []
 for _site in ("gitlab.com", "home"):
@@ -2476,18 +2498,30 @@ for _site in ("gitlab.com", "home"):
                             })
 check(len(_release_configs) == 144,
       f"the release matrix covers 144 trigger shapes ({len(_release_configs)})")
+_explicit_default_configs = [dict(v, RELEASE_WITHOUT_MACOS="false") for v in _release_configs]
+_no_macos_configs = [dict(v, RELEASE_WITHOUT_MACOS="true") for v in _release_configs]
+check(all(_pipeline(default) == _pipeline(unset)
+          for default, unset in zip(_explicit_default_configs, _release_configs)),
+      "explicit false and unset select identical release jobs and rules in all 144 shapes")
+check(all(_pipeline(opt_out) == {j: rule for j, rule in _pipeline(unset).items()
+                                 if j not in MACOS_JOBS}
+          for opt_out, unset in zip(_no_macos_configs, _release_configs)),
+      "opt-out removes only the macOS jobs in all 144 release shapes")
 
 _tolerant, _manual, _ungated, _untagged, _dangling, _sizes = set(), set(), set(), set(), set(), set()
 _site_wrong = set()
 _publish_stage, _release_stage = stages.index("publish"), stages.index("release")
-for _vars in _release_configs:
+for _vars in _release_configs + _explicit_default_configs + _no_macos_configs:
     _inc = _pipeline(_vars)
-    _sizes.add(len(_inc))
+    _omitted = MACOS_JOBS if _vars.get("RELEASE_WITHOUT_MACOS") == "true" else set()
     _site = _vars["PACKAGE_BUILD_SITE"]
+    _sizes.add(len(_inc) + len(_omitted & SITE_JOBS[_site]))
+    _expected = SITE_JOBS[_site] - _omitted
     _other = SITE_JOBS["home" if _site == "gitlab.com" else "gitlab.com"]
-    if not SITE_JOBS[_site] <= set(_inc) or _other & set(_inc):
-        _site_wrong.add((_site, tuple(sorted(SITE_JOBS[_site] - set(_inc))),
-                         tuple(sorted(_other & set(_inc)))))
+    _excluded = _other | _omitted
+    if not _expected <= set(_inc) or _excluded & set(_inc):
+        _site_wrong.add((_site, tuple(sorted(_expected - set(_inc))),
+                         tuple(sorted(_excluded & set(_inc)))))
     if "publish-packages" not in _inc or "finalize-release" not in _inc:
         _ungated.add(("<no publication jobs>", _vars["RELEASE_ACTION"]))
         continue
@@ -2505,18 +2539,17 @@ for _vars in _release_configs:
         if _stage(_job) < _release_stage and _job != "finalize-release" and _job not in _tag:
             _untagged.add(_job)
         # A need on a job this pipeline does not contain is either a creation
-        # error (required) or a silent hole (optional); only the other site's
-        # package jobs may be absent, and only through an optional need.
+        # error (required) or a silent hole (optional).
         for _n in resolve_extends(_job).get("needs", []) or []:
             _name = _n["job"] if isinstance(_n, dict) else _n
             if _name in _inc:
                 continue
-            if not (isinstance(_n, dict) and _n.get("optional") and _name in _other):
+            if not (isinstance(_n, dict) and _n.get("optional") and _name in _excluded):
                 _dangling.add(f"{_job} -> {_name}")
 check(not _site_wrong,
       f"every release pipeline holds exactly its own site's package jobs (found {sorted(_site_wrong)})")
 check(min(_sizes) >= 18,
-      f"every release shape yields a full pipeline (smallest {min(_sizes)} jobs)")
+      f"every release shape yields a full pipeline (smallest {min(_sizes)} jobs before opt-out)")
 check(not _tolerant,
       f"no job in a release pipeline is allow_failure but the optional arm64 collector (found {sorted(_tolerant)})")
 check(all(_effective_allow_failure("gitlab-com-packages-arm64",
@@ -2530,7 +2563,7 @@ check(not _ungated,
 check(not _untagged,
       f"finalize-release (the tag) transitively needs every earlier job (missing {sorted(_untagged)})")
 check(not _dangling,
-      f"no release job needs a job its pipeline lacks, except the other site's through an optional need (found {sorted(_dangling)})")
+      f"excluded site and macOS jobs have only optional needs (invalid needs: {sorted(_dangling)})")
 for _name in ("copr-srpm", "build-rpm-opensuse", "validate-rpm-leap", "build-windows",
               "validate-rpm-opensuse", "macos-package-test"):
     check(all(_name in _pipeline(v) for v in _release_configs
@@ -2676,8 +2709,7 @@ _rc, _out = _run_queue_helper("unmeasurable", "false")
 check(_rc != 0 and "measured NOTHING" in _out,
       "VERDICT: unmeasurable still dies in a build-only pipeline")
 
-# The post-release report requires macOS unconditionally now, and the manifest
-# writer refuses a missing bundle when publish-packages asks it to.
+# The build-only request flag cannot disable release asset checks.
 _report_src = _strip_shell_comments(_read("scripts", "report-optional-assets.sh"))
 check("BUILD_MACOS_PACKAGES" not in _report_src,
       "the post-release report checks for macOS whatever BUILD_MACOS_PACKAGES says")
@@ -2690,7 +2722,7 @@ check('"${LIGHTNING_REQUIRE_MACOS_ASSET:-false}" == true' in _wm_src
 # pipeline pins, so a repin on either side alone fails here.
 def _image_pins(path):
     with open(path) as fh:
-        lane = yaml.safe_load(fh)
+        lane = yaml.load(fh, Loader=_RefLoader)
     pins = {}
     for job in lane.values():
         image = job.get("image") if isinstance(job, dict) else None
@@ -2876,7 +2908,11 @@ for _vars, _want in ((dict(PACKAGE_FORMATS="all", PUBLISH_PACKAGES="false", BUIL
                      (dict(PACKAGE_FORMATS="macos-diag", PUBLISH_PACKAGES="false", BUILD_MACOS_PACKAGES="false"), False),
                      (dict(PACKAGE_FORMATS="all", PUBLISH_PACKAGES="true", BUILD_MACOS_PACKAGES="false", PACKAGE_ARCH="amd64"), False)):
     _v = dict(dict(PACKAGE_LANE="1", PACKAGE_ARCH="all"), **_vars)
-    check(evaluate(_lane_mac.get("rules", []), _v) is _want, f"build-macos runs={_want} for {_vars}")
+    for _opt_out in (None, "false", "true"):
+        _mode = _v if _opt_out is None else dict(_v, RELEASE_WITHOUT_MACOS=_opt_out)
+        _runs = _want and _opt_out != "true"
+        check(evaluate(_lane_mac.get("rules", []), _mode) is _runs,
+              f"build-macos runs={_runs} with RELEASE_WITHOUT_MACOS={_opt_out} for {_vars}")
 # gst-inspect-1.0 runs inside gst_macos_main and hangs on the hosted Mac.
 for _script in ("install-macos-gstreamer.sh", "validate-macos-artifacts.sh"):
     _src = _strip_shell_comments(_read("scripts", _script))
@@ -2907,12 +2943,6 @@ for _script in sorted(set(re.findall(r"\./(packaging-ci/scripts/[\w./-]+\.sh)", 
 
 # The opt-in AI-runtimes job in the mirror CI file (parsed there in full by
 # test-ci-test-gates.py): present, AI_RUNTIMES-gated, three artifact paths.
-class _RefLoader(yaml.SafeLoader):
-    pass
-
-
-_RefLoader.add_constructor(
-    "!reference", lambda _l, _n: ("!reference", _l.construct_sequence(_n)))
 with open(os.path.join(HERE, "..", "..", ".gitlab", "remote-build.yml"),
           encoding="utf-8") as _fh:
     _rb_doc = yaml.load(_fh, Loader=_RefLoader)

@@ -86,21 +86,18 @@ done
 
 # macOS is a download-only asset (arm64, macOS 26+, ad-hoc signed,
 # un-notarized) and is never in the signed update manifest, since the client
-# cannot self-install it. Since 2026-10-07 a release cannot publish without it:
-# publish-packages needs a green macOS build (gitlab-com-macos or, at home,
-# macos-package-test) and sets
-# LIGHTNING_REQUIRE_MACOS_ASSET=true, so a job that went green without leaving
-# its bundle behind is refused here, before anything is uploaded.
+# cannot self-install it. Publication requires the zip by default.
 macos_zip="$ROOT/dist/macos/Lightning-${PACKAGE_VERSION}-${short_sha}-macos-arm64.zip"
-if [[ ! -f "$macos_zip" && "${LIGHTNING_REQUIRE_MACOS_ASSET:-false}" == true ]]; then
-    die "NO macOS bundle at ${macos_zip#"$ROOT"/}, and a release may not publish without it (LIGHTNING_REQUIRE_MACOS_ASSET=true). Read the gitlab-com-macos or macos-package-test log."
-fi
-if [[ -f "$macos_zip" ]]; then
+if [[ "${RELEASE_WITHOUT_MACOS:-false}" == true ]]; then
+    printf 'Omitting the macOS asset (RELEASE_WITHOUT_MACOS=true)\n' >&2
+elif [[ -f "$macos_zip" ]]; then
     formats+=(macos-arm64)
     file_of[macos-arm64]="$macos_zip"
     arch_of[macos-arm64]="arm64"
     name_of[macos-arm64]="Lightning ${PACKAGE_VERSION} — macOS arm64 (unsigned, macOS 26+)"
     printf 'macOS bundle present; it will be published as a download-only asset\n' >&2
+elif [[ "${LIGHTNING_REQUIRE_MACOS_ASSET:-false}" == true ]]; then
+    die "NO macOS bundle at ${macos_zip#"$ROOT"/}, and a release may not publish without it (LIGHTNING_REQUIRE_MACOS_ASSET=true). Read the gitlab-com-macos or macos-package-test log."
 else
     printf 'NO macOS bundle at %s — publishing this release WITHOUT a macOS artifact\n' \
         "${macos_zip#"$ROOT"/}" >&2

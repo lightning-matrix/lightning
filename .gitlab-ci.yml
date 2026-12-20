@@ -44,7 +44,11 @@ variables:
   BUILD_MACOS_PACKAGES:
     value: "false"
     options: ["false", "true"]
-    description: "Safe default false. Enables the unsigned macOS arm64 .app bundle in a build-only pipeline on the protected default branch. PACKAGE_BUILD_SITE=gitlab.com builds it on gitlab.com's hosted Mac inside the package lane (runs the whole lane; with it a red or missing macOS build fails the pipeline; without it the lane builds no macOS); home builds it on the Mac mini and needs a pinned 40-char SOURCE_REF. A publishing pipeline (PUBLISH_PACKAGES=true) ALWAYS builds macOS, whatever this says, and cannot publish or tag without it: since 2026-10-07 a release must have every job green."
+    description: "Safe default false. Enables the unsigned macOS arm64 .app bundle in a build-only pipeline on the protected default branch. PACKAGE_BUILD_SITE=gitlab.com builds it on gitlab.com's hosted Mac inside the package lane (runs the whole lane; with it a red or missing macOS build fails the pipeline; without it the lane builds no macOS); home builds it on the Mac mini and needs a pinned 40-char SOURCE_REF. Publishing pipelines require macOS unless RELEASE_WITHOUT_MACOS=true."
+  RELEASE_WITHOUT_MACOS:
+    value: "false"
+    options: ["false", "true"]
+    description: "Set true to skip macOS builds and omit the macOS asset from the release. By default publishing requires macOS."
   PACKAGE_BUILD_SITE:
     value: "gitlab.com"
     options: ["gitlab.com", "home"]
@@ -94,11 +98,8 @@ variables:
 # protected default branch, manually created pipeline, and
 # either a release or a fully pinned project-6 commit with an explicit opt-in.
 #
-# A publishing pipeline always builds macOS and it blocks publication (the
-# release rule, 2026-10-07): the first rule is a superset of .publish-rules, so
-# publish-packages' non-optional `needs` on this job is always satisfiable. The
-# commit is still pinned there: EXPECTED_SOURCE_SHA comes from resolve-source,
-# and build-macos.sh refuses anything but a full SHA.
+# macOS blocks publication unless RELEASE_WITHOUT_MACOS=true.
+# EXPECTED_SOURCE_SHA comes from resolve-source for publishing builds.
 #
 # A build-only pipeline is opt-in with a pinned SOURCE_REF, and blocking too
 # since 2026-10-15: it runs only when asked for.
@@ -108,6 +109,8 @@ variables:
 # See docs/macos-packaging.md.
 .macos-test-rules:
   rules:
+    - if: '$RELEASE_WITHOUT_MACOS == "true"'
+      when: never
     - if: '$PACKAGE_BUILD_SITE != "home"'
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $PUBLISH_PACKAGES == "true"'
@@ -1023,9 +1026,12 @@ gitlab-com-windows:
       - dist/windows/*-setup.exe
       - dist/gitlab-com-lane-windows.json
 
-# Required in a release, like macos-package-test at home.
 gitlab-com-macos:
   extends: .gitlab-com-collector
+  rules:
+    - if: '$RELEASE_WITHOUT_MACOS == "true"'
+      when: never
+    - !reference [.gitlab-com-rules, rules]
   script:
     - grep -qx 'GITLAB_COM_LANE_PIPELINE=[0-9][0-9]*' dist/gitlab-com-lane.env
     - >-
@@ -1461,9 +1467,7 @@ publish-packages:
     - job: validate-rpm-leap
       artifacts: false
       optional: true
-    # A release cannot publish without macOS (2026-10-07). Optional only as
-    # a site alternative: PACKAGE_BUILD_SITE puts exactly one of the two in
-    # every publishing pipeline, and write-manifest.sh refuses a missing zip.
+    # The rules select one macOS job by site, or omit both with the opt-out.
     - job: macos-package-test
       artifacts: true
       optional: true
@@ -1472,8 +1476,7 @@ publish-packages:
       optional: true
   before_script: [apk add --no-cache bash coreutils curl jq]
   script:
-    # Set on the command line, where no trigger variable can override it:
-    # write-manifest.sh refuses to publish without the macOS bundle.
+    # Enforce the default requirement even if a trigger sets this internal flag.
     - LIGHTNING_REQUIRE_MACOS_ASSET=true ./packaging-ci/scripts/write-manifest.sh
     - ./packaging-ci/scripts/publish-packages.sh
   artifacts:
@@ -1677,11 +1680,7 @@ publish-update-manifest:
       - dist/update-manifest-v1.json.sig
       - dist/update-publication.json
 
-# Checks the published release itself, not job status, for the macOS asset.
-# Since 2026-10-07 publish-packages cannot run without a green macOS job, so
-# this is the after-the-fact proof that the bytes reached the release. It runs
-# after finalize-release and is not allow_failure: a miss turns the pipeline
-# red.
+# Checks the published release for required macOS and optional arm64 assets.
 report-optional-assets:
   extends: .publish-rules
   stage: update
