@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
-import QtQml.Models
 import QtMultimedia
 import MatrixClient
 import "ComposerBehavior.js" as ComposerBehavior
