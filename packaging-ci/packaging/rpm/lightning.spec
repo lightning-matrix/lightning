@@ -50,7 +50,8 @@ Requires:       %{gst_element oggdemux}
 Requires:       %{gst_element vorbisdec}
 Requires:       %{gst_element opusdec}
 Requires:       %{gst_element qtdemux}
-Requires:       %{gst_element faad}
+# AAC: openSUSE Leap ships fdkaacdec and no faad.
+Requires:       (%{gst_element faad} or %{gst_element fdkaacdec})
 Requires:       %{gst_element aiffparse}
 # enchant-2 is dlopen'd for spell checking; optional.
 Recommends:     libenchant-2.so.2()(%{__isa_bits}bit)

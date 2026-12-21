@@ -385,8 +385,10 @@ QStringList SoundRegistry::missingDecoderElements()
     for (const QString &name : decoderElements()) {
         if (present(name))
             continue;
-        // decodebin plugs whichever AAC decoder is registered (the KDE Flatpak runtime has only libav's).
-        if (name == QLatin1String("faad") && present(QStringLiteral("avdec_aac")))
+        // decodebin plugs whichever AAC decoder is registered (the KDE Flatpak runtime has only
+        // libav's, openSUSE Leap only fdk-aac's).
+        if (name == QLatin1String("faad")
+            && (present(QStringLiteral("avdec_aac")) || present(QStringLiteral("fdkaacdec"))))
             continue;
         missing << name;
     }

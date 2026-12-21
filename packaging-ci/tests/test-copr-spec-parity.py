@@ -70,6 +70,8 @@ for element in ("webrtcbin", "nicesrc", "opusenc", "vp8enc", "autoaudiosrc",
                 "pipewiresrc"):
     check(f"%{{gst_element {element}}}" in _requires,
           f"the release spec requires the {element} element by capability")
+check("(%{gst_element faad} or %{gst_element fdkaacdec})" in _requires,
+      "AAC comes from faad or, on openSUSE Leap, fdkaacdec")
 # Every QML module the UI imports, by the capability each distro provides.
 _qml_imports = set()
 for dirpath, _dirs, files in os.walk(os.path.join(REPO, "qml")):
