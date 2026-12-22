@@ -986,6 +986,7 @@ AnchoredPopup {
 
             Row {
                 id: hintRow
+                objectName: "emojiFooterHints"
                 anchors.centerIn: parent
                 spacing: AppTheme.spacing12
                 visible: picker.previewEmoji.length === 0
@@ -993,31 +994,56 @@ AnchoredPopup {
                 Accessible.name: qsTr("Enter selects · Alt+V or right-click "
                                       + "opens skin tones · Esc closes")
 
+                // How many leading hints fit the footer. Measured from the
+                // contents, which keep their size while a hint is hidden.
+                readonly property int fitting: {
+                    var used = 0
+                    var shown = 0
+                    for (var i = 0; i < hints.count; ++i) {
+                        var hint = hints.itemAt(i)
+                        if (!hint)
+                            break
+                        if (hint.applicable) {
+                            used += hint.naturalWidth + (used > 0 ? spacing : 0)
+                            if (used > footerBar.width)
+                                break
+                        }
+                        shown = i + 1
+                    }
+                    return shown
+                }
+
                 Repeater {
+                    id: hints
+                    // Highest priority first.
                     model: [
                         { keys: "", icon: "keyboard_return",
-                          label: qsTr("select"), minBar: 0,
-                          needsTarget: true },
+                          label: qsTr("select"), needsTarget: true },
                         { keys: "Alt+V", icon: "",
-                          label: qsTr("skin tones"), minBar: 180,
-                          needsTarget: false },
+                          label: qsTr("skin tones"), needsTarget: false },
                         { keys: "Esc", icon: "",
-                          label: qsTr("close"), minBar: 270,
-                          needsTarget: false },
+                          label: qsTr("close"), needsTarget: false },
                     ]
                     delegate: Row {
                         id: hint
                         required property var modelData
-                        visible: footerBar.width >= hint.modelData.minBar
-                                 && (!hint.modelData.needsTarget
-                                     || emojiGrid.count > 0)
+                        required property int index
+                        objectName: "emojiFooterHint"
+                        readonly property bool applicable:
+                            !hint.modelData.needsTarget || emojiGrid.count > 0
+                        readonly property real naturalWidth:
+                            keycap.implicitWidth + hint.spacing
+                            + hintLabel.implicitWidth
+                        visible: hint.applicable && hint.index < hintRow.fitting
                         spacing: AppTheme.spacing4
                         MenuKeycap {
+                            id: keycap
                             keys: hint.modelData.keys
                             iconName: hint.modelData.icon
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Label {
+                            id: hintLabel
                             textFormat: Text.PlainText
                             text: hint.modelData.label
                             color: AppTheme.stormTextMuted

@@ -11,6 +11,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQmlProperty>
 #include <QElapsedTimer>
 #include <QFile>
@@ -61,6 +62,16 @@ QQuickItem *gridItemAt(QQuickItem *grid, int index)
                                   Q_RETURN_ARG(QQuickItem *, hit),
                                   Q_ARG(int, index));
     return hit;
+}
+
+void collectByName(QQuickItem *item, const QString &name,
+                   QList<QQuickItem *> &out)
+{
+    if (item->objectName() == name)
+        out.append(item);
+    const auto children = item->childItems();
+    for (QQuickItem *child : children)
+        collectByName(child, name, out);
 }
 
 class PickerScene {
@@ -580,6 +591,74 @@ private Q_SLOTS:
         QVERIFY(settleUntil([&] {
             return !picker->property("opened").toBool();
         }));
+        QVERIFY2(scene.noBindingLoops(),
+                 qPrintable(scene.warnings.join(QLatin1Char('\n'))));
+    }
+
+    void emojiFooterHintsStayInsideThePicker()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(loginMock(controller));
+        PickerScene scene;
+        QVERIFY(scene.load(&controller, "EmojiPicker"));
+        QObject *picker = scene.picker;
+        QQmlProperty::write(picker, QStringLiteral("mode"),
+                            QStringLiteral("reaction"));
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QVERIFY(settleUntil([&] {
+            return picker->property("opened").toBool();
+        }));
+        QVERIFY(QMetaObject::invokeMethod(picker, "expand",
+                                          Q_ARG(QVariant, QVariant())));
+        auto *grid = picker->findChild<QQuickItem *>(
+            QStringLiteral("emojiGrid"));
+        QVERIFY(grid != nullptr);
+        QVERIFY(settleUntil([&] { return gridItemAt(grid, 0) != nullptr; }));
+
+        QList<QQuickItem *> rows;
+        collectByName(scene.window->contentItem(),
+                      QStringLiteral("emojiFooterHints"), rows);
+        QCOMPARE(rows.size(), 1);
+        QQuickItem *footer = rows.first()->parentItem();
+        QList<QQuickItem *> hints;
+        collectByName(rows.first(), QStringLiteral("emojiFooterHint"), hints);
+        QCOMPARE(hints.size(), 3);
+
+        const auto shown = [&] {
+            int n = 0;
+            for (QQuickItem *hint : hints)
+                n += hint->isVisible() ? 1 : 0;
+            return n;
+        };
+        const auto inside = [&] {
+            for (QQuickItem *hint : hints) {
+                if (!hint->isVisible())
+                    continue;
+                const QRectF r = hint->mapRectToItem(
+                    footer, QRectF(0, 0, hint->width(), hint->height()));
+                if (r.left() < -0.5 || r.right() > footer->width() + 0.5)
+                    return false;
+            }
+            return true;
+        };
+        const auto setTextScale = [&](qreal scale) {
+            QQmlExpression set(qmlContext(scene.root.get()), nullptr,
+                               QStringLiteral("AppTheme.textScale = %1")
+                                   .arg(scale));
+            set.evaluate();
+            QVERIFY2(!set.hasError(), qPrintable(set.error().toString()));
+        };
+
+        QTRY_COMPARE(shown(), 3);
+        QTRY_VERIFY(inside());
+
+        setTextScale(2.5);
+        QTRY_VERIFY(shown() < 3);
+        QTRY_VERIFY(inside());
+        QVERIFY(hints.first()->isVisible());
+
+        setTextScale(1.0);
+        QTRY_COMPARE(shown(), 3);
         QVERIFY2(scene.noBindingLoops(),
                  qPrintable(scene.warnings.join(QLatin1Char('\n'))));
     }
