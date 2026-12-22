@@ -35,6 +35,8 @@
   version ? "git",
   withBuildAccelerators ? false,
   withRustBackend ? true,
+  # Local AI runtimes (Linux) and the job manager behind them.
+  withLocalAi ? true,
   # rust/Cargo.toml's release profile is lto = true with codegen-units = 1,
   # which is what the published packages use and takes hours on one machine.
   # A source build gets thin LTO and parallel codegen unless it asks for the
@@ -65,7 +67,7 @@ let
   # either carries them or fails to configure; whisper.cpp is version-pinned
   # in cmake/LightningAiRuntimes.cmake. Bergamot exists only on Linux x86_64;
   # elsewhere the lane is explicitly OFF, never an AUTO pass.
-  aiLane = stdenv.hostPlatform.isLinux;
+  aiLane = withLocalAi && stdenv.hostPlatform.isLinux;
   bergamotLane = aiLane && stdenv.hostPlatform.isx86_64;
   bergamot = if bergamotLane then import ./bergamot.nix { inherit pkgs; } else null;
 in
@@ -130,6 +132,7 @@ stdenv.mkDerivation {
 
   cmakeFlags = [
     (lib.cmakeBool "ENABLE_RUST_SDK_BACKEND" withRustBackend)
+    (lib.cmakeBool "LIGHTNING_ENABLE_LOCAL_AI" withLocalAi)
   ]
   ++ lib.optionals stdenv.hostPlatform.isLinux [
     (lib.cmakeFeature "LIGHTNING_HUNSPELL_LIBRARY" "${lib.getLib hunspell}/lib/libhunspell-1.7.so.0")

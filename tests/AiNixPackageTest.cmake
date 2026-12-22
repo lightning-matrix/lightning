@@ -18,6 +18,9 @@ foreach(_needle IN ITEMS
         "LIGHTNING_AI_LLAMA\" \"ON\""
         "LIGHTNING_AI_BERGAMOT\" (if bergamotLane then \"ON\" else \"OFF\")"
         "Bergamot_ROOT"
+        "withLocalAi ? true"
+        "aiLane = withLocalAi &&"
+        "cmakeBool \"LIGHTNING_ENABLE_LOCAL_AI\" withLocalAi"
         "isx86_64"
         "bergamot.nix")
     string(FIND "${_package}" "${_needle}" _at)
