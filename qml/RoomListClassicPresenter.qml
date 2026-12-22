@@ -82,7 +82,14 @@ Item {
         z: 5
         color: AppTheme.roomList
         readonly property var filters: app.roomList ? app.roomList.scopeFilters : []
-        readonly property bool narrowed: filters.length > 0
+        // The search field, the tabs and the rail already show their own state. This row is
+        // for what they cannot: a search narrowed by one of them, or a Space with no rail.
+        readonly property bool narrowed: {
+            const list = app.roomList
+            if (!list || !app.spaces || app.spaces.activeSpaceId.length === 0)
+                return !!list && list.searchQuery.length > 0 && list.filterMode !== 0
+            return list.searchQuery.length > 0 || !app.settings.spacesRailVisible
+        }
         readonly property string hiddenReason:
             app.roomList ? app.roomList.openRoomHiddenReason : ""
         readonly property var hiddenRoom: app.roomList && currentRoomId.length > 0
@@ -102,53 +109,38 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                Label {
-                    objectName: "roomListScopeSummary"
+                visible: viewScopeHost.narrowed
+
+                Flow {
                     Layout.fillWidth: true
-                    visible: viewScopeHost.narrowed
-                    text: app.roomList ? app.roomList.scopeSummary : ""
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.textMeta
+                    spacing: AppTheme.spacing4
+                    Repeater {
+                        model: viewScopeHost.filters
+                        delegate: Rectangle {
+                            required property var modelData
+                            objectName: "roomListScopeChip"
+                            visible: modelData.kind !== "account"
+                            implicitWidth: chipLabel.implicitWidth + AppTheme.spacing8 * 2
+                            implicitHeight: 20
+                            radius: 10
+                            color: AppTheme.chipNeutralFill
+                            Label {
+                                id: chipLabel
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                textFormat: Text.PlainText
+                                color: AppTheme.textSecondary
+                                font.pixelSize: AppTheme.textMeta - 1
+                            }
+                        }
+                    }
                 }
                 AppButton {
                     objectName: "roomListResetView"
-                    visible: viewScopeHost.narrowed
-                             && app.roomList
-                             && (app.roomList.searchQuery.length > 0
-                                 || app.roomList.filterMode !== 0
-                                 || (app.spaces
-                                     && app.spaces.activeSpaceId.length > 0))
                     kind: "ghost"
                     size: "sm"
                     text: qsTr("Reset this view")
                     onClicked: app.roomList.clearViewFilters()
-                }
-            }
-
-            Flow {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing4
-                visible: viewScopeHost.narrowed
-                Repeater {
-                    model: viewScopeHost.filters
-                    delegate: Rectangle {
-                        required property var modelData
-                        visible: modelData.kind !== "account"
-                        implicitWidth: chipLabel.implicitWidth + AppTheme.spacing8 * 2
-                        implicitHeight: 20
-                        radius: 10
-                        color: AppTheme.chipNeutralFill
-                        Label {
-                            id: chipLabel
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            textFormat: Text.PlainText
-                            color: AppTheme.textSecondary
-                            font.pixelSize: AppTheme.textMeta - 1
-                        }
-                    }
                 }
             }
 
