@@ -28,6 +28,20 @@ void captureTrace(QtMsgType type, const QMessageLogContext &context, const QStri
         previousTraceHandler(type, context, message);
 }
 
+// Always has another page to give in both directions.
+class EndlessContextClient : public MockMatrixClient
+{
+public:
+    void paginateEventContext(const QString &roomId, const QString &eventId,
+                              bool forward) override
+    {
+        ++pages;
+        Q_EMIT eventContextPagination(roomId, eventId, forward,
+                                      QStringLiteral("idle"), false);
+    }
+    int pages = 0;
+};
+
 class TraceCapture
 {
 public:
@@ -399,6 +413,41 @@ private Q_SLOTS:
         QCOMPARE(context.state(), ContextController::Closed);
         QVERIFY(!context.canLoadNewer());
         QCOMPARE(client.eventContextPaginateCount(), 2);
+    }
+
+    void aPausedEdgeIsNotTheEndAndTheReaderCanContinue_data()
+    {
+        QTest::addColumn<bool>("older");
+        QTest::newRow("older") << true;
+        QTest::newRow("newer") << false;
+    }
+
+    void aPausedEdgeIsNotTheEndAndTheReaderCanContinue()
+    {
+        QFETCH(bool, older);
+        EndlessContextClient client;
+        client.setEventContextEnabled(true);
+        QVERIFY(login(client));
+        ContextController context;
+        context.setClient(&client);
+        QVERIFY(context.open(kGeneral, middleEventId(client)));
+        const auto load = [&] { older ? context.loadOlder() : context.loadNewer(); };
+        const auto paused = [&] {
+            return older ? context.olderPaused() : context.newerPaused();
+        };
+
+        QVERIFY(!paused());
+        for (int i = 0; i < ContextController::kMaxEdgePages + 5; ++i)
+            load();
+        QCOMPARE(client.pages, ContextController::kMaxEdgePages);
+        QVERIFY(paused());
+        QVERIFY(!(older ? context.reachedStart() : context.reachedEnd()));
+
+        older ? context.continueOlder() : context.continueNewer();
+        QCOMPARE(client.pages, ContextController::kMaxEdgePages + 1);
+        QVERIFY(!paused());
+        load();
+        QCOMPARE(client.pages, ContextController::kMaxEdgePages + 2);
     }
 
     void loadingNewerAtTheLastMessageReturnsToLive_data()

@@ -32,6 +32,9 @@ class ContextController : public QObject
     Q_PROPERTY(bool newerFailed READ newerFailed NOTIFY edgesChanged)
     Q_PROPERTY(bool canLoadOlder READ canLoadOlder NOTIFY edgesChanged)
     Q_PROPERTY(bool canLoadNewer READ canLoadNewer NOTIFY edgesChanged)
+    // Automatic loading stopped at kMaxEdgePages with history still to come.
+    Q_PROPERTY(bool olderPaused READ olderPaused NOTIFY edgesChanged)
+    Q_PROPERTY(bool newerPaused READ newerPaused NOTIFY edgesChanged)
     Q_PROPERTY(bool traceEnabled READ traceEnabled CONSTANT)
     // NaN for a jump; otherwise the saved position's pixel offset to land on.
     Q_PROPERTY(qreal restoreOffset READ restoreOffset NOTIFY stateChanged)
@@ -63,6 +66,8 @@ public:
     bool olderFailed() const { return m_olderFailed; }
     bool newerFailed() const { return m_newerFailed; }
     bool canLoadOlder() const;
+    bool olderPaused() const;
+    bool newerPaused() const;
     bool canLoadNewer() const;
     bool traceEnabled() const { return m_scrollTraceEnabled; }
     qreal restoreOffset() const { return m_restoreOffset; }
@@ -79,6 +84,9 @@ public:
     Q_INVOKABLE void finishRestoreFill() { m_restoreFilling = false; }
     Q_INVOKABLE void loadOlder();
     Q_INVOKABLE void loadNewer();
+    // The reader asked: grants a fresh run of pages.
+    Q_INVOKABLE void continueOlder();
+    Q_INVOKABLE void continueNewer();
     Q_INVOKABLE int targetRow() const;
     Q_INVOKABLE void tracePhase(const QString &phase);
 

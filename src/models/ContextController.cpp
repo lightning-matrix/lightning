@@ -76,6 +76,18 @@ bool ContextController::canLoadNewer() const
         && m_newerPages < kMaxEdgePages;
 }
 
+bool ContextController::olderPaused() const
+{
+    return m_state == Ready && !m_loadingOlder && !m_reachedStart
+        && m_olderPages >= kMaxEdgePages;
+}
+
+bool ContextController::newerPaused() const
+{
+    return m_state == Ready && !m_loadingNewer && !m_reachedEnd
+        && m_newerPages >= kMaxEdgePages;
+}
+
 bool ContextController::open(const QString &roomId, const QString &eventId,
                              qreal restoreOffset)
 {
@@ -240,6 +252,20 @@ void ContextController::loadNewer()
     ++m_newerPages;
     Q_EMIT edgesChanged();
     m_client->paginateEventContext(m_roomId, m_eventId,true);
+}
+
+void ContextController::continueOlder()
+{
+    if (olderPaused())
+        m_olderPages = 0;
+    loadOlder();
+}
+
+void ContextController::continueNewer()
+{
+    if (newerPaused())
+        m_newerPages = 0;
+    loadNewer();
 }
 
 void ContextController::onPagination(const QString &roomId,

@@ -600,12 +600,14 @@ Rectangle {
                             size: "sm"
                             visible: !app.eventContext.loadingOlder
                             enabled: app.eventContext.canLoadOlder
+                                     || app.eventContext.olderPaused
                             text: app.eventContext.olderFailed
                                   ? qsTr("Could not load. Try again")
                                   : app.eventContext.canLoadOlder
+                                        || app.eventContext.olderPaused
                                     ? qsTr("Load older messages")
                                     : qsTr("No more older messages here")
-                            onClicked: app.eventContext.loadOlder()
+                            onClicked: app.eventContext.continueOlder()
                         }
                     }
                 }
@@ -631,10 +633,12 @@ Rectangle {
                             text: app.eventContext.newerFailed
                                   ? qsTr("Could not load. Try again")
                                   : app.eventContext.canLoadNewer
+                                        || app.eventContext.newerPaused
                                     ? qsTr("Load newer messages")
                                     : qsTr("Jump to latest")
                             onClicked: app.eventContext.canLoadNewer
-                                       ? app.eventContext.loadNewer()
+                                           || app.eventContext.newerPaused
+                                       ? app.eventContext.continueNewer()
                                        : app.eventContext.jumpToLatest()
                         }
                     }
