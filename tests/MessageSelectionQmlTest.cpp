@@ -3290,6 +3290,154 @@ Item {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
+    void rightClickOnAnyRowInMultiMessageSelectionOffersAndKeepsCopySelection()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        const QDateTime base = QDateTime::currentDateTimeUtc().addSecs(-20);
+
+        TimelineEvent first;
+        first.eventId = QStringLiteral("$rc-first:lightning.example");
+        first.sender = QStringLiteral("@alice:example.org");
+        first.timestamp = base;
+        first.body = QStringLiteral("First selected line");
+
+        TimelineEvent picture;
+        picture.eventId = QStringLiteral("$rc-pic:lightning.example");
+        picture.sender = QStringLiteral("@alice:example.org");
+        picture.timestamp = base.addSecs(1);
+        picture.type = TimelineEvent::Image;
+        picture.body = QStringLiteral("photo.png");
+        picture.mediaFilename = QStringLiteral("photo.png");
+        picture.mediaMimetype = QStringLiteral("image/png");
+        picture.mediaMxcUrl = QStringLiteral("mxc://example.org/rc-pic");
+        picture.mediaKey = QStringLiteral("rc-pic-key");
+        picture.mediaWidth = 240;
+        picture.mediaHeight = 120;
+
+        TimelineEvent last;
+        last.eventId = QStringLiteral("$rc-last:lightning.example");
+        last.sender = QStringLiteral("@alice:example.org");
+        last.timestamp = base.addSecs(2);
+        last.body = QStringLiteral("Third selected line");
+
+        TimelineEvent outside;
+        outside.eventId = QStringLiteral("$rc-out:lightning.example");
+        outside.sender = QStringLiteral("@bob:example.org");
+        outside.timestamp = base.addSecs(3);
+        outside.body = QStringLiteral("Unselected fourth line");
+
+        mock->resetTimelineForTest(room, {first, picture, last, outside}, 0);
+        auto *view = item("timelineListView");
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(view && selection);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *firstBody = nullptr;
+        QQuickItem *picItem = nullptr;
+        QQuickItem *lastBody = nullptr;
+        QQuickItem *outsideBody = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            picItem = item("imageMedia");
+            firstBody = lastBody = outsideBody = nullptr;
+            for (QQuickItem *b : itemsNamed(QStringLiteral("messageBody"))) {
+                if (!b->isVisible() || b->height() <= 4)
+                    continue;
+                const QString t = b->property("text").toString();
+                if (t.contains(QStringLiteral("First selected")))
+                    firstBody = b;
+                else if (t.contains(QStringLiteral("Third selected")))
+                    lastBody = b;
+                else if (t.contains(QStringLiteral("Unselected fourth")))
+                    outsideBody = b;
+            }
+            return firstBody && lastBody && outsideBody
+                && picItem && picItem->isVisible() && picItem->height() > 10;
+        })(), 5000);
+
+        const QPoint start = scenePoint(firstBody, 12, firstBody->height() / 2);
+        const QPoint end = scenePoint(lastBody, 36, lastBody->height() / 2);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 6; ++step)
+            QTest::mouseMove(m_window, start + (end - start) * step / 6);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
+
+        QTRY_VERIFY(selection->property("active").toBool());
+        const QString firstSelected = firstBody->property("selectedText").toString();
+        const QString lastSelected = lastBody->property("selectedText").toString();
+        QVERIFY(!firstSelected.isEmpty());
+        QVERIFY(!lastSelected.isEmpty());
+
+        QVariant expectedVal;
+        QVERIFY(QMetaObject::invokeMethod(
+            selection, "text", Q_RETURN_ARG(QVariant, expectedVal),
+            Q_ARG(QVariant, QVariant(m_controller->settings()->clockTimeFormat()))));
+        const QString expected = expectedVal.toString();
+        QVERIFY(expected.contains(firstSelected));
+        QVERIFY(expected.contains(lastSelected));
+
+        // Right-click the media row in the middle of the selection (no text of its own).
+        const QPoint onPic = scenePoint(picItem, picItem->width() / 2,
+                                        picItem->height() / 2);
+        QTest::mouseClick(m_window, Qt::RightButton, {}, onPic);
+        QObject *menu = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            for (QObject *m : m_window->findChildren<QObject *>(
+                     QStringLiteral("messageContextMenu"))) {
+                if (m->property("opened").toBool()) {
+                    menu = m;
+                    return true;
+                }
+            }
+            return false;
+        })(), 3000);
+        QVERIFY(selection->property("active").toBool());
+        QCOMPARE(firstBody->property("selectedText").toString(), firstSelected);
+        QCOMPARE(lastBody->property("selectedText").toString(), lastSelected);
+
+        QObject *copySel = menu->findChild<QObject *>(
+            QStringLiteral("copySelectionMenuItem"));
+        QVERIFY(copySel);
+        QVERIFY2(copySel->property("visible").toBool(),
+                 "Copy selection was hidden when right-clicking a media row inside a multi-row selection");
+        QVERIFY(copySel->property("enabled").toBool());
+
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QMetaObject::invokeMethod(copySel, "triggered");
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY2(selection->property("active").toBool(),
+                 "Copy selection cleared the multi-message selection");
+        QCOMPARE(firstBody->property("selectedText").toString(), firstSelected);
+        QCOMPARE(lastBody->property("selectedText").toString(), lastSelected);
+
+        // Right-clicking outside the selection does not offer Copy selection.
+        const QPoint onOutside = scenePoint(outsideBody, 12,
+                                            outsideBody->height() / 2);
+        QTest::mouseClick(m_window, Qt::RightButton, {}, onOutside);
+        QObject *outMenu = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            for (QObject *m : m_window->findChildren<QObject *>(
+                     QStringLiteral("messageContextMenu"))) {
+                if (m->property("opened").toBool()) {
+                    outMenu = m;
+                    return true;
+                }
+            }
+            return false;
+        })(), 3000);
+        QObject *outCopySel = outMenu->findChild<QObject *>(
+            QStringLiteral("copySelectionMenuItem"));
+        QVERIFY(outCopySel);
+        QVERIFY(!outCopySel->property("visible").toBool());
+        QMetaObject::invokeMethod(outMenu, "close");
+        QTRY_VERIFY(!outMenu->property("visible").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
     void escapeClearsAFocusedTextSelectionAndReturnsToTheComposer()
     {
         openJoinedRoom();

@@ -1352,6 +1352,10 @@ Item {
             root.timelineView.closeTransientRowSurfaces()
         menuEventId = eventId
         menuSelection = root.dragSelectedText()
+        if (menuSelection === "" && root.inDragSelection
+                && root.timelineView && root.timelineView.dragSelection)
+            menuSelection = root.timelineView.dragSelection.text(
+                app.settings.clockTimeFormat)
         var p = alreadyInOverlaySpace
                 ? Qt.point(x, y)
                 : root.mapToItem(Overlay.overlay,
