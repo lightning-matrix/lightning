@@ -594,23 +594,29 @@ void MessageComposer::deliverPaste(const PendingPastes::Paste &paste)
     if (!paste.sendRequested)
         return;
     const int row = static_cast<int>(m_attachments->entries().size()) - 1;
-    auto &entry = m_attachments->entries()[row];
-    entry.sendRequested = true;
-    entry.threadRootId = paste.threadRootId;
-    entry.replyToEventId = paste.replyToEventId;
-    entry.sendTurn = paste.sendTurn;
-    entry.sendPlace = paste.sendPlace;
-    unused.dismiss();
-    if (entry.state == QLatin1String("failed"))
-        m_attachments->dropSendTurn(entry);
-    m_attachments->prioritizeSendPreparation(entry);
+    const auto fill = [&](AttachmentQueueModel::Entry &entry) {
+        entry.sendRequested = true;
+        entry.threadRootId = paste.threadRootId;
+        entry.replyToEventId = paste.replyToEventId;
+        entry.sendTurn = paste.sendTurn;
+        entry.sendPlace = paste.sendPlace;
+        unused.dismiss();
+        if (entry.state == QLatin1String("failed"))
+            m_attachments->dropSendTurn(entry);
+        m_attachments->prioritizeSendPreparation(entry);
+    };
     if (!elsewhere) {
+        fill(m_attachments->entries()[row]);
         pumpAttachments();
         return;
     }
-    // Sent before the user left that room, so it still goes there.
-    m_parkedAttachments[paste.trayKey].append(m_attachments->takeAt(row));
+    // Sent before the user left that room, so it still goes there. It leaves
+    // this tray before it is marked for sending, or it could go out here.
+    AttachmentQueueModel::Entry taken = m_attachments->takeAt(row);
+    auto &parked = m_parkedAttachments[paste.trayKey];
+    parked.append(std::move(taken));
     m_parkedRooms.insert(paste.trayKey, paste.roomId);
+    fill(parked.last());
     pumpParked(paste.trayKey);
 }
 
