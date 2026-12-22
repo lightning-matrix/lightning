@@ -280,6 +280,35 @@ class ForwardMessageTest : public QObject
 
 private Q_SLOTS:
 
+    void oneSelectedPictureUsesTheForwardThatCanCarryIt()
+    {
+        FakeClient client;
+        ForwardController fwd;
+        fwd.setClient(&client);
+        const QString room = QStringLiteral("!source:example.org");
+        const QVariantMap picture{
+            { QStringLiteral("isImage"), true },
+            { QStringLiteral("body"), QStringLiteral("shot.png") },
+            { QStringLiteral("mediaKey"), QStringLiteral("$pic") },
+        };
+        fwd.beginSelecting(room);
+        fwd.toggleSelected(QStringLiteral("$pic"), picture);
+        QVERIFY(fwd.forwardSelectedAttachment());
+        QVERIFY(fwd.active());
+        QCOMPARE(fwd.sourceRoomId(), room);
+        QCOMPARE(fwd.sourceEventId(), QStringLiteral("$pic"));
+        QVERIFY(!fwd.selecting());
+        QCOMPARE(fwd.selectedCount(), 0);
+        fwd.cancel();
+
+        fwd.beginSelecting(room);
+        fwd.toggleSelected(QStringLiteral("$pic"), picture);
+        fwd.toggleSelected(QStringLiteral("$text"),
+                           { { QStringLiteral("body"), QStringLiteral("hi") } });
+        QVERIFY(!fwd.forwardSelectedAttachment());
+        QCOMPARE(fwd.selectedCount(), 2);
+    }
+
     void aBridgedMessageKeepsItsLinksWhenForwarded()
     {
         FakeClient client;
