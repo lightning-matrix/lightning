@@ -879,19 +879,30 @@ void SettingsManager::adoptDeviceCustomThemes()
             || m_store->contains(accountKey(slug, kThemeColorsKey));
     }
 
+    const auto copyDeviceThemes = [this](const QString &slug) {
+        for (const char *key : {kThemeListKey, kThemeActiveKey, kThemeColorsKey,
+                                kThemeBaseKey, kThemeNameKey}) {
+            if (m_store->contains(QLatin1String(key)))
+                m_store->setValue(accountKey(slug, key),
+                                  m_store->value(QLatin1String(key)));
+        }
+    };
     if (!anyOwnsThemes) {
         for (const QString &slug : std::as_const(slugs)) {
-            for (const char *key : {kThemeListKey, kThemeActiveKey, kThemeColorsKey,
-                                    kThemeBaseKey, kThemeNameKey}) {
-                if (m_store->contains(QLatin1String(key)))
-                    m_store->setValue(accountKey(slug, key),
-                                      m_store->value(QLatin1String(key)));
-            }
+            copyDeviceThemes(slug);
             if (!m_store->contains(accountKey(slug, kTheme))
                 && m_store->value(kTheme).toInt() == CustomTheme)
                 m_store->setValue(accountKey(slug, kTheme), int(CustomTheme));
         }
         return;
+    }
+
+    // An account set to Custom with no themes of its own was showing these.
+    for (const QString &slug : std::as_const(slugs)) {
+        if (m_store->value(accountKey(slug, kTheme)).toInt() == CustomTheme
+            && !m_store->contains(accountKey(slug, kThemeListKey))
+            && !m_store->contains(accountKey(slug, kThemeColorsKey)))
+            copyDeviceThemes(slug);
     }
 
     // A sole account that made new themes without ever seeing the device ones

@@ -2467,6 +2467,27 @@ private Q_SLOTS:
         QVERIFY(store.themes().isEmpty());
     }
 
+    void anAccountSetToCustomKeepsTheDeviceThemesItWasShowing()
+    {
+        seedDeviceThemes({ kAlice, kBob });
+        {
+            QSettings raw;
+            raw.setValue(QStringLiteral("accounts/%1/appearance/customThemeList")
+                             .arg(matrix::app_data::safeUserSlug(kBob)),
+                         QStringLiteral(R"([{"id":"1","name":"Bob one"}])"));
+            raw.setValue(QStringLiteral("accounts/%1/appearance/theme")
+                             .arg(matrix::app_data::safeUserSlug(kAlice)),
+                         int(SettingsManager::CustomTheme));
+        }
+
+        SettingsManager settings;
+        CustomThemeStore store(&settings);
+        settings.setActiveAccountUserId(kAlice);
+        QCOMPARE(themeNames(store), QStringList({ QStringLiteral("Old one") }));
+        settings.setActiveAccountUserId(kBob);
+        QCOMPARE(themeNames(store), QStringList({ QStringLiteral("Bob one") }));
+    }
+
     void anAccountChangeNotifiesSoTheShellRepaints()
     {
         SettingsManager settings;
