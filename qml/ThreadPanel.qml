@@ -434,7 +434,7 @@ Rectangle {
         if (key === "" || !pane.thread.active)
             return
         var positions = savedScrollPositions
-        positions[key] = { contentY: replyList.contentY,
+        positions[key] = { offset: replyList.contentY - replyList.originY,
                            follow: replyList.followLatest }
         savedScrollPositions = positions
     }
@@ -459,7 +459,7 @@ Rectangle {
                                       + replyList.contentHeight
                                       - replyList.height)
                 replyList.contentY =
-                    Math.max(lo, Math.min(hi, saved.contentY))
+                    Math.max(lo, Math.min(hi, lo + saved.offset))
             })
         }
     }
@@ -2370,6 +2370,35 @@ Rectangle {
                     }
                     positionViewAtEnd()
                 }
+                // ListView keeps the first built row's top when it resizes. A row built tall
+                // above the end then shrinks, drags the rows below out of the cache buffer and
+                // is rebuilt tall. Moving the first row keeps the rows below where they are.
+                function holdRowsBelow(row, index, shrank) {
+                    if (height <= 0 || itemAtIndex(index) !== row)
+                        return
+                    var atEnd = followLatest && !moving && !pane.threadScroll.motionActive
+                                && itemAtIndex(count - 1) !== null && atBottomEdge()
+                    if (!atEnd && (!shrank || row.y >= contentY))
+                        return
+                    var total = row.height
+                    var item = null
+                    for (var below = index + 1;
+                         (item = itemAtIndex(below)) !== null
+                         && (atEnd || item.y < contentY); ++below)
+                        total += item.height
+                    if (!atEnd && item === null)
+                        return
+                    var edge = atEnd ? contentY + height - bottomMargin : item.y
+                    var first = row
+                    var above = index - 1
+                    for (; (item = itemAtIndex(above)) !== null; --above) {
+                        total += item.height
+                        first = item
+                    }
+                    if (atEnd && above < 0 && total + topMargin + bottomMargin <= height)
+                        return
+                    first.y = edge - total
+                }
                 function pinToEnd() {
                     followEnd()
                     endSettleTries = 0
@@ -2403,7 +2432,14 @@ Rectangle {
                 }
 
                 delegate: MessageDelegate {
+                    id: replyRow
                     pane: panel.pane
+                    property real lastRowHeight: 0
+                    onHeightChanged: {
+                        var shrank = height < lastRowHeight
+                        lastRowHeight = height
+                        replyList.holdRowsBelow(replyRow, index, shrank)
+                    }
                     width: {
                         var available = ListView.view
                                       ? ListView.view.width
