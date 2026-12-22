@@ -114,7 +114,7 @@ ColumnLayout {
             id: syncLabel
             Layout.fillWidth: true
             Layout.maximumWidth: implicitWidth
-            elide: Text.ElideRight
+            wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -311,7 +311,7 @@ ColumnLayout {
             id: showSharedLabel
             Layout.maximumWidth: implicitWidth
             Layout.fillWidth: true
-            elide: Text.ElideRight
+            wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
