@@ -4688,6 +4688,9 @@ Item {
                                 SegmentedControl {
                                     storm: true
                                     objectName: "nameColorCorrectionControl"
+                                    fitWidth: true
+                                    wrap: true
+                                    Layout.fillWidth: true
                                     model: [
                                         { label: qsTr("Strong"), value: 0 },
                                         { label: qsTr("Weak"), value: 1 },
@@ -5000,6 +5003,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "messageLayoutControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Modern"), value: 0 },
                                             { label: qsTr("Bubbles"), value: 1 },
@@ -5055,6 +5061,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "messageSpacingControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Compact"), value: 0 },
                                             { label: qsTr("Cozy"), value: 1 },
@@ -5080,6 +5089,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "threadPlacementControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Main view"), value: 1 },
                                             { label: qsTr("Side panel"), value: 0 },
@@ -5102,6 +5114,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "threadStyleControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Thread panel"), value: 0 },
                                             { label: qsTr("Inline"), value: 1 },
@@ -5314,6 +5329,9 @@ Item {
                                 SegmentedControl {
                                     storm: true
                                     objectName: "spacesRailDepthControl"
+                                    fitWidth: true
+                                    wrap: true
+                                    Layout.fillWidth: true
                                     Layout.leftMargin: AppTheme.spacing4 - 12
                                     enabled: app.settings.spacesRailVisible
                                     opacity: enabled ? 1.0 : 0.5
@@ -12169,6 +12187,9 @@ Item {
                                 SegmentedControl {
                                     id: sessionFilter
                                     objectName: "sessionFilter"
+                                    fitWidth: true
+                                    wrap: true
+                                    Layout.fillWidth: true
                                     storm: true
                                     dense: true
                                     model: [

@@ -11,6 +11,8 @@ RowLayout {
     property list<Item> keyForwardTargets: []
     property bool dense: false
     property bool fitWidth: false
+    // With fitWidth: a segment too narrow for its label wraps it.
+    property bool wrap: false
     readonly property real segmentSpacing: 2
     readonly property bool overflowing:
         fitWidth && width > 0 && implicitWidth > width
@@ -38,8 +40,11 @@ RowLayout {
                      || modelData.enabled === undefined
                      || modelData.enabled === true
             implicitWidth: segText.implicitWidth + (root.dense ? 12 : 24)
-            implicitHeight: root.dense ? AppTheme.buttonHeightSm
-                                       : AppTheme.buttonHeight
+            readonly property int baseHeight: root.dense ? AppTheme.buttonHeightSm
+                                                        : AppTheme.buttonHeight
+            implicitHeight: segText.lineCount > 1
+                            ? Math.max(baseHeight, segText.implicitHeight + 8)
+                            : baseHeight
             // Never `overflowing`: it reads implicitWidth, which this policy moves (a
             // fixed width is pixel-rounded), so the layout would re-polish forever.
             Layout.fillWidth: root.fitWidth
@@ -97,6 +102,7 @@ RowLayout {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
+                wrapMode: root.wrap ? Text.WordWrap : Text.NoWrap
             }
             background: Rectangle {
                 radius: AppTheme.buttonRadius
