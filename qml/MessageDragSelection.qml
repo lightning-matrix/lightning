@@ -33,6 +33,10 @@ Item {
     property bool holdArmed: false
     property string pendingStable: ""
     property point pressPoint
+    // A press on a picture or video: a drag from it starts at the whole message.
+    property string mediaStable: ""
+    // The view must not take the press over as a pan.
+    readonly property bool holdsView: holdArmed || mediaStable !== ""
 
     // touched can hold rows the view has since destroyed; calling one throws.
     function live(item) {
@@ -92,10 +96,15 @@ Item {
     function begin(sp) {
         clear()
         originStable = ""
+        originText = null
+        originPos = 0
+        mediaStable = ""
         if (scrollBar && scrollBar.visible
                 && scrollBar.contains(scrollBar.mapFromItem(null, sp.x, sp.y)))
             return
         var hit = rowAt ? rowAt(sp) : null
+        var device = pointer.point.device
+        var touch = !!device && device.type === PointerDevice.TouchScreen
         var text = hit && hit.item.dragTextItemAt ? hit.item.dragTextItemAt(sp) : null
         if (text) {
             originText = text
@@ -105,7 +114,13 @@ Item {
             originStable = model.stableIdAt(hit.row)
             return
         }
-        if (!hit || !hit.item.nearestDragText || pressModifiers !== Qt.NoModifier)
+        if (!hit || pressModifiers !== Qt.NoModifier)
+            return
+        if (!touch && hit.item.dragMediaAt && hit.item.dragMediaAt(sp)) {
+            mediaStable = model.stableIdAt(hit.row)
+            pressPoint = sp
+        }
+        if (!hit.item.nearestDragText)
             return
         var localPress = hit.item.mapFromItem(null, sp.x, sp.y)
         if (localPress.y < 0 || localPress.y >= hit.item.height)
@@ -134,12 +149,20 @@ Item {
         originText.select(originPos, originPos)
     }
 
+    function pastDragDistance(sp) {
+        var dx = sp.x - pressPoint.x
+        var dy = sp.y - pressPoint.y
+        var threshold = Qt.styleHints.startDragDistance
+        return dx * dx + dy * dy >= threshold * threshold
+    }
+
     function pointerMoved(sp) {
-        if (holdTimer.running) {
-            var dx = sp.x - pressPoint.x
-            var dy = sp.y - pressPoint.y
-            var threshold = Qt.styleHints.startDragDistance
-            if (dx * dx + dy * dy >= threshold * threshold)
+        if (mediaStable !== "" && originStable === "" && pastDragDistance(sp)) {
+            cancelHold()
+            originStable = mediaStable
+            lastPoint = sp
+        } else if (holdTimer.running) {
+            if (pastDragDistance(sp))
                 cancelHold()
             return
         }
@@ -234,7 +257,7 @@ Item {
             for (var k = 0; k < touched.length; ++k)
                 if (live(touched[k]) && touched[k] !== originItem)
                     touched[k].applyDragSelection("none", null, null)
-            if (target && originItem
+            if (target && originText && originItem
                     && (target !== originText || holdArmed)
                     && typeof originItem.applyDragTextRange === "function") {
                 originItem.applyDragTextRange(originText, originPos, target,
@@ -280,7 +303,12 @@ Item {
 
     function finish() {
         autoScroll.depth = 0
+        flushRefresh()
         if (!active) {
+            // A drag from a picture that reached nothing copyable leaves no
+            // highlight behind, since Escape only clears an active selection.
+            if (originStable !== "" && originStable === mediaStable)
+                clear()
             originStable = ""
             return
         }
@@ -351,6 +379,18 @@ Item {
     }
 
     Timer {
+        id: frameTimer
+        interval: 16
+        onTriggered: {
+            if (!root.refreshPending)
+                return
+            root.refreshPending = false
+            start()
+            root.refresh()
+        }
+    }
+
+    Timer {
         id: autoScroll
         property real depth: 0
         property bool started: false
@@ -363,6 +403,7 @@ Item {
                 return
             root.scrollBy(Math.max(-1, Math.min(1, depth / root.edge)) * 24, !started)
             started = true
+            root.refreshPending = false
             root.refresh()
         }
     }
@@ -383,6 +424,7 @@ Item {
             } else {
                 root.finish()
                 root.cancelHold()
+                root.mediaStable = ""
                 root.released(root.pressModifiers)
             }
         }

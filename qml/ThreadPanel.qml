@@ -1929,7 +1929,7 @@ Rectangle {
                         rangeAnchorEventId = ""
                 }
                 property Item dragSelection: threadDragSelection
-                interactive: !threadDragSelection.holdArmed
+                interactive: !threadDragSelection.holdsView
                 function dragRowAt(scenePoint) {
                     var p = contentItem.mapFromItem(null, scenePoint.x, scenePoint.y)
                     var row = indexAt(width / 2, p.y)

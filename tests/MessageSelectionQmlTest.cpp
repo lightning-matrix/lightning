@@ -112,6 +112,9 @@ Item {
     property int idChanges: 0
     property int hitRow: 0
     property var rows: []
+    property bool heldAtPress: false
+    property int idCount: 0
+    property string originMode: ""
     QtObject {
         id: stub
         signal modelReset()
@@ -134,6 +137,7 @@ Item {
                 ++top.applyCalls
                 dragMode = mode === "none" ? "" : mode
             }
+            function dragMediaAt(point) { return true }
         }
     }
     MessageDragSelection {
@@ -158,6 +162,15 @@ Item {
         hitRow = 39
         for (var i = 0; i < 30; ++i)
             selection.update(Qt.point(10, 100 + i))
+    }
+    function dragFromPicture() {
+        hitRow = 0
+        selection.begin(Qt.point(10, 100))
+        heldAtPress = selection.holdsView
+        hitRow = 2
+        selection.pointerMoved(Qt.point(10, 300))
+        idCount = selection.ids.length
+        originMode = rows[0].dragMode
     }
 }
 )QML";
@@ -2481,6 +2494,19 @@ Item {
         QTRY_COMPARE(root->property("applyCalls").toInt(), 42);
         QCOMPARE(root->property("idQueries").toInt(), 2);
         QCOMPARE(root->property("idChanges").toInt(), 1);
+    }
+
+    void aDragFromAPictureSelectsWholeMessages()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(dragStubQml(), QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "dragFromPicture"));
+        QCOMPARE(root->property("heldAtPress").toBool(), true);
+        QCOMPARE(root->property("idCount").toInt(), 3);
+        QCOMPARE(root->property("originMode").toString(), QStringLiteral("tail"));
     }
 
     void aDragThatAutoScrollsKeepsItsStartMessage_data()
