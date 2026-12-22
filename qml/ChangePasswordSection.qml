@@ -188,44 +188,55 @@ ColumnLayout {
             text: qsTr("Passwords don't match")
             Accessible.name: text
         }
-        SettingsCheckBox {
-            id: signOutOthers
-            objectName: "signOutOtherDevicesCheck"
-            palette.windowText: AppTheme.stormText
-            enabled: !root.busy
-            text: qsTr("Sign out of all other devices")
-            indicator: Rectangle {
-                objectName: "signOutOtherDevicesIndicator"
-                x: signOutOthers.mirrored
-                   ? signOutOthers.width - width - signOutOthers.rightPadding
-                   : signOutOthers.leftPadding
-                y: signOutOthers.topPadding
-                   + (signOutOthers.availableHeight - height) / 2
-                implicitWidth: 18
-                implicitHeight: 18
-                radius: 3
-                color: signOutOthers.checked ? AppTheme.bolt : "transparent"
-                border.width: 1.5
-                border.color: signOutOthers.checked ? AppTheme.bolt
-                              : AppTheme.stormTextMuted
-                Rectangle {
-                    objectName: "signOutOtherDevicesFocusRing"
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    radius: 6
-                    color: "transparent"
-                    border.width: 2
-                    border.color: AppTheme.stormText
-                    visible: signOutOthers.visualFocus
+        RowLayout {
+            spacing: AppTheme.spacing8
+            SettingsCheckBox {
+                id: signOutOthers
+                objectName: "signOutOtherDevicesCheck"
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                palette.windowText: AppTheme.stormText
+                enabled: !root.busy
+                text: qsTr("Sign out of all other devices")
+                indicator: Rectangle {
+                    objectName: "signOutOtherDevicesIndicator"
+                    x: signOutOthers.mirrored
+                       ? signOutOthers.width - width - signOutOthers.rightPadding
+                       : signOutOthers.leftPadding
+                    y: signOutOthers.topPadding
+                       + (signOutOthers.availableHeight - height) / 2
+                    implicitWidth: 18
+                    implicitHeight: 18
+                    radius: 3
+                    color: signOutOthers.checked ? AppTheme.bolt : "transparent"
+                    border.width: 1.5
+                    border.color: signOutOthers.checked ? AppTheme.bolt
+                                  : AppTheme.stormTextMuted
+                    Rectangle {
+                        objectName: "signOutOtherDevicesFocusRing"
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        radius: 6
+                        color: "transparent"
+                        border.width: 2
+                        border.color: AppTheme.stormText
+                        visible: signOutOthers.visualFocus
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 8
+                        height: 8
+                        radius: 1
+                        visible: signOutOthers.checked
+                        color: AppTheme.stormCanvas
+                    }
                 }
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 8
-                    height: 8
-                    radius: 1
-                    visible: signOutOthers.checked
-                    color: AppTheme.stormCanvas
-                }
+            }
+            InfoTip {
+                objectName: "signOutOtherDevicesInfo"
+                text: qsTr("Signed-out devices lose the encryption keys stored "
+                           + "on them. Set up your recovery key first if you "
+                           + "want to keep your encrypted history.")
             }
         }
         Label {
@@ -236,9 +247,8 @@ ColumnLayout {
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
-            text: qsTr("Signed-out devices lose the encryption keys stored "
-                       + "on them. Set up your recovery key first if you "
-                       + "want to keep your encrypted history.")
+            text: qsTr("Signed-out devices lose their encryption keys; set up "
+                       + "a recovery key first.")
         }
         AppButton {
             id: sendButton

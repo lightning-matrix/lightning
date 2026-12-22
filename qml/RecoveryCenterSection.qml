@@ -178,17 +178,23 @@ ColumnLayout {
                               + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
                 columnSpacing: AppTheme.spacing8
                 rowSpacing: AppTheme.spacing4
-                RowLayout {
+                Item {
+                    id: headingRow
+                    readonly property real tipWidth:
+                        headingTip.visible ? headingTip.width + AppTheme.spacing8 : 0
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 0
                     Layout.maximumWidth: Number.POSITIVE_INFINITY
-                    spacing: AppTheme.spacing8
+                    implicitWidth: headingLabel.implicitWidth + tipWidth
+                    implicitHeight: Math.max(headingLabel.implicitHeight,
+                                             headingTip.visible
+                                             ? headingTip.y + headingTip.height : 0)
                     Label {
+                        id: headingLabel
                         objectName: "recoveryCenterHeading"
-                        Layout.fillWidth: true
-                        Layout.maximumWidth: implicitWidth
-                        Layout.minimumWidth: 0
+                        width: Math.min(implicitWidth,
+                                        Math.max(0, headingRow.width - headingRow.tipWidth))
                         wrapMode: Text.WordWrap
                         text: qsTr("Recovery center")
                         color: AppTheme.stormTextSecondary
@@ -198,11 +204,17 @@ ColumnLayout {
                         Accessible.name: text
                     }
                     InfoTip {
+                        id: headingTip
+                        x: headingLabel.width + AppTheme.spacing8
+                        y: Math.max(0, (headingMetrics.height - height) / 2)
                         text: qsTr("What this session can check and use for "
                                    + "encrypted history. Checking changes nothing; "
                                    + "each action opens the existing control.")
                     }
-                    Item { Layout.fillWidth: true }
+                    FontMetrics {
+                        id: headingMetrics
+                        font: headingLabel.font
+                    }
                 }
                 AppButton {
                     id: refreshButton

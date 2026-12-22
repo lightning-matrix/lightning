@@ -113,7 +113,8 @@ ColumnLayout {
         Label {
             id: syncLabel
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
+            Layout.maximumWidth: implicitWidth
+            elide: Text.ElideRight
             textFormat: Text.PlainText
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -128,15 +129,25 @@ ColumnLayout {
                 }
             }
         }
+        InfoTip {
+            objectName: "backgroundSyncInfo"
+            text: qsTr("Your own backgrounds then follow you to your other devices "
+                       + "and come back when you sign in again. The server stores "
+                       + "each picture encrypted, but the key is kept in your "
+                       + "account data, which your homeserver's administrator can "
+                       + "read.")
+                + "\n\n"
+                + qsTr("When off, your backgrounds stay on this device only, "
+                       + "and are deleted when you sign out. This applies to "
+                       + "all your devices. Turning it on again puts the "
+                       + "pictures this device has back on your homeserver.")
+        }
+        Item { Layout.fillWidth: true }
     }
     Hint {
         objectName: "backgroundSyncPrivacyHint"
         visible: section.syncAvailable
-        text: qsTr("Your own backgrounds then follow you to your other devices "
-                   + "and come back when you sign in again. The server stores "
-                   + "each picture encrypted, but the key is kept in your "
-                   + "account data, which your homeserver's administrator can "
-                   + "read.")
+        text: qsTr("Your homeserver's administrator can read backgrounds you sync.")
     }
     RowLayout {
         Layout.fillWidth: true
@@ -195,11 +206,8 @@ ColumnLayout {
                                     + "could not be told yet (%1); Lightning "
                                     + "keeps trying.")
                                .arg(section.syncErrorText(s.switchError))
-                    return qsTr("Your backgrounds stay on this device only, "
-                                + "and are deleted when you sign out. This "
-                                + "applies to all your devices. Turning it on "
-                                + "again puts the pictures this device has "
-                                + "back on your homeserver.")
+                    return qsTr("Backgrounds stay on this device only and are "
+                                + "deleted when you sign out.")
                 default:
                     return ""
                 }
@@ -303,7 +311,7 @@ ColumnLayout {
             id: showSharedLabel
             Layout.maximumWidth: implicitWidth
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
+            elide: Text.ElideRight
             textFormat: Text.PlainText
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody

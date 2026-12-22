@@ -55,7 +55,7 @@ ColumnLayout {
                     id: profileLabel
                     Layout.maximumWidth: implicitWidth
                     Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
+                    elide: Text.ElideRight
                     textFormat: Text.PlainText
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textBody

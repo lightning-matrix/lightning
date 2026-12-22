@@ -167,6 +167,8 @@ private Q_SLOTS:
         QVERIFY(explain && warn);
         QVERIFY(explain->property("text").toString().contains(
             QStringLiteral("passphrase")));
+        QVERIFY(explain->property("text").toString().contains(
+            QStringLiteral("never send it in a chat")));
         QVERIFY(warn->property("text").toString().contains(
             QStringLiteral("Anyone with this file")));
 

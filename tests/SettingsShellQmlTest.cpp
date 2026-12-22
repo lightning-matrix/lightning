@@ -14,7 +14,6 @@
 #include <QFontMetricsF>
 #include <QHash>
 #include <QRegularExpression>
-#include <QScopeGuard>
 #include <QSet>
 #include <QStringList>
 #include <QTranslator>
@@ -660,16 +659,18 @@ private slots:
         auto *note = item("clearStoredMediaNote");
         QVERIFY2(note, "no help text for the clear-media action");
         QVERIFY2(note->property("text").toString().contains(
-                     QStringLiteral("have not been uploaded")),
+                     QStringLiteral("unsent attachments")),
                  qPrintable(note->property("text").toString()));
-        auto *pending = item("clearStoredMediaPendingNote");
-        QVERIFY2(pending, "no protected pending-data line");
-        const QString pendingText = pending->property("text").toString();
-        QVERIFY2(pendingText.contains(QStringLiteral("Protected pending data")),
-                 qPrintable(pendingText));
-        QVERIFY2(pendingText.contains(
+        auto *info = item("clearStoredMediaInfo");
+        QVERIFY2(info, "no info tip for the clear-media action");
+        const QString infoText = info->property("text").toString();
+        QVERIFY2(infoText.contains(QStringLiteral("have not been uploaded")),
+                 qPrintable(infoText));
+        QVERIFY2(infoText.contains(QStringLiteral("Protected pending data")),
+                 qPrintable(infoText));
+        QVERIFY2(infoText.contains(
                      QStringLiteral("cannot show how much space")),
-                 qPrintable(pendingText));
+                 qPrintable(infoText));
 
         mock->deferMediaClear = true;
         const struct {
@@ -3766,13 +3767,17 @@ private slots:
         QCoreApplication::processEvents();
         auto *button = item("indexAllRoomsButton");
         auto *help = item("indexAllHelpText");
-        QVERIFY2(button && help, "the index-all control is not live");
-        const QString disclosure = help->property("text").toString();
+        auto *info = item("indexAllInfo");
+        QVERIFY2(button && help && info, "the index-all control is not live");
+        const QString summary = help->property("text").toString();
+        QVERIFY2(summary.contains(QStringLiteral("message text on this device")),
+                 qPrintable(summary));
+        const QString disclosure = info->property("text").toString();
         QVERIFY2(disclosure.contains(QStringLiteral("every encrypted room"))
                      && disclosure.contains(QStringLiteral("bandwidth"))
                      && disclosure.contains(QStringLiteral("decrypted"))
                      && disclosure.contains(QStringLiteral("cannot be decrypted")),
-                 "the index-all disclosure lost its cost, privacy or "
+                 "the index-all info tip lost its cost, privacy or "
                  "undecryptable-history sentence");
         QCOMPARE(button->property("text").toString(),
                  QStringLiteral("Index encrypted rooms"));
@@ -3946,14 +3951,14 @@ private slots:
             }
         }
 
-        QVERIFY2(wrapping >= 110,
+        QVERIFY2(wrapping >= 100,
                  qPrintable(QStringLiteral(
                      "the sweep found only %1 wrapping Labels in a file that "
-                     "has had 112 since 2026-09-20 — the parser has stopped "
+                     "had 108 after explanations moved into info tips — the parser has stopped "
                      "matching and every verdict below it is vacuous")
                          .arg(wrapping)));
         QCOMPARE(bodyCopy + excluded, wrapping);
-        QVERIFY2(bodyCopy >= 109,
+        QVERIFY2(bodyCopy >= 99,
                  qPrintable(QStringLiteral(
                      "only %1 of %2 wrapping Labels were graded as body copy; "
                      "%3 opted out, which is more carve-outs than this file "
@@ -6748,6 +6753,44 @@ private slots:
         openSection(QStringLiteral("appearance"));
     }
 
+    void everySectionLaysOutWithoutLoopsWideAndNarrow()
+    {
+        static QStringList loops;
+        static QtMessageHandler previous = nullptr;
+        loops.clear();
+        previous = qInstallMessageHandler(
+            [](QtMsgType type, const QMessageLogContext &context,
+               const QString &message) {
+                if (message.contains(QLatin1String("polish() loop"))
+                    || message.contains(QLatin1String("Binding loop")))
+                    loops.append(message);
+                if (previous)
+                    previous(type, context, message);
+            });
+        const auto restore = qScopeGuard(
+            [] { qInstallMessageHandler(previous); });
+
+        const QSize original = m_window->size();
+        const char *sections[] = { "appearance", "privacy", "account",
+                                   "sessions", "layout", "chat",
+                                   "notifications", "sound", "shortcuts",
+                                   "labs", "about", "updates" };
+        for (const QSize size : { original, QSize(640, 700) }) {
+            m_window->resize(size);
+            for (const char *section : sections) {
+                openSection(QLatin1String(section));
+                QTest::qWait(150);
+                QVERIFY2(loops.isEmpty(),
+                         qPrintable(QStringLiteral("%1 at width %2: %3")
+                                        .arg(QLatin1String(section))
+                                        .arg(size.width())
+                                        .arg(loops.join(QLatin1Char('\n')))));
+            }
+        }
+        m_window->resize(original);
+        openSection(QStringLiteral("appearance"));
+    }
+
     void noQmlWarnings()
     {
         QCOMPARE(m_warnings, QStringList{});
@@ -6866,28 +6909,37 @@ private slots:
         openSection(QStringLiteral("labs"));
         auto *labsStatus = item("labsProtectFreshStoresStatus");
         auto *labsDetail = item("labsProtectFreshStoresDetail");
+        auto *labsHelp = item("labsProtectFreshStoresHelp");
         auto *privacyStatus = item("storeProtectionStatus");
-        QVERIFY(labsStatus && labsDetail && privacyStatus);
+        QVERIFY(labsStatus && labsDetail && labsHelp && privacyStatus);
 
         struct Case {
             const char *actual;
             const char *token;
             const char *status;
+            const char *shortPart;
             const char *detailPart;
         };
         const Case cases[] = {
             { "unprotected", "unprotected", "Not protected",
+              "leaving this one unchanged",
               "existing account is unchanged" },
             { "protected_with_plaintext_copy", "protected_with_plaintext_copy",
               "Protected, old copy remains",
+              "remove the old unprotected copy",
               "old unprotected copy is still on this device" },
-            { "partial", "partial", "Partly protected", "some are not" },
-            { "locked", "locked", "Locked", "you do not need to sign in again" },
+            { "partial", "partial", "Partly protected", "some are not",
+              "some are not" },
+            { "locked", "locked", "Locked", "no sign-in needed",
+              "you do not need to sign in again" },
             { "needs_inspection", "needs_inspection", "Storage needs inspection",
+              "Could not classify",
               "could not classify" },
             { "", "unsupported", "Not available",
+              "is not available for this account in this session",
               "is not available for this account in this session" },
-            { "protected", "protected", "Protected", "outside this protection" },
+            { "protected", "protected", "Protected", "outside it",
+              "outside this protection" },
         };
         for (const Case &c : cases) {
             m_controller->setStoreProtectionActualForTest(QString::fromLatin1(c.actual));
@@ -6902,6 +6954,10 @@ private slots:
                                       want, 3000);
             QTRY_VERIFY_WITH_TIMEOUT(
                 labsDetail->property("text").toString().contains(
+                    QLatin1String(c.shortPart)),
+                3000);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                labsHelp->property("text").toString().contains(
                     QLatin1String(c.detailPart)),
                 3000);
             if (QString::fromLatin1(c.token) == QLatin1String("unprotected")) {

@@ -29,16 +29,27 @@ Pane {
     ColumnLayout {
         width: parent.width
         spacing: AppTheme.spacing8
-        CardTitle { text: qsTr("Recovery bundle") }
+        RowLayout {
+            spacing: AppTheme.spacing8
+            CardTitle {
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                text: qsTr("Recovery bundle")
+            }
+            InfoTip {
+                objectName: "recoveryBundleInfo"
+                text: qsTr("Back up your room keys, encrypted with a passphrase "
+                           + "you choose, and optionally your portable settings, "
+                           + "in one file. This is not a full offline archive: "
+                           + "message history and media are not in the bundle and "
+                           + "come from your homeserver. Only the room keys are "
+                           + "encrypted; the manifest and any portable settings "
+                           + "are readable without the passphrase.")
+            }
+        }
         Hint {
             objectName: "recoveryBundleHint"
-            text: qsTr("Back up your room keys, encrypted with a passphrase "
-                       + "you choose, and optionally your portable settings, "
-                       + "in one file. This is not a full offline archive: "
-                       + "message history and media are not in the bundle and "
-                       + "come from your homeserver. Only the room keys are "
-                       + "encrypted; the manifest and any portable settings "
-                       + "are readable without the passphrase.")
+            text: qsTr("Only the room keys are encrypted; settings are readable. No messages or media.")
         }
         RowLayout {
             spacing: AppTheme.spacing8

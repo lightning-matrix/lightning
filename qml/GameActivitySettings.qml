@@ -171,9 +171,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textMeta
-        text: qsTr("This build runs in a sandbox that cannot see the other "
-                   + "programs on your computer, so games are detected only "
-                   + "partly or not at all.")
+        text: qsTr("This sandboxed build detects games only partly or not at all.")
     }
     Label {
         objectName: "gameActivityUnsupportedNote"
@@ -236,9 +234,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
-            text: qsTr("Steam games are found automatically. For anything "
-                       + "else, add the program's file name and the name to "
-                       + "show, like: mygame.exe=My Game")
+            text: qsTr("Steam games are found automatically; add others like mygame.exe=My Game.")
         }
         ListEditor {
             objectName: "gameActivityCustomList"

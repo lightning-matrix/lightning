@@ -46,6 +46,35 @@ Item {
         var requested = typeof app !== "undefined" && app && app.settings
                         && app.settings.labsProtectFreshStores === true
         if (state === "protected")
+            return qsTr("Local storage is protected; the running app, OS, "
+                        + "backups and snapshots are outside it.")
+        if (state === "partial")
+            return qsTr("Some of this account's local stores are protected "
+                        + "and some are not.")
+        if (state === "protected_with_plaintext_copy")
+            return qsTr("Encrypted copy is in use; remove the old unprotected "
+                        + "copy from Protect storage.")
+        if (state === "locked")
+            return qsTr("Protected storage is locked. Unlock it to use it "
+                        + "again — no sign-in needed.")
+        if (state === "needs_inspection")
+            return qsTr("Could not classify local storage safely; nothing "
+                        + "changed, check after an update.")
+        if (state === "unprotected") {
+            if (requested)
+                return qsTr("Not protected; protection applies to new "
+                            + "accounts, leaving this one unchanged.")
+            return qsTr("Not protected; anyone who can copy the account folder "
+                        + "can read it.")
+        }
+        return qsTr("Local storage protection is not available for this "
+                    + "account in this session.")
+    }
+    function storeProtectionFullDetailText() {
+        var state = root.storeProtectionState
+        var requested = typeof app !== "undefined" && app && app.settings
+                        && app.settings.labsProtectFreshStores === true
+        if (state === "protected")
             return qsTr("This account's local storage is protected. "
                         + "An unlocked running app, the operating system, "
                         + "backups and snapshots remain outside this protection.")
@@ -3254,19 +3283,29 @@ Item {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
 
-                        Label {
-                            text: qsTr("Appearance")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Appearance")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                objectName: "appearanceOverviewInfo"
+                                text: qsTr("Theme, colours and gradients, chat background, "
+                                           + "text and fonts — per account. How the window "
+                                           + "is arranged is under Layout; the timeline and "
+                                           + "the message box are under Chat.")
+                            }
                         }
                         Label {
                             Layout.fillWidth: true
                             Layout.topMargin: -AppTheme.spacing8
-                            text: qsTr("Theme, colours and gradients, chat background, "
-                                       + "text and fonts — per account. How the window "
-                                       + "is arranged is under Layout; the timeline and "
-                                       + "the message box are under Chat.")
+                            text: qsTr("Theme, colours, chat background and fonts — per "
+                                       + "account; see Layout and Chat for more.")
                             color: AppTheme.settingsText
                             font.pixelSize: AppTheme.settingsOptionSize
                             wrapMode: Text.WordWrap
@@ -3600,16 +3639,27 @@ Item {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
-                                    Label {
-                                        text: !app.customTheme.exists
-                                              ? qsTr("Build your own theme")
-                                              : app.customTheme.name.length > 0
-                                                ? app.customTheme.name
-                                                : qsTr("Your theme")
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: !app.customTheme.exists
+                                                  ? qsTr("Build your own theme")
+                                                  : app.customTheme.name.length > 0
+                                                    ? app.customTheme.name
+                                                    : qsTr("Your theme")
+                                            textFormat: Text.PlainText
+                                            color: AppTheme.stormText
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                        }
+                                        InfoTip {
+                                            objectName: "customThemeInfo"
+                                            text: qsTr("Pick a colour for any part of the window, "
+                                                       + "or a gradient for its large areas, and "
+                                                       + "watch a sample room repaint.")
+                                        }
                                     }
                                     Label {
                                         Layout.fillWidth: true
@@ -3617,7 +3667,7 @@ Item {
                                         lineHeight: AppTheme.lineHeightBody
                                         lineHeightMode: Text.ProportionalHeight
                                         text: !app.customTheme.exists
-                                              ? qsTr("Pick a colour for any part of the window, or a gradient for its large areas, and watch a sample room repaint.")
+                                              ? qsTr("Pick colours or gradients for any part of the window with a live preview.")
                                               : app.customTheme.themes.length > 1
                                                 ? qsTr("%n colour(s) changed. %1 themes saved.",
                                                        "custom theme summary",
@@ -4467,10 +4517,21 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Language")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Language")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
+                                    InfoTip {
+                                        objectName: "languageInfo"
+                                        text: qsTr("The interface changes immediately. A few "
+                                                   + "strings already on screen update when you "
+                                                   + "next open their panel.")
+                                    }
                                 }
                                 AppComboBox {
                                     id: languageCombo
@@ -4513,7 +4574,7 @@ Item {
                                             return qsTr("Following your desktop: %1.")
                                                 .arg(app.localization.endonymOf(
                                                     app.localization.effectiveLanguage))
-                                        return qsTr("The interface changes immediately. A few strings already on screen update when you next open their panel.")
+                                        return qsTr("Changes take effect now; a few open panels update next time you open them.")
                                     }
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
@@ -5562,7 +5623,6 @@ Item {
                                         "Leave a Message deleted row where a message was removed")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
@@ -5591,7 +5651,6 @@ Item {
                                 }
                                 SettingsCheckBox {
                                     objectName: "showImageFileNamesCheck"
-                                    Layout.topMargin: AppTheme.spacing8
                                     palette.windowText: AppTheme.stormText
                                     text: qsTr("Show image file names")
                                     checked: app.settings.showImageFileNames
@@ -5985,7 +6044,6 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
@@ -6005,7 +6063,6 @@ Item {
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
                                     objectName: "showAccountCueCheck"
-                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Show which account you're sending from")
                                     checked: app.settings.showAccountCue
                                     onToggled: app.settings.showAccountCue = checked
@@ -6013,7 +6070,6 @@ Item {
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
                                     objectName: "spellCheckEnabledCheck"
-                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Check spelling as you type")
                                     checked: app.settings.spellCheckEnabled
                                     enabled: !app.spell || app.spell.available
@@ -6336,7 +6392,6 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
@@ -6728,9 +6783,9 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             objectName: shortcutCategoryCard.isDialogCategory
+                                                ? "shortcutDialogsHeading" : ""
                                             Layout.fillWidth: true
                                             Layout.maximumWidth: implicitWidth
-                                                ? "shortcutDialogsHeading" : ""
                                             text: shortcutCategoryCard.modelData.label
                                             textFormat: Text.PlainText
                                             color: AppTheme.stormTextSecondary
@@ -6840,12 +6895,42 @@ Item {
                             font.weight: AppTheme.weightBold
                         }
 
-                        Label {
-                            text: qsTr("Device trust")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
+                        RowLayout {
                             Layout.topMargin: AppTheme.spacing8
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Device trust")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                objectName: "strictDeviceTrustInfo"
+                                text: qsTr("Room keys are not shared with "
+                                           + "devices their owner has not "
+                                           + "cross-signed, and messages "
+                                           + "from unsigned devices are not "
+                                           + "decrypted. Messages already "
+                                           + "readable through a legacy "
+                                           + "session stay readable. Calls "
+                                           + "follow the same rule, so a "
+                                           + "call can be silent in one "
+                                           + "direction. Anyone who has "
+                                           + "not cross-signed their own "
+                                           + "devices becomes unreadable "
+                                           + "to you, and you to them.")
+                                    + "\n\n"
+                                    + qsTr("Devices in past conversations "
+                                           + "that are not verified may stop "
+                                           + "being readable. This setting "
+                                           + "does not guarantee that "
+                                           + "existing history stays "
+                                           + "readable. Verification is a "
+                                           + "separate step and never starts "
+                                           + "by itself.")
+                            }
                         }
                         SettingsCard {
                             ColumnLayout {
@@ -6902,33 +6987,10 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Room keys are not shared with "
-                                               + "devices their owner has not "
-                                               + "cross-signed, and messages "
-                                               + "from unsigned devices are not "
-                                               + "decrypted. Messages already "
-                                               + "readable through a legacy "
-                                               + "session stay readable. Calls "
-                                               + "follow the same rule, so a "
-                                               + "call can be silent in one "
-                                               + "direction. Anyone who has "
-                                               + "not cross-signed their own "
-                                               + "devices becomes unreadable "
-                                               + "to you, and you to them.")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Devices in past conversations "
-                                               + "that are not verified may stop "
-                                               + "being readable. This setting "
-                                               + "does not guarantee that "
-                                               + "existing history stays "
-                                               + "readable.")
+                                    text: qsTr("You and unverified devices "
+                                               + "can't read each other's new "
+                                               + "messages, and calls may be "
+                                               + "silent.")
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -6961,11 +7023,7 @@ Item {
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
                                     font.weight: AppTheme.weightStrong
-                                    text: qsTr("Saved. Restart Lightning or "
-                                               + "reconnect this account to "
-                                               + "apply it. Until then, this "
-                                               + "session keeps the policy it "
-                                               + "started with.")
+                                    text: qsTr("Saved. Restart Lightning or reconnect this account to apply it. Until then, this session keeps the policy it started with.")
                                 }
                                 Label {
                                     objectName: "strictDeviceTrustVerificationNotice"
@@ -6976,13 +7034,9 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Strict trust works best when "
-                                               + "this session is verified, so "
-                                               + "your other sessions can "
-                                               + "share keys with it. "
-                                               + "Verification is a separate "
-                                               + "step and never starts by "
-                                               + "itself.")
+                                    text: qsTr("Verify this session so your "
+                                               + "other sessions can share "
+                                               + "encryption keys with it.")
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -7390,13 +7444,33 @@ Item {
                         // The local message index stores decrypted message text
                         // (the sanctioned exception in CLAUDE.md §6), so the
                         // user must be able to see it and clear it.
-                        Label {
-                            text: qsTr("Message search index")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
+                        RowLayout {
                             Layout.topMargin: AppTheme.spacing8
+                            spacing: AppTheme.spacing8
                             visible: app.messageSearch.localAvailable
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Message search index")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                objectName: "searchIndexInfo"
+                                text: qsTr("Lightning keeps its own index "
+                                    + "of the messages it has seen, so "
+                                    + "you can search rooms your "
+                                    + "homeserver cannot — encrypted ones "
+                                    + "included. It stores the message "
+                                    + "text on this device only, in this "
+                                    + "account's own folder, and it is "
+                                    + "deleted when the account is "
+                                    + "removed. Until the index is encrypted, "
+                                    + "its on-disk message text may remain "
+                                    + "readable. Device disk encryption is "
+                                    + "still recommended.")
+                            }
                         }
                         SettingsCard {
                             visible: app.messageSearch.localAvailable
@@ -7410,18 +7484,9 @@ Item {
                                     lineHeight: AppTheme.lineHeightBody
                                     lineHeightMode: Text.ProportionalHeight
                                     textFormat: Text.PlainText
-                                    text: qsTr("Lightning keeps its own index "
-                                        + "of the messages it has seen, so "
-                                        + "you can search rooms your "
-                                        + "homeserver cannot — encrypted ones "
-                                        + "included. It stores the message "
-                                        + "text on this device only, in this "
-                                        + "account's own folder, and it is "
-                                        + "deleted when the account is "
-                                        + "removed. Until the index is encrypted, "
-                                        + "its on-disk message text may remain "
-                                        + "readable. Device disk encryption is "
-                                        + "still recommended.")
+                                    text: qsTr("Decrypted message text is "
+                                        + "stored on this device so you can "
+                                        + "search encrypted rooms.")
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                 }
@@ -7460,50 +7525,60 @@ Item {
                                     }
                                 }
 
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "backgroundIndexingCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    Rectangle {
-                                        objectName: "checkFocusRing"
-                                        anchors.fill: parent
-                                        radius: 4
-                                        color: "transparent"
-                                        border.color: AppTheme.stormText
-                                        border.width: 2
-                                        visible: parent.visualFocus
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "backgroundIndexingCheck"
+                                        Rectangle {
+                                            objectName: "checkFocusRing"
+                                            anchors.fill: parent
+                                            radius: 4
+                                            color: "transparent"
+                                            border.color: AppTheme.stormText
+                                            border.width: 2
+                                            visible: parent.visualFocus
+                                        }
+                                        text: qsTr("Index older messages in the background")
+                                        checked: app.settings.backgroundIndexing
+                                        onToggled: app.settings.backgroundIndexing = checked
                                     }
-                                    text: qsTr("Index older messages in the background")
-                                    checked: app.settings.backgroundIndexing
-                                    onToggled: app.settings.backgroundIndexing = checked
+                                    InfoTip {
+                                        objectName: "indexAllInfo"
+                                        text: qsTr("Index encrypted rooms fetches "
+                                            + "older history for every encrypted room "
+                                            + "you are in, one room at a time and up "
+                                            + "to the same per-room limit as "
+                                            + "Index this room, so you can "
+                                            + "search it here. It can "
+                                            + "take a long time and uses "
+                                            + "bandwidth, and like the rest of "
+                                            + "the index it stores the decrypted "
+                                            + "message text on this device. "
+                                            + "Messages that cannot be decrypted "
+                                            + "yet are skipped until their keys "
+                                            + "arrive — run it again then and "
+                                            + "they are added. It pauses during "
+                                            + "calls and continues after a "
+                                            + "restart. With background indexing "
+                                            + "on, it runs by itself shortly "
+                                            + "after start-up and walks only "
+                                            + "rooms not yet indexed.")
+                                    }
                                 }
                                 Label {
                                     objectName: "indexAllHelpText"
                                     Layout.fillWidth: true
-                                    Layout.topMargin: AppTheme.spacing8
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
                                     lineHeightMode: Text.ProportionalHeight
                                     textFormat: Text.PlainText
-                                    text: qsTr("Index encrypted rooms fetches "
-                                        + "older history for every encrypted room "
-                                        + "you are in, one room at a time and up "
-                                        + "to the same per-room limit as "
-                                        + "Index this room, so you can "
-                                        + "search it here. It can "
-                                        + "take a long time and uses "
-                                        + "bandwidth, and like the rest of "
-                                        + "the index it stores the decrypted "
-                                        + "message text on this device. "
-                                        + "Messages that cannot be decrypted "
-                                        + "yet are skipped until their keys "
-                                        + "arrive — run it again then and "
-                                        + "they are added. It pauses during "
-                                        + "calls and continues after a "
-                                        + "restart. With background indexing "
-                                        + "on, it runs by itself shortly "
-                                        + "after start-up and walks only "
-                                        + "rooms not yet indexed.")
+                                    text: qsTr("Fetches older encrypted rooms "
+                                        + "one at a time and stores their "
+                                        + "message text on this device.")
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                 }
@@ -7667,9 +7742,7 @@ Item {
                                 }
                                 SettingsHint {
                                     objectName: "autoPreviewHint"
-                                    text: qsTr("If your homeserver cannot build the preview, "
-                                               + "Lightning fetches the link itself and the "
-                                               + "site sees your IP address.")
+                                    text: qsTr("If your homeserver can't preview a link, the site sees your IP address.")
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -7814,9 +7887,31 @@ Item {
                                     Accessible.name: qsTr("Spoiler blur strength")
                                 }
 
-                                Label {
-                                    font.pixelSize: AppTheme.textBody
-                                    text: qsTr("Photo details when sending"); color: AppTheme.stormTextSecondary }
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        font.pixelSize: AppTheme.textBody
+                                        text: qsTr("Photo details when sending")
+                                        color: AppTheme.stormTextSecondary
+                                    }
+                                    InfoTip {
+                                        objectName: "imageMetadataInfo"
+                                        text: qsTr("Remove location strips GPS "
+                                                   + "position and any named "
+                                                   + "place (city, country, "
+                                                   + "location) from JPEG, PNG, "
+                                                   + "WebP and HEIC photos "
+                                                   + "before sending; camera "
+                                                   + "and time stay. Remove all "
+                                                   + "details strips every "
+                                                   + "metadata field. Neither "
+                                                   + "re-encodes the picture or "
+                                                   + "changes your own file, and "
+                                                   + "both keep its rotation.")
+                                    }
+                                }
                                 PhotoMetadataSetting { Layout.fillWidth: true }
 
                                 Label {
@@ -7888,8 +7983,9 @@ Item {
                                 }
                                 SettingsHint {
                                     objectName: "gifProviderHint"
-                                    text: qsTr("Only the words you search for go to the provider. "
-                                               + "Your Matrix ID, rooms and messages never do.")
+                                    text: qsTr("Only your search words go to "
+                                               + "the provider, never your "
+                                               + "Matrix ID, rooms or messages.")
                                 }
                                 Label {
                                     Layout.fillWidth: true
@@ -7971,12 +8067,19 @@ Item {
                                     onClicked: starredGifsClearConfirm.open()
                                 }
 
-                                Label {
-                                    text: qsTr("Hidden images")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
                                     Layout.topMargin: AppTheme.spacing4
+                                    Label {
+                                        text: qsTr("Hidden images")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "hiddenMediaInfo"
+                                        text: qsTr("Hiding one affects only what you see, and nothing is sent.")
+                                    }
                                 }
                                 Label {
                                     objectName: "hiddenMediaSummaryLabel"
@@ -7987,7 +8090,7 @@ Item {
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                     text: app.mediaVisibility.hiddenCount === 0
-                                        ? qsTr("You have not hidden any images. Hiding one affects only what you see, and nothing is sent.")
+                                        ? qsTr("You have not hidden any images.")
                                         : (app.mediaVisibility.hiddenCount === 1
                                            ? qsTr("1 image is hidden on this device for this account.")
                                            : qsTr("%1 images are hidden on this device for this account.")
@@ -8049,12 +8152,52 @@ Item {
                                     onClicked: app.mediaVisibility.clear()
                                 }
 
-                                Label {
-                                    text: qsTr("Media kept on this device")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing4
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Media kept on this device")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "keepMediaOnDeviceInfo"
+                                        text: qsTr("Pictures, videos and files you "
+                                                   + "open are kept in this account's "
+                                                   + "folder, so they open again "
+                                                   + "without downloading: up to about "
+                                                   + "2 GB, for 60 days after you "
+                                                   + "last open them, and removed when "
+                                                   + "you sign out. They are kept "
+                                                   + "encrypted, and the key is kept "
+                                                   + "in your system keyring. Media you "
+                                                   + "open in encrypted rooms is kept "
+                                                   + "only then; on macOS, in a "
+                                                   + "portable install and on a "
+                                                   + "desktop with no system keyring "
+                                                   + "the key is kept on this disk "
+                                                   + "instead, and media you open in "
+                                                   + "encrypted rooms is not kept. "
+                                                   + "While the keyring is locked, "
+                                                   + "and in an account's first "
+                                                   + "session, nothing is kept. Files "
+                                                   + "over 100 MB from unencrypted "
+                                                   + "rooms are kept unencrypted; "
+                                                   + "files over 100 MB from "
+                                                   + "encrypted rooms are downloaded "
+                                                   + "again each session. "
+                                                   + "Attachments you "
+                                                   + "send, from any room, are kept "
+                                                   + "the same way until they are "
+                                                   + "uploaded and then for up to 60 "
+                                                   + "days, whatever this setting "
+                                                   + "says. Turning it off stops "
+                                                   + "keeping media you open; Clear "
+                                                   + "removes what is already kept.")
+                                    }
                                 }
                                 SettingsCheckBox {
                                     objectName: "keepMediaOnDeviceCheck"
@@ -8124,38 +8267,48 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Pictures, videos and files you "
-                                               + "open are kept in this account's "
-                                               + "folder, so they open again "
-                                               + "without downloading: up to about "
-                                               + "2 GB, for 60 days after you "
-                                               + "last open them, and removed when "
-                                               + "you sign out. They are kept "
-                                               + "encrypted, and the key is kept "
-                                               + "in your system keyring. Media you "
-                                               + "open in encrypted rooms is kept "
-                                               + "only then; on macOS, in a "
-                                               + "portable install and on a "
-                                               + "desktop with no system keyring "
-                                               + "the key is kept on this disk "
-                                               + "instead, and media you open in "
-                                               + "encrypted rooms is not kept. "
-                                               + "While the keyring is locked, "
-                                               + "and in an account's first "
-                                               + "session, nothing is kept. Files "
-                                               + "over 100 MB from unencrypted "
-                                               + "rooms are kept unencrypted; "
-                                               + "files over 100 MB from "
-                                               + "encrypted rooms are downloaded "
-                                               + "again each session. "
-                                               + "Attachments you "
-                                               + "send, from any room, are kept "
-                                               + "the same way until they are "
-                                               + "uploaded and then for up to 60 "
-                                               + "days, whatever this setting "
-                                               + "says. Turning it off stops "
-                                               + "keeping media you open; Clear "
-                                               + "removes what is already kept.")
+                                    text: qsTr("Keeps opened media on this "
+                                               + "device up to about 2 GB for "
+                                               + "60 days, until you sign out.")
+                                }
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    AppButton {
+                                        objectName: "clearStoredMediaButton"
+                                        storm: true
+                                        kind: "danger"
+                                        text: qsTr("Clear kept media")
+                                        enabled: !root.storedMediaClearing
+                                        onClicked: {
+                                            root.storedMediaStatus = ""
+                                            root.storedMediaClearAccount =
+                                                app.accounts.activeUserId
+                                            root.storedMediaClearSession =
+                                                app.sessionDeviceId
+                                            root.storedMediaClearOp =
+                                                app.clearStoredMedia()
+                                            root.storedMediaClearing =
+                                                root.storedMediaClearOp !== 0
+                                            if (!root.storedMediaClearing)
+                                                root.storedMediaStatus = qsTr(
+                                                    "Nothing was cleared: no account "
+                                                    + "is signed in.")
+                                        }
+                                    }
+                                    InfoTip {
+                                        objectName: "clearStoredMediaInfo"
+                                        text: qsTr("Clearing removes media you have "
+                                                   + "downloaded, so it downloads "
+                                                   + "again when you open it. "
+                                                   + "Attachments that have not "
+                                                   + "been uploaded yet are kept.")
+                                            + "\n\n"
+                                            + qsTr("Protected pending data: "
+                                                   + "attachments that have not been "
+                                                   + "uploaded yet are kept. This "
+                                                   + "screen cannot show how much "
+                                                   + "space they use.")
+                                    }
                                 }
                                 Label {
                                     objectName: "clearStoredMediaNote"
@@ -8165,33 +8318,7 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Clearing removes media you have "
-                                               + "downloaded, so it downloads "
-                                               + "again when you open it. "
-                                               + "Attachments that have not "
-                                               + "been uploaded yet are kept.")
-                                }
-                                AppButton {
-                                    objectName: "clearStoredMediaButton"
-                                    storm: true
-                                    kind: "danger"
-                                    text: qsTr("Clear kept media")
-                                    enabled: !root.storedMediaClearing
-                                    onClicked: {
-                                        root.storedMediaStatus = ""
-                                        root.storedMediaClearAccount =
-                                            app.accounts.activeUserId
-                                        root.storedMediaClearSession =
-                                            app.sessionDeviceId
-                                        root.storedMediaClearOp =
-                                            app.clearStoredMedia()
-                                        root.storedMediaClearing =
-                                            root.storedMediaClearOp !== 0
-                                        if (!root.storedMediaClearing)
-                                            root.storedMediaStatus = qsTr(
-                                                "Nothing was cleared: no account "
-                                                + "is signed in.")
-                                    }
+                                    text: qsTr("Removes downloaded media; unsent attachments are kept.")
                                 }
                                 Label {
                                     objectName: "storedMediaStatusLabel"
@@ -8203,20 +8330,6 @@ Item {
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                     text: root.storedMediaStatus
-                                }
-                                Label {
-                                    objectName: "clearStoredMediaPendingNote"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Protected pending data: "
-                                               + "attachments that have not been "
-                                               + "uploaded yet are kept. This "
-                                               + "screen cannot show how much "
-                                               + "space they use.")
                                 }
                                 Connections {
                                     target: app
@@ -8761,11 +8874,24 @@ Item {
                                     onActivated: (index) =>
                                         app.settings.unreadDotMode = index
                                 }
-                                Label {
-                                    text: qsTr("Mark all rooms read automatically")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Mark all rooms read automatically")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "autoMarkReadInfo"
+                                        text: qsTr("Sends read receipts for every unread "
+                                                   + "room except the one you have open, "
+                                                   + "as Mark all as read does, following "
+                                                   + "your read receipt privacy. Custom "
+                                                   + "takes 5 to 1440 minutes.")
+                                    }
                                 }
                                 RowLayout {
                                     id: autoReadRow
@@ -8832,11 +8958,7 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Sends read receipts for every unread "
-                                               + "room except the one you have open, "
-                                               + "as Mark all as read does, following "
-                                               + "your read receipt privacy. Custom "
-                                               + "takes 5 to 1440 minutes.")
+                                    text: qsTr("Marks other unread rooms read on a timer, sending receipts as your settings allow.")
                                 }
                             }
                         }
@@ -10073,11 +10195,22 @@ Item {
                                     onVisibleChanged: if (visible) app.profileFields.requestOwn()
                                     Component.onCompleted: if (visible) app.profileFields.requestOwn()
 
-                                    Label {
-                                        text: qsTr("Time zone")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: qsTr("Time zone")
+                                            color: AppTheme.stormTextSecondary
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                        }
+                                        InfoTip {
+                                            objectName: "ownTimezoneInfo"
+                                            text: qsTr("Your profile shows your local time. "
+                                                       + "Your time zone and pronouns are "
+                                                       + "public: anyone can read them.")
+                                        }
                                     }
                                     Label {
                                         objectName: "ownProfileFieldsPublicNote"
@@ -10085,7 +10218,7 @@ Item {
                                         wrapMode: Text.WordWrap
                                         lineHeight: AppTheme.lineHeightBody
                                         lineHeightMode: Text.ProportionalHeight
-                                        text: qsTr("Your profile shows your local time. Your time zone and pronouns are public: anyone can read them.")
+                                        text: qsTr("Time zone and pronouns are public: anyone can read them.")
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
@@ -10097,7 +10230,8 @@ Item {
                                         lineHeightMode: Text.ProportionalHeight
                                         visible: !(app.profileFields
                                                    && app.profileFields.timezonesAvailable)
-                                        text: qsTr("This device has no time zone list, so your time zone cannot be set here and local times are not shown.")
+                                        text: qsTr("This device has no time zone list, so "
+                                                   + "time zone and local times are unavailable.")
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
@@ -10269,6 +10403,10 @@ Item {
                                                    + "Saved under both the standard and the Commet "
                                                    + "field names, so clients that already show "
                                                    + "banners will show yours.")
+                                            + "\n\n"
+                                            + qsTr("Banners require extended profile fields "
+                                                   + "(MSC4133), which most servers have not "
+                                                   + "enabled yet.")
                                     }
                                 }
                                 SettingsHint {
@@ -10398,10 +10536,7 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Your homeserver does not support profile banners "
-                                               + "yet. They need extended profile fields "
-                                               + "(MSC4133), which most servers have not enabled. "
-                                               + "Nothing is wrong with your image.")
+                                    text: qsTr("Your homeserver does not support profile banners yet; your image is fine.")
                                 }
                                 NativeFileDialog {
                                     id: bannerFileDialog
@@ -10534,11 +10669,27 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Event cache")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Event cache")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "eventCacheRetentionInfo"
+                                        text: qsTr("After the first sync, cached history "
+                                                   + "for rooms not opened for longer "
+                                                   + "than this is removed from this "
+                                                   + "device and the cache is compacted. "
+                                                   + "A room open now, or with a thread "
+                                                   + "panel open, is kept. Opening a room "
+                                                   + "again fetches its history from the "
+                                                   + "server.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -10571,20 +10722,16 @@ Item {
                                     onActivated: app.settings.eventCacheRetentionDays = currentValue
                                 }
                                 Label {
+                                    objectName: "eventCacheRetentionHint"
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("After the first sync, cached history "
-                                               + "for rooms not opened for longer "
-                                               + "than this is removed from this "
-                                               + "device and the cache is compacted. "
-                                               + "A room open now, or with a thread "
-                                               + "panel open, is kept. Opening a room "
-                                               + "again fetches its history from the "
-                                               + "server.")
+                                    text: qsTr("Removes cached history for "
+                                               + "unopened rooms after this "
+                                               + "time; opening fetches it again.")
                                 }
                             }
                         }
@@ -10892,7 +11039,6 @@ Item {
                                             app.activityPause.pauseFor(15, scopes)
                                         }
                                     }
-                                    Item { Layout.fillWidth: true }
                                     AppButton {
                                         objectName: "resumeActivityButton"
                                         storm: true
@@ -10903,6 +11049,7 @@ Item {
                                         text: qsTr("Resume now")
                                         onClicked: app.activityPause.resumeNow()
                                     }
+                                    Item { Layout.fillWidth: true }
                                 }
                                 Label {
                                     objectName: "activityPauseAudience"
@@ -11868,6 +12015,25 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Recovery key or passphrase")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "sessionsRecoveryInfo"
+                                        text: qsTr("Enter your recovery key or passphrase. It "
+                                                   + "restores your message keys, and if "
+                                                   + "your account's cross-signing keys are "
+                                                   + "stored with it, this session becomes "
+                                                   + "verified without another device.")
+                                    }
+                                }
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
@@ -11875,11 +12041,9 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Enter your recovery key or passphrase. It "
-                                               + "restores your message keys, and if "
-                                               + "your account's cross-signing keys are "
-                                               + "stored with it, this session becomes "
-                                               + "verified without another device.")
+                                    text: qsTr("Restores message keys and "
+                                               + "verifies this session if "
+                                               + "cross-signing keys are stored.")
                                 }
                                 RecoveryKeyEntry {
                                     id: sessionsRecoveryEntry
@@ -12294,6 +12458,16 @@ Item {
                                         objectName: "currentSessionHeading"
                                         text: qsTr("Current session")
                                     }
+                                    InfoTip {
+                                        objectName: "currentSessionVerifyInfo"
+                                        visible: app.sessionTrustState !== "Verified"
+                                        text: qsTr(
+                                            "Verify this session using another session already " +
+                                            "signed in to this Matrix account, or with your " +
+                                            "recovery key. Verifying with another session does " +
+                                            "not import room keys — key import is a separate " +
+                                            "action below.")
+                                    }
                                     Item { Layout.fillWidth: true }
                                     StatusChip {
                                         storm: true
@@ -12329,12 +12503,9 @@ Item {
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
                                     visible: app.sessionTrustState !== "Verified"
-                                    text: qsTr(
-                                        "Verify this session using another session already " +
-                                        "signed in to this Matrix account, or with your " +
-                                        "recovery key. Verifying with another session does " +
-                                        "not import room keys — key import is a separate " +
-                                        "action below.")
+                                    text: qsTr("Verify with another signed-in "
+                                               + "session or your recovery key; "
+                                               + "key import is separate.")
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -12429,9 +12600,8 @@ Item {
                                             Accessible.role: Accessible.StaticText
                                             Accessible.name: text
                                             text: app.sessionVerificationNeeded
-                                                ? qsTr("This session is not verified. Verify it "
-                                                       + "to prove it is yours, so your other "
-                                                       + "sessions share encryption keys with it.")
+                                                ? qsTr("Not verified yet. Verify this session so "
+                                                       + "your other sessions share encryption keys.")
                                                 : app.sessionTrustState === "Verified"
                                                   ? qsTr("This session is verified through Matrix "
                                                          + "cross-signing.")
@@ -12538,11 +12708,24 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Local storage passphrase")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Local storage passphrase")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "storeUnlockInfo"
+                                        text: qsTr("If your system has a secure credential store "
+                                                   + "(keyring), using it is recommended; a "
+                                                   + "passphrase vault is the alternative for "
+                                                   + "systems without one.")
+                                            + "\n\n" + root.storeProtectionFullDetailText()
+                                    }
                                 }
                                 Label {
                                     objectName: "storeUnlockStatus"
@@ -12558,11 +12741,8 @@ Item {
                                         if (unlock === null || !unlock.available)
                                             return qsTr("Passphrase storage is not available in this build.")
                                         if (!unlock.vaultExists)
-                                            return qsTr("No passphrase vault for this account yet. "
-                                                        + "If your system has a secure credential store "
-                                                        + "(keyring), using it is recommended; a "
-                                                        + "passphrase vault is the alternative for "
-                                                        + "systems without one.")
+                                            return qsTr("No passphrase vault yet; use a system "
+                                                        + "keyring if available, or set a passphrase.")
                                         return unlock.unlocked
                                                ? qsTr("A passphrase vault exists for this account "
                                                       + "and is unlocked.")
@@ -12690,11 +12870,21 @@ Item {
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    spacing: AppTheme.spacing8
                                     Label {
                                         font.pixelSize: AppTheme.textBody
                                         text: qsTr("Danger Zone")
                                         color: AppTheme.stormDanger
                                         font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "dangerZoneInfo"
+                                        text: qsTr(
+                                            "Reset deletes only Lightning's local Rust SDK store " +
+                                            "for this account (also available from a terminal: " +
+                                            "lightning-matrix --reset-crypto-store). It does not touch " +
+                                            "server messages or Element data. You will need to sign " +
+                                            "in again afterwards.")
                                     }
                                     Item { Layout.fillWidth: true }
                                     AppButton {
@@ -12715,12 +12905,8 @@ Item {
                                         lineHeightMode: Text.ProportionalHeight
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
-                                        text: qsTr(
-                                            "Reset deletes only Lightning's local Rust SDK store " +
-                                            "for this account (also available from a terminal: " +
-                                            "lightning-matrix --reset-crypto-store). It does not touch " +
-                                            "server messages or Element data. You will need to sign " +
-                                            "in again afterwards.")
+                                        text: qsTr("Deletes only Lightning's local store for "
+                                                   + "this account; you will need to sign in again.")
                                     }
                                     AppButton {
                                         storm: true
@@ -12881,9 +13067,7 @@ Item {
                                             text: qsTr("Room tabs")
                                             color: AppTheme.stormText
                                             font.weight: AppTheme.weightStrong
-                                            wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
+                                            elide: Text.ElideRight
                                         }
                                         InfoTip {
                                             text: qsTr("Keep open rooms as tabs above "
@@ -12942,9 +13126,7 @@ Item {
                                             color: AppTheme.stormText
                                             font.pixelSize: AppTheme.settingsOptionSize
                                             font.weight: AppTheme.weightStrong
-                                            wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
+                                            elide: Text.ElideRight
                                         }
                                         InfoTip {
                                             objectName: "labsProtectFreshStoresHelp"
@@ -12954,6 +13136,8 @@ Item {
                                                        + "sign in again any existing account, and "
                                                        + "turning it off does not unprotect a store "
                                                        + "that was created protected.")
+                                                + (root.storeProtectionAvailable ? "" : "\n\n" + qsTr("Not available in this session. Protecting a new account's storage needs a secure credential store to keep its store keys; without one, Lightning cannot create a protected account here."))
+                                                + "\n\n" + root.storeProtectionFullDetailText()
                                         }
                                     }
                                     AppSwitch {
@@ -13006,12 +13190,7 @@ Item {
                                     visible: !root.storeProtectionAvailable
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Not available in this session. "
-                                               + "Protecting a new account's storage "
-                                               + "needs a secure credential store to "
-                                               + "keep its store keys; without one, "
-                                               + "Lightning cannot create a protected "
-                                               + "account here.")
+                                    text: qsTr("Not available: this needs a secure credential store.")
                                     Accessible.name: text
                                 }
                                 AppButton {

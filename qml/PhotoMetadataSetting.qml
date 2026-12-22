@@ -51,19 +51,13 @@ ColumnLayout {
             var mode = section.available ? app.settings.imageMetadataMode
                                          : "location"
             if (mode === "all")
-                return qsTr("Removes location, camera, time and every other "
-                            + "detail stored inside JPEG, PNG, WebP and HEIC "
-                            + "photos. The picture itself is not re-encoded "
-                            + "and keeps its rotation.")
+                return qsTr("Strips location, camera, time and other details "
+                            + "from JPEG, PNG, WebP and HEIC photos.")
             if (mode === "keep")
-                return qsTr("Photos are sent exactly as they are, including "
-                            + "where and when they were taken.")
-            return qsTr("Removes where a JPEG, PNG, WebP or HEIC photo was "
-                        + "taken before it is sent: GPS position and any "
-                        + "named place (city, country, location) in its "
-                        + "details. Camera and time details stay. The "
-                        + "picture itself is not re-encoded. Your own file "
-                        + "is never changed.")
+                return qsTr("Photos are sent as-is, including where and when "
+                            + "they were taken.")
+            return qsTr("Removes GPS and place names from JPEG, PNG, WebP and "
+                        + "HEIC photos; camera and time stay.")
         }
     }
     // The one consequence a reader must not miss gets its own line and ink

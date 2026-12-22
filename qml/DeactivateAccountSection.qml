@@ -50,11 +50,27 @@ ColumnLayout {
         }
     }
 
-    Label {
-        text: qsTr("Deactivate account")
-        color: AppTheme.stormDanger
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Deactivate account")
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.textBody
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            objectName: "deactivateAccountInfo"
+            text: qsTr("Deactivating your account is permanent. You will "
+                       + "be signed out of every device, and your user ID "
+                       + "cannot be reused. This cannot be undone.")
+                + "\n\n"
+                + qsTr("Erasing messages asks the server to erase your messages "
+                       + "where it can. The server decides what can be erased, "
+                       + "so this is not a guarantee that everything will be "
+                       + "removed.")
+        }
     }
 
     ColumnLayout {
@@ -70,9 +86,8 @@ ColumnLayout {
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
-            text: qsTr("Deactivating your account is permanent. You will "
-                       + "be signed out of every device, and your user ID "
-                       + "cannot be reused. This cannot be undone.")
+            text: qsTr("Permanent: signs out every device, cannot be undone, "
+                       + "and your user ID can't be reused.")
         }
         SettingsCheckBox {
             id: eraseCheck
@@ -89,10 +104,8 @@ ColumnLayout {
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
-            text: qsTr("Asks the server to erase your messages where it "
-                       + "can. The server decides what can be erased, so "
-                       + "this is not a guarantee that everything will "
-                       + "be removed.")
+            text: qsTr("Asks the server to erase your messages where it can; "
+                       + "removal is not guaranteed.")
         }
         AppTextField {
             id: confirmationField
