@@ -154,7 +154,7 @@ Popup {
     readonly property string currentImageSource:
         current === null ? ""
         : (animatedSource.length > 0 && animateGifs ? animatedSource
-           : usesBridge ? bridgeSource
+           : usesBridge ? openedSource
            : String(current.httpUrl || ""))
     readonly property string loadedImageSource: {
         if (animatedImage.visible && animatedImage.status === Image.Ready)
@@ -199,6 +199,9 @@ Popup {
         currentMxc.length > 0 ? ("mxc:0:" + currentMxc)
         : current !== null ? ("full:" + current.mediaKey) : ""
     property string bridgeSource: ""
+    // "view" asks the provider for the larger decode budget of an opened picture.
+    readonly property string openedSource:
+        bridgeSource !== "" ? bridgeSource + "&view=1" : ""
     // The row's thumbnail, shown until the full image is ready.
     property string placeholderSource: ""
     readonly property bool showingPlaceholder:
@@ -207,7 +210,7 @@ Popup {
     property bool bridgeFailed: false
     // Over the decode budget: never handed to the Image, so Download is what remains.
     readonly property bool tooLarge:
-        bridgeSource !== "" && app.mediaBridge.cachedImageTooLarge(bridgeSource)
+        bridgeSource !== "" && app.mediaBridge.cachedImageTooLarge(bridgeSource, true)
     readonly property string currentMime:
         current !== null ? (current.mime || "").toLowerCase() : ""
     readonly property bool maybeAnimated:
@@ -978,8 +981,8 @@ Popup {
                         cache: false
                         source: visible && !viewer.tooLarge
                                 ? (viewer.usesBridge
-                                   ? (viewer.bridgeSource !== ""
-                                      ? viewer.bridgeSource : viewer.placeholderSource)
+                                   ? (viewer.openedSource !== ""
+                                      ? viewer.openedSource : viewer.placeholderSource)
                                    : (viewer.current !== null
                                       ? viewer.current.httpUrl : ""))
                                 : ""

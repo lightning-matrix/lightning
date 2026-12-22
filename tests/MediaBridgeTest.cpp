@@ -1593,6 +1593,45 @@ private Q_SLOTS:
         QCOMPARE(size, image.size());
     }
 
+    void anOpenedImageDecodesPastThePreviewBudgetButNotPastTheCeiling()
+    {
+        const int before = QImageReader::allocationLimit();
+        QImageReader::setAllocationLimit(imagemeta::kProcessAllocationLimitMiB);
+        const auto restore = qScopeGuard([before] { QImageReader::setAllocationLimit(before); });
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("allocation limit")));
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        MediaImageProvider provider(&bridge);
+        const auto fetched = [&](const QString &eventId, const QByteArray &bytes) {
+            bridge.mediaSource(eventId, QStringLiteral("full"));
+            client.succeed(client.fetches.last().opId, bytes);
+            return bridge.cachedSource(QStringLiteral("full:") + eventId);
+        };
+        const auto decode = [&](const QString &source, const QString &suffix) {
+            QSize size;
+            return provider.requestImage(
+                source.mid(QStringLiteral("image://lightning-media/").size()) + suffix,
+                &size, QSize());
+        };
+
+        // 132 MB at 32 bpp.
+        const QString eightK = fetched(QStringLiteral("$open-8k"),
+                                       pngfixture::blackRgb(7680, 4320));
+        QVERIFY(decode(eightK, QString()).isNull());
+        const QImage opened = decode(eightK, QStringLiteral("&view=1"));
+        QVERIFY2(!opened.isNull(), "an opened 8K PNG was refused");
+        QCOMPARE(qMax(opened.width(), opened.height()), 4096);
+        QVERIFY(bridge.cachedImageTooLarge(eightK));
+        QVERIFY(!bridge.cachedImageTooLarge(eightK, true));
+
+        // 324 MB.
+        const QString bomb = fetched(QStringLiteral("$open-bomb"),
+                                     pngfixture::blackRgb(9000, 9000));
+        QVERIFY(decode(bomb, QStringLiteral("&view=1")).isNull());
+        QVERIFY(bridge.cachedImageTooLarge(bomb, true));
+    }
+
     void aLargeScreenshotPreviewsInTheComposer()
     {
         const int before = QImageReader::allocationLimit();

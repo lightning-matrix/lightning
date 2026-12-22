@@ -73,8 +73,9 @@ public:
     Q_INVOKABLE QString mxcImageSource(const QString &mxcUri, int edge);
     Q_INVOKABLE QString cachedSource(const QString &cacheKey) const;
     QSize cachedImageSize(const QString &source) const;
-    // True when a preview source's bytes are over the decode budget, so the viewer can say so.
-    Q_INVOKABLE bool cachedImageTooLarge(const QString &source) const;
+    // True when a source's bytes are over the preview decode budget, or with `opened` the larger
+    // viewer budget (the "&view=1" sources).
+    Q_INVOKABLE bool cachedImageTooLarge(const QString &source, bool opened = false) const;
     Q_INVOKABLE QString animatedSource(const QString &mediaKey,
                                        bool speculative = false);
     Q_INVOKABLE QString mxcAnimatedSource(const QString &mxcUri);
