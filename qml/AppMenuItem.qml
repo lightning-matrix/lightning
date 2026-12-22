@@ -18,6 +18,9 @@ MenuItem {
     property bool offered: true
     visible: offered
 
+    // The row draws its own submenu chevron.
+    arrow: null
+
     readonly property bool _active: root.highlighted
         || (root.hovered && (!root.menu?.dialogShortcuts || root.menu.currentIndex < 0))
     readonly property color _ink: !root.enabled ? AppTheme.stormTextFaint
