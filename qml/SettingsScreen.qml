@@ -8873,11 +8873,24 @@ Item {
                                     onActivated: (index) =>
                                         app.settings.unreadDotMode = index
                                 }
-                                Label {
-                                    text: qsTr("Mark all rooms read automatically")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Mark all rooms read automatically")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "autoMarkReadInfo"
+                                        text: qsTr("Sends read receipts for every unread "
+                                                   + "room except the one you have open, "
+                                                   + "as Mark all as read does, following "
+                                                   + "your read receipt privacy. Custom "
+                                                   + "takes 5 to 1440 minutes.")
+                                    }
                                 }
                                 RowLayout {
                                     id: autoReadRow
@@ -8944,11 +8957,9 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Sends read receipts for every unread "
-                                               + "room except the one you have open, "
-                                               + "as Mark all as read does, following "
-                                               + "your read receipt privacy. Custom "
-                                               + "takes 5 to 1440 minutes.")
+                                    text: qsTr("Sends read receipts for other unread "
+                                               + "rooms using your receipt setting "
+                                               + "(5\u20131440 min).")
                                 }
                             }
                         }
@@ -10185,11 +10196,22 @@ Item {
                                     onVisibleChanged: if (visible) app.profileFields.requestOwn()
                                     Component.onCompleted: if (visible) app.profileFields.requestOwn()
 
-                                    Label {
-                                        text: qsTr("Time zone")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: qsTr("Time zone")
+                                            color: AppTheme.stormTextSecondary
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                        }
+                                        InfoTip {
+                                            objectName: "ownTimezoneInfo"
+                                            text: qsTr("Your profile shows your local time. "
+                                                       + "Your time zone and pronouns are "
+                                                       + "public: anyone can read them.")
+                                        }
                                     }
                                     Label {
                                         objectName: "ownProfileFieldsPublicNote"
@@ -10197,7 +10219,8 @@ Item {
                                         wrapMode: Text.WordWrap
                                         lineHeight: AppTheme.lineHeightBody
                                         lineHeightMode: Text.ProportionalHeight
-                                        text: qsTr("Your profile shows your local time. Your time zone and pronouns are public: anyone can read them.")
+                                        text: qsTr("Shows your local time on your profile; "
+                                                   + "time zone and pronouns are public.")
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
@@ -10209,7 +10232,8 @@ Item {
                                         lineHeightMode: Text.ProportionalHeight
                                         visible: !(app.profileFields
                                                    && app.profileFields.timezonesAvailable)
-                                        text: qsTr("This device has no time zone list, so your time zone cannot be set here and local times are not shown.")
+                                        text: qsTr("This device has no time zone list, so "
+                                                   + "time zone and local times are unavailable.")
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
@@ -10381,6 +10405,10 @@ Item {
                                                    + "Saved under both the standard and the Commet "
                                                    + "field names, so clients that already show "
                                                    + "banners will show yours.")
+                                            + "\n\n"
+                                            + qsTr("Banners require extended profile fields "
+                                                   + "(MSC4133), which most servers have not "
+                                                   + "enabled yet.")
                                     }
                                 }
                                 SettingsHint {
@@ -10510,10 +10538,8 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Your homeserver does not support profile banners "
-                                               + "yet. They need extended profile fields "
-                                               + "(MSC4133), which most servers have not enabled. "
-                                               + "Nothing is wrong with your image.")
+                                    text: qsTr("Your homeserver does not support profile "
+                                               + "banners yet (requires MSC4133).")
                                 }
                                 NativeFileDialog {
                                     id: bannerFileDialog

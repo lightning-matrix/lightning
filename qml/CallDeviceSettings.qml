@@ -376,11 +376,23 @@ ColumnLayout {
             return "";
         }
 
-        Label {
-            text: qsTr("Microphone test")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightMedium
+        RowLayout {
+            spacing: AppTheme.spacing8
+            Label {
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                text: qsTr("Microphone test")
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textBody
+                font.weight: AppTheme.weightMedium
+            }
+            InfoTip {
+                objectName: "microphoneTestInfo"
+                text: qsTr("Say something: the bar shows what others would get, "
+                           + "and you'll hear yourself through the output "
+                           + "device below. Use headphones, or the microphone "
+                           + "hears the playback and echoes.")
+            }
         }
         Label {
             Layout.fillWidth: true
@@ -389,10 +401,8 @@ ColumnLayout {
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
             text: micTest.playBack
-                  ? qsTr("Say something: the bar shows what others would get, "
-                         + "and you'll hear yourself through the output "
-                         + "device below. Use headphones, or the microphone "
-                         + "hears the playback and echoes.")
+                  ? qsTr("Speak to see your level and hear playback below; "
+                         + "use headphones to avoid echo.")
                   : qsTr("Say something: the bar shows what others would get.")
         }
 
