@@ -30,9 +30,10 @@ QString categoryText(const QString &category)
     return AboutController::tr("The homeserver did not give a usable answer.");
 }
 
-const QVariantList &featureCatalog()
+// Built per call: the strings follow the current language.
+QVariantList featureCatalog()
 {
-    static const QVariantList tips = {
+    return {
         QVariantMap{
             { QStringLiteral("id"), QStringLiteral("saved-messages") },
             { QStringLiteral("task"), QStringLiteral("save") },
@@ -106,7 +107,6 @@ const QVariantList &featureCatalog()
             { QStringLiteral("where"), AboutController::tr("Settings, Account") },
         },
     };
-    return tips;
 }
 
 QString featureStoreKey(const QString &account)
@@ -129,6 +129,9 @@ AboutController::AboutController(QObject *parent)
     m_resetWatchdog.setInterval(kResetWaitMs);
     connect(&m_resetWatchdog, &QTimer::timeout, this,
             [this] { finishReset(true); });
+    // AppController raises versionSummaryChanged on a language change.
+    connect(this, &AboutController::versionSummaryChanged, this,
+            &AboutController::featureTipsChanged);
     m_compactionWatchdog.setSingleShot(true);
     m_compactionWatchdog.setInterval(kCompactionWaitMs);
     connect(&m_compactionWatchdog, &QTimer::timeout, this, [this] {
