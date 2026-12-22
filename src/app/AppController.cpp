@@ -772,6 +772,10 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     }
     m_draftStore   = std::make_unique<DraftStore>(this);
     m_draftStore->setSettings(m_settings.get());
+    connect(m_draftStore.get(), &DraftStore::sendReturned, this, [this] {
+        Q_EMIT errorReported(tr("A message could not be sent. Its text was put "
+                                "back into that conversation's draft."));
+    });
     primaryPane()->composer()->setDraftStore(m_draftStore.get());
     m_scratchpad = std::make_unique<ScratchpadController>(this);
     m_scratchpad->setSettings(m_settings.get());
@@ -5732,11 +5736,27 @@ void AppController::reopenCurrentRoomTimeline()
     primaryPane()->timeline()->reloadFromBackend();
 }
 
+// A message held for Undo was already sent as far as the user knows, so it is
+// queued before its session ends. The backend stores the queue.
+void AppController::sendHeldMessages()
+{
+    if (!m_client || !m_client->isLoggedIn())
+        return;
+    const auto panes = findChildren<ConversationPane *>();
+    for (ConversationPane *pane : panes) {
+        if (pane->composer())
+            pane->composer()->sendPendingNow();
+    }
+    if (primaryPane() && primaryPane()->composer())
+        primaryPane()->composer()->sendPendingNow();
+}
+
 void AppController::prepareForShutdown()
 {
     if (m_shuttingDown)
         return;
     m_shuttingDown = true;
+    sendHeldMessages();
     if (m_roomTabs) {
         if (!m_currentRoomId.isEmpty())
             m_roomTabs->captureAnchor(m_currentRoomId);
@@ -11204,6 +11224,7 @@ void AppController::resetLocalRustStore()
 
     if (m_client && m_client->isLoggedIn()) {
         m_resetResultPending = true;
+        sendHeldMessages();
         m_auth->logout();
     } else {
         resetLocalRustSession(homeserver, userId);
@@ -12803,6 +12824,7 @@ void AppController::switchToAccountImpl(const QString &userId,
         Q_EMIT errorReported(tr("That account is not signed in on this device."));
         return;
     }
+    sendHeldMessages();
     retireMatrixLinkNavigation();
     if (m_sessionPool
         && beginLiveAccountSwitch(target, action ? action->request : 0))
@@ -13518,6 +13540,7 @@ void AppController::removeAccount(const QString &userId)
             qCWarning(lcApp) << "removal could not resolve an account layout"
                              << "slug=" << matrix::app_data::safeUserSlug(target);
         }
+        sendHeldMessages();
         m_auth->logout();
         if (!m_pendingRemovalResolved) {
             // The Rust backend resolves and records the store it actually

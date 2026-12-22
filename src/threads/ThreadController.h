@@ -98,7 +98,7 @@ public:
     void setSendTextAsCaption(bool on);
     bool roomMentionAllowed() const { return m_roomMentionAllowed; }
     void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
-    void setDraftStore(class DraftStore *store) { m_drafts = store; }
+    void setDraftStore(class DraftStore *store);
     void discardAllAttachments();
 
     bool supported() const;
@@ -342,8 +342,10 @@ private:
     void setCommandError(const QString &error);
     QString m_commandError;
     void saveDraftNow();
+    QVariantMap currentDraft() const;
     void restoreDraft();
     class DraftStore *m_drafts = nullptr;
+    QList<QMetaObject::Connection> m_draftConnections;
     QTimer m_draftDebounce;
     bool m_restoringDraft = false;
     void resetFollowState();

@@ -102,6 +102,30 @@ MessageComposer::MessageComposer(QObject *parent)
             &MessageComposer::undoCountdownChanged);
 }
 
+void MessageComposer::setDraftStore(DraftStore *store)
+{
+    if (m_drafts == store)
+        return;
+    // By connection: the previous store may be gone already.
+    for (const QMetaObject::Connection &connection : std::as_const(m_draftConnections))
+        disconnect(connection);
+    m_draftConnections.clear();
+    m_drafts = store;
+    if (!m_drafts)
+        return;
+    m_draftConnections << connect(m_drafts, &DraftStore::aboutToReturnSend, this,
+            [this](const QString &key) {
+                if (key == draftKey())
+                    preserveDraft();
+            });
+    m_draftConnections << connect(m_drafts, &DraftStore::sendReturned, this,
+            [this](const QString &key) {
+                // An open edit finds the draft again when it ends.
+                if (key == draftKey() && m_editingEventId.isEmpty())
+                    reloadDraft();
+            });
+}
+
 void MessageComposer::saveDraftNow()
 {
     if (!m_drafts || m_roomId.isEmpty() || m_restoringDraft)
@@ -721,6 +745,11 @@ void MessageComposer::dispatchHeldSend()
     const SendPlaceScope place(m_client, held.sendPlace);
     if (!m_client || held.body.isEmpty())
         return;
+    if (m_drafts)
+        m_drafts->noteSent(held.draftKey, held.roomId,
+                           held.threadRootId.isEmpty() ? held.threadRoot
+                                                       : held.threadRootId,
+                           held.body, held.draft);
     sendComposedTo(held.roomId, held.threadRootId, held.threadRoot,
                    held.replyToEventId, held.body, held.mentionIds,
                    held.bodySpec);
@@ -748,10 +777,15 @@ void MessageComposer::undoPendingSend()
                              || !m_replyThreadRootId.isEmpty()
                              || !m_editingEventId.isEmpty()))
         saveDraftNow();
+    if (!sameConversation) {
+        if (m_drafts && !held.draftKey.isEmpty())
+            m_drafts->save(held.draftKey, held.roomId,
+                           DraftStore::merged(held.draft,
+                                              m_drafts->load(held.draftKey)));
+        return;
+    }
     if (m_drafts && !held.draftKey.isEmpty())
         m_drafts->save(held.draftKey, held.roomId, held.draft);
-    if (!sameConversation)
-        return;
     if (!m_editingEventId.isEmpty())
         cancelReplyOrEdit();
     m_text = held.text;
@@ -785,7 +819,10 @@ void MessageComposer::returnHeldSendToDraft()
     if (m_drafts && !m_heldSend.draftKey.isEmpty())
         m_drafts->saveOnLogout(m_heldSend.draftKey, m_heldSend.roomId,
                                m_heldSend.draft, m_heldSend.accountId,
-                               m_heldSend.persistable);
+                               m_heldSend.persistable,
+                               m_heldSend.draftKey == draftKey()
+                                       && m_editingEventId.isEmpty()
+                                   ? currentDraft() : QVariantMap{});
     clearHeldSend();
 }
 
@@ -1740,6 +1777,9 @@ void MessageComposer::sendComposed(const QString &body,
     QString outBody = body;
     QVariantMap bodySpec = bodySpecIn;
     prepareOutgoing(outBody, bodySpec);
+    if (m_drafts)
+        m_drafts->noteSent(draftKey(), m_roomId, sendThreadRootId(), outBody,
+                           currentDraft());
     sendComposedTo(m_roomId, m_threadRootId, sendThreadRootId(),
                    m_replyingToEventId, outBody, mentionIds, bodySpec);
 }

@@ -1690,6 +1690,7 @@ public:
                                            const QString &eventId) const;
     Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
+    void sendHeldMessages();
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
     NotificationManager::Context notificationContextFor(

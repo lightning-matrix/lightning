@@ -144,6 +144,29 @@ ThreadController::ThreadController(QObject *parent)
     });
 }
 
+void ThreadController::setDraftStore(DraftStore *store)
+{
+    if (m_drafts == store)
+        return;
+    // By connection: the previous store may be gone already.
+    for (const QMetaObject::Connection &connection : std::as_const(m_draftConnections))
+        disconnect(connection);
+    m_draftConnections.clear();
+    m_drafts = store;
+    if (!m_drafts)
+        return;
+    m_draftConnections << connect(m_drafts, &DraftStore::aboutToReturnSend, this,
+            [this](const QString &key) {
+                if (key == timelineId())
+                    saveDraftNow();
+            });
+    m_draftConnections << connect(m_drafts, &DraftStore::sendReturned, this,
+            [this](const QString &key) {
+                if (key == timelineId() && m_editEventId.isEmpty())
+                    restoreDraft();
+            });
+}
+
 void ThreadController::saveDraftNow()
 {
     if (!m_drafts || m_restoringDraft || !m_editEventId.isEmpty())
@@ -151,6 +174,12 @@ void ThreadController::saveDraftNow()
     const QString key = timelineId();
     if (key.isEmpty())
         return;
+    m_draftDebounce.stop();
+    m_drafts->save(key, m_roomId, currentDraft());
+}
+
+QVariantMap ThreadController::currentDraft() const
+{
     QVariantMap draft;
     draft.insert(QStringLiteral("text"), m_text);
     if (!m_mentionRefs.isEmpty()) {
@@ -165,7 +194,7 @@ void ThreadController::saveDraftNow()
         }
         draft.insert(QStringLiteral("mentions"), refs);
     }
-    m_drafts->save(key, m_roomId, draft);
+    return draft;
 }
 
 void ThreadController::restoreDraft()
@@ -838,6 +867,9 @@ void ThreadController::sendThreadBody(const QString &bodyIn,
     QVariantMap bodySpec = bodySpecIn;
     if (m_outgoingEmoji)
         m_outgoingEmoji(body, bodySpec);
+    if (m_drafts)
+        m_drafts->noteSent(timelineId(), m_roomId, m_rootEventId, body,
+                           currentDraft());
     // Always the SDK thread path (sendThreadReplyTo), never sendTextMessage,
     // so a thread reply cannot land as a room message. An empty in-reply-to
     // is a plain thread reply.
