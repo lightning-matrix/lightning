@@ -2438,6 +2438,19 @@ private Q_SLOTS:
         QCOMPARE(store.activeThemeId(), QStringLiteral("1"));
     }
 
+    void bothAccountsKeepDeviceThemesNeitherOwns()
+    {
+        seedDeviceThemes({ kAlice, kBob });
+
+        SettingsManager settings;
+        CustomThemeStore store(&settings);
+        for (const QString &user : { kAlice, kBob }) {
+            settings.setActiveAccountUserId(user);
+            QCOMPARE(themeNames(store), QStringList({ QStringLiteral("Old one") }));
+            QCOMPARE(settings.theme(), SettingsManager::CustomTheme);
+        }
+    }
+
     void deviceThemesStayPutWhenAnotherAccountOwnsAList()
     {
         seedDeviceThemes({ kAlice, kBob });
