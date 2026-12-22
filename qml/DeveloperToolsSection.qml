@@ -194,11 +194,18 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Account data")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
+            RowLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    text: qsTr("Account data")
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightStrong
+                }
+                InfoTip {
+                    objectName: "accountDataInfo"
+                    text: qsTr("Read only. Leave the room ID empty for your account's own data, or enter a room ID such as !abc:example.org. Keys and secrets are never shown: those entries appear as their type name only.")
+                }
             }
             Label {
                 Layout.fillWidth: true
@@ -207,10 +214,7 @@ ColumnLayout {
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
-                text: qsTr("Read only. Leave the room ID empty for your account's "
-                           + "own data, or enter a room ID such as !abc:example.org. "
-                           + "Keys and secrets are never shown: those entries "
-                           + "appear as their type name only.")
+                text: qsTr("Read only; leave the room ID empty for your account's data. Secrets are not shown.")
             }
             RowLayout {
                 Layout.fillWidth: true

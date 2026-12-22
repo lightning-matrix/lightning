@@ -8067,12 +8067,19 @@ Item {
                                     onClicked: starredGifsClearConfirm.open()
                                 }
 
-                                Label {
-                                    text: qsTr("Hidden images")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
                                     Layout.topMargin: AppTheme.spacing4
+                                    Label {
+                                        text: qsTr("Hidden images")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "hiddenMediaInfo"
+                                        text: qsTr("Hiding one affects only what you see, and nothing is sent.")
+                                    }
                                 }
                                 Label {
                                     objectName: "hiddenMediaSummaryLabel"
@@ -8083,7 +8090,7 @@ Item {
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                     text: app.mediaVisibility.hiddenCount === 0
-                                        ? qsTr("You have not hidden any images. Hiding one affects only what you see, and nothing is sent.")
+                                        ? qsTr("You have not hidden any images.")
                                         : (app.mediaVisibility.hiddenCount === 1
                                            ? qsTr("1 image is hidden on this device for this account.")
                                            : qsTr("%1 images are hidden on this device for this account.")
@@ -13129,6 +13136,7 @@ Item {
                                                        + "sign in again any existing account, and "
                                                        + "turning it off does not unprotect a store "
                                                        + "that was created protected.")
+                                                + (root.storeProtectionAvailable ? "" : "\n\n" + qsTr("Not available in this session. Protecting a new account's storage needs a secure credential store to keep its store keys; without one, Lightning cannot create a protected account here."))
                                                 + "\n\n" + root.storeProtectionFullDetailText()
                                         }
                                     }
@@ -13182,12 +13190,7 @@ Item {
                                     visible: !root.storeProtectionAvailable
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Not available in this session. "
-                                               + "Protecting a new account's storage "
-                                               + "needs a secure credential store to "
-                                               + "keep its store keys; without one, "
-                                               + "Lightning cannot create a protected "
-                                               + "account here.")
+                                    text: qsTr("Not available: this needs a secure credential store.")
                                     Accessible.name: text
                                 }
                                 AppButton {

@@ -87,6 +87,8 @@ ColumnLayout {
                        + "Forgotten passcodes cannot be recovered; "
                        + "resetting signs out every account on this device "
                        + "after you type the confirmation word.")
+                + "\n\n" + qsTr("Lightning asks for your passcode after the chosen "
+                                + "idle time and when it starts.")
         }
     }
     Pane {
@@ -108,8 +110,7 @@ ColumnLayout {
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
                 text: section.lock.enabled
-                      ? qsTr("App lock is on. Lightning asks for your passcode "
-                             + "after the chosen idle time and when it starts.")
+                      ? qsTr("App lock is on.")
                       : qsTr("Require a passcode to view your chats after "
                              + "Lightning is idle or starts.")
             }
@@ -233,8 +234,7 @@ ColumnLayout {
                 SettingsHint {
                     objectName: "appLockPasscodeWarning"
                     visible: section.editorMode !== "disable"
-                    text: qsTr("This is not disk encryption. A forgotten passcode "
-                               + "can only be reset by signing out every account.")
+                    text: qsTr("This is not disk encryption. A forgotten passcode means signing out every account.")
                 }
                 AppTextField {
                     id: currentField

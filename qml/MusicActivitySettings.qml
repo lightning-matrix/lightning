@@ -51,6 +51,8 @@ ColumnLayout {
                        + "another account at a busy moment.")
                 + "\n\n" + qsTr("A game you are playing, or a status you set yourself, is "
                            + "shown instead while there is one.")
+                + "\n\n" + qsTr("Spotify's Private Session is not detected. Turn this "
+                                + "off to keep a song to yourself.")
         }
     }
     Label {
@@ -72,8 +74,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textMeta
-        text: qsTr("Spotify's Private Session is not detected: songs are "
-                   + "still shown. Turn this off to keep a song to yourself.")
+        text: qsTr("Spotify's Private Session is not detected: songs are still shown.")
     }
     Label {
         objectName: "musicActivitySharingNote"
