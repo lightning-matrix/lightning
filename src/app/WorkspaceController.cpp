@@ -46,13 +46,15 @@ quint64 WorkspaceController::generation() const
     return m_generationProvider ? m_generationProvider() : 0;
 }
 
-void WorkspaceController::loadForAccount(const QString &userId)
+void WorkspaceController::loadForAccount(const QString &userId,
+                                         bool seedLastRoom)
 {
     m_saveTimer.stop();
     m_userId = userId;
     const WorkspaceSet::LoadResult result = WorkspaceSet::fromJson(
         m_settings ? m_settings->workspacesJson(userId) : QByteArray(),
-        m_settings ? m_settings->lastOpenedRoom(userId) : QString());
+        m_settings && seedLastRoom ? m_settings->lastOpenedRoom(userId)
+                                   : QString());
     m_set = result.set;
     m_writable = result.usable;
     if (m_settings && m_settings->roomTabsEnabled()

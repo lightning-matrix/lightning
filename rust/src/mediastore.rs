@@ -3877,6 +3877,58 @@ mod tests {
         forget_store(758, &store.0);
     }
 
+    // Store close() drops the SQLite connections on background threads, so it
+    // returns before the sidecars are gone. Reopening also clears sidecars that
+    // concurrent last-closes left behind.
+    async fn settle_sqlite(dir: &Path) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let mut open: Vec<PathBuf> = fs::read_dir(dir)
+                .unwrap()
+                .filter_map(|entry| {
+                    let name = entry.unwrap().file_name().into_string().ok()?;
+                    ["-wal", "-shm", "-journal"]
+                        .iter()
+                        .find_map(|suffix| name.strip_suffix(suffix))
+                        .map(|base| dir.join(base))
+                })
+                .collect();
+            if open.is_empty() {
+                return;
+            }
+            assert!(std::time::Instant::now() < deadline, "sqlite stays open: {open:?}");
+            open.sort();
+            open.dedup();
+            for database in open {
+                if let Ok(conn) = rusqlite::Connection::open(&database) {
+                    let _ = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| {
+                        row.get::<_, i64>(0)
+                    });
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn settling_waits_for_a_connection_closed_on_another_thread() {
+        let dir = unique_scratch("settle", "wal");
+        fs::create_dir_all(&dir).unwrap();
+        let conn = rusqlite::Connection::open(dir.join("late.sqlite3")).unwrap();
+        conn.execute_batch("PRAGMA journal_mode = wal; CREATE TABLE t(x); INSERT INTO t VALUES (1);")
+            .unwrap();
+        assert!(dir.join("late.sqlite3-shm").exists());
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(conn);
+        });
+        settle_sqlite(&dir).await;
+        assert!(!dir.join("late.sqlite3-wal").exists());
+        assert!(!dir.join("late.sqlite3-shm").exists());
+        closer.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test]
     async fn a_staged_generation_verifies_offline_and_each_mutation_fails_its_invariant() {
         use matrix_sdk::ruma::{device_id, room_id, user_id};
@@ -4003,6 +4055,8 @@ mod tests {
         // that succeeds, and its homeserver port is closed besides.
         drop(server);
         drop(other_server);
+        settle_sqlite(&source).await;
+        settle_sqlite(&other).await;
 
         let shared = [0x61u8; 32];
         let mut keys = BTreeMap::new();
@@ -4479,6 +4533,7 @@ mod tests {
         drop(client);
         drop(peer);
         drop(server);
+        settle_sqlite(&source).await;
 
         let shared = [0x91u8; 32];
         let mut keys = BTreeMap::new();

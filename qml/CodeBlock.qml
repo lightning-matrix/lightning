@@ -85,6 +85,16 @@ Rectangle {
         copiedTimer.restart()
     }
 
+    function copySelection() {
+        if (codeArea.selectedText.length > 0) {
+            codeArea.copy()
+            if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                app.noteClipboardCopy()
+            return
+        }
+        root.copyCode()
+    }
+
     property bool copied: false
 
     property real toolbarClearance: 0
@@ -146,7 +156,7 @@ Rectangle {
     Keys.onPressed: (event) => {
         var step = AppTheme.scaled(48)
         if (event.matches(StandardKey.Copy)) {
-            root.copyCode(); event.accepted = true; return
+            root.copySelection(); event.accepted = true; return
         }
         switch (event.key) {
         case Qt.Key_Left:
@@ -299,7 +309,7 @@ Rectangle {
                     Keys.onPressed: (event) => {
                         if (!event.matches(StandardKey.Copy))
                             return
-                        root.copyCode()
+                        root.copySelection()
                         event.accepted = true
                     }
 

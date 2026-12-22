@@ -165,7 +165,7 @@ ColumnLayout {
                         text: qsTr("Run several accounts at once")
                         color: AppTheme.stormText
                         font.weight: AppTheme.weightStrong
-                        wrapMode: Text.WordWrap
+                        elide: Text.ElideRight
                     }
                     InfoTip {
                         objectName: "labsConcurrentAccountsHelp"
@@ -235,9 +235,7 @@ ColumnLayout {
             NoteLabel {
                 objectName: "labsAlwaysSignedInIntro"
                 visible: root.active
-                text: qsTr("Choose the accounts that stay signed in while "
-                           + "another one is open. The others sign in only "
-                           + "when you switch to them.")
+                text: qsTr("Chosen accounts stay signed in; others sign in only when you switch to them.")
             }
             Repeater {
                 objectName: "labsConcurrentAccountsRows"

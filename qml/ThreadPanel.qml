@@ -434,7 +434,7 @@ Rectangle {
         if (key === "" || !pane.thread.active)
             return
         var positions = savedScrollPositions
-        positions[key] = { contentY: replyList.contentY,
+        positions[key] = { offset: replyList.contentY - replyList.originY,
                            follow: replyList.followLatest }
         savedScrollPositions = positions
     }
@@ -459,7 +459,7 @@ Rectangle {
                                       + replyList.contentHeight
                                       - replyList.height)
                 replyList.contentY =
-                    Math.max(lo, Math.min(hi, saved.contentY))
+                    Math.max(lo, Math.min(hi, lo + saved.offset))
             })
         }
     }
@@ -1758,6 +1758,12 @@ Rectangle {
                 // timelineView.hoveredActionsKey; without it the hover toolbar
                 // never appears here.
                 property string hoveredActionsKey: ""
+                readonly property bool rowHoverSuspended:
+                    threadDragSelection.dragging && threadDragSelection.active
+                onRowHoverSuspendedChanged: {
+                    if (rowHoverSuspended)
+                        hoveredActionsKey = ""
+                }
                 property var openRowMenu: null
                 property string transientInteractionOwner: ""
                 function claimTransientInteraction(owner) {
@@ -1930,13 +1936,75 @@ Rectangle {
                 }
                 property Item dragSelection: threadDragSelection
                 interactive: !threadDragSelection.holdsView
-                function dragRowAt(scenePoint) {
+                function dragRowAt(scenePoint, towardDown) {
+                    if (count <= 0)
+                        return null
                     var p = contentItem.mapFromItem(null, scenePoint.x, scenePoint.y)
                     var row = indexAt(width / 2, p.y)
                     var item = row >= 0 ? itemAtIndex(row) : null
-                    return item ? { item: item, row: row } : null
+                    if (item && item.visible && item.height > 0) {
+                        if (towardDown === false && item.messageTopSpacing > 0) {
+                            var localY = item.mapFromItem(null, scenePoint.x,
+                                                          scenePoint.y).y
+                            if (localY >= 0 && localY < item.messageTopSpacing) {
+                                for (var prev = row - 1; prev >= 0; --prev) {
+                                    var prevItem = itemAtIndex(prev)
+                                    if (!prevItem)
+                                        break
+                                    if (prevItem.visible && prevItem.height > 0)
+                                        return { item: prevItem, row: prev }
+                                }
+                            }
+                        }
+                        return { item: item, row: row }
+                    }
+                    var above = null
+                    var below = null
+                    var children = contentItem.children
+                    for (var i = 0; i < children.length; ++i) {
+                        var child = children[i]
+                        if (!child || !child.visible || child.height <= 0
+                                || typeof child.applyDragSelection !== "function")
+                            continue
+                        if (p.y >= child.y && p.y < child.y + child.height) {
+                            var directRow = indexAt(child.x + child.width / 2,
+                                                    child.y + child.height / 2)
+                            if (directRow >= 0)
+                                return { item: child, row: directRow }
+                        }
+                        if (child.y + child.height <= p.y) {
+                            if (!above
+                                    || child.y + child.height
+                                       > above.y + above.height)
+                                above = child
+                        } else if (child.y >= p.y) {
+                            if (!below || child.y < below.y)
+                                below = child
+                        }
+                    }
+                    var chosen = null
+                    if (above && below) {
+                        if (towardDown === true)
+                            chosen = below
+                        else if (towardDown === false)
+                            chosen = above
+                        else
+                            chosen = (below.y - p.y)
+                                     < (p.y - (above.y + above.height))
+                                     ? below : above
+                    } else {
+                        chosen = below || above
+                    }
+                    if (!chosen)
+                        return null
+                    var chosenRow = indexAt(chosen.x + chosen.width / 2,
+                                            chosen.y + chosen.height / 2)
+                    return chosenRow >= 0
+                           ? { item: chosen, row: chosenRow } : null
                 }
-                function dragScrollBy(dy) {
+                function dragScrollBy(dy, starting) {
+                    if (starting)
+                        pane.threadScroll.cancel()
                     var lo = originY - topMargin
                     var hi = originY + contentHeight + bottomMargin - height
                     if (hi <= lo)
@@ -2302,6 +2370,35 @@ Rectangle {
                     }
                     positionViewAtEnd()
                 }
+                // ListView keeps the first built row's top when it resizes. A row built tall
+                // above the end then shrinks, drags the rows below out of the cache buffer and
+                // is rebuilt tall. Moving the first row keeps the rows below where they are.
+                function holdRowsBelow(row, index, shrank) {
+                    if (height <= 0 || itemAtIndex(index) !== row)
+                        return
+                    var atEnd = followLatest && !moving && !pane.threadScroll.motionActive
+                                && itemAtIndex(count - 1) !== null && atBottomEdge()
+                    if (!atEnd && (!shrank || row.y >= contentY))
+                        return
+                    var total = row.height
+                    var item = null
+                    for (var below = index + 1;
+                         (item = itemAtIndex(below)) !== null
+                         && (atEnd || item.y < contentY); ++below)
+                        total += item.height
+                    if (!atEnd && item === null)
+                        return
+                    var edge = atEnd ? contentY + height - bottomMargin : item.y
+                    var first = row
+                    var above = index - 1
+                    for (; (item = itemAtIndex(above)) !== null; --above) {
+                        total += item.height
+                        first = item
+                    }
+                    if (atEnd && above < 0 && total + topMargin + bottomMargin <= height)
+                        return
+                    first.y = edge - total
+                }
                 function pinToEnd() {
                     followEnd()
                     endSettleTries = 0
@@ -2335,7 +2432,14 @@ Rectangle {
                 }
 
                 delegate: MessageDelegate {
+                    id: replyRow
                     pane: panel.pane
+                    property real lastRowHeight: 0
+                    onHeightChanged: {
+                        var shrank = height < lastRowHeight
+                        lastRowHeight = height
+                        replyList.holdRowsBelow(replyRow, index, shrank)
+                    }
                     width: {
                         var available = ListView.view
                                       ? ListView.view.width
@@ -2397,6 +2501,23 @@ Rectangle {
                 itemForRow: function(row) { return replyList.itemAtIndex(row) }
                 scrollBy: replyList.dragScrollBy
                 scrollBar: replyList.ScrollBar.vertical
+                timeFormat: app.settings.clockTimeFormat
+                onReleased: (modifiers) => {
+                    for (var it = replyList.Window.activeFocusItem; it;
+                         it = it.parent) {
+                        if (it === replyList.Overlay.overlay)
+                            return
+                    }
+                    if (!(modifiers & Qt.ShiftModifier))
+                        replyList.selectedEventId = ""
+                    var focused = replyList.Window.activeFocusItem
+                    if (focused && (focused.objectName === "messageBody"
+                                    || focused.objectName === "messageSegmentText"
+                                    || focused.objectName === "codeBlockText")
+                            && focused.selectedText === "") {
+                        replyList.takeSelectionFocus()
+                    }
+                }
             }
 
             AbstractButton {
@@ -3785,7 +3906,10 @@ Rectangle {
                                     ToolTip.text: qsTr("Discard")
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 500
-                                    onClicked: app.cancelVoiceRecording()
+                                    onClicked: {
+                                        pane.thread.releaseVoicePlace()
+                                        app.cancelVoiceRecording()
+                                    }
                                 }
                                 IconButton {
                                     objectName: "threadVoiceDoneButton"
@@ -3815,7 +3939,10 @@ Rectangle {
                                     ToolTip.text: qsTr("Send")
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 500
-                                    onClicked: app.voiceRecorder.stop()
+                                    onClicked: {
+                                        pane.thread.reserveVoicePlace()
+                                        app.voiceRecorder.stop()
+                                    }
                                 }
                             }
                         }
@@ -4153,6 +4280,7 @@ Rectangle {
         function onStateChanged() {
             if (pane.thread.state === ThreadController.Ready)
                 return
+            pane.thread.releaseVoicePlace()
             if (panel.voiceActive)
                 app.cancelVoiceRecording()
             panel.voiceWantsPreview = false
@@ -4162,6 +4290,7 @@ Rectangle {
     Connections {
         target: pane
         function onTargetChanged() {
+            pane.thread.releaseVoicePlace()
             if (panel.voiceActive)
                 app.cancelVoiceRecording()
             panel.voiceWantsPreview = false
@@ -4174,10 +4303,12 @@ Rectangle {
             var capped = app.voiceRecorder.endedByCap === true
             app.endVoiceRecording()
             if (panel.threadPostBlocked) {
+                pane.thread.releaseVoicePlace()
                 app.discardPreparedVoice(filePath)
                 return
             }
             if (panel.voiceWantsPreview || capped) {
+                pane.thread.releaseVoicePlace()
                 panel.voiceWantsPreview = false
                 panel.discardPendingVoice()
                 panel.pendingVoice = { filePath: filePath, mime: mime,
@@ -4194,6 +4325,7 @@ Rectangle {
             pane.thread.sendVoiceMessage(filePath, mime, durationMs, waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
+            pane.thread.releaseVoicePlace()
             app.endVoiceRecording()
             if (panel.threadPostBlocked) {
                 app.discardPreparedVoice(filePath)
@@ -4216,6 +4348,7 @@ Rectangle {
             threadNoticeTimer.restart()
         }
         function onFailed(message) {
+            pane.thread.releaseVoicePlace()
             app.endVoiceRecording()
             panel.voiceWantsPreview = false
             panel.attachmentNotice = message

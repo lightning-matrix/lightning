@@ -956,6 +956,17 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
         out.length = length;
         return out;
     }
+    // The rows of messages waiting to be sent are always the last ones, and
+    // folding can leave the mirror shorter than the SDK's list, so they are
+    // found by id and not by length.
+    if (op == QLatin1String("drop_waiting")) {
+        while (!mirror.isEmpty()
+               && mirror.constLast().itemId.startsWith(QLatin1String("waiting:")))
+            mirror.removeLast();
+        out.kind = DiffOutcome::Truncated;
+        out.length = static_cast<int>(mirror.size());
+        return out;
+    }
     if (op == QLatin1String("reset")) {
         const QJsonArray items = diff.value(QStringLiteral("items")).toArray();
         out.items = eventsFromItemArray(items, roomId);

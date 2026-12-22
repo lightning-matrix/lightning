@@ -471,7 +471,14 @@ private Q_SLOTS:
                  "The recovery-bundle card did not load");
         QObject *hint = findIn(root, QStringLiteral("recoveryBundleHint"));
         QVERIFY(hint);
-        const QString copy = hint->property("text").toString();
+        const QString shortCopy = hint->property("text").toString();
+        QVERIFY2(shortCopy.contains(QStringLiteral("room keys are encrypted"))
+                     && shortCopy.contains(QStringLiteral("settings are readable"))
+                     && shortCopy.contains(QStringLiteral("No messages or media")),
+                 qPrintable(shortCopy));
+        QObject *info = findIn(root, QStringLiteral("recoveryBundleInfo"));
+        QVERIFY(info);
+        const QString copy = info->property("text").toString();
         QVERIFY2(copy.contains(QStringLiteral("not a full offline archive")),
                  qPrintable(copy));
         QVERIFY2(copy.contains(QStringLiteral("message history")), qPrintable(copy));

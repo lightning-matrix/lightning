@@ -239,9 +239,8 @@ ColumnLayout {
                 objectName: "pushDriftNote"
                 visible: root.rules.dmDrift || root.rules.roomsDrift
                 color: AppTheme.warning
-                text: qsTr("Encrypted and unencrypted rooms were set to "
-                           + "different levels, probably by another client. "
-                           + "Choosing a level here sets both.")
+                text: qsTr("Encrypted and unencrypted rooms differ; choosing "
+                           + "a level here sets both.")
             }
         }
     }

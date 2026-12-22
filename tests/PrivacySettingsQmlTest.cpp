@@ -368,12 +368,19 @@ private slots:
 
         auto *detail = item("strictDeviceTrustDetail");
         QVERIFY2(detail, "the Device trust card has no explanatory detail");
-        const QString text = detail->property("text").toString();
+        const QString shortText = detail->property("text").toString();
+        QVERIFY2(shortText.contains(QStringLiteral("unverified devices"))
+                     && shortText.contains(QStringLiteral("new messages")),
+                 qPrintable(QStringLiteral("the short detail lost its core "
+                                           "consequence: %1").arg(shortText)));
+        auto *tip = item("strictDeviceTrustInfo");
+        QVERIFY2(tip, "the Device trust card has no info tip");
+        const QString text = tip->property("text").toString();
         QVERIFY2(text.contains(QStringLiteral("legacy")),
-                 qPrintable(QStringLiteral("the detail hides the legacy "
+                 qPrintable(QStringLiteral("the info tip hides the legacy "
                                            "history exception: %1").arg(text)));
         QVERIFY2(text.contains(QStringLiteral("Calls")),
-                 qPrintable(QStringLiteral("the detail never declares what "
+                 qPrintable(QStringLiteral("the info tip never declares what "
                                            "happens to calls: %1").arg(text)));
     }
 

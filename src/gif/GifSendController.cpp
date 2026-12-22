@@ -13,8 +13,10 @@ void GifSendController::setClient(MatrixClient *client)
 {
     if (m_client == client)
         return;
-    if (m_client)
+    if (m_client) {
         m_client->disconnect(this);
+        cancelAll();
+    }
     m_client = client;
     if (m_client) {
         connect(m_client, &MatrixClient::gifDownloadFinished, this,
@@ -111,6 +113,8 @@ void GifSendController::start(Pending pending)
         Q_EMIT sendFailed(QStringLiteral("unavailable"), pending.isThread);
         return;
     }
+    pending.sendPlace = m_client->reserveSendPlace(
+        pending.roomId, pending.isThread ? pending.rootId : QString());
     m_pending.insert(opId, std::move(pending));
     Q_EMIT activeCountChanged();
     Q_EMIT sendStarted(m_pending.value(opId).isThread);
@@ -127,6 +131,7 @@ void GifSendController::onGifDownloadFinished(quint64 opId, bool ok,
         return;
     const Pending p = it.value();
     m_pending.erase(it);
+    const SendPlaceScope place(m_client, p.sendPlace);
     Q_EMIT activeCountChanged();
 
     if (!ok) {
@@ -201,6 +206,10 @@ void GifSendController::cancelAll()
 {
     if (m_pending.isEmpty())
         return;
+    for (const Pending &pending : std::as_const(m_pending)) {
+        if (m_client && pending.sendPlace != 0)
+            m_client->endSendPlace(pending.sendPlace);
+    }
     m_pending.clear();
     Q_EMIT activeCountChanged();
 }

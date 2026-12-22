@@ -22,11 +22,13 @@
 #include <QFile>
 #include <QBuffer>
 #include <QRegularExpression>
+#include <QPointer>
 #include <QPointingDevice>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QThreadPool>
+#include <QTimer>
 
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
@@ -127,6 +129,72 @@ private:
     bool m_released = false;
 };
 
+// Counts the rows a reply list builds and the end pins it queues. Rows can be
+// built tall and shrunk one event-loop turn later. Past the bound every new row
+// stays tall, which ends a rebuild cycle so the case can fail instead of hang.
+class ReplyRowProbe : public QObject
+{
+    Q_OBJECT
+public:
+    static constexpr int kStopAfter = 300;
+
+    explicit ReplyRowProbe(QQuickItem *list)
+        : m_content(list->property("contentItem").value<QQuickItem *>())
+    {
+        connect(m_content, &QQuickItem::childrenChanged,
+                this, &ReplyRowProbe::scan);
+        connect(list, SIGNAL(endPinQueuedChanged()), this, SLOT(notePin()));
+        scan();
+        built = 0;
+    }
+
+    int built = 0;
+    int pins = 0;
+    qreal tallHeight = 0;
+
+private Q_SLOTS:
+    void scan()
+    {
+        const auto children = m_content->childItems();
+        for (QQuickItem *row : children) {
+            if (row->metaObject()->indexOfProperty("heightSeedActive") < 0
+                || row->property("probeSeen").toBool())
+                continue;
+            row->setProperty("probeSeen", true);
+            ++built;
+            const bool stop = built > kStopAfter;
+            if (tallHeight <= 0 && !stop)
+                continue;
+            row->setProperty("probeHeight", stop ? 5000.0 : tallHeight);
+            row->setProperty("probeHeld", true);
+            connect(row, SIGNAL(heightSeedIdentityChanged()), this, SLOT(hold()));
+            connect(row, SIGNAL(heightSeedActiveChanged()), this, SLOT(hold()));
+            if (!stop)
+                QTimer::singleShot(0, row, [row] {
+                    row->setProperty("probeHeld", false);
+                    row->setProperty("heightSeedActive", false);
+                });
+        }
+    }
+    void hold()
+    {
+        QObject *row = sender();
+        if (!row->property("probeHeld").toBool()
+            || row->property("heightSeedActive").toBool())
+            return;
+        row->setProperty("heightSeed", row->property("probeHeight"));
+        row->setProperty("heightSeedActive", true);
+    }
+    void notePin()
+    {
+        if (sender()->property("endPinQueued").toBool())
+            ++pins;
+    }
+
+private:
+    QQuickItem *m_content;
+};
+
 class ThreadPanelPaginationAnchorQmlTest : public QObject
 {
     Q_OBJECT
@@ -149,6 +217,55 @@ private:
                                   Q_ARG(int, 0),
                                   Q_ARG(int, body->property("length").toInt()));
         return text.replace(QChar::LineSeparator, QLatin1Char('\n'));
+    }
+
+    static QList<TimelineEvent> plainReplies(const QString &rootId, int count)
+    {
+        QList<TimelineEvent> rows;
+        for (int i = 0; i < count; ++i) {
+            TimelineEvent e;
+            e.eventId = QStringLiteral("$tall%1:mock.local").arg(i);
+            e.threadRootId = rootId;
+            e.sender = i % 2 ? QStringLiteral("@bob:mock.local")
+                             : QStringLiteral("@carol:mock.local");
+            e.senderDisplayName = i % 2 ? QStringLiteral("Bob")
+                                        : QStringLiteral("Carol");
+            e.body = QStringLiteral("reply %1").arg(i);
+            e.timestamp = QDateTime::currentDateTimeUtc().addSecs(-(count - i) * 60);
+            e.type = TimelineEvent::TextMessage;
+            e.status = TimelineEvent::Sent;
+            rows.append(e);
+        }
+        return rows;
+    }
+
+    static bool atBottomEdge(QQuickItem *list)
+    {
+        QVariant atEnd;
+        QMetaObject::invokeMethod(list, "atBottomEdge", Q_RETURN_ARG(QVariant, atEnd));
+        return atEnd.toBool();
+    }
+
+    static void verifyThreadSettled(QQuickItem *list, const ReplyRowProbe &probe,
+                                    int maxBuilt, int maxPins)
+    {
+        QTest::qWait(1500);
+        const int built = probe.built;
+        const int pins = probe.pins;
+        const qreal y = list->property("contentY").toReal();
+        QTest::qWait(500);
+        const QString state =
+            QStringLiteral("rows built %1 then %2, pins %3 then %4, contentY %5 then %6, "
+                           "content height %7, list height %8")
+                .arg(built).arg(probe.built).arg(pins).arg(probe.pins).arg(y)
+                .arg(list->property("contentY").toReal())
+                .arg(list->property("contentHeight").toReal())
+                .arg(list->height());
+        QVERIFY2(probe.built <= maxBuilt && probe.pins <= maxPins, qPrintable(state));
+        QVERIFY2(probe.built == built && probe.pins == pins, qPrintable(state));
+        QVERIFY2(qAbs(list->property("contentY").toReal() - y) < 1, qPrintable(state));
+        QVERIFY(list->property("followLatest").toBool());
+        QVERIFY2(atBottomEdge(list), qPrintable(state));
     }
 
     static QString firstThreadRootId(MockMatrixClient &client,
@@ -1377,6 +1494,195 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(replyList, "atBottomEdge",
                                           Q_RETURN_ARG(QVariant, atEnd)));
         QVERIFY2(atEnd.toBool(), "a followed thread did not rest on its newest reply");
+    }
+
+    void aThreadOfTallRichRepliesSettlesOnItsNewestReply_data()
+    {
+        QTest::addColumn<int>("windowHeight");
+        QTest::addColumn<int>("closingRepeats");
+        for (int height : { 600, 800, 1000, 1300 })
+            for (int repeats : { 1, 8 })
+                QTest::addRow("height %d, paragraph x%d", height, repeats)
+                    << height << repeats;
+    }
+
+    void aThreadOfTallRichRepliesSettlesOnItsNewestReply()
+    {
+        QFETCH(int, windowHeight);
+        QFETCH(int, closingRepeats);
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"), QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(2495, windowHeight);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+        auto *replyList = root->findChild<QQuickItem *>(QStringLiteral("threadReplyList"));
+        QVERIFY(replyList != nullptr);
+        const QString timelineId = MatrixClient::threadTimelineId(kGeneral, rootId);
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+        mock->resetTimelineForTest(timelineId, {}, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(replyList->property("count").toInt(), 0,
+                                  kSignalTimeoutMs);
+        QTest::qWait(200);
+
+        auto rows = plainReplies(rootId, 3);
+        for (int i = 0; i < rows.size(); ++i) {
+            QString code;
+            for (int line = 0; line < 6 + 3 * i; ++line)
+                code += QStringLiteral("line %1 ").arg(line)
+                        + QStringLiteral("value = compute(argument); ")
+                              .repeated(line % 2 ? 10 : 1)
+                        + QLatin1Char('\n');
+            const QString closing =
+                QStringLiteral("A closing paragraph with enough words in it to wrap many "
+                               "times over whenever the row is narrow. ")
+                    .repeated(closingRepeats);
+            rows[i].body = QStringLiteral("Heading %1").arg(i);
+            rows[i].formattedBody =
+                QStringLiteral("<h3><strong>Heading %1 with <code>inline code</code> and "
+                               "<a href=\"https://example.org/\">a link</a></strong></h3>"
+                               "<ul><li>first item</li><li>second item</li>"
+                               "<li>third item</li></ul>"
+                               "<pre><code class=\"language-text\">%2</code></pre>"
+                               "<p>%3</p>").arg(QString::number(i), code, closing);
+        }
+        ReplyRowProbe probe(replyList);
+        mock->resetTimelineForTest(timelineId, rows, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(replyList->property("count").toInt(), 3,
+                                  kSignalTimeoutMs);
+        verifyThreadSettled(replyList, probe, 30, 30);
+    }
+
+    void rowsThatShrinkOnceBuiltDoNotRebuildAFollowedThreadForever()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"), QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(420, 760);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+        auto *replyList = root->findChild<QQuickItem *>(QStringLiteral("threadReplyList"));
+        QVERIFY(replyList != nullptr);
+        const QString timelineId = MatrixClient::threadTimelineId(kGeneral, rootId);
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+        mock->resetTimelineForTest(timelineId, {}, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(replyList->property("count").toInt(), 0,
+                                  kSignalTimeoutMs);
+        QTest::qWait(200);
+
+        ReplyRowProbe probe(replyList);
+        probe.tallHeight = replyList->height() + 1500;
+        mock->resetTimelineForTest(timelineId, plainReplies(rootId, 40), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(replyList->property("count").toInt(), 40,
+                                  kSignalTimeoutMs);
+        verifyThreadSettled(replyList, probe, 120, 120);
+    }
+
+    void aRowThatShrinksAboveTheReaderDoesNotMoveWhatTheyRead()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"), QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(420, 760);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(window.width(), window.height()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+        auto *replyList = root->findChild<QQuickItem *>(QStringLiteral("threadReplyList"));
+        QVERIFY(replyList != nullptr);
+        const QString timelineId = MatrixClient::threadTimelineId(kGeneral, rootId);
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+        mock->resetTimelineForTest(timelineId, {}, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(replyList->property("count").toInt(), 0,
+                                  kSignalTimeoutMs);
+        QTest::qWait(200);
+
+        mock->resetTimelineForTest(timelineId, plainReplies(rootId, 80), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(replyList->property("count").toInt(), 80,
+                                  kSignalTimeoutMs);
+        QTRY_VERIFY(atBottomEdge(replyList));
+        QTest::qWait(500);
+
+        const qreal before = replyList->property("contentY").toReal();
+        int index = -1;
+        QVERIFY(QMetaObject::invokeMethod(replyList, "indexAt", Q_RETURN_ARG(int, index),
+                                          Q_ARG(qreal, replyList->width() / 2),
+                                          Q_ARG(qreal, before + 1)));
+        QQuickItem *found = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(replyList, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, found),
+                                          Q_ARG(int, index)));
+        const QPointer<QQuickItem> read(found);
+        QVERIFY(!read.isNull());
+        ReplyRowProbe probe(replyList);
+        probe.tallHeight = replyList->height() + 1500;
+        // Past the rows already built above, but not a whole page past them.
+        const qreal target =
+            before - replyList->property("cacheBuffer").toReal() - 150;
+        const qreal readY = read->y();
+        replyList->setProperty("followLatest", false);
+        replyList->setProperty("contentY", target);
+        QTRY_VERIFY(probe.built > 0);
+        QTest::qWait(1000);
+        const int built = probe.built;
+        QTest::qWait(300);
+        QVERIFY2(probe.built <= 80 && probe.built == built,
+                 qPrintable(QStringLiteral("rows built: %1").arg(probe.built)));
+        QVERIFY2(!read.isNull(), "the row being read was thrown away");
+        const qreal moved = (read->y() - replyList->property("contentY").toReal())
+            - (readY - target);
+        QVERIFY2(qAbs(moved) < 2,
+                 qPrintable(QStringLiteral("the row being read moved by %1 px").arg(moved)));
+        QVERIFY(!replyList->property("followLatest").toBool());
     }
 
     void theReplyBannerDoesNotHideTheNewestReply()

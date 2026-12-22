@@ -2628,33 +2628,46 @@ void SettingsSessionTest::theKeepMediaCheckboxSaysWhereEncryptedMediaIsKept()
         QLatin1String("objectName: \"keepMediaOnDeviceCheck\""));
     QVERIFY2(check >= 0, "the keep-media checkbox is missing");
     QVERIFY(qml.contains(QLatin1String("app.settings.keepMediaOnDevice = checked")));
+    const qsizetype info = qml.indexOf(
+        QLatin1String("objectName: \"keepMediaOnDeviceInfo\""));
+    QVERIFY2(info >= 0 && info < check,
+             "the keep-media heading has no info tip before the checkbox");
+    const qsizetype infoEnd = qml.indexOf(QLatin1String(")\n"), info);
+    QVERIFY(infoEnd > info);
+    QString tipText = qml.mid(info, infoEnd - info);
+    static const QRegularExpression joins(QStringLiteral("\"\\s*\\+\\s*\""));
+    tipText.replace(joins, QString());
+    QVERIFY2(tipText.contains(QLatin1String("the key is kept in your system keyring")),
+             qPrintable(tipText));
+    QVERIFY2(tipText.contains(QLatin1String("you open in encrypted rooms is not kept")),
+             qPrintable(tipText));
+    QVERIFY2(tipText.contains(QLatin1String("unencrypted rooms are kept unencrypted")),
+             qPrintable(tipText));
+    QVERIFY2(tipText.contains(QLatin1String("Attachments you send, from any room, are kept")),
+             qPrintable(tipText));
+    QVERIFY2(tipText.contains(QLatin1String("whatever this setting says")),
+             qPrintable(tipText));
+    QVERIFY2(!tipText.contains(QLatin1String("stops keeping new media")),
+             "the copy promises the setting covers sent attachments");
+    QVERIFY2(tipText.contains(QLatin1String("removed when you sign out")),
+             qPrintable(tipText));
+    QVERIFY2(tipText.contains(QLatin1String("desktop with no system keyring")),
+             qPrintable(tipText));
+    QVERIFY2(!tipText.contains(QLatin1String("locked or missing, nothing is kept")),
+             qPrintable(tipText));
+    QVERIFY2(tipText.contains(QLatin1String("encrypted rooms are downloaded again each session")),
+             qPrintable(tipText));
+
     const qsizetype note = qml.indexOf(
         QLatin1String("objectName: \"keepMediaOnDeviceNote\""), check);
-    QVERIFY2(note > check, "the checkbox has no description after it");
+    QVERIFY2(note > check, "the checkbox has no short note after it");
     const qsizetype end = qml.indexOf(QLatin1String(")\n"), note);
     QVERIFY(end > note);
     QString text = qml.mid(note, end - note);
-    static const QRegularExpression joins(QStringLiteral("\"\\s*\\+\\s*\""));
     text.replace(joins, QString());
-    QVERIFY2(text.contains(QLatin1String("the key is kept in your system keyring")),
-             qPrintable(text));
-    QVERIFY2(text.contains(QLatin1String("you open in encrypted rooms is not kept")),
-             qPrintable(text));
-    QVERIFY2(text.contains(QLatin1String("unencrypted rooms are kept unencrypted")),
-             qPrintable(text));
-    QVERIFY2(text.contains(QLatin1String("Attachments you send, from any room, are kept")),
-             qPrintable(text));
-    QVERIFY2(text.contains(QLatin1String("whatever this setting says")),
-             qPrintable(text));
-    QVERIFY2(!text.contains(QLatin1String("stops keeping new media")),
-             "the copy promises the setting covers sent attachments");
-    QVERIFY2(text.contains(QLatin1String("removed when you sign out")),
-             qPrintable(text));
-    QVERIFY2(text.contains(QLatin1String("desktop with no system keyring")),
-             qPrintable(text));
-    QVERIFY2(!text.contains(QLatin1String("locked or missing, nothing is kept")),
-             qPrintable(text));
-    QVERIFY2(text.contains(QLatin1String("encrypted rooms are downloaded again each session")),
+    QVERIFY2(text.contains(QLatin1String("2 GB"))
+                 && text.contains(QLatin1String("60 days"))
+                 && text.contains(QLatin1String("sign out")),
              qPrintable(text));
     const qsizetype state = qml.indexOf(
         QLatin1String("objectName: \"keepMediaOnDeviceState\""), check);

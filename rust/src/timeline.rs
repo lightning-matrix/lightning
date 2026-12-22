@@ -66,6 +66,7 @@ use matrix_sdk_ui::{
 use serde_json::json;
 
 use crate::enqueue;
+use crate::sendorder::{ClaimedPlace, SendBoard, SendJob, WaitingSend, WaitingTail};
 use crate::warm_rooms::SubscriptionSet;
 use matrix_sdk_ui::room_list_service::RoomListService;
 
@@ -529,6 +530,7 @@ fn unwedge_send_queue(timeline: &Timeline) {
 }
 
 pub const SHUTDOWN_ABORTED_JOIN_MS: u64 = 250;
+const SHUTDOWN_SEND_DRAIN: std::time::Duration = std::time::Duration::from_secs(1);
 
 type EventQueue = Arc<Mutex<VecDeque<String>>>;
 
@@ -562,8 +564,6 @@ const SEND_STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30
 async fn bounded<T>(step: impl std::future::Future<Output = T>) -> Option<T> {
     tokio::time::timeout(SEND_STEP_TIMEOUT, step).await.ok()
 }
-
-type SendJob = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
 struct SendLane {
     id: u64,
@@ -928,6 +928,7 @@ pub struct TimelineRegistry {
     export_media: Mutex<HashMap<String, (StoredMedia, bool)>>,
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
+    send_board: Arc<SendBoard>,
     attachment_reads: AttachmentReads,
     send_lane_seq: AtomicU64,
     backup_download_attempts: Mutex<BackupAttemptBook>,
@@ -1013,6 +1014,7 @@ impl TimelineRegistry {
             export_media: Mutex::new(HashMap::new()),
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
+            send_board: SendBoard::new(),
             attachment_reads: AttachmentReads::default(),
             send_lane_seq: AtomicU64::new(0),
             backup_download_attempts: Mutex::new(BackupAttemptBook {
@@ -2728,7 +2730,18 @@ impl TimelineRegistry {
         let open_thread = self.thread_timeline_for(&room_id, &root_event_id);
         let open_thread_gen = open_thread.as_ref().map(|(_, gen, _)| *gen);
         let lane = send_lane_key(&room_id, &root_event_id);
+        let waiting = match client.user_id() {
+            Some(own) if op_id == 0 => self.send_board.wait(&lane, || {
+                let message = outgoing_content(&body, &spec, Vec::new());
+                let reply_to = reply_to.as_ref().map(|id| id.as_str()).unwrap_or_default();
+                waiting_text_json(own, &root_event_id, reply_to, &message.msgtype)
+            }),
+            _ => WaitingSend::unseen(),
+        };
         self.spawn_ordered(runtime, lane, async move {
+            if !waiting.start() {
+                return;
+            }
             let watcher = bounded(watch_thread_send(&client, &room_id))
                 .await
                 .flatten();
@@ -2784,6 +2797,7 @@ impl TimelineRegistry {
             };
             let sent = queued.is_some();
             if sent {
+                waiting.sent();
                 registry.subscribe_after_thread_send(
                     client.clone(), &room_id, &root_event_id, watcher, lifecycle,
                 );
@@ -3518,7 +3532,68 @@ impl TimelineRegistry {
         key: String,
         job: impl std::future::Future<Output = ()> + Send + 'static,
     ) {
-        self.spawn_ordered_on(runtime.handle(), key, job);
+        match self.send_board.claim(&key) {
+            Some(place) => self.fill_place(runtime.handle(), key, place, Box::pin(job)),
+            None => self.spawn_ordered_on(runtime.handle(), key, job),
+        }
+    }
+
+    fn fill_place(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Handle,
+        key: String,
+        place: ClaimedPlace,
+        job: SendJob,
+    ) {
+        if let Err(job) = place.fill(job) {
+            self.spawn_ordered_on(runtime, key, job);
+        }
+    }
+
+    /// Keeps a place in the room's or thread's send order for a message that
+    /// is still being prepared. Later sends there wait until a send made
+    /// between `begin_send_place` and `end_send_place` fills it, or the end
+    /// alone releases it. Both must be called from the thread that sends.
+    pub(crate) fn reserve_send_place(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        room_id: &str,
+        thread_root_id: &str,
+    ) -> u64 {
+        let lane = send_lane_key(room_id, thread_root_id.trim());
+        let (place, turn) = self.send_board.reserve(&lane);
+        self.spawn_ordered_on(runtime.handle(), lane, turn);
+        place
+    }
+
+    pub(crate) fn begin_send_place(&self, place: u64) {
+        self.send_board.begin(place);
+    }
+
+    pub(crate) fn end_send_place(&self, place: u64) {
+        self.send_board.end(place);
+    }
+
+    /// Lets the texts waiting behind a released place reach the SDK's stored
+    /// queue before the lanes are dropped.
+    fn drain_waiting_sends(&self, runtime: &tokio::runtime::Runtime) {
+        self.send_board.end_all();
+        if !self.send_board.has_waiting() {
+            return;
+        }
+        runtime.block_on(async {
+            let drained = async {
+                while !self
+                    .send_lanes
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .is_empty()
+                {
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+            };
+            let _ = tokio::time::timeout(SHUTDOWN_SEND_DRAIN, drained).await;
+        });
     }
 
     fn spawn_ordered_on(
@@ -3606,6 +3681,7 @@ impl TimelineRegistry {
     }
 
     pub fn shutdown(&self, runtime: &tokio::runtime::Runtime) {
+        self.drain_waiting_sends(runtime);
         self.clear_send_lanes();
         {
             let _guard = self.lifecycle_commit.lock().unwrap_or_else(|e| e.into_inner());
@@ -3783,13 +3859,19 @@ impl TimelineRegistry {
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         let lane = send_lane_key(&room_id, "");
+        let message = outgoing_content(&body, &spec, mention_user_ids);
+        let waiting = self.send_board.wait(&lane, || {
+            waiting_text_json(timeline.room().own_user_id(), "", "", &message.msgtype)
+        });
         self.spawn_ordered(runtime, lane, async move {
-            let message = outgoing_content(&body, &spec, mention_user_ids);
+            if !waiting.start() {
+                return;
+            }
             let content = AnyMessageLikeEventContent::RoomMessage(message);
             unwedge_send_queue(&timeline);
-            if timeline.send(content).await.is_err()
-                && registry.view_current(&room_id, room_gen, lifecycle)
-            {
+            if timeline.send(content).await.is_ok() {
+                waiting.sent();
+            } else if registry.view_current(&room_id, room_gen, lifecycle) {
                 enqueue(
                     &events,
                     json!({
@@ -3937,14 +4019,23 @@ impl TimelineRegistry {
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         let lane = send_lane_key(&room_id, "");
+        let waiting = self.send_board.wait(&lane, || {
+            let message = outgoing_content(&body, &spec, Vec::new());
+            waiting_text_json(
+                timeline.room().own_user_id(), "", reply_to.as_str(), &message.msgtype,
+            )
+        });
         self.spawn_ordered(runtime, lane, async move {
+            if !waiting.start() {
+                return;
+            }
             let content =
                 outgoing_content_without_relation(&body, &spec, mention_user_ids);
             unwedge_send_queue(&timeline);
             // Never timed: see the thread reply path.
-            if timeline.send_reply(content, reply_to).await.is_err()
-                && registry.view_current(&room_id, room_gen, lifecycle)
-            {
+            if timeline.send_reply(content, reply_to).await.is_ok() {
+                waiting.sent();
+            } else if registry.view_current(&room_id, room_gen, lifecycle) {
                 enqueue(
                     &events,
                     json!({
@@ -3961,7 +4052,8 @@ impl TimelineRegistry {
     }
 
     /// Uploads MSC4193 spoiler media on its own task, then queues the event
-    /// on the room's ordered lane; see `crate::spoiler`.
+    /// on the room's ordered lane, in the caller's reserved place when it has
+    /// one; see `crate::spoiler`.
     pub fn send_spoiler_media(
         self: &Arc<Self>,
         runtime: &tokio::runtime::Runtime,
@@ -3984,6 +4076,7 @@ impl TimelineRegistry {
             .map(ToString::to_string)
             .unwrap_or_default();
         let handle = runtime.handle().clone();
+        let place = self.send_board.claim(&send_lane_key(&room_id, &root));
         runtime.spawn(async move {
             let report = {
                 let events = Arc::clone(&events);
@@ -4025,7 +4118,7 @@ impl TimelineRegistry {
             };
             let lane = send_lane_key(&room_id, &root);
             let lane_registry = Arc::clone(&registry);
-            registry.spawn_ordered_on(&handle, lane, async move {
+            let job: SendJob = Box::pin(async move {
                 let watcher = if root.is_empty() {
                     None
                 } else {
@@ -4047,6 +4140,10 @@ impl TimelineRegistry {
                 }
                 report(accepted, transaction_id);
             });
+            match place {
+                Some(place) => registry.fill_place(&handle, lane, place, job),
+                None => registry.spawn_ordered_on(&handle, lane, job),
+            }
         });
         Ok(())
     }
@@ -4643,6 +4740,9 @@ impl TimelineRegistry {
         room_id: String,
         transaction_id: String,
     ) -> Result<(), String> {
+        if self.send_board.cancel(&transaction_id) {
+            return Ok(());
+        }
         let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
             return Err("No live timeline is open for that room.".to_owned());
         };
@@ -6150,6 +6250,21 @@ send queue owes nothing for them: {in_flight:?}"
     if emitted_remote {
         registry.rescue_late_call_room(&room_ref);
     }
+    let waiting_view = WaitingRows {
+        registry: &registry,
+        events: &events,
+        envelope: json!({
+            "type": "timeline_diff",
+            "room_id": room_id,
+            "room_generation": room_gen,
+            "lifecycle": lifecycle,
+        }),
+        room_id: &room_id,
+        thread_root: None,
+    };
+    let mut waiting_rows = WaitingTail::default();
+    let mut waiting_changed = registry.send_board.subscribe();
+    waiting_view.sync(&mut waiting_rows, &tail);
     let poll_view = StablePollRepaint {
         room: &room, registry: &registry, events: &events, room_id: &room_id,
         room_gen, lifecycle, own_user: &own_user, thread_root: None,
@@ -6179,6 +6294,12 @@ send queue owes nothing for them: {in_flight:?}"
         tokio::select! {
             _ = &mut fetch_members, if !members_fetched => {
                 members_fetched = true;
+            }
+            _ = waiting_changed.changed() => {
+                if !registry.view_current(&room_id, room_gen, lifecycle) {
+                    break;
+                }
+                waiting_view.sync(&mut waiting_rows, &tail);
             }
             _ = hidden_reply_notify.notified() => {
                 if !registry.view_current(&room_id, room_gen, lifecycle) {
@@ -6248,6 +6369,7 @@ send queue owes nothing for them: {in_flight:?}"
                         now,
                         |item| crate::push_verdict::item_facts(item),
                     );
+                    waiting_view.before(&mut waiting_rows, &diff);
                     enqueue(&events, value);
                     let arrival = !matches!(&diff, VectorDiff::Set { .. });
                     if decrypted || arrival {
@@ -6270,6 +6392,7 @@ send queue owes nothing for them: {in_flight:?}"
                         }
                     }
                 }
+                waiting_view.sync(&mut waiting_rows, &tail);
                 if !polls_seen.is_empty() {
                     poll_view.refresh(&mut stable_polls, &polls_seen, &tail).await;
                 }
@@ -6338,6 +6461,96 @@ send queue owes nothing for them: {in_flight:?}"
                 poll_view.refresh(&mut stable_polls, &polls, &tail).await;
             }
         }
+    }
+}
+
+/// The row of a text message that waits for an earlier send of its lane.
+fn waiting_text_json(
+    own_user: &UserId,
+    thread_root: &str,
+    reply_to: &str,
+    msgtype: &MessageType,
+) -> serde_json::Value {
+    let mut out = json!({
+        "kind": "event",
+        "event_id": "",
+        "sender": own_user.as_str(),
+        "timestamp_ms": u64::from(matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now().get()),
+        "is_own": true,
+        "is_local_echo": true,
+        "send_state": "sending",
+    });
+    let _ = fill_message_content(&mut out, msgtype);
+    if !thread_root.is_empty() {
+        out["thread_root_id"] = thread_root.into();
+    }
+    if !reply_to.is_empty() {
+        out["reply_to_event_id"] = reply_to.into();
+    }
+    out
+}
+
+/// Delivers a view's waiting rows after its SDK rows.
+struct WaitingRows<'a> {
+    registry: &'a Arc<TimelineRegistry>,
+    events: &'a EventQueue,
+    envelope: serde_json::Value,
+    room_id: &'a str,
+    thread_root: Option<&'a str>,
+}
+
+impl WaitingRows<'_> {
+    fn before(&self, rows: &mut WaitingTail, diff: &VectorDiff<Arc<TimelineItem>>) {
+        if rows.drop_before(diff) {
+            self.emit("drop_waiting", None);
+        }
+    }
+
+    fn sync(&self, rows: &mut WaitingTail, tail: &LiveTail<Arc<TimelineItem>>) {
+        let lane = send_lane_key(self.room_id, self.thread_root.unwrap_or_default());
+        // The main timeline shows thread messages too when it interleaves them.
+        let whole_room = self.thread_root.is_none()
+            && self.registry.threads_in_live.load(Ordering::SeqCst);
+        let wanted = self.registry.send_board.waiting(|candidate| {
+            candidate == lane || (whole_room && candidate.starts_with(lane.as_str()))
+        });
+        let (drop_shown, added) = rows.sync(wanted);
+        if drop_shown {
+            self.emit("drop_waiting", None);
+        }
+        if added.is_empty() {
+            return;
+        }
+        let profile = tail.items().and_then(|items| {
+            items.iter().rev().find_map(|item| {
+                let event = item.as_event().filter(|event| event.is_own())?;
+                let TimelineDetails::Ready(profile) = event.sender_profile() else { return None };
+                Some((
+                    profile.display_name.clone(),
+                    profile.avatar_url.as_ref().map(ToString::to_string),
+                ))
+            })
+        });
+        for mut item in added {
+            if let Some((name, avatar)) = &profile {
+                if let Some(name) = name {
+                    item["sender_display_name"] = name.clone().into();
+                }
+                if let Some(avatar) = avatar {
+                    item["sender_avatar_url"] = avatar.clone().into();
+                }
+            }
+            self.emit("push_back", Some(item));
+        }
+    }
+
+    fn emit(&self, op: &str, item: Option<serde_json::Value>) {
+        let mut value = self.envelope.clone();
+        value["op"] = op.into();
+        if let Some(item) = item {
+            value["item"] = item;
+        }
+        enqueue(self.events, value);
     }
 }
 
@@ -6571,6 +6784,22 @@ async fn open_thread_task(
         registry.request_hidden_reply_refresh(&room_id, &root_event_id);
     }
 
+    let waiting_view = WaitingRows {
+        registry: &registry,
+        events: &events,
+        envelope: json!({
+            "type": "thread_diff",
+            "room_id": room_id,
+            "thread_root_id": root_event_id,
+            "thread_generation": thread_gen,
+            "lifecycle": lifecycle,
+        }),
+        room_id: &room_id,
+        thread_root: Some(&root_event_id),
+    };
+    let mut waiting_rows = WaitingTail::default();
+    let mut waiting_changed = registry.send_board.subscribe();
+    waiting_view.sync(&mut waiting_rows, &tail);
     let poll_view = StablePollRepaint {
         room: &room, registry: &registry, events: &events, room_id: &room_id,
         room_gen: thread_gen, lifecycle, own_user: &own_user,
@@ -6591,6 +6820,14 @@ async fn open_thread_task(
         tokio::select! {
             _ = &mut fetch_members, if !members_fetched => {
                 members_fetched = true;
+            }
+            _ = waiting_changed.changed() => {
+                if !registry.thread_view_current(
+                    &room_id, &root_event_id, thread_gen, lifecycle,
+                ) {
+                    break;
+                }
+                waiting_view.sync(&mut waiting_rows, &tail);
             }
             polls = stable_polls.next_update(), if stable_polls.watching() => {
                 if !registry.thread_view_current(
@@ -6675,8 +6912,10 @@ async fn open_thread_task(
                         now,
                         |item| crate::push_verdict::item_facts(item),
                     );
+                    waiting_view.before(&mut waiting_rows, &diff);
                     enqueue(&events, value);
                 }
+                waiting_view.sync(&mut waiting_rows, &tail);
                 if !polls_seen.is_empty() {
                     poll_view.refresh(&mut stable_polls, &polls_seen, &tail).await;
                 }

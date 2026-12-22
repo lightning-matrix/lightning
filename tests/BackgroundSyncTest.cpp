@@ -1186,6 +1186,7 @@ private Q_SLOTS:
         QVERIFY(qml.contains(QStringLiteral("objectName: \"backgroundSyncSwitch\"")));
         QVERIFY(qml.contains(QStringLiteral("objectName: \"backgroundSyncOffDialog\"")));
         QVERIFY(qml.contains(QStringLiteral("objectName: \"backgroundSyncPrivacyHint\"")));
+        QVERIFY(qml.contains(QStringLiteral("objectName: \"backgroundSyncInfo\"")));
         QVERIFY(qml.contains(QStringLiteral("qsTr(\"Keep my backgrounds on my homeserver\")")));
         QVERIFY(qml.contains(QStringLiteral("administrator")));
         static const QRegularExpression offCall(

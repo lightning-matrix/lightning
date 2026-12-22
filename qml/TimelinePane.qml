@@ -3708,13 +3708,62 @@ Rectangle {
                 // Where each reader's receipt was last drawn, so it can glide on.
                 readonly property var receiptPositions: ({})
                 interactive: !messageDragSelection.holdsView
-                function dragRowAt(scenePoint) {
+                function nextVisibleViewRow(start, step) {
+                    for (var r = start; r >= 0 && r < count; r += step) {
+                        var it = itemAtViewRow(r)
+                        if (!rowSkippedByLayout(it))
+                            return r
+                    }
+                    return -1
+                }
+                function dragRowAt(scenePoint, towardDown) {
                     if (count <= 0)
                         return null
                     var p = rowColumn.mapFromItem(null, scenePoint.x, scenePoint.y)
-                    var row = Math.max(0, viewRowAtContentY(p.y))
+                    var row = viewRowAtContentY(p.y)
+                    if (row < 0) {
+                        row = nextVisibleViewRow(0, 1)
+                        if (row < 0)
+                            return null
+                        return { item: itemAtViewRow(row),
+                                 row: sourceRowForViewRow(row) }
+                    }
                     var item = itemAtViewRow(row)
-                    return item ? { item: item, row: sourceRowForViewRow(row) } : null
+                    if (rowSkippedByLayout(item)) {
+                        row = nextVisibleViewRow(row, -1)
+                        if (row < 0)
+                            row = nextVisibleViewRow(0, 1)
+                        if (row < 0)
+                            return null
+                        item = itemAtViewRow(row)
+                    }
+                    if (p.y >= item.y + item.height) {
+                        var above = nextVisibleViewRow(row + 1, 1)
+                        if (above >= 0) {
+                            var aboveItem = itemAtViewRow(above)
+                            var pickAbove = towardDown === false
+                                || (towardDown === undefined
+                                    && aboveItem.y - p.y
+                                       < p.y - (item.y + item.height))
+                            if (pickAbove) {
+                                row = above
+                                item = aboveItem
+                            }
+                        }
+                    } else if (towardDown === false
+                               && item.messageTopSpacing > 0) {
+                        var localY = item.mapFromItem(null, scenePoint.x,
+                                                      scenePoint.y).y
+                        if (localY >= 0 && localY < item.messageTopSpacing) {
+                            var prev = nextVisibleViewRow(row + 1, 1)
+                            if (prev >= 0) {
+                                row = prev
+                                item = itemAtViewRow(row)
+                            }
+                        }
+                    }
+                    return item ? { item: item,
+                                    row: sourceRowForViewRow(row) } : null
                 }
                 function backgroundAt(scenePoint) {
                     if (count <= 0)
@@ -4385,8 +4434,11 @@ Rectangle {
                 property string hoveredActionsKey: ""
                 readonly property bool rowHoverSuspended:
                     viewportMotionActive || middleClickScroller.active
+                    || (messageDragSelection.dragging && messageDragSelection.active)
                 onRowHoverSuspendedChanged: {
-                    if (!rowHoverSuspended)
+                    if (rowHoverSuspended)
+                        hoveredActionsKey = ""
+                    else
                         resumeRowHover()
                 }
                 function resumeRowHover() {
@@ -6459,6 +6511,7 @@ Rectangle {
                 }
                 scrollBy: timeline.dragScrollBy
                 scrollBar: timelineScrollBar
+                timeFormat: app.settings.clockTimeFormat
                 // A click on message text focuses that read-only TextEdit,
                 // which would swallow typing; hand it back to the view.
                 onReleased: (modifiers) => {
@@ -6471,7 +6524,8 @@ Rectangle {
                         root.leaveKeyboardSelection()
                     var focused = timeline.Window.activeFocusItem
                     if (focused && (focused.objectName === "messageBody"
-                                    || focused.objectName === "messageSegmentText")
+                                    || focused.objectName === "messageSegmentText"
+                                    || focused.objectName === "codeBlockText")
                             && focused.selectedText === "") {
                         messageComposer.cancelPendingFocus()
                         timeline.forceActiveFocus()

@@ -11678,6 +11678,15 @@ void AppController::noteClipboardCopy()
         m_appLock->rememberClipboardHash(clipboardContentHash());
 }
 
+void AppController::setPrimarySelection(const QString &text)
+{
+    if (text.isEmpty())
+        return;
+    if (auto *clipboard = QGuiApplication::clipboard();
+        clipboard && clipboard->supportsSelection())
+        clipboard->setText(text, QClipboard::Selection);
+}
+
 void AppController::closeTransientPopupsForLock(QObject *window)
 {
     m_lockHiddenPopups.clear();
@@ -11894,7 +11903,7 @@ void AppController::onLoginSucceeded()
     ConversationPane *focusBeforeLoad = focusedPane();
     m_workspaceLoading = true;
     if (m_workspaces)
-        m_workspaces->loadForAccount(uid);
+        m_workspaces->loadForAccount(uid, !m_auth->lastSignInWasInteractive());
     m_workspaceLoading = false;
     m_lastFocusedPane = focusedPane();
     if (focusedPane() != focusBeforeLoad)

@@ -72,11 +72,41 @@ ColumnLayout {
         function onChanged() { section.load() }
     }
 
-    Label {
-        text: qsTr("Network")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Network")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            objectName: "networkRouteInfo"
+            text: section.pendingMode
+                  ? qsTr("With a proxy, checking the server, signing in, and the "
+                         + "first sync go through it. If the sign-in succeeds, this "
+                         + "becomes the new account's proxy; if it is cancelled or "
+                         + "fails, it stays here for the next attempt. A sign-in page "
+                         + "opened in your browser uses the browser's own network "
+                         + "settings, not this proxy. If the proxy can't be reached, "
+                         + "Lightning says so instead of connecting directly. The "
+                         + "proxy password is kept in the system keyring, on this "
+                         + "device only.")
+                  : qsTr("With a proxy, everything this account sends to its homeserver "
+                         + "goes through it: sync, encryption keys, media, and signing "
+                         + "this account in again. A brand-new account uses the proxy "
+                         + "picked on the sign-in screen, and a sign-in page opened in "
+                         + "your browser uses the browser's own network settings. "
+                         + "If the proxy can't be reached, or its password can't be read "
+                         + "from the keyring, the account stays offline instead of "
+                         + "connecting directly. Link previews then come from your "
+                         + "homeserver only, links' videos and large images aren't "
+                         + "loaded, calls aren't available, and the account doesn't run "
+                         + "in the background. GIF search and update checks use the "
+                         + "system's network settings. Kept on this device only.")
+        }
     }
     Label {
         text: section.pendingMode ? qsTr("Connection for this sign-in")
@@ -196,26 +226,7 @@ ColumnLayout {
         color: AppTheme.stormTextSecondary
         font.pixelSize: AppTheme.textMeta
         text: section.pendingMode
-              ? qsTr("With a proxy, checking the server, signing in, and the "
-                     + "first sync go through it. If the sign-in succeeds, this "
-                     + "becomes the new account's proxy; if it is cancelled or "
-                     + "fails, it stays here for the next attempt. A sign-in page "
-                     + "opened in your browser uses the browser's own network "
-                     + "settings, not this proxy. If the proxy can't be reached, "
-                     + "Lightning says so instead of connecting directly. The "
-                     + "proxy password is kept in the system keyring, on this "
-                     + "device only.")
-              : qsTr("With a proxy, everything this account sends to its homeserver "
-                     + "goes through it: sync, encryption keys, media, and signing "
-                     + "this account in again. A brand-new account uses the proxy "
-                     + "picked on the sign-in screen, and a sign-in page opened in "
-                     + "your browser uses the browser's own network settings. "
-                     + "If the proxy can't be reached, or its password can't be read "
-                     + "from the keyring, the account stays offline instead of "
-                     + "connecting directly. Link previews then come from your "
-                     + "homeserver only, links' videos and large images aren't "
-                     + "loaded, calls aren't available, and the account doesn't run "
-                     + "in the background. GIF search and update checks use the "
-                     + "system's network settings. Kept on this device only.")
+              ? qsTr("With a proxy, sign-in never connects directly; a browser sign-in page does not use it.")
+              : qsTr("With a proxy, this account never connects directly, and calls are unavailable.")
     }
 }

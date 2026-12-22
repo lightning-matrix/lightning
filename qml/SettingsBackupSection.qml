@@ -256,7 +256,25 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            CardTitle { text: qsTr("Sync across your devices") }
+            RowLayout {
+                spacing: AppTheme.spacing8
+                CardTitle {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("Sync across your devices")
+                }
+                InfoTip {
+                    objectName: "settingsSyncInfo"
+                    text: qsTr("Keeps the same preferences on every device signed in to "
+                               + "this account, and brings them back when you sign in on "
+                               + "a new one. They are stored in your account data on your "
+                               + "homeserver, which its administrator can read; they hold "
+                               + "no keys or passwords. Things that belong to one computer "
+                               + "(window size, zoom, volumes, microphone and camera, "
+                               + "privacy and security switches, custom themes) stay on "
+                               + "that computer.")
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
@@ -286,14 +304,8 @@ ColumnLayout {
                 }
             }
             Hint {
-                text: qsTr("Keeps the same preferences on every device signed in to "
-                           + "this account, and brings them back when you sign in on "
-                           + "a new one. They are stored in your account data on your "
-                           + "homeserver, which its administrator can read; they hold "
-                           + "no keys or passwords. Things that belong to one computer "
-                           + "(window size, zoom, volumes, microphone and camera, "
-                           + "privacy and security switches, custom themes) stay on "
-                           + "that computer.")
+                objectName: "settingsSyncHint"
+                text: qsTr("Your homeserver's administrator can read synced preferences; no keys or passwords.")
             }
             Label {
                 objectName: "settingsSyncStatus"

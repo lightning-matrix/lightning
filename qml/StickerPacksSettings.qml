@@ -46,10 +46,19 @@ ColumnLayout {
             font.weight: AppTheme.weightStrong
         }
         InfoTip {
+            objectName: "stickerPacksInfo"
             text: qsTr("A room's packs work inside that room. Turn on Use "
                        + "everywhere to use a pack in every room. Packs from "
                        + "the room you have open, its Spaces and the ones you "
                        + "turned on are listed here.")
+                + "\n\n"
+                + qsTr("Pack images are stored as regular Matrix media and are "
+                       + "visible to the hosting server, including when you use "
+                       + "them in encrypted chats.")
+                + "\n\n"
+                + qsTr("Just for you: personal packs are private to your account "
+                       + "and your other devices. Shared packs are created "
+                       + "from the room's own info panel.")
         }
     }
     Label {
@@ -60,9 +69,8 @@ ColumnLayout {
         textFormat: Text.PlainText
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textMeta
-        text: qsTr("Pack images are stored as regular Matrix media and are "
-                   + "visible to the hosting server, including when you use "
-                   + "them in encrypted chats.")
+        text: qsTr("Pack images are regular Matrix media and visible to the "
+                   + "server even in encrypted chats.")
     }
 
     Label {
@@ -268,9 +276,8 @@ ColumnLayout {
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
-            text: qsTr("Just for you: this pack is private to your account "
-                       + "and your other devices. Shared packs are created "
-                       + "from the room's own info panel.")
+            text: qsTr("Private to your account and devices; create shared "
+                       + "packs from a room's info panel.")
         }
     }
 

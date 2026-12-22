@@ -86,8 +86,6 @@ void TestSlotRegistrationTest::everyAssertingMemberFunctionIsCalledOrIsASlot()
         for (const QString &name : unregistered(text))
             problems << file + QStringLiteral("::") + name;
     }
-    // Fails when registered, tracked in lightning-matrix/lightning#136. Remove from this list with the fix.
-    problems.removeAll(QStringLiteral("CrossAccountOpenTest.cpp::anInteractiveSignInReopensNothing"));
     for (const QString &problem : problems)
         qWarning().noquote() << "asserting member function that nothing calls:" << problem;
     QCOMPARE(problems.size(), 0);

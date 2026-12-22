@@ -1217,6 +1217,7 @@ public:
     // QML calls this after a text copy so the local lock may clear only
     // content Lightning put on the clipboard.
     Q_INVOKABLE void noteClipboardCopy();
+    Q_INVOKABLE void setPrimarySelection(const QString &text);
     Q_INVOKABLE void closeTransientPopupsForLock(QObject *window);
     Q_INVOKABLE void reopenTransientPopupsAfterUnlock();
 

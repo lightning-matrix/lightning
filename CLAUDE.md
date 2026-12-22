@@ -1782,9 +1782,10 @@ delegation fix introduced, and the right one for a field a HUMAN typed —
 performs well-known discovery AND a homeserver verification over HTTP. Every
 restore went through it, so a homeserver that went down put the user on the
 LOGIN PAGE with a complete local store on disk. `restore_session()` itself only
-reads the store. `build_client_for_restore()` now tries discovery first
-(bounded, so a delegation change is still followed) and falls back to the URL
-the last successful build recorded beside the store. **A typed string can NEVER
+reads the store. `build_client_for_restore()` gives discovery a
+750 ms head start when a URL from an earlier build is recorded beside the
+store, then builds from that URL; a later answer replaces the record for the
+next restore. Without a record discovery is bounded at 10 s. **A typed string can NEVER
 be promoted to a homeserver URL by inspection**: `https://matrix.org` is a
 server NAME whose client API is `https://matrix-client.matrix.org`, so the
 obvious shortcut 404s the largest homeserver there is. Only a URL the SDK

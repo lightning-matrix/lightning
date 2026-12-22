@@ -5,6 +5,7 @@
 #include "media/ImageSendPrep.h"
 #include "models/AttachmentQueueModel.h"
 #include "models/MentionTokenizer.h"
+#include "models/PendingPastes.h"
 #include "models/RichComposition.h"
 #include "models/SlashCommands.h"
 #include "models/VimKeymap.h"
@@ -274,6 +275,11 @@ public:
                                       qreal durationMs,
                                       const QVariantList &waveform);
 
+    // Send was pressed on a recording that is still being finalized: the voice
+    // message goes out in this place. releaseVoicePlace gives it up.
+    Q_INVOKABLE void reserveVoicePlace();
+    Q_INVOKABLE void releaseVoicePlace();
+
     AttachmentQueueModel *attachments() const { return m_attachments; }
     VimKeymap *vim() const { return m_vim; }
     VimKeymap *threadVim() const { return m_threadVim; }
@@ -412,29 +418,13 @@ private:
     // Bumped on sign-out and client change: a portal answer to a drop made in
     // an earlier session must never stage a file in this one (§9).
     quint64 m_dropGeneration = 0;
-    // Clipboard encodes still running on a worker, and whether Send already
-    // asked for their rows: a finished row is marked sendRequested then.
-    int m_pasteEncodePending = 0;
-    bool m_pasteSendPending = false;
-    // Send target captured when send-pending was recorded: the send itself
-    // may clear the live reply/thread targets before the encode lands.
-    QString m_pasteReplyToEventId;
-    QString m_pasteThreadRootId;
-    void clearPasteSendPending()
-    {
-        m_pasteSendPending = false;
-        m_pasteReplyToEventId.clear();
-        m_pasteThreadRootId.clear();
-    }
-    void recordPasteSendPending()
-    {
-        if (m_pasteEncodePending <= 0)
-            return;
-        m_pasteSendPending = true;
-        const auto target = sendTarget();
-        m_pasteThreadRootId = target.first;
-        m_pasteReplyToEventId = target.second;
-    }
+    PendingPastes m_pastes;
+    void requestPendingPastes();
+    void deliverPastes();
+    void deliverPaste(const PendingPastes::Paste &paste);
+    void discardPendingPastes();
+    // The place of a recording that is still being finalized.
+    quint64 m_voicePlace = 0;
     QString m_replyingToEventId;
     QString m_replyingToSender;
     QString m_replyingToPreview;
@@ -517,6 +507,7 @@ private:
         QString replyThreadRootId;
         QString threadPreview;
         QString threadTargetRootId;
+        quint64 sendPlace = 0;
     } m_heldSend;
     int m_undoSendSeconds = 0;
     qint64 m_undoSendAtMs = 0;

@@ -30,6 +30,21 @@ public:
         return ++dlOp;
     }
 
+    QStringList places;
+    quint64 reserveSendPlace(const QString &roomId, const QString &rootId) override
+    {
+        places << QStringLiteral("reserve %1 %2").arg(roomId, rootId);
+        return 9;
+    }
+    void beginSendPlace(quint64 place) override
+    {
+        places << QStringLiteral("begin %1").arg(place);
+    }
+    void endSendPlace(quint64 place) override
+    {
+        places << QStringLiteral("end %1 sends %2").arg(place).arg(sends.size());
+    }
+
     struct Sent {
         QString roomId, rootId, mime, filename;
         bool thread = false;
@@ -155,6 +170,7 @@ private Q_SLOTS:
     void rejectsNonProviderHost();
     void cancelAllDropsPending();
     void logoutCancels();
+    void aGifKeepsItsPlaceWhileItDownloads();
 
     void localFavoriteSendsStoredBytesWithoutDownloading();
     void localFavoriteThreadSendUsesThreadPath();
@@ -455,6 +471,37 @@ void GifSendControllerTest::localFavoriteGifSendStillCarriesImageGifMime()
     QCOMPARE(client->sends.size(), 1);
     QCOMPARE(client->sends.first().mime, QStringLiteral("image/gif"));
     QVERIFY(client->sends.first().filename.endsWith(QStringLiteral(".gif")));
+}
+
+void GifSendControllerTest::aGifKeepsItsPlaceWhileItDownloads()
+{
+    setup();
+    send->sendToThread(QStringLiteral("!r:x"), QStringLiteral("$root"),
+                       gifMap(QStringLiteral("giphy"), QStringLiteral("abc"),
+                              QStringLiteral("media.giphy.com")));
+    QCOMPARE(client->places,
+             QStringList{QStringLiteral("reserve !r:x $root")});
+    client->finishDownload(client->dlOp, true, realGif(),
+                           QStringLiteral("image/gif"), 16, 16, {});
+    QCOMPARE(client->sends.size(), 1);
+    QCOMPARE(client->places.mid(1),
+             (QStringList{QStringLiteral("begin 9"),
+                          QStringLiteral("end 9 sends 1")}));
+
+    client->places.clear();
+    send->sendToRoom(QStringLiteral("!r:x"),
+                     gifMap(QStringLiteral("giphy"), QStringLiteral("def"),
+                            QStringLiteral("media.giphy.com")));
+    client->finishDownload(client->dlOp, false, {}, {}, 0, 0,
+                           QStringLiteral("timeout"));
+    QCOMPARE(client->places.last(), QStringLiteral("end 9 sends 1"));
+
+    client->places.clear();
+    send->sendToRoom(QStringLiteral("!r:x"),
+                     gifMap(QStringLiteral("giphy"), QStringLiteral("ghi"),
+                            QStringLiteral("media.giphy.com")));
+    send->cancelAll();
+    QCOMPARE(client->places.last(), QStringLiteral("end 9 sends 1"));
 }
 
 QTEST_MAIN(GifSendControllerTest)
