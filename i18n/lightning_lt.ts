@@ -1615,7 +1615,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+12740"/>
+        <location filename="../src/app/AppController.cpp" line="+12749"/>
         <source>Room invitation</source>
         <translation>Kvietimas į kambarį</translation>
     </message>
@@ -1739,7 +1739,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Įeinantis skambutis</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9585"/>
+        <location filename="../src/app/AppController.cpp" line="-9594"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Atsijungimas atšauktas, nes paskyra pasikeitė. Nieko iš naujo nenustatyta.</translation>
     </message>
@@ -1791,13 +1791,13 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+7835"/>
+        <location line="+7844"/>
         <location line="+1316"/>
         <source>Not connected</source>
         <translation>Neprisijungęs</translation>
     </message>
     <message>
-        <location line="-9194"/>
+        <location line="-9203"/>
         <source>Connecting…</source>
         <translation>Jungiamasi…</translation>
     </message>
@@ -1883,12 +1883,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     <message>
         <location line="-6205"/>
         <location line="+6206"/>
-        <location line="+1368"/>
+        <location line="+1377"/>
         <source>Not signed in.</source>
         <translation>Neprisijungęs.</translation>
     </message>
     <message>
-        <location line="-7569"/>
+        <location line="-7578"/>
         <source>Room-key import failed.</source>
         <translation>Nepavyko importuoti kambario rakto.</translation>
     </message>
@@ -2387,7 +2387,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+659"/>
+        <location line="+668"/>
         <location line="+1295"/>
         <location line="+955"/>
         <location line="+24"/>
@@ -2422,8 +2422,8 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Rodomi pavadinimai apriboti iki %1 simbolių.</translation>
     </message>
     <message>
-        <location line="-7376"/>
-        <location line="+7544"/>
+        <location line="-7385"/>
+        <location line="+7553"/>
         <location line="+989"/>
         <location line="+572"/>
         <source>That account is not signed in on this device.</source>
@@ -2488,9 +2488,9 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+446"/>
-        <location filename="../src/app/AppController.cpp" line="-3209"/>
+        <location filename="../src/app/AppController.cpp" line="-3218"/>
         <location line="+25"/>
-        <location line="+843"/>
+        <location line="+852"/>
         <location line="+572"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>„Lightning“ šiuo metu negali nuskaityti šio įrenginio įrašytų prisijungimų – sistemos raktų saugykla užrakinta arba nepasiekiama. Atrakinkite ją ir bandykite dar kartą.</translation>
@@ -2567,12 +2567,17 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
-        <source>App lock is on. Lightning asks for your passcode after the chosen idle time and when it starts.</source>
+        <location line="+14"/>
+        <source>Lightning asks for your passcode after the chosen idle time and when it starts.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+23"/>
+        <source>App lock is on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Require a passcode to view your chats after Lightning is idle or starts.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2640,12 +2645,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="-19"/>
-        <location line="+92"/>
+        <location line="+91"/>
         <source>Turn off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-74"/>
+        <location line="-73"/>
         <source>Choose a passcode</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2656,11 +2661,11 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="+5"/>
-        <source>This is not disk encryption. A forgotten passcode can only be reset by signing out every account.</source>
+        <source>This is not disk encryption. A forgotten passcode means signing out every account.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <location line="+5"/>
         <source>Current passcode</source>
         <translation type="unfinished"></translation>
@@ -3498,7 +3503,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Tas failas jau pridėtas.</translation>
     </message>
     <message>
-        <location line="+615"/>
+        <location line="+618"/>
         <source>The converted picture couldn&apos;t be saved.</source>
         <translation>Nepavyko įrašyti konvertuoto paveikslėlio.</translation>
     </message>
@@ -3513,26 +3518,26 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Vaizdas didesnis nei serverio įkėlimo limitas (%1).</translation>
     </message>
     <message>
-        <location line="-467"/>
-        <location line="+755"/>
-        <location line="+1007"/>
+        <location line="-469"/>
+        <location line="+819"/>
+        <location line="+1011"/>
         <location line="+13"/>
-        <location line="+129"/>
+        <location line="+130"/>
         <source>The attachment is no longer available.</source>
         <translation>Priedas nebepasiekiamas.</translation>
     </message>
     <message>
-        <location line="-2046"/>
+        <location line="-2116"/>
         <location line="+23"/>
         <location line="+25"/>
-        <location line="+73"/>
-        <location line="+982"/>
-        <location line="+615"/>
+        <location line="+74"/>
+        <location line="+1046"/>
+        <location line="+617"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1572"/>
+        <location line="-1638"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3557,12 +3562,12 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+352"/>
+        <location line="+354"/>
         <source>The converted picture couldn&apos;t be prepared for sending.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+190"/>
+        <location line="+252"/>
         <source>Send outcome unknown. Check the conversation before sending again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3582,28 +3587,28 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+455"/>
+        <location line="+457"/>
         <location line="+43"/>
         <location line="+47"/>
         <location line="+98"/>
-        <location line="+220"/>
+        <location line="+222"/>
         <location line="+46"/>
-        <location line="+53"/>
+        <location line="+54"/>
         <location line="+104"/>
         <source>The attachment changed before the smaller copy was ready.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-606"/>
+        <location line="-609"/>
         <location line="+42"/>
         <location line="+47"/>
         <location line="+90"/>
-        <location line="+424"/>
+        <location line="+427"/>
         <source>Animated images are sent at their original size.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-599"/>
+        <location line="-602"/>
         <location line="+88"/>
         <source>This image has no smaller send sizes.</source>
         <translation type="unfinished"></translation>
@@ -3613,43 +3618,43 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <location line="+4"/>
         <location line="+72"/>
         <location line="+20"/>
-        <location line="+368"/>
+        <location line="+371"/>
         <location line="+105"/>
         <source>The resized copy could not be prepared.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-562"/>
+        <location line="-565"/>
         <source>The copy is not smaller than the original.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
         <location line="+7"/>
-        <location line="+456"/>
+        <location line="+459"/>
         <source>The resized copy could not be saved.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-415"/>
-        <location line="+393"/>
+        <location line="-418"/>
+        <location line="+396"/>
         <location line="+101"/>
         <source>That size choice is not available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+130"/>
+        <location line="-139"/>
+        <location line="+131"/>
         <source>This image cannot be prepared yet.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-122"/>
         <source>The original file is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+466"/>
+        <location line="+478"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>Aplanko peržiūra nebepasiekiama. Pasirinkite aplanką dar kartą.</translation>
     </message>
@@ -3690,7 +3695,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Šis priedas pasikeitė prieš baigiant patikrinimą.</translation>
     </message>
     <message>
-        <location line="-1780"/>
+        <location line="-1796"/>
         <location line="+150"/>
         <source>This image is too large to edit.</source>
         <translation>Šis vaizdas per didelis, kad jį būtų galima redaguoti.</translation>
@@ -5439,17 +5444,22 @@ EXIF orientacija: %4</translation>
         <translation>Skambučio metu nepasiekiama.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+10"/>
         <source>Microphone test</source>
         <translation>Mikrofono bandymas</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+7"/>
         <source>Say something: the bar shows what others would get, and you&apos;ll hear yourself through the output device below. Use headphones, or the microphone hears the playback and echoes.</source>
         <translation>Pakalbėkite: juosta rodo, ką išgirstų kiti, o save girdėsite per žemiau nurodytą išvesties įrenginį. Naudokite ausines, kitaip mikrofonas girdės atkuriamą garsą ir kils aidas.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+13"/>
+        <source>Speak to see your level and hear playback below; use headphones to avoid echo.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Say something: the bar shows what others would get.</source>
         <translation>Pakalbėkite: juosta rodo, ką išgirstų kiti.</translation>
     </message>
@@ -5627,7 +5637,7 @@ EXIF orientacija: %4</translation>
         <translation>Mažas visada viršuje esantis langas su skambučio vaizdu ir valdikliais. Jis rodomas tik tada, kai „Lightning“ suskleistas arba sistemos dėkle, ir dingsta, kai langas grįžta. Jį taip pat bet kada galite iškelti skambučio valdikliais.</translation>
     </message>
     <message>
-        <location line="-616"/>
+        <location line="-626"/>
         <source>Devices belong to this computer, not to your account. The microphone level belongs to your account. A change applies to your next call; during a call you can switch from the controls at the top of the conversation.</source>
         <translation>Įrenginiai priklauso šiam kompiuteriui, o ne jūsų paskyrai. Mikrofono lygis priklauso jūsų paskyrai. Pakeitimas taikomas kitam skambučiui; skambučio metu galite persijungti valdikliais pokalbio viršuje.</translation>
     </message>
@@ -7107,12 +7117,12 @@ EXIF orientacija: %4</translation>
     <name>ChangePasswordSection</name>
     <message>
         <location filename="../qml/ChangePasswordSection.qml" line="+83"/>
-        <location line="+166"/>
+        <location line="+176"/>
         <source>Change password</source>
         <translation>Keisti slaptažodį</translation>
     </message>
     <message>
-        <location line="-147"/>
+        <location line="-157"/>
         <location line="+1"/>
         <source>Current password</source>
         <translation>Dabartinis slaptažodis</translation>
@@ -7155,17 +7165,22 @@ EXIF orientacija: %4</translation>
         <translation>Slaptažodžiai nesutampa</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+12"/>
         <source>Sign out of all other devices</source>
         <translation>Atjungti nuo visų kitų įrenginių</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+37"/>
         <source>Signed-out devices lose the encryption keys stored on them. Set up your recovery key first if you want to keep your encrypted history.</source>
         <translation>Atjungti įrenginiai praranda juose saugomus šifravimo raktus. Jei norite išsaugoti šifruotą istoriją, pirmiausia nustatykite atkūrimo raktą.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+13"/>
+        <source>Signed-out devices lose their encryption keys; set up a recovery key first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Changing…</source>
         <translation>Keičiama…</translation>
     </message>
@@ -7768,17 +7783,27 @@ EXIF orientacija: %4</translation>
         <translation>klaida: %1</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Keep my backgrounds on my homeserver</source>
         <translation>Laikyti mano fonus mano namų serveryje</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+13"/>
         <source>Your own backgrounds then follow you to your other devices and come back when you sign in again. The server stores each picture encrypted, but the key is kept in your account data, which your homeserver&apos;s administrator can read.</source>
         <translation>Tada jūsų pačių fonai seka paskui jus į kitus įrenginius ir sugrįžta, kai vėl prisijungiate. Serveris saugo kiekvieną paveikslėlį užšifruotą, bet raktas laikomas jūsų paskyros duomenyse, kuriuos gali skaityti jūsų namų serverio administratorius.</translation>
     </message>
+    <message>
+        <location line="+6"/>
+        <source>When off, your backgrounds stay on this device only, and are deleted when you sign out. This applies to all your devices. Turning it on again puts the pictures this device has back on your homeserver.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Your homeserver&apos;s administrator can read backgrounds you sync.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
-        <location line="+27"/>
+        <location line="+23"/>
         <source>Saving %n background(s) on your homeserver…</source>
         <translation>
             <numerusform>Įrašomas %n fonas jūsų namų serveryje…</numerusform>
@@ -7835,12 +7860,7 @@ EXIF orientacija: %4</translation>
         <translation>Šiame įrenginyje išjungta, bet namų serveriui pranešti dar nepavyko (%1); „Lightning“ bando toliau.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Your backgrounds stay on this device only, and are deleted when you sign out. This applies to all your devices. Turning it on again puts the pictures this device has back on your homeserver.</source>
-        <translation>Jūsų fonai lieka tik šiame įrenginyje ir ištrinami jums atsijungus. Tai taikoma visiems jūsų įrenginiams. Vėl įjungus, šio įrenginio paveikslėliai bus grąžinti į jūsų namų serverį.</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Retry</source>
         <translation>Bandyti dar kartą</translation>
     </message>
@@ -7901,7 +7921,12 @@ EXIF orientacija: %4</translation>
         <translation>Gylis suteikia pokalbiui, kambarių sąrašui ir erdvių juostai švelnų šešėliavimą nuo viršaus. Tekstas dėl to nepasidaro sunkiau skaitomas: šešėliavimas visada tolsta nuo jo.</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="-133"/>
+        <source>Backgrounds stay on this device only and are deleted when you sign out.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+166"/>
         <source>Want your own colours? A custom theme can give each of these areas a gradient.</source>
         <translation>Norite savo spalvų? Pasirinktinė tema gali suteikti kiekvienai iš šių sričių gradientą.</translation>
     </message>
@@ -7924,7 +7949,7 @@ EXIF orientacija: %4</translation>
         <translation>Kodo blokas, %1 eilutės</translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+145"/>
         <source>Copied</source>
         <translation>Nukopijuota</translation>
     </message>
@@ -8010,6 +8035,53 @@ EXIF orientacija: %4</translation>
         <location line="-513"/>
         <source>Reset to the base theme</source>
         <translation>Iš naujo nustatykite pagrindinę temą</translation>
+    </message>
+</context>
+<context>
+    <name>ComposerThreadMenu</name>
+    <message>
+        <location filename="../qml/ComposerThreadMenu.qml" line="+34"/>
+        <source>Yesterday</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Message</source>
+        <translation type="unfinished">Žinutė</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+5"/>
+        <source>%n reply(s)</source>
+        <translation type="unfinished">
+            <numerusform>%n atsakymas</numerusform>
+            <numerusform>%n atsakymai</numerusform>
+            <numerusform>%n atsakymų</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Thread: %1</source>
+        <translation type="unfinished">Gija: %1</translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Room</source>
+        <translation type="unfinished">Kambarys</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Loading threads…</source>
+        <translation type="unfinished">Įkeliamos gijos…</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Could not load threads.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No recent threads</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -8651,12 +8723,12 @@ EXIF orientacija: %4</translation>
 <context>
     <name>CrossSigningSetupCard</name>
     <message>
-        <location filename="../qml/CrossSigningSetupCard.qml" line="+54"/>
+        <location filename="../qml/CrossSigningSetupCard.qml" line="+59"/>
         <source>Cross-signing</source>
         <translation>Kryžminis pasirašymas</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+8"/>
         <source>This account has no cross-signing identity, so none of its sessions can be verified, including this one. Setting it up creates the identity and stores its keys in your secret storage, so your recovery key can verify new sessions.</source>
         <translation>Ši paskyra neturi kryžminio pasirašymo tapatybės, todėl nė vieno jos seanso, įskaitant šį, patvirtinti negalima. Ją nustačius sukuriama tapatybė ir jos raktai išsaugomi jūsų slaptojoje saugykloje, kad atkūrimo raktu galėtumėte patvirtinti naujus seansus.</translation>
     </message>
@@ -8671,7 +8743,22 @@ EXIF orientacija: %4</translation>
         <translation>Ši paskyra jau turi kryžminio pasirašymo tapatybę, bet šis seansas jos raktų neturi. Patvirtinkite šį seansą kitu seansu arba įveskite atkūrimo raktą. „Lightning“ pati tapatybės nekeis.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+18"/>
+        <source>No cross-signing identity yet; set it up so your sessions can be verified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Cross-signing setup did not finish; finish it to upload your keys to the server.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Verify this session with another device or your recovery key to use cross-signing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
         <source>That password was not accepted. Try again.</source>
         <translation>Slaptažodis nepriimtas. Bandykite dar kartą.</translation>
     </message>
@@ -10645,28 +10732,38 @@ EXIF orientacija: %4</translation>
 <context>
     <name>DeactivateAccountSection</name>
     <message>
-        <location filename="../qml/DeactivateAccountSection.qml" line="+54"/>
-        <location line="+60"/>
+        <location filename="../qml/DeactivateAccountSection.qml" line="+58"/>
+        <location line="+69"/>
         <source>Deactivate account</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-62"/>
         <source>Deactivating your account is permanent. You will be signed out of every device, and your user ID cannot be reused. This cannot be undone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+4"/>
+        <source>Erasing messages asks the server to erase your messages where it can. The server decides what can be erased, so this is not a guarantee that everything will be removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Permanent: signs out every device, cannot be undone, and your user ID can&apos;t be reused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Also erase my messages for new members</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+10"/>
-        <source>Asks the server to erase your messages where it can. The server decides what can be erased, so this is not a guarantee that everything will be removed.</source>
+        <source>Asks the server to erase your messages where it can; removal is not guaranteed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
         <location line="+1"/>
         <source>Type deactivate to confirm</source>
         <translation type="unfinished"></translation>
@@ -10883,17 +10980,22 @@ Dydis: %3</translation>
         <translation>Atnaujinti</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Account data</source>
         <translation>Paskyros duomenys</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+7"/>
         <source>Read only. Leave the room ID empty for your account&apos;s own data, or enter a room ID such as !abc:example.org. Keys and secrets are never shown: those entries appear as their type name only.</source>
         <translation>Tik skaitymui. Palikite kambario ID tuščią, kad matytumėte savo paskyros duomenis, arba įveskite kambario ID, pvz., !abc:example.org. Raktai ir paslaptys niekada nerodomi: tokie įrašai matomi tik pagal tipo pavadinimą.</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+10"/>
+        <source>Read only; leave the room ID empty for your account&apos;s data. Secrets are not shown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Room ID (empty for account-wide)</source>
         <translation>Kambario ID (tuščias – visos paskyros)</translation>
     </message>
@@ -13315,11 +13417,16 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+11"/>
-        <source>This build runs in a sandbox that cannot see the other programs on your computer, so games are detected only partly or not at all.</source>
-        <translation>Ši versija veikia smėlio dėžėje, kuri nemato kitų jūsų kompiuterio programų, todėl žaidimai aptinkami tik iš dalies arba visai ne.</translation>
+        <source>This sandboxed build detects games only partly or not at all.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+63"/>
+        <source>Steam games are found automatically; add others like mygame.exe=My Game.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-52"/>
         <source>Game detection is not available on this system yet, so no game will be shown.</source>
         <translation>Žaidimų aptikimas šioje sistemoje dar nepasiekiamas, todėl joks žaidimas nebus rodomas.</translation>
     </message>
@@ -13349,12 +13456,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Atpažintinos programos</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Steam games are found automatically. For anything else, add the program&apos;s file name and the name to show, like: mygame.exe=My Game</source>
-        <translation>Steam žaidimai randami automatiškai. Visiems kitiems pridėkite programos failo pavadinimą ir rodomą pavadinimą, pvz.: mygame.exe=Mano žaidimas</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location line="+18"/>
         <source>file name=Game name</source>
         <translation>failo pavadinimas=Žaidimo pavadinimas</translation>
     </message>
@@ -14527,7 +14629,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7388"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7490"/>
         <source>Image %1 of %2</source>
         <translation>Paveikslėlis %1 iš %2</translation>
     </message>
@@ -15136,11 +15238,11 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Choose the accounts that stay signed in while another one is open. The others sign in only when you switch to them.</source>
-        <translation>Pasirinkite paskyras, kurios lieka prisijungusios, kol atidaryta kita. Kitos prisijungia tik tada, kai į jas perjungiate.</translation>
+        <source>Chosen accounts stay signed in; others sign in only when you switch to them.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+96"/>
         <source>Sign in again</source>
         <translation>Prisijungti iš naujo</translation>
     </message>
@@ -17547,17 +17649,37 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Niekada</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="+28"/>
+        <source>Still applies only to encrypted rooms and DMs until you choose Private rooms only again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Turn off to have your homeserver reject new invitations to this account. Saved in your account, so other apps follow it. If your homeserver does not support blocking invitations, you can still mute invitation notifications or ignore a person.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Your homeserver can&apos;t block invites; you can still mute them or ignore a person.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Could not check if your homeserver blocks invitations. Try again when connected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Turn off so your homeserver rejects new invitations on all your apps.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-128"/>
         <source>Pictures, GIFs, stickers, video, audio and files start as one line you can open, and are not downloaded until you do. Private rooms are rooms that not everyone can join: invite-only, knock or restricted to a Space. The choice is saved in your account, so other apps that support it follow it.</source>
         <translation>Paveikslėliai, GIF, lipdukai, vaizdo įrašai, garsas ir failai rodomi kaip viena eilutė, kurią galite atverti, ir neatsisiunčiami, kol to nepadarysite. Privatūs kambariai – tai kambariai, prie kurių ne visi gali prisijungti: tik su kvietimu, su prašymu arba tik erdvės nariams. Pasirinkimas įrašomas jūsų paskyroje, todėl jį palaikančios programos jo laikosi.</translation>
     </message>
     <message>
-        <location line="+48"/>
-        <source>Until you choose Private rooms only again, media also needs the room to be encrypted or a direct message, as this setting used to mean.</source>
-        <translation>Kol vėl nepasirinksite „Tik privatūs kambariai“, medijai taip pat reikia, kad kambarys būtų šifruotas arba tiesioginis pokalbis, kaip šis nustatymas reiškė anksčiau.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+56"/>
         <source>Show avatars in room invitations</source>
         <translation>Rodyti avatarus kambarių kvietimuose</translation>
     </message>
@@ -17567,22 +17689,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Įkelti paveikslėlį, kurį kambariui, pakvietusiam jus, nustatė nepažįstamasis</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+14"/>
         <source>Allow incoming room invitations</source>
         <translation>Leisti gaunamus kvietimus į kambarius</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <source>Your homeserver does not support blocking invitations, so this cannot be changed here. You can still mute invitation notifications or ignore a person.</source>
-        <translation>Jūsų namų serveris nepalaiko kvietimų blokavimo, todėl čia to pakeisti negalima. Vis tiek galite nutildyti kvietimų pranešimus arba ignoruoti asmenį.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Could not ask your homeserver whether it can block invitations. Try again when you are connected.</source>
-        <translation>Nepavyko paklausti namų serverio, ar jis gali blokuoti kvietimus. Bandykite dar kartą prisijungę.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+40"/>
         <source>Checking whether your homeserver can block invitations…</source>
         <translation>Tikrinama, ar namų serveris gali blokuoti kvietimus…</translation>
     </message>
@@ -17593,19 +17705,14 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+19"/>
+        <location line="+18"/>
         <source>Could not save this to your account. It still shows what your account holds.</source>
         <translation>Nepavyko įrašyti to jūsų paskyroje. Vis dar rodoma tai, ką turi jūsų paskyra.</translation>
     </message>
     <message>
-        <location line="-16"/>
+        <location line="-15"/>
         <source>Your homeserver rejects new invitations to this account.</source>
         <translation>Jūsų namų serveris atmeta naujus kvietimus šiai paskyrai.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Turn off to have your homeserver reject new invitations to this account. Saved in your account, so other apps follow it.</source>
-        <translation>Išjunkite, kad namų serveris atmestų naujus kvietimus šiai paskyrai. Įrašoma jūsų paskyroje, todėl kitos programos to laikosi.</translation>
     </message>
 </context>
 <context>
@@ -18206,7 +18313,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+403"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+406"/>
         <location line="+12"/>
         <location line="+20"/>
         <source>Attachments are not supported on this backend.</source>
@@ -18218,19 +18325,19 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Šio failo perskaityti nepavyksta.</translation>
     </message>
     <message>
-        <location line="+72"/>
-        <location line="+42"/>
+        <location line="+76"/>
+        <location line="+52"/>
         <source>The clipboard image could not be read.</source>
         <translation>Nepavyko nuskaityti iškarpinės vaizdo.</translation>
     </message>
     <message>
-        <location line="+286"/>
+        <location line="+332"/>
         <source>An attachment is still preparing a smaller copy. Wait for it to finish, then schedule again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+122"/>
+        <location line="+112"/>
         <source>The file changed since it was attached. Remove it and attach the current version again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18245,37 +18352,37 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Priedo nepavyko įtraukti į eilę.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+20"/>
         <location line="+30"/>
-        <location line="+103"/>
+        <location line="+119"/>
         <source>The voice message could not be sent.</source>
         <translation>Balso žinutės išsiųsti nepavyko.</translation>
     </message>
     <message>
-        <location line="-126"/>
+        <location line="-142"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>Balso žinutė yra didesnė nei serverio įkėlimo limitas (%1).</translation>
     </message>
     <message>
-        <location line="+153"/>
-        <location line="+92"/>
+        <location line="+169"/>
+        <location line="+77"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>Įkelti nepavyko. Bandykite dar kartą arba pašalinkite.</translation>
     </message>
     <message>
-        <location line="+97"/>
-        <location filename="../src/threads/ThreadController.cpp" line="+777"/>
+        <location line="+99"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+789"/>
         <source>An edit cannot be empty. Delete the message instead.</source>
         <translation>Taisymas negali būti tuščias. Verčiau ištrinkite žinutę.</translation>
     </message>
     <message>
-        <location line="+307"/>
+        <location line="+309"/>
         <source>This message is too long to send (%1 KB; the limit is about %2 KB). Shorten it or split it into several messages.</source>
         <translation>Ši žinutė per ilga, kad ją būtų galima išsiųsti (%1 KB; riba – apie %2 KB). Sutrumpinkite ją arba padalykite į kelias žinutes.</translation>
     </message>
     <message>
         <location line="+830"/>
-        <location filename="../src/threads/ThreadController.cpp" line="+710"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+765"/>
         <source>Part of this message is hidden as a spoiler, so it cannot be edited here.</source>
         <translation>Dalis šios žinutės paslėpta kaip spoileris, todėl jos čia redaguoti negalima.</translation>
     </message>
@@ -18283,7 +18390,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1180"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1162"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Pridėti nuorodą</translation>
@@ -18309,12 +18416,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Balso įrašas atmestas, nes išėjote iš kambario.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>The recording reached the maximum length. Listen to it, then send or discard it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>The microphone was disconnected. The recording was kept — review it below.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18329,7 +18436,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+141"/>
         <source>The GIF could not be sent.</source>
         <translation>Nepavyko išsiųsti GIF.</translation>
     </message>
@@ -18468,13 +18575,11 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+26"/>
-        <location line="+45"/>
         <source>Room</source>
         <translation type="unfinished">Kambarys</translation>
     </message>
     <message>
-        <location line="-2277"/>
-        <location line="+2233"/>
+        <location line="+1"/>
         <source>Thread: %1</source>
         <translation type="unfinished">Gija: %1</translation>
     </message>
@@ -18484,22 +18589,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+134"/>
-        <source>Loading threads…</source>
-        <translation type="unfinished">Įkeliamos gijos…</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Could not load threads.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>No recent threads</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
+        <location line="+60"/>
         <source>Processing…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18666,19 +18756,19 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location line="+1292"/>
+        <location line="+1298"/>
         <source>Underline</source>
         <translation>Pabraukimas</translation>
     </message>
     <message>
-        <location line="-1277"/>
+        <location line="-1283"/>
         <location line="+1"/>
-        <location line="+1285"/>
+        <location line="+1291"/>
         <source>Numbered list</source>
         <translation>Numeruotas sąrašas</translation>
     </message>
     <message>
-        <location line="-1270"/>
+        <location line="-1276"/>
         <source>Heading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18694,18 +18784,18 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1234"/>
+        <location line="+1240"/>
         <source>Switch to Markdown composing</source>
         <translation>Perjungti į Markdown rašymą</translation>
     </message>
     <message>
-        <location line="-1233"/>
-        <location line="+1234"/>
+        <location line="-1239"/>
+        <location line="+1240"/>
         <source>Switch to rich-text composing</source>
         <translation>Perjungti į raiškiojo teksto rašymą</translation>
     </message>
     <message>
-        <location line="-1187"/>
+        <location line="-1193"/>
         <source>Sending as %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18721,23 +18811,23 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+887"/>
-        <location line="+320"/>
+        <location line="+326"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-316"/>
-        <location line="+316"/>
+        <location line="-322"/>
+        <location line="+322"/>
         <source>Stop dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-315"/>
+        <location line="-321"/>
         <source>Dictate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+236"/>
+        <location line="+242"/>
         <source>Collapse message box</source>
         <translation>Sutraukti pranešimo laukelį</translation>
     </message>
@@ -18747,7 +18837,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Išskleisti pranešimo laukelį</translation>
     </message>
     <message>
-        <location line="-1112"/>
+        <location line="-1118"/>
         <source>Aa</source>
         <comment>text-formatting button mark</comment>
         <translation>Aa</translation>
@@ -18759,18 +18849,18 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1113"/>
+        <location line="+1119"/>
         <source>Hide formatting</source>
         <translation>Slėpti formatavimą</translation>
     </message>
     <message>
-        <location line="-1112"/>
-        <location line="+1113"/>
+        <location line="-1118"/>
+        <location line="+1119"/>
         <source>Show formatting</source>
         <translation>Rodyti formatavimą</translation>
     </message>
     <message>
-        <location line="-731"/>
+        <location line="-737"/>
         <source>Select a room to start typing</source>
         <translation>Pasirinkite kambarį, kad pradėtumėte vesti tekstą</translation>
     </message>
@@ -18826,12 +18916,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+364"/>
+        <location line="+370"/>
         <source>Emoji</source>
         <translation>Jaustukai</translation>
     </message>
     <message>
-        <location line="-340"/>
+        <location line="-346"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
@@ -18843,12 +18933,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="+18"/>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+363"/>
         <source>Record a voice message</source>
         <translation>Įrašykite balso žinutę</translation>
     </message>
     <message>
-        <location line="-4328"/>
+        <location line="-4243"/>
         <source>A recording is already in progress.</source>
         <translation>Jau vyksta įrašymas.</translation>
     </message>
@@ -18868,7 +18958,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Balso įrašymas nepasiekiamas.</translation>
     </message>
     <message>
-        <location line="+4011"/>
+        <location line="+3920"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Daugiau</translation>
@@ -18894,7 +18984,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Išmesti</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+15"/>
         <source>Finish and review</source>
         <translation>Baigti ir peržiūrėti</translation>
     </message>
@@ -18910,7 +19000,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+39"/>
+        <location line="+42"/>
         <source>Send</source>
         <translation>Siųsti</translation>
     </message>
@@ -18935,7 +19025,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Išsaugoti redagavimą</translation>
     </message>
     <message>
-        <location line="-222"/>
+        <location line="-228"/>
         <source>Insert a GIF or sticker</source>
         <translation>Įterpti GIF ar lipduką</translation>
     </message>
@@ -18946,7 +19036,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+348"/>
+        <location line="+354"/>
         <source>GIFs and stickers</source>
         <translation>GIF ir lipdukai</translation>
     </message>
@@ -18990,7 +19080,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5480"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5494"/>
         <source>Today</source>
         <translation>Šiandien</translation>
     </message>
@@ -19040,12 +19130,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <location line="+108"/>
         <location line="+1177"/>
         <location line="+1821"/>
-        <location line="+1760"/>
+        <location line="+1795"/>
         <source>Reply</source>
         <translation>Atsakyti</translation>
     </message>
     <message>
-        <location line="-4735"/>
+        <location line="-4770"/>
         <source>(original message not loaded)</source>
         <translation>(originali žinutė neįkelta)</translation>
     </message>
@@ -19096,12 +19186,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Apsaugos nustatymai</translation>
     </message>
     <message>
-        <location line="-2378"/>
+        <location line="-2390"/>
         <source>Link</source>
         <translation>Nuoroda</translation>
     </message>
     <message>
-        <location line="+2443"/>
+        <location line="+2455"/>
         <source>Show preview</source>
         <translation>Rodyti peržiūrą</translation>
     </message>
@@ -19138,13 +19228,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="+15"/>
         <location line="+3517"/>
-        <location line="+1328"/>
+        <location line="+1399"/>
         <location line="+1399"/>
         <source>Retry</source>
         <translation>Bandykite dar kartą</translation>
     </message>
     <message>
-        <location line="-6182"/>
+        <location line="-6253"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation>Atšaukti</translation>
@@ -19167,41 +19257,41 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3597"/>
+        <location line="+3632"/>
         <source>React to message</source>
         <translation>Reaguoti į žinutę</translation>
     </message>
     <message>
-        <location line="-3593"/>
-        <location line="+3594"/>
+        <location line="-3628"/>
+        <location line="+3629"/>
         <source>React</source>
         <translation>Reaguoti</translation>
     </message>
     <message>
-        <location line="-3571"/>
-        <location line="+3584"/>
+        <location line="-3606"/>
+        <location line="+3619"/>
         <source>Reply to message</source>
         <translation>Atsakyti į žinutę</translation>
     </message>
     <message>
-        <location line="-3538"/>
+        <location line="-3573"/>
         <source>Edit message</source>
         <translation>Redaguoti žinutę</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+3531"/>
+        <location line="+3566"/>
         <source>More message actions</source>
         <translation>Daugiau žinutės veiksmų</translation>
     </message>
     <message>
-        <location line="-3527"/>
-        <location line="+3528"/>
+        <location line="-3562"/>
+        <location line="+3563"/>
         <source>More</source>
         <translation>Daugiau</translation>
     </message>
     <message>
-        <location line="-3393"/>
+        <location line="-3428"/>
         <source>%1 and %2</source>
         <translation>%1 ir %2</translation>
     </message>
@@ -19351,7 +19441,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Redaguoti</translation>
     </message>
     <message>
-        <location line="-4869"/>
+        <location line="-4881"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -19367,47 +19457,47 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+747"/>
+        <location line="+759"/>
         <source>Sticker</source>
         <translation>Lipdukas</translation>
     </message>
     <message>
-        <location line="-744"/>
+        <location line="-756"/>
         <source>Voice message</source>
         <translation>Balso žinutė</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+741"/>
+        <location line="+753"/>
         <source>Audio</source>
         <translation>Garso įrašas</translation>
     </message>
     <message>
-        <location line="-739"/>
-        <location line="+737"/>
+        <location line="-751"/>
+        <location line="+749"/>
         <location line="+5030"/>
         <location line="+478"/>
-        <location line="+808"/>
+        <location line="+860"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7053"/>
+        <location line="-7117"/>
         <location line="+56"/>
-        <location line="+680"/>
+        <location line="+692"/>
         <location line="+4344"/>
-        <location line="+1590"/>
-        <location line="+182"/>
+        <location line="+1625"/>
+        <location line="+199"/>
         <source>Image</source>
         <translation>Paveikslėlis</translation>
     </message>
     <message>
-        <location line="-6850"/>
+        <location line="-6914"/>
         <source>Attachment</source>
         <translation>Priedas</translation>
     </message>
     <message numerus="yes">
-        <location line="+720"/>
+        <location line="+732"/>
         <source>%n image(s)</source>
         <translation>
             <numerusform>%n paveikslėlis</numerusform>
@@ -19440,8 +19530,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Grįžti į kambarį</translation>
     </message>
     <message>
-        <location line="-4041"/>
-        <location line="+4073"/>
+        <location line="-4053"/>
+        <location line="+4085"/>
         <source>in thread</source>
         <translation>gijoje</translation>
     </message>
@@ -19466,8 +19556,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>%1 • neišsiųsta: serveris ją atmetė</translation>
     </message>
     <message>
-        <location line="-3050"/>
-        <location line="+3076"/>
+        <location line="-3062"/>
+        <location line="+3088"/>
         <source>(edited)</source>
         <translation>(redaguota)</translation>
     </message>
@@ -19591,7 +19681,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Ištrinti žinutę?</translation>
     </message>
     <message>
-        <location line="-4702"/>
+        <location line="-4714"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19601,13 +19691,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+938"/>
+        <location line="+942"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished">Nukopijuota</translation>
     </message>
     <message>
-        <location line="+1935"/>
+        <location line="+1943"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19639,12 +19729,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="-714"/>
-        <location line="+5630"/>
+        <location line="+5701"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5618"/>
+        <location line="-5689"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -19832,7 +19922,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Turinys pašalintas</translation>
     </message>
     <message>
-        <location line="-6496"/>
+        <location line="-6584"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19913,9 +20003,9 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+482"/>
+        <location line="+558"/>
         <location line="+30"/>
-        <location line="+2984"/>
+        <location line="+2996"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20137,15 +20227,15 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Peržiūra negalima</translation>
     </message>
     <message>
-        <location line="+645"/>
-        <location line="+1070"/>
+        <location line="+697"/>
+        <location line="+1089"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Atsisiųsti %1</translation>
     </message>
     <message>
-        <location line="-1375"/>
-        <location line="+1070"/>
+        <location line="-1394"/>
+        <location line="+1089"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Atsisiųsti</translation>
@@ -20283,11 +20373,11 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Vieta dar negauta.</translation>
     </message>
     <message>
-        <location line="-8371"/>
+        <location line="-8454"/>
         <location line="+60"/>
-        <location line="+683"/>
-        <location line="+5932"/>
-        <location line="+1084"/>
+        <location line="+695"/>
+        <location line="+5967"/>
+        <location line="+1120"/>
         <location line="+97"/>
         <source>Video</source>
         <translation>Vaizdo įrašas</translation>
@@ -20299,10 +20389,10 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>vaizdo įrašą</translation>
     </message>
     <message>
-        <location line="-7867"/>
-        <location line="+739"/>
-        <location line="+6036"/>
-        <location line="+1291"/>
+        <location line="-7950"/>
+        <location line="+751"/>
+        <location line="+6088"/>
+        <location line="+1310"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20329,8 +20419,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Išsaugoti nepavyko</translation>
     </message>
     <message>
-        <location line="-1319"/>
-        <location line="+1377"/>
+        <location line="-1338"/>
+        <location line="+1396"/>
         <source>file</source>
         <translation>failą</translation>
     </message>
@@ -21309,14 +21399,14 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Eksperimentas. Kol šiame kompiuteryje groja „Spotify“, jūsų būsena rodo „Klausoma: &lt;daina&gt;, &lt;atlikėjas&gt;“ žmonėms, kurie mato jūsų būseną internete. Siunčiama tik daina ir atlikėjas. Nauja daina parodoma, o pristabdyta pašalinama maždaug per pusę minutės. Telefonu ar kitu įrenginiu grojama muzika nematoma. Jei Lightning sugenda, uždaromas jėga, išjungiamas iškart po būsenos pasikeitimo arba perjungia į kitą paskyrą užimtu momentu, paskutinė daina gali likti jūsų būsenoje, kol ši paskyra bus kitą kartą naudojama programoje Lightning.</translation>
     </message>
     <message>
-        <location line="+33"/>
-        <source>Spotify&apos;s Private Session is not detected: songs are still shown. Turn this off to keep a song to yourself.</source>
-        <translation>„Spotify“ privatus seansas neaptinkamas: dainos vis tiek rodomos. Išjunkite tai, kad daina liktų tik jums.</translation>
-    </message>
-    <message>
-        <location line="-23"/>
+        <location line="+10"/>
         <source>A game you are playing, or a status you set yourself, is shown instead while there is one.</source>
         <translation>Žaidžiamas žaidimas arba jūsų pačių nustatyta būsena rodoma vietoj jos, kol tokia yra.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Spotify&apos;s Private Session is not detected. Turn this off to keep a song to yourself.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+12"/>
@@ -21324,7 +21414,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+11"/>
+        <source>Spotify&apos;s Private Session is not detected: songs are still shown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Nothing is sent while “Share my online status” is off.</source>
         <translation>Nieko nesiunčiama, kol išjungta „Dalytis mano būsena internete“.</translation>
     </message>
@@ -21407,12 +21502,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Tarpinio serverio nepavyko išsaugoti.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+15"/>
         <source>Network</source>
         <translation>Tinklas</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+32"/>
         <source>Connection for this sign-in</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21495,6 +21590,16 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+14"/>
+        <source>With a proxy, sign-in never connects directly; a browser sign-in page does not use it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>With a proxy, this account never connects directly, and calls are unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-142"/>
         <source>With a proxy, checking the server, signing in, and the first sync go through it. If the sign-in succeeds, this becomes the new account&apos;s proxy; if it is cancelled or fails, it stays here for the next attempt. A sign-in page opened in your browser uses the browser&apos;s own network settings, not this proxy. If the proxy can&apos;t be reached, Lightning says so instead of connecting directly. The proxy password is kept in the system keyring, on this device only.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21902,11 +22007,11 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>Recommended. Neural suppression that removes fans, keyboards and traffic while keeping speech clear, at moderate CPU use.</source>
-        <translation>Rekomenduojama. Neuroninis slopinimas, pašalinantis ventiliatorių, klaviatūrų ir eismo triukšmą, išlaikant aiškią kalbą, vidutiniškai apkraunant procesorių.</translation>
+        <source>Recommended. Removes fans, keyboards and traffic, keeps speech clear; moderate CPU.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>Advanced neural suppression. Potentially the strongest, and the most demanding on CPU.</source>
         <translation>Pažangus neuroninis slopinimas. Galbūt stipriausias ir labiausiai apkraunantis procesorių.</translation>
     </message>
@@ -21994,7 +22099,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <name>NotificationRulesSettings</name>
     <message>
         <location filename="../qml/NotificationRulesSettings.qml" line="+84"/>
-        <location line="+270"/>
+        <location line="+269"/>
         <location line="+102"/>
         <location line="+8"/>
         <location line="+12"/>
@@ -22002,8 +22107,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Išjungta</translation>
     </message>
     <message>
-        <location line="-392"/>
-        <location line="+270"/>
+        <location line="-391"/>
+        <location line="+269"/>
         <location line="+102"/>
         <location line="+8"/>
         <location line="+12"/>
@@ -22011,13 +22116,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Pranešti</translation>
     </message>
     <message>
-        <location line="-392"/>
-        <location line="+270"/>
+        <location line="-391"/>
+        <location line="+269"/>
         <source>Loud</source>
         <translation>Garsiai</translation>
     </message>
     <message>
-        <location line="-226"/>
+        <location line="-225"/>
         <source>Loading your account&apos;s notification rules…</source>
         <translation>Įkeliamos jūsų paskyros pranešimų taisyklės…</translation>
     </message>
@@ -22049,12 +22154,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location line="+373"/>
+        <location line="+372"/>
         <source>Direct messages</source>
         <translation>Tiesioginės žinutės</translation>
     </message>
     <message>
-        <location line="-370"/>
+        <location line="-369"/>
         <location line="+8"/>
         <source>All messages</source>
         <translation>Visos žinutės</translation>
@@ -22071,17 +22176,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Kambariai</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Encrypted and unencrypted rooms were set to different levels, probably by another client. Choosing a level here sets both.</source>
-        <translation>Šifruoti ir nešifruoti kambariai buvo nustatyti skirtingais lygiais, tikriausiai kitos programos. Pasirinkus lygį čia, nustatomi abu.</translation>
-    </message>
-    <message>
-        <location line="-30"/>
+        <location line="-19"/>
         <source>This is the level for rooms that have no setting of their own. Set a single room from its Room information.</source>
         <translation>Tai lygis kambariams, neturintiems savo nustatymo. Atskirą kambarį nustatykite jo kambario informacijoje.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+43"/>
         <source>Mentions</source>
         <translation>Paminėjimai</translation>
     </message>
@@ -22171,7 +22271,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Išjungta taip pat slepia reakcijas iš „Lightning“ veiklos sklaidos kanalo, įskaitant skirtuką „Reakcijos“ ir jo ženklelį. Ši taisyklė išsaugoma kitų įrenginių ir klientų paskyroje. „Lightning“ nerodo darbalaukio pranešimų apie reakcijas.</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="-194"/>
+        <source>Encrypted and unencrypted rooms differ; choosing a level here sets both.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+219"/>
         <source>Invitations to you</source>
         <translation>Kvietimai jums</translation>
     </message>
@@ -23231,21 +23336,21 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+28"/>
-        <source>Removes location, camera, time and every other detail stored inside JPEG, PNG, WebP and HEIC photos. The picture itself is not re-encoded and keeps its rotation.</source>
-        <translation>Pašalina vietovę, kamerą, laiką ir kitą informaciją, saugomą JPEG, PNG, WebP ir HEIC nuotraukose. Pats paveikslėlis nekoduojamas iš naujo ir išlaiko pasukimą.</translation>
+        <source>Strips location, camera, time and other details from JPEG, PNG, WebP and HEIC photos.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Photos are sent exactly as they are, including where and when they were taken.</source>
-        <translation>Nuotraukos siunčiamos tokios, kokios yra, įskaitant tai, kur ir kada jos buvo padarytos.</translation>
+        <location line="+3"/>
+        <source>Photos are sent as-is, including where and when they were taken.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Removes where a JPEG, PNG, WebP or HEIC photo was taken before it is sent: GPS position and any named place (city, country, location) in its details. Camera and time details stay. The picture itself is not re-encoded. Your own file is never changed.</source>
-        <translation>Prieš išsiunčiant pašalinama, kur buvo padaryta JPEG, PNG, WebP ar HEIC nuotrauka: GPS padėtis ir bet kokia įvardyta vieta (miestas, šalis, buvimo vieta) jos duomenyse. Fotoaparato ir laiko duomenys lieka. Pats paveikslėlis nekoduojamas iš naujo. Jūsų failas niekada nekeičiamas.</translation>
+        <source>Removes GPS and place names from JPEG, PNG, WebP and HEIC photos; camera and time stay.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+19"/>
         <source>TIFF, raw and JPEG XL files cannot be cleaned and are not sent.</source>
         <translation>TIFF, raw ir JPEG XL failų išvalyti neįmanoma, todėl jie nesiunčiami.</translation>
     </message>
@@ -26154,12 +26259,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="-24"/>
-        <location line="+112"/>
+        <location line="+124"/>
         <source>Check again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-109"/>
+        <location line="-121"/>
         <source>Verify this session</source>
         <translation type="unfinished">Patvirtinkite šį seansą</translation>
     </message>
@@ -26224,12 +26329,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+55"/>
         <source>Recovery center</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+33"/>
         <source>Checking…</source>
         <translation type="unfinished">Tikrinama…</translation>
     </message>
@@ -26239,12 +26344,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-21"/>
+        <location line="-24"/>
         <source>What this session can check and use for encrypted history. Checking changes nothing; each action opens the existing control.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+152"/>
         <source>Readiness</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29414,12 +29519,17 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Įrašykite raktus, iššifruojančius jūsų šifruotas žinutes, į failą, užrakintą jūsų pasirinkta slaptafraze. Kitas seansas ar kita Matrix programa, pvz., Element, gali jį importuoti, kad perskaitytų jūsų žinučių istoriją. Failas apima iki šiol gautas žinutes, o importavimas seanso nepatvirtina.</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+7"/>
         <source>Anyone with this file and its passphrase can read your encrypted messages. Keep the file somewhere private, never send it in a chat, and store the passphrase separately from it.</source>
         <translation>Bet kas, turintis šį failą ir jo slaptafrazę, gali skaityti jūsų šifruotas žinutes. Laikykite failą privačioje vietoje, niekada nesiųskite jo pokalbyje, o slaptafrazę saugokite atskirai.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
+        <source>Anyone with this file and its passphrase can read your encrypted messages; keep both safe.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <location line="+1"/>
         <source>Passphrase for the file</source>
         <translation>Failo slaptafrazė</translation>
@@ -31250,12 +31360,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1104"/>
-        <location line="+5562"/>
+        <location line="+5585"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>Šis prisijungimas priklauso kitai Lightning kopijai šiame kompiuteryje. Prisijunkite dar kartą.</translation>
     </message>
     <message>
-        <location line="-5551"/>
+        <location line="-5574"/>
         <source>Lightning could not open this account.</source>
         <translation>Lightning nepavyko atidaryti šios paskyros.</translation>
     </message>
@@ -31313,12 +31423,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+7"/>
         <location line="+10"/>
         <location line="+51"/>
-        <location line="+3564"/>
+        <location line="+3587"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>„Lightning“ nepavyko visiškai iš naujo nustatyti šios paskyros vietinio seanso. Patikrinkite programų žurnalus ir failų sistemos leidimus, tada bandykite dar kartą.</translation>
     </message>
     <message>
-        <location line="-3578"/>
+        <location line="-3601"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>Vietinis Lightning seansas atkurtas. Ankstesnė šifravimo saugykla buvo perkelta, neištrinta ir vis dar yra šios paskyros duomenų kataloge. Galite prisijungti dar kartą.</translation>
     </message>
@@ -31331,7 +31441,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+199"/>
         <location line="+59"/>
         <location line="+152"/>
-        <location line="+6944"/>
+        <location line="+6967"/>
         <location line="+161"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -31340,15 +31450,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Neprisijungęs.</translation>
     </message>
     <message>
-        <location line="-7447"/>
+        <location line="-7470"/>
         <location line="+59"/>
         <location line="+152"/>
-        <location line="+7242"/>
+        <location line="+7265"/>
         <source>Unknown room: %1</source>
         <translation>Nežinomas kambarys: %1</translation>
     </message>
     <message>
-        <location line="-7449"/>
+        <location line="-7472"/>
         <location line="+59"/>
         <location line="+152"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -31356,7 +31466,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+971"/>
-        <location line="+4295"/>
+        <location line="+4318"/>
         <location line="+98"/>
         <source>The sticker could not be sent.</source>
         <translation>Nepavyko išsiųsti lipduko.</translation>
@@ -31465,7 +31575,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Nepavyko atlikti apklausos veiksmo.</translation>
     </message>
     <message>
-        <location line="-8923"/>
+        <location line="-8946"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Šios paskyros duomenis vis dar naudoja fonu veikiantis seansas. Palaukite akimirką ir bandykite dar kartą.</translation>
     </message>
@@ -31505,7 +31615,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Įveskite slaptažodį.</translation>
     </message>
     <message>
-        <location line="+7704"/>
+        <location line="+7727"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>Nepavyko išsiųsti žinutės. Galite bandyti dar kartą naudodami žinutės veiksmą Bandyti iš naujo.</translation>
     </message>
@@ -33063,22 +33173,27 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+28"/>
         <source>Sync across your devices</source>
         <translation>Sinchronizuoti tarp įrenginių</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+33"/>
         <source>Sync settings across your devices</source>
         <translation>Sinchronizuoti nustatymus tarp įrenginių</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-29"/>
         <source>Keeps the same preferences on every device signed in to this account, and brings them back when you sign in on a new one. They are stored in your account data on your homeserver, which its administrator can read; they hold no keys or passwords. Things that belong to one computer (window size, zoom, volumes, microphone and camera, privacy and security switches, custom themes) stay on that computer.</source>
         <translation>Palaiko tas pačias nuostatas kiekviename šioje paskyroje prisijungusiame įrenginyje ir grąžina jas, kai prisijungiate naujame. Jos saugomos jūsų paskyros duomenyse jūsų namų serveryje, kuriuos gali skaityti jo administratorius; jose nėra raktų ar slaptažodžių. Dalykai, priklausantys vienam kompiuteriui (lango dydis, mastelis, garsumai, mikrofonas ir kamera, privatumo ir saugumo jungikliai, pasirinktinės temos), lieka tame kompiuteryje.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+40"/>
+        <source>Your homeserver&apos;s administrator can read synced preferences; no keys or passwords.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Checking your homeserver…</source>
         <translation>Tikrinamas jūsų namų serveris…</translation>
     </message>
@@ -33421,17 +33536,22 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SettingsRecoveryBundleCard</name>
     <message>
-        <location filename="../qml/SettingsRecoveryBundleCard.qml" line="+32"/>
+        <location filename="../qml/SettingsRecoveryBundleCard.qml" line="+37"/>
         <source>Recovery bundle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Back up your room keys, encrypted with a passphrase you choose, and optionally your portable settings, in one file. This is not a full offline archive: message history and media are not in the bundle and come from your homeserver. Only the room keys are encrypted; the manifest and any portable settings are readable without the passphrase.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+11"/>
+        <source>Only the room keys are encrypted; settings are readable. No messages or media.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Back up this account…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33444,7 +33564,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SettingsScreen</name>
     <message>
-        <location filename="../qml/SettingsScreen.qml" line="+161"/>
+        <location filename="../qml/SettingsScreen.qml" line="+190"/>
         <location line="+1"/>
         <location line="+4"/>
         <location line="+4"/>
@@ -33452,34 +33572,34 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+3"/>
         <location line="+1884"/>
         <location line="+973"/>
-        <location line="+6350"/>
+        <location line="+6443"/>
         <source>Account</source>
         <translation>Paskyra</translation>
     </message>
     <message>
-        <location line="-9223"/>
+        <location line="-9316"/>
         <source>account profile</source>
         <translation>paskyros profilis</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+10290"/>
+        <location line="+10396"/>
         <source>Homeserver</source>
         <translation>Namų serveris</translation>
     </message>
     <message>
-        <location line="-10290"/>
+        <location line="-10396"/>
         <source>homeserver server url</source>
         <translation>namų serverio serverio url</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10325"/>
+        <location line="+10431"/>
         <source>Start minimized</source>
         <translation>Pradėti iki minimumo</translation>
     </message>
     <message>
-        <location line="-10325"/>
+        <location line="-10431"/>
         <source>startup minimized</source>
         <translation>paleidimas sumažintas</translation>
     </message>
@@ -33491,12 +33611,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+3"/>
         <location line="+1143"/>
-        <location line="+1951"/>
+        <location line="+1961"/>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
     <message>
-        <location line="-3093"/>
+        <location line="-3103"/>
         <source>theme moss indigo teal light dark graphite midnight nordic purple warm</source>
         <translation>tema samanos indigo žalsvai melsva šviesiai tamsus grafitas vidurnaktis šiaurietiška violetinė šilta</translation>
     </message>
@@ -33510,20 +33630,20 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+806"/>
         <location line="+970"/>
         <location line="+997"/>
-        <location line="+199"/>
+        <location line="+203"/>
         <source>Appearance</source>
         <translation>Išvaizda</translation>
     </message>
     <message>
-        <location line="-3071"/>
+        <location line="-3075"/>
         <location line="+2577"/>
-        <location line="+975"/>
+        <location line="+996"/>
         <location line="+43"/>
         <source>Match system light/dark</source>
         <translation>Derinkite sistemą šviesiai/tamsiai</translation>
     </message>
     <message>
-        <location line="-3594"/>
+        <location line="-3615"/>
         <source>match system auto theme</source>
         <translation>atitiktų sistemos automatinę temą</translation>
     </message>
@@ -33534,52 +33654,52 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4735"/>
+        <location line="+4767"/>
         <source>Message layout</source>
         <translation>Žinutės išdėstymas</translation>
     </message>
     <message>
-        <location line="-4675"/>
-        <location line="+3557"/>
+        <location line="-4707"/>
+        <location line="+3578"/>
         <source>Text size</source>
         <translation>Teksto dydis</translation>
     </message>
     <message>
-        <location line="-3557"/>
+        <location line="-3578"/>
         <source>text size font scale</source>
         <translation>teksto dydžio šrifto skalė</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3649"/>
+        <location line="+3670"/>
         <location line="+29"/>
         <source>Interface zoom</source>
         <translation>Sąsajos priartinimas</translation>
     </message>
     <message>
-        <location line="-3677"/>
+        <location line="-3698"/>
         <source>interface zoom scale bigger ui size</source>
         <translation>sąsajos mastelio keitimas didesnis vartotojo sąsajos dydis</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+3775"/>
+        <location line="+3796"/>
         <source>Font</source>
         <translation>Šriftas</translation>
     </message>
     <message>
-        <location line="-3775"/>
+        <location line="-3796"/>
         <source>font family typeface</source>
         <translation>šriftų šeimos šriftas</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3913"/>
+        <location line="+3934"/>
         <source>Code font</source>
         <translation>Kodo šriftas</translation>
     </message>
     <message>
-        <location line="-3912"/>
+        <location line="-3933"/>
         <source>code font monospace mono fixed width typeface</source>
         <translation>kodo šriftas monospace mono fiksuoto pločio šriftas</translation>
     </message>
@@ -33591,80 +33711,80 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-2"/>
-        <location line="+3980"/>
+        <location line="+4001"/>
         <source>Your own fonts</source>
         <translation>Savo šriftus</translation>
     </message>
     <message>
-        <location line="-3979"/>
+        <location line="-4000"/>
         <source>import font file ttf otf install custom typeface</source>
         <translation>importuoti šrifto failą ttf otf įdiegti pasirinktinį šriftą</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+1048"/>
-        <location line="+3138"/>
+        <location line="+3163"/>
         <source>Language</source>
         <translation>Kalba</translation>
     </message>
     <message>
-        <location line="-4186"/>
+        <location line="-4211"/>
         <source>language locale</source>
         <translation>kalbos lokalę</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+2485"/>
-        <location line="+2737"/>
+        <location line="+2769"/>
         <location line="+22"/>
         <location line="+12"/>
         <source>Show room activity</source>
         <translation>Rodyti kambario veiklą</translation>
     </message>
     <message>
-        <location line="-5251"/>
-        <location line="+5442"/>
+        <location line="-5283"/>
+        <location line="+5472"/>
         <source>Mouse-wheel speed</source>
         <translation>Pelės rato greitis</translation>
     </message>
     <message>
-        <location line="-5441"/>
+        <location line="-5471"/>
         <source>wheel speed scroll timeline</source>
         <translation>rato greičio slinkties laiko juosta</translation>
     </message>
     <message>
         <location line="+20"/>
         <location line="+2485"/>
-        <location line="+2728"/>
+        <location line="+2760"/>
         <source>Joins, leaves and invites</source>
         <translation>Prisijungimai, išėjimai ir kvietimai</translation>
     </message>
     <message>
-        <location line="-5212"/>
+        <location line="-5244"/>
         <source>membership join leave invite kick ban activity hide</source>
         <translation>narystė prisijungti išeiti pakviesti kick uždrausti veiklą slėpti</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2489"/>
-        <location line="+2731"/>
+        <location line="+2763"/>
         <source>Display name and avatar changes</source>
         <translation>Rodomas vardas ir pseudoportretas</translation>
     </message>
     <message>
-        <location line="-5219"/>
+        <location line="-5251"/>
         <source>profile change display name avatar activity hide</source>
         <translation>profilio keitimas rodomas vardas pseudoportreto veikla slėpti</translation>
     </message>
     <message>
         <location line="+55"/>
         <location line="+2497"/>
-        <location line="+1828"/>
+        <location line="+1860"/>
         <source>Reduce motion</source>
         <translation>Sumažinti judesį</translation>
     </message>
     <message>
-        <location line="-4324"/>
+        <location line="-4356"/>
         <source>reduced motion animation accessibility vestibular</source>
         <translation>sumažintas judesys animacija prieinamumas vestibuliarinis</translation>
     </message>
@@ -33681,116 +33801,116 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-16"/>
         <location line="+2469"/>
-        <location line="+1829"/>
+        <location line="+1861"/>
         <source>Smooth scrolling</source>
         <translation>Sklandus slinkimas</translation>
     </message>
     <message>
-        <location line="-4297"/>
+        <location line="-4329"/>
         <source>smooth scrolling scroll wheel glide animation instant jumpy mouse</source>
         <translation>sklandžiai slinkantis slinkties ratukas slydimo animacija momentinė šokinėjanti pelė</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4349"/>
+        <location line="+4381"/>
         <source>Clock</source>
         <translation>Laikrodis</translation>
     </message>
     <message>
-        <location line="-4348"/>
+        <location line="-4380"/>
         <source>clock 24 hour time format am pm timestamp</source>
         <translation>laikrodis 24 valandų laiko formatas am pm laiko žymė</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2467"/>
-        <location line="+2450"/>
+        <location line="+2482"/>
         <location line="+12"/>
         <source>Show Space banners</source>
         <translation>Rodyti erdvių reklamjuostes</translation>
     </message>
     <message>
-        <location line="-4928"/>
+        <location line="-4960"/>
         <source>space banner header image hide show</source>
         <translation>erdvės reklamjuostės antraštės vaizdas slėpti rodyti</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4866"/>
+        <location line="+4898"/>
         <source>Conversation list width</source>
         <translation>Pokalbių sąrašo plotis</translation>
     </message>
     <message>
-        <location line="-4865"/>
+        <location line="-4897"/>
         <source>room list width panel size sidebar</source>
         <translation>kambarių sąrašo pločio skydelio dydžio šoninė juosta</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+4912"/>
+        <location line="+4944"/>
         <source>Side panel width</source>
         <translation>Šoninės plokštės plotis</translation>
     </message>
     <message>
-        <location line="-4911"/>
+        <location line="-4943"/>
         <source>side panel width members threads size</source>
         <translation>šoninio skydelio plotis nariai gijos dydis</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+2445"/>
-        <location line="+2981"/>
+        <location line="+3011"/>
         <source>Enter starts a new line</source>
         <translation>Enter pradeda naują eilutę</translation>
     </message>
     <message>
-        <location line="-5425"/>
+        <location line="-5455"/>
         <source>enter newline send composer message box return</source>
         <translation>įvesti naują eilutę siųsti rašymo laukas žinutės laukelis grįžti</translation>
     </message>
     <message>
         <location line="+27"/>
         <location line="+2450"/>
-        <location line="+3366"/>
+        <location line="+3393"/>
         <source>Send text with an attachment as its caption</source>
         <translation>Siųsti tekstą su priedu kaip antraštę</translation>
     </message>
     <message>
-        <location line="-5815"/>
+        <location line="-5842"/>
         <source>caption attachment upload text description</source>
         <translation>antraštės priedo įkėlimo teksto aprašas</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+5839"/>
+        <location line="+5865"/>
         <source>Message box buttons</source>
         <translation>Rašymo lauko mygtukai</translation>
     </message>
     <message>
-        <location line="-5838"/>
+        <location line="-5864"/>
         <source>composer buttons hide show emoji gif sticker stickers voice microphone formatting schedule send later declutter simplify</source>
         <translation>rašymo lauko mygtukai slėpti rodyti jaustukas gif lipdukas lipdukai balsas mikrofonas formatavimas planuoti siųsti vėliau sumažinti netvarką supaprastinti</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5483"/>
+        <location line="+5510"/>
         <source>Check spelling as you type</source>
         <translation>Tikrinti rašybą renkant</translation>
     </message>
     <message>
-        <location line="-5482"/>
+        <location line="-5509"/>
         <source>spell spelling checker dictionary typo underline language</source>
         <translation>rašyba rašybos tikrinimas žodynas klaida pabraukimas kalba</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5490"/>
+        <location line="+5517"/>
         <location line="+14"/>
         <source>Spelling language</source>
         <translation>Rašybos kalba</translation>
     </message>
     <message>
-        <location line="-5503"/>
+        <location line="-5530"/>
         <source>spell spelling language dictionary automatic system</source>
         <translation>rašyba rašybos kalba žodynas automatinė sistemos</translation>
     </message>
@@ -33805,23 +33925,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+519"/>
         <location line="+955"/>
         <location line="+1012"/>
-        <location line="+3367"/>
+        <location line="+3393"/>
         <source>Keyboard shortcuts</source>
         <translation>Spartieji klavišai</translation>
     </message>
     <message>
-        <location line="-5884"/>
+        <location line="-5910"/>
         <source>keyboard shortcut shortcuts key keys binding rebind hotkey</source>
         <translation>spartieji klavišai spartieji klavišai klavišų klavišai privalomas perrišimas spartusis klavišas</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+6229"/>
+        <location line="+6255"/>
         <source>Reset all shortcuts</source>
         <translation>Iš naujo nustatyti visus sparčiuosius klavišus</translation>
     </message>
     <message>
-        <location line="-6228"/>
+        <location line="-6254"/>
         <source>reset shortcuts default keys</source>
         <translation>iš naujo nustatyti sparčiuosius klavišus, numatytuosius klavišus</translation>
     </message>
@@ -33866,13 +33986,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+50"/>
         <location line="+655"/>
         <location line="+1434"/>
-        <location line="+5617"/>
+        <location line="+5701"/>
         <location line="+204"/>
         <source>Desktop notifications</source>
         <translation>Darbalaukio pranešimai</translation>
     </message>
     <message>
-        <location line="-7909"/>
+        <location line="-7993"/>
         <source>notifications desktop enable</source>
         <translation>pranešimų darbalaukio įgalinimas</translation>
     </message>
@@ -33888,18 +34008,18 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+5"/>
         <location line="+1327"/>
         <location line="+1023"/>
-        <location line="+5290"/>
+        <location line="+5374"/>
         <source>Notifications</source>
         <translation>Pranešimai</translation>
     </message>
     <message>
-        <location line="-8188"/>
-        <location line="+4680"/>
+        <location line="-8272"/>
+        <location line="+4712"/>
         <source>Layout preset</source>
         <translation>Išdėstymo rinkinys</translation>
     </message>
     <message>
-        <location line="-4679"/>
+        <location line="-4711"/>
         <source>layout preset nheko compact density dense lightning one click</source>
         <translation>išdėstymas rinkinys nheko kompaktiškas tankis tankus lightning vienas spustelėjimas layout preset compact</translation>
     </message>
@@ -33910,24 +34030,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+13"/>
-        <location line="+4801"/>
+        <location line="+4833"/>
         <source>Threads open in</source>
         <translation>Gijos atveriamos</translation>
     </message>
     <message>
-        <location line="-4800"/>
+        <location line="-4832"/>
         <source>thread threads open placement main view side panel column full width nheko element</source>
         <translation>gija gijos atverti vieta pagrindinis rodinys šoninis skydelis stulpelis visas plotis nheko element thread</translation>
     </message>
     <message>
         <location line="+118"/>
         <location line="+2506"/>
-        <location line="+2732"/>
+        <location line="+2763"/>
         <source>Collapse media and link embeds</source>
         <translation>Sutraukti medijos ir nuorodų įterpimus</translation>
     </message>
     <message>
-        <location line="-5237"/>
+        <location line="-5268"/>
         <source>embed embeds collapse collapsed compact single line clutter declutter media image picture gif sticker video audio voice file attachment link preview expand arrow</source>
         <translation>įterpimas įterpimai sutraukti sutraukta kompaktiškas viena eilutė netvarka medija paveikslėlis nuotrauka gif lipdukas vaizdo įrašas garso įrašas balsas failas priedas nuorodos peržiūra išskleisti rodyklė</translation>
     </message>
@@ -33966,13 +34086,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8343"/>
+        <location line="+8436"/>
         <location line="+25"/>
         <source>Media playback volume</source>
         <translation>Medijos atkūrimo garsumas</translation>
     </message>
     <message>
-        <location line="-8367"/>
+        <location line="-8460"/>
         <source>volume sound audio video voice message playback level media loud</source>
         <translation>garsumas garsas garso įrašas vaizdo įrašas balso žinutė atkūrimas lygis medija garsiai</translation>
     </message>
@@ -34009,12 +34129,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+18"/>
-        <location line="+7700"/>
+        <location line="+7784"/>
         <source>Notification preview</source>
         <translation>Pranešimo peržiūra</translation>
     </message>
     <message>
-        <location line="-7699"/>
+        <location line="-7783"/>
         <source>notification preview privacy sender message</source>
         <translation>pranešimo peržiūros privatumo siuntėjo pranešimas</translation>
     </message>
@@ -34030,23 +34150,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7755"/>
+        <location line="+7839"/>
         <source>Notification sound</source>
         <translation>Pranešimo garsas</translation>
     </message>
     <message>
-        <location line="-7754"/>
+        <location line="-7838"/>
         <source>notification sound mute</source>
         <translation>pranešimo garso nutildymas</translation>
     </message>
     <message>
         <location line="+62"/>
-        <location line="+6102"/>
+        <location line="+6158"/>
         <source>Only exchange messages with verified devices</source>
         <translation>Keistis žinutėmis tik su patvirtintais įrenginiais</translation>
     </message>
     <message>
-        <location line="-6101"/>
+        <location line="-6157"/>
         <source>invisible crypto msc4153 cross-signed verified device trust insecure exclude encryption</source>
         <translation>nematomas kriptografija msc4153 kryžminiu pasirašymu patvirtintas įrenginys pasitikėjimas nesaugus neįtraukti šifravimas</translation>
     </message>
@@ -34059,13 +34179,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-617"/>
         <location line="+467"/>
-        <location line="+4833"/>
-        <location line="+1388"/>
+        <location line="+4863"/>
+        <location line="+1383"/>
         <source>Read receipts</source>
         <translation>Skaitymo patvirtinimai</translation>
     </message>
     <message>
-        <location line="-6220"/>
+        <location line="-6245"/>
         <source>read receipt receipts private seen ticks blue m.read.private privacy</source>
         <translation>skaitymo patvirtinimas patvirtinimai privatus matyta varnelės mėlyna m.read.private privatumas</translation>
     </message>
@@ -34077,23 +34197,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-4"/>
-        <location line="+6258"/>
+        <location line="+6283"/>
         <source>Let others see when I am typing</source>
         <translation>Leisti kitiems matyti, kada rašau</translation>
     </message>
     <message>
-        <location line="-6257"/>
+        <location line="-6282"/>
         <source>typing notice notification composing indicator privacy</source>
         <translation>rašymo pranešimas pranešimas rašoma rašymo indikatorius privatumas</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+6297"/>
+        <location line="+6322"/>
         <source>Share my online status</source>
         <translation>Pasidalykite savo būsena internete</translation>
     </message>
     <message>
-        <location line="-6296"/>
+        <location line="-6321"/>
         <source>presence online idle offline status share</source>
         <translation>buvimas internete neaktyvus neprisijungus būsenos bendrinimas</translation>
     </message>
@@ -34106,12 +34226,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+3"/>
         <location line="+538"/>
-        <location line="+5803"/>
+        <location line="+5828"/>
         <source>Ignored users</source>
         <translation>Ignoruojami vartotojai</translation>
     </message>
     <message>
-        <location line="-6340"/>
+        <location line="-6365"/>
         <source>ignore ignored block user mute person hide</source>
         <translation>ignoruoti ignoruojamas blokuoti vartotojas nutildyti asmenį slėpti</translation>
     </message>
@@ -34139,20 +34259,20 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+5"/>
         <location line="+1102"/>
         <location line="+977"/>
-        <location line="+8375"/>
-        <location line="+535"/>
+        <location line="+8493"/>
+        <location line="+552"/>
         <source>Sessions</source>
         <translation>Seansai</translation>
     </message>
     <message>
-        <location line="-11085"/>
+        <location line="-11220"/>
         <location line="+1910"/>
-        <location line="+4883"/>
+        <location line="+4929"/>
         <source>Automatically load previews in unencrypted rooms</source>
         <translation>Automatiškai įkelti peržiūras nešifruotuose kambariuose</translation>
     </message>
     <message>
-        <location line="-6792"/>
+        <location line="-6838"/>
         <source>link preview privacy</source>
         <translation>nuorodos peržiūros privatumas</translation>
     </message>
@@ -34165,12 +34285,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-7"/>
-        <location line="+6791"/>
+        <location line="+6835"/>
         <source>Load previews in encrypted rooms</source>
         <translation>Įkelti peržiūras šifruotuose kambariuose</translation>
     </message>
     <message>
-        <location line="-6790"/>
+        <location line="-6834"/>
         <source>link preview encrypted</source>
         <translation>nuorodos peržiūra užšifruota</translation>
     </message>
@@ -34184,12 +34304,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6911"/>
+        <location line="+6977"/>
         <source>GIF safe search</source>
         <translation>GIF saugi paieška</translation>
     </message>
     <message>
-        <location line="-6910"/>
+        <location line="-6976"/>
         <source>gif safe search rating</source>
         <translation>gif saugios paieškos įvertinimas</translation>
     </message>
@@ -34202,36 +34322,36 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-6"/>
-        <location line="+6940"/>
+        <location line="+7006"/>
         <location line="+15"/>
         <source>Preferred GIF provider</source>
         <translation>Pageidaujamas GIF teikėjas</translation>
     </message>
     <message>
-        <location line="-6954"/>
+        <location line="-7020"/>
         <source>gif provider giphy klipy</source>
         <translation>gif teikėjas giphy klipy</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6990"/>
+        <location line="+7057"/>
         <location line="+3"/>
         <source>Store recently used GIFs</source>
         <translation>Saugokite neseniai naudotus GIF</translation>
     </message>
     <message>
-        <location line="-6992"/>
+        <location line="-7059"/>
         <source>gif recents store</source>
         <translation>gif naujausi saugykla</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10154"/>
+        <location line="+10272"/>
         <source>Security status</source>
         <translation>Saugumo būsena</translation>
     </message>
     <message>
-        <location line="-10153"/>
+        <location line="-10271"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>e2ee šifravimo būsenos kryžminio pasirašymo atsarginė kopija</translation>
     </message>
@@ -34239,18 +34359,19 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+1"/>
         <location line="+1141"/>
         <location line="+972"/>
-        <location line="+3797"/>
+        <location line="+3823"/>
         <source>Privacy &amp; security</source>
         <translation>Privatumas ir saugumas</translation>
     </message>
     <message>
-        <location line="-5903"/>
-        <location line="+11570"/>
+        <location line="-5929"/>
+        <location line="+11060"/>
+        <location line="+651"/>
         <source>Recovery key or passphrase</source>
         <translation>Atkūrimo raktas arba slaptafrazė</translation>
     </message>
     <message>
-        <location line="-11569"/>
+        <location line="-11710"/>
         <source>recovery key passphrase backup restore</source>
         <translation>atkūrimo rakto slaptafrazės atsarginės kopijos atkūrimas</translation>
     </message>
@@ -34275,12 +34396,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+11748"/>
+        <location line="+11900"/>
         <source>Danger Zone</source>
         <translation>Pavojaus zona</translation>
     </message>
     <message>
-        <location line="-11747"/>
+        <location line="-11899"/>
         <source>reset danger local session</source>
         <translation>iš naujo nustatyti pavojus vietinis seansas</translation>
     </message>
@@ -34291,36 +34412,36 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11340"/>
+        <location line="+11475"/>
         <source>Current session</source>
         <translation>Dabartinis seansas</translation>
     </message>
     <message>
-        <location line="-11339"/>
+        <location line="-11474"/>
         <source>device id session status</source>
         <translation>įrenginio ID seanso būsena</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10483"/>
+        <location line="+10601"/>
         <source>Sign in another device</source>
         <translation>Prijungti kitą įrenginį</translation>
     </message>
     <message>
-        <location line="-10482"/>
+        <location line="-10600"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>qr kodas nuskaityti prijungti kitą įrenginį telefonas nuoroda msc4108 prisijungimas</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+6033"/>
-        <location line="+3738"/>
-        <location line="+1614"/>
+        <location line="+6058"/>
+        <location line="+3831"/>
+        <location line="+1638"/>
         <source>Verify this session</source>
         <translation>Patvirtinkite šį seansą</translation>
     </message>
     <message>
-        <location line="-11384"/>
+        <location line="-11526"/>
         <source>verify verification sas cross-signing</source>
         <translation>patikrinkite patikrinimą kaip kryžminį pasirašymą</translation>
     </message>
@@ -34349,12 +34470,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+1025"/>
         <location line="+1031"/>
-        <location line="+9691"/>
+        <location line="+9848"/>
         <source>Labs</source>
         <translation>Laboratorijos</translation>
     </message>
     <message>
-        <location line="-11755"/>
+        <location line="-11912"/>
         <source>Sync mode</source>
         <translation>Sinchronizavimo režimas</translation>
     </message>
@@ -34375,12 +34496,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+12083"/>
+        <location line="+12233"/>
         <source>Refresh current room</source>
         <translation>Atnaujinti esamą kambarį</translation>
     </message>
     <message>
-        <location line="-12082"/>
+        <location line="-12232"/>
         <source>refresh reload timeline</source>
         <translation>atnaujinti iš naujo įkėlimo laiko juostą</translation>
     </message>
@@ -34390,12 +34511,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+1005"/>
         <location line="+1035"/>
         <location line="+11"/>
-        <location line="+10050"/>
+        <location line="+10200"/>
         <source>About</source>
         <translation>Apie</translation>
     </message>
     <message>
-        <location line="-12102"/>
+        <location line="-12252"/>
         <source>about version license</source>
         <translation>apie versijos licenciją</translation>
     </message>
@@ -34434,37 +34555,37 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+48"/>
-        <location line="+7914"/>
+        <location line="+8007"/>
         <location line="+181"/>
-        <location line="+1950"/>
+        <location line="+1975"/>
         <source>Cancel</source>
         <translation>Atšaukti</translation>
     </message>
     <message>
-        <location line="-9783"/>
+        <location line="-9901"/>
         <source>Needs attention</source>
         <translation>Reikia dėmesio</translation>
     </message>
     <message>
         <location line="+76"/>
         <location line="+1028"/>
-        <location line="+5769"/>
+        <location line="+5862"/>
         <source>Sound &amp; video</source>
         <translation>Garsas ir vaizdas</translation>
     </message>
     <message>
-        <location line="-6498"/>
+        <location line="-6591"/>
         <source>Clear the search index?</source>
         <translation>Išvalyti paieškos indeksą?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+5089"/>
+        <location line="+5125"/>
         <source>Clear index</source>
         <translation>Išvalyti indeksą</translation>
     </message>
     <message>
-        <location line="-5079"/>
+        <location line="-5115"/>
         <source>Searching your history stops working until Lightning has indexed it again, which it does on its own. No messages are deleted — the index is only a copy Lightning built so it can search.</source>
         <translation>Istorijos paieška neveiks, kol „Lightning“ jos vėl neindeksuos, o tai ji padarys pati. Žinutės neištrinamos – indeksas tėra „Lightning“ sukurta kopija, kad galėtų ieškoti.</translation>
     </message>
@@ -34480,14 +34601,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+7263"/>
+        <location line="+7356"/>
         <location line="+382"/>
-        <location line="+956"/>
+        <location line="+981"/>
         <source>Clear</source>
         <translation>Aišku</translation>
     </message>
     <message>
-        <location line="-8591"/>
+        <location line="-8709"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation>Pašalinti visus teikėjo GIF, kuriuos išsaugojote šiame įrenginyje? GIF failai, kuriuos išsaugojote pokalbiuose, neturi įtakos. To negalima anuliuoti.</translation>
     </message>
@@ -34555,26 +34676,26 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+62"/>
-        <location line="+2223"/>
+        <location line="+2255"/>
         <source>Modern</source>
         <translation>Modernus</translation>
     </message>
     <message>
-        <location line="-2222"/>
-        <location line="+2223"/>
+        <location line="-2254"/>
+        <location line="+2255"/>
         <source>Bubbles</source>
         <translation>Burbulai</translation>
     </message>
     <message>
-        <location line="-2222"/>
-        <location line="+2223"/>
+        <location line="-2254"/>
+        <location line="+2255"/>
         <location line="+53"/>
-        <location line="+4050"/>
+        <location line="+4111"/>
         <source>Compact</source>
         <translation>Kompaktiškas</translation>
     </message>
     <message>
-        <location line="-6057"/>
+        <location line="-6150"/>
         <source>theme</source>
         <translation>tema</translation>
     </message>
@@ -34594,7 +34715,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Ieškoti %1</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+283"/>
         <source>Indigo Night</source>
         <translation>Indigo naktis</translation>
     </message>
@@ -34619,12 +34740,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Daugiau temų</translation>
     </message>
     <message>
-        <location line="-3220"/>
+        <location line="-3230"/>
         <source>Custom theme</source>
         <translation>Pasirinktinė tema</translation>
     </message>
     <message>
-        <location line="+3362"/>
+        <location line="+3376"/>
         <source>Build your own theme</source>
         <translation>Sukurkite savo temą</translation>
     </message>
@@ -34634,7 +34755,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Jūsų tema</translation>
     </message>
     <message numerus="yes">
-        <location line="+14"/>
+        <location line="+21"/>
         <source>%n colour(s) changed. %1 themes saved.</source>
         <comment>custom theme summary</comment>
         <translation>
@@ -34654,30 +34775,30 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="+5950"/>
+        <location line="+6022"/>
         <source>Edit</source>
         <translation>Redaguoti</translation>
     </message>
     <message>
-        <location line="-5777"/>
+        <location line="-5849"/>
         <source>When on, Lightning follows the system scheme: Moss Light in light mode, Indigo Night in dark mode.</source>
         <translation>Kai įjungta, „Lightning“ veikia pagal sistemos schemą: „Moss Light“ šviesiu režimu, „Indigo Night“ tamsiuoju režimu.</translation>
     </message>
     <message>
-        <location line="-2721"/>
-        <location line="+4096"/>
+        <location line="-2742"/>
+        <location line="+4128"/>
         <source>Conversation list</source>
         <translation>Pokalbių sąrašas</translation>
     </message>
     <message>
-        <location line="-2437"/>
-        <location line="+2448"/>
+        <location line="-2469"/>
+        <location line="+2480"/>
         <location line="+74"/>
         <source>Classic</source>
         <translation>Klasika</translation>
     </message>
     <message>
-        <location line="-5091"/>
+        <location line="-5123"/>
         <source>Change password</source>
         <translation>Keisti slaptažodį</translation>
     </message>
@@ -34688,24 +34809,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+85"/>
-        <location line="+4983"/>
+        <location line="+5015"/>
         <source>Spaces rail depth</source>
         <translation>Erdvių juostos gylis</translation>
     </message>
     <message>
-        <location line="-4982"/>
+        <location line="-5014"/>
         <source>spaces rail depth space bar sidebar nesting regions classic old style flat tint indent</source>
         <translation>erdvių juostos gylis erdvių juosta šoninė juosta įdėjimas sritys klasikinis senas stilius plokščias atspalvis įtrauka</translation>
     </message>
     <message>
         <location line="+421"/>
         <location line="+703"/>
-        <location line="+7691"/>
+        <location line="+7784"/>
         <source>Call sounds</source>
         <translation>Skambučių garsai</translation>
     </message>
     <message>
-        <location line="-8393"/>
+        <location line="-8486"/>
         <source>call sounds join leave mute deafen unmute screen share hand chime beep effects</source>
         <translation>skambučių garsai prisijungimas išėjimas nutildyti išjungti klausymą įjungti garsą ekrano bendrinimas ranka signalas pyptelėjimas efektai</translation>
     </message>
@@ -34717,40 +34838,40 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-3"/>
-        <location line="+8490"/>
+        <location line="+8583"/>
         <location line="+28"/>
         <source>Ringer volume</source>
         <translation>Skambėjimo garsumas</translation>
     </message>
     <message>
-        <location line="-8517"/>
+        <location line="-8610"/>
         <source>ringer ringtone ring volume incoming call loud</source>
         <translation>skambėjimas skambėjimo melodija skambėjimo garsumas gaunamas skambutis garsiai</translation>
     </message>
     <message>
         <location line="+202"/>
-        <location line="+6803"/>
+        <location line="+6847"/>
         <source>Show images and videos from links inline</source>
         <translation>Rodyti paveikslėlius ir vaizdo įrašus iš nuorodų tiesiogiai</translation>
     </message>
     <message>
-        <location line="-6802"/>
+        <location line="-6846"/>
         <source>link preview image video embed inline media player viewer</source>
         <translation>nuorodos peržiūra paveikslėlis vaizdo įrašas įterpimas tiesiogiai medijos grotuvas peržiūros programa</translation>
     </message>
     <message>
         <location line="+1845"/>
-        <location line="+2522"/>
+        <location line="+2554"/>
         <source>Regions</source>
         <translation>Sritys</translation>
     </message>
     <message>
-        <location line="-1942"/>
+        <location line="-1964"/>
         <source>%1 (in effect)</source>
         <translation>%1 (galioja)</translation>
     </message>
     <message>
-        <location line="+1870"/>
+        <location line="+1892"/>
         <source>One list, most recent first, with message previews.</source>
         <translation>Vienas sąrašas, naujausias pirmas, su žinučių peržiūromis.</translation>
     </message>
@@ -34770,7 +34891,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kanalų rodinyje kiekviena jūsų erdvė pateikiama kaip aplankas, o po juo – tos erdvės kambariai. Jokiai erdvei nepriskirti kambariai ir tiesioginiai pokalbiai lieka skiltyje „Kambariai“.</translation>
     </message>
     <message>
-        <location line="-1316"/>
+        <location line="-1327"/>
         <source>Message text size</source>
         <translation>Žinutės teksto dydis</translation>
     </message>
@@ -34846,13 +34967,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5602"/>
-        <location line="+463"/>
+        <location line="+5674"/>
+        <location line="+479"/>
         <source>Remove</source>
         <translation>Pašalinti</translation>
     </message>
     <message>
-        <location line="-6064"/>
+        <location line="-6152"/>
         <source>Remove this imported font</source>
         <translation>Pašalinkite šį importuotą šriftą</translation>
     </message>
@@ -34927,7 +35048,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Šriftai (*.ttf *.otf)</translation>
     </message>
     <message>
-        <location line="+849"/>
+        <location line="+860"/>
         <source>Show the Spaces rail (Ctrl+Shift+B)</source>
         <translation>Rodyti erdvių juostą (Ctrl+Shift+B)</translation>
     </message>
@@ -34962,8 +35083,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Sritys nuspalvina juostą už erdvės ir visko, kas joje yra. „Klasikinis“ – plokščia juosta iš ankstesnių versijų, kurioje įdėta erdvė tiesiog įtraukiama. Abu rodo tas pačias erdves.</translation>
     </message>
     <message>
-        <location line="-3900"/>
-        <location line="+4054"/>
+        <location line="-3932"/>
+        <location line="+4086"/>
         <source>System tray</source>
         <translation>Sistemos dėklas</translation>
     </message>
@@ -34973,13 +35094,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kai langas uždarytas, bėgkite dėkle</translation>
     </message>
     <message>
-        <location line="-4939"/>
-        <location line="+4969"/>
+        <location line="-4971"/>
+        <location line="+5001"/>
         <source>Start in the tray</source>
         <translation>Pradėkite nuo dėklo</translation>
     </message>
     <message>
-        <location line="-5213"/>
+        <location line="-5245"/>
         <source>Chat background</source>
         <translation>Pokalbio fonas</translation>
     </message>
@@ -35000,12 +35121,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+85"/>
-        <location line="+7520"/>
+        <location line="+7604"/>
         <source>Always ask where to save files</source>
         <translation>Visada klausti, kur įrašyti failus</translation>
     </message>
     <message>
-        <location line="-7519"/>
+        <location line="-7603"/>
         <source>download downloads save folder location directory ask where file</source>
         <translation>atsisiuntimas atsisiuntimai įrašyti aplankas vieta katalogas klausti kur failas</translation>
     </message>
@@ -35017,24 +35138,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+156"/>
-        <location line="+7933"/>
-        <location line="+3894"/>
+        <location line="+8026"/>
+        <location line="+3958"/>
         <source>Microphone noise suppression</source>
         <translation>Mikrofono triukšmo slopinimas</translation>
     </message>
     <message>
-        <location line="-11826"/>
+        <location line="-11983"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>triukšmo slopinimas panaikinimas mikrofonas fonas webrtc rnnoise deepfilternet triukšmo šalinimas</translation>
     </message>
     <message>
-        <location line="+4458"/>
+        <location line="+4490"/>
         <source>Click the tray icon to bring the window back. Ctrl+Q quits.</source>
         <translation>Spustelėkite dėklo piktogramą, kad grąžintumėte langą. Ctrl+Q išjungiamas.</translation>
     </message>
     <message>
-        <location line="-4088"/>
-        <location line="+4142"/>
+        <location line="-4120"/>
+        <location line="+4174"/>
         <source>Timeline</source>
         <translation>Laiko juosta</translation>
     </message>
@@ -35059,7 +35180,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Rodyti profilio pakeitimus laiko juostose</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+32"/>
         <source>Show attachments and link previews as one line with an arrow that expands them</source>
         <translation>Rodyti priedus ir nuorodų peržiūras kaip vieną eilutę su rodykle, kuri jas išskleidžia</translation>
     </message>
@@ -35069,7 +35190,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Paveikslėliai, GIF, lipdukai, vaizdo įrašai, garso įrašai, balso žinutės, failai ir įkeltos nuorodų peržiūros tampa viena eilute, nurodančia, kas tai yra. Spustelėkite rodyklę arba sufokusuokite eilutę ir paspauskite Enter, kad parodytumėte vieną. Atsakymų citatos, gijų kortelės, apklausos ir bendrinamos vietos nepaveikiamos. Sutrauktas priedas neatsisiunčiamas, kol jo neišskleisite.</translation>
     </message>
     <message>
-        <location line="+172"/>
+        <location line="+171"/>
         <source>Standard</source>
         <translation>Standartinis</translation>
     </message>
@@ -35094,9 +35215,9 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kiek vienas fizinis pelės ratuko įpjova perkelia laiko juostą. Nepriklausomai nuo šio nustatymo, jutiklinė dalis ir tikslus slinkimas išlieka smulkūs.</translation>
     </message>
     <message>
-        <location line="-4650"/>
+        <location line="-4680"/>
         <location line="+242"/>
-        <location line="+3048"/>
+        <location line="+3069"/>
         <source>Application icon</source>
         <translation>Programos piktograma</translation>
     </message>
@@ -35112,12 +35233,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+39"/>
-        <location line="+5926"/>
+        <location line="+6014"/>
         <source>Choose image…</source>
         <translation>Pasirinkite vaizdą…</translation>
     </message>
     <message>
-        <location line="-5919"/>
+        <location line="-6007"/>
         <source>Reset to Lightning default</source>
         <translation>Iš naujo nustatyti „Lightning“ numatytuosius nustatymus</translation>
     </message>
@@ -35137,7 +35258,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Visi failai (*)</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+66"/>
         <source>Interface language</source>
         <translation>Sąsajos kalba</translation>
     </message>
@@ -35152,13 +35273,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Sekite darbalaukį: %1.</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-43"/>
         <source>The interface changes immediately. A few strings already on screen update when you next open their panel.</source>
         <translation>Sąsaja pasikeičia iš karto. Kai kitą kartą atidarysite jų skydelį, atnaujinamos kelios ekrane jau esančios eilutės.</translation>
     </message>
     <message>
-        <location line="-3181"/>
-        <location line="+3353"/>
+        <location line="-3167"/>
+        <location line="+3385"/>
         <source>Motion and time</source>
         <translation>Judesys ir laikas</translation>
     </message>
@@ -35218,8 +35339,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Šoninės plokštės plotis: %1 px</translation>
     </message>
     <message>
-        <location line="-4028"/>
-        <location line="+4551"/>
+        <location line="-4060"/>
+        <location line="+4581"/>
         <source>Message box</source>
         <translation>Žinučių dėžutė</translation>
     </message>
@@ -35234,7 +35355,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Įveskite siuntimus; Shift + Enter pradeda naują eilutę.</translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+149"/>
         <source>Windows spell checker</source>
         <translation>„Windows“ rašybos tikrintuvas</translation>
     </message>
@@ -35289,7 +35410,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Vienas įvykis vietoje dviejų. Klientai, kurie nesupranta antraščių, priedą rodo be teksto.</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+40"/>
         <source>Turn off what you do not use. Attach stays: in a narrow window it is where the other actions move to.</source>
         <translation>Išjunkite tai, ko nenaudojate. „Prisegti“ lieka: siaurame lange į jį perkeliami kiti veiksmai.</translation>
     </message>
@@ -35329,14 +35450,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kai kurie spartieji klavišai turi bendrą raktą. Qt nepaleidžia nė vieno iš dviejų sparčiųjų klavišų toje pačioje kombinacijoje, todėl abu veiksmai šiuo metu nieko nedaro. Pakeiskite vieną iš kiekvienos poros arba nustatykite viską iš naujo.</translation>
     </message>
     <message>
-        <location line="-5322"/>
-        <location line="+5461"/>
+        <location line="-5348"/>
+        <location line="+5492"/>
         <source>Device trust</source>
         <translation>Įrenginių pasitikėjimas</translation>
     </message>
     <message>
-        <location line="-5460"/>
-        <location line="+5644"/>
+        <location line="-5491"/>
+        <location line="+5669"/>
         <source>Reading and typing</source>
         <translation>Skaitymas ir rašymas</translation>
     </message>
@@ -35386,12 +35507,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Ignoruojant žmogaus žinutes ir kvietimus slepiasi kiekviename kambaryje. Sąrašas saugomas jūsų Matrix paskyroje ir taikomas visiems jūsų klientams.</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+204"/>
         <source>Message search index</source>
         <translation>Žinučių paieškos indeksas</translation>
     </message>
     <message numerus="yes">
-        <location line="+54"/>
+        <location line="+59"/>
         <source>%n message(s) indexed</source>
         <translation>
             <numerusform>%n žinutė suindeksuota</numerusform>
@@ -35400,22 +35521,22 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+196"/>
         <source>Link previews &amp; media</source>
         <translation>Nuorodų peržiūros ir medija</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+62"/>
         <source>A picture opens in Lightning&apos;s viewer and a video plays here. A video, or a picture too large to preview, is downloaded from the link&apos;s site only when you press Play or open it.</source>
         <translation>Paveikslėlis atsidaro „Lightning“ peržiūros programoje, o vaizdo įrašas groja čia. Vaizdo įrašas arba per didelis peržiūrai paveikslėlis atsisiunčiamas iš nuorodos svetainės tik tada, kai paspaudžiate „Paleisti“ arba jį atidarote.</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-56"/>
         <source>Your homeserver loads the preview, so the linked site sees your server rather than you. If your server cannot — many have previews turned off — Lightning loads it directly instead, which may reveal your IP address and request timing to a site the sender chose. Asking your homeserver also tells it which link was previewed, which in an encrypted room it would not otherwise know. No JavaScript is executed. Both switches are off by default; leave them off and use the “Show” button on each message&apos;s link card to decide one at a time.</source>
         <translation>Jūsų namų serveris įkelia peržiūrą, todėl susieta svetainė mato jūsų serverį, o ne jus. Jei serveris negali to padaryti — daugelyje serverių peržiūros išjungtos — Lightning įkelia ją tiesiogiai. Tuomet siuntėjo pasirinkta svetainė gali sužinoti jūsų IP adresą ir užklausos laiką. Kreipiantis į namų serverį, jis taip pat sužino, kurios nuorodos peržiūra buvo prašoma; šifruotame kambaryje kitaip jis to nežinotų. JavaScript nevykdomas. Abu jungikliai pagal numatytuosius nustatymus išjungti; palikite juos išjungtus ir kiekvienos žinutės nuorodos kortelėje naudokite mygtuką „Rodyti“, kad spręstumėte po vieną.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+102"/>
         <source>Up to %1 MB</source>
         <translation>Iki %1 MB</translation>
     </message>
@@ -35431,7 +35552,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>MB</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+65"/>
         <source>GIF safe search rating</source>
         <translation>GIF saugios paieškos įvertinimas</translation>
     </message>
@@ -35456,7 +35577,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>R - viskas</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+67"/>
         <source>GIPHY: %1 · KLIPY: %2</source>
         <translation>GIPHY: %1 · KLIPY: %2</translation>
     </message>
@@ -35473,12 +35594,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>nėra API rakto</translation>
     </message>
     <message>
-        <location line="-47"/>
+        <location line="-48"/>
         <source>GIF searches are sent directly to the selected provider. Saved and recent GIFs are stored locally on this device and are not synchronized; search terms are not saved.</source>
         <translation>GIF paieškos siunčiamos tiesiogiai pasirinktam teikėjui. Išsaugoti ir naujausi GIF failai saugomi šiame įrenginyje ir nėra sinchronizuojami; paieškos terminai neišsaugomi.</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Clear recent GIFs</source>
         <translation>Išvalyti naujausius GIF</translation>
     </message>
@@ -35503,17 +35624,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Išvalykite visus pokalbiuose išsaugotus vaizdus</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
         <source>Hidden images</source>
         <translation>Paslėpti vaizdai</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>You have not hidden any images. Hiding one affects only what you see, and nothing is sent.</source>
-        <translation>Jūs nepaslėpėte jokių vaizdų. Slėpimas paveikia tik tai, ką matote, ir nieko nesiunčiama.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+21"/>
         <source>1 image is hidden on this device for this account.</source>
         <translation>Šiame įrenginyje šioje paskyroje paslėptas 1 vaizdas.</translation>
     </message>
@@ -35528,7 +35644,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Rodyti visus paslėptus vaizdus</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+77"/>
         <source>Kept on this device, including media from encrypted rooms.</source>
         <translation>Laikoma šiame įrenginyje, įskaitant šifruotų kambarių mediją.</translation>
     </message>
@@ -35558,12 +35674,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Šiame seanse nelaikoma: nepavyko atidaryti šio įrenginio medijos saugyklos.</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="-86"/>
         <source>Pictures, videos and files you open are kept in this account&apos;s folder, so they open again without downloading: up to about 2 GB, for 60 days after you last open them, and removed when you sign out. They are kept encrypted, and the key is kept in your system keyring. Media you open in encrypted rooms is kept only then; on macOS, in a portable install and on a desktop with no system keyring the key is kept on this disk instead, and media you open in encrypted rooms is not kept. While the keyring is locked, and in an account&apos;s first session, nothing is kept. Files over 100 MB from unencrypted rooms are kept unencrypted; files over 100 MB from encrypted rooms are downloaded again each session. Attachments you send, from any room, are kept the same way until they are uploaded and then for up to 60 days, whatever this setting says. Turning it off stops keeping media you open; Clear removes what is already kept.</source>
         <translation>Paveikslėliai, vaizdo įrašai ir failai, kuriuos atidarote, laikomi šios paskyros aplanke, todėl atsidaro iš naujo be atsisiuntimo: iki maždaug 2 GB, 60 dienų po paskutinio atidarymo, ir pašalinami jums atsijungus. Jie laikomi užšifruoti, o raktas laikomas jūsų sistemos raktų saugykloje. Šifruotuose kambariuose atidaryta medija laikoma tik tada; sistemoje „macOS“, nešiojamoje įdiegtyje ir darbalaukyje be sistemos raktų saugyklos raktas laikomas šiame diske, o šifruotuose kambariuose atidaryta medija nelaikoma. Kol raktų saugykla užrakinta ir pirmajame paskyros seanse, nelaikoma nieko. Didesni nei 100 MB failai iš nešifruotų kambarių laikomi nešifruoti; didesni nei 100 MB failai iš šifruotų kambarių atsisiunčiami iš naujo kiekviename seanse. Jūsų siunčiami priedai, iš bet kurio kambario, laikomi taip pat, kol bus įkelti, o paskui iki 60 dienų, kad ir koks būtų šis nustatymas. Išjungus nustoja būti laikoma jūsų atidaroma medija; „Išvalyti“ pašalina jau laikomą.</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+233"/>
         <source>Downloads</source>
         <translation>Atsisiuntimai</translation>
     </message>
@@ -35574,12 +35690,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+618"/>
+        <location line="+627"/>
         <source>Change…</source>
         <translation>Keisti…</translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-616"/>
         <source>Use the Downloads folder</source>
         <translation>Naudoti aplanką „Atsisiuntimai“</translation>
     </message>
@@ -35622,16 +35738,16 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kaip kituose kambariuose</translation>
     </message>
     <message>
-        <location line="-3840"/>
-        <location line="+1321"/>
-        <location line="+2549"/>
-        <location line="+286"/>
-        <location line="+1859"/>
+        <location line="-3892"/>
+        <location line="+1319"/>
+        <location line="+2603"/>
+        <location line="+299"/>
+        <location line="+1880"/>
         <source>Off</source>
         <translation>Išjungta</translation>
     </message>
     <message>
-        <location line="-2144"/>
+        <location line="-2178"/>
         <source>Mentions and direct messages</source>
         <translation>Paminėjimai ir tiesioginiai pokalbiai</translation>
     </message>
@@ -35646,54 +35762,54 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Garsas grojamas tik tada, kai rodomas pranešimas, todėl nutildyti ir aktyvūs kambariai tyli. Plyšiai sujungiami į vieną įspėjimą.</translation>
     </message>
     <message>
-        <location line="+4320"/>
+        <location line="+4393"/>
         <source>Filters background noise out of your microphone in calls. One method runs at a time, and a change applies to a call in progress.</source>
         <translation>Filtruoja foninį triukšmą iš jūsų mikrofono skambučiuose. Vienu metu veikia vienas metodas, o pakeitimas taikomas ir vykstančiam skambučiui.</translation>
     </message>
     <message>
-        <location line="-12110"/>
-        <location line="+7900"/>
+        <location line="-12267"/>
+        <location line="+7984"/>
         <source>Ring for incoming voice calls</source>
         <translation>Skambėti įeinantiems balso skambučiams</translation>
     </message>
     <message>
-        <location line="-8135"/>
+        <location line="-8219"/>
         <location line="+2458"/>
-        <location line="+2414"/>
+        <location line="+2446"/>
         <source>Keep the room list still while I use it</source>
         <translation>Laikyti kambarių sąrašą nejudantį, kol juo naudojuosi</translation>
     </message>
     <message>
-        <location line="-4871"/>
+        <location line="-4903"/>
         <source>room list order sort reorder jump move still hold freeze stable recent activity conversation list sidebar channels new message</source>
         <translation>kambarių sąrašo tvarka rikiuoti pertvarkyti šokinėja judėti nejudantis laikyti sustabdyti stabilus naujausia veikla pokalbių sąrašas šoninė juosta kanalai nauja žinutė</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4978"/>
+        <location line="+5010"/>
         <source>Keep running in the tray</source>
         <translation>Palikti veikti dėkle</translation>
     </message>
     <message>
-        <location line="-4925"/>
+        <location line="-4957"/>
         <location line="+2448"/>
-        <location line="+3376"/>
+        <location line="+3402"/>
         <source>Convert :shortcode: to emoji</source>
         <translation>Konvertuoti :trumpąjį_kodą: į jaustuką</translation>
     </message>
     <message>
-        <location line="-5823"/>
+        <location line="-5849"/>
         <source>emoji shortcode colon convert autoconvert auto-convert thumbsup smiley slack discord</source>
         <translation>jaustukas trumpasis kodas dvitaškis konvertuoti automatiškai nykštys šypsenėlė slack discord</translation>
     </message>
     <message>
         <location line="+273"/>
-        <location line="+7266"/>
+        <location line="+7380"/>
         <source>Keep downloaded media on this device</source>
         <translation>Laikyti atsisiųstą mediją šiame įrenginyje</translation>
     </message>
     <message>
-        <location line="-7265"/>
+        <location line="-7379"/>
         <source>media cache video image picture file download offline storage disk keep clear</source>
         <translation>medijos talpykla vaizdo įrašas paveikslėlis nuotrauka failas atsisiuntimas neprisijungus saugykla diskas laikyti išvalyti</translation>
     </message>
@@ -35714,12 +35830,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Privatumas ir saugumas · Žinučių paieškos indeksas</translation>
     </message>
     <message>
-        <location line="+5488"/>
+        <location line="+5514"/>
         <source>Typing a shortcode like &quot;:thumbsup:&quot; turns it into the emoji as soon as it is complete. Custom pack shortcodes are unaffected.</source>
         <translation>Surinkus trumpąjį kodą, pvz., „:thumbsup:“, jis iškart paverčiamas jaustuku, kai tik būna baigtas. Pasirinktinių rinkinių trumpieji kodai nepaveikiami.</translation>
     </message>
     <message>
-        <location line="+1176"/>
+        <location line="+1196"/>
         <source>%1 of %2 rooms</source>
         <translation>%1 iš %2 kambarių</translation>
     </message>
@@ -35811,12 +35927,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Stabdyti</translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+472"/>
         <source>Media kept on this device</source>
         <translation>Šiame įrenginyje laikoma medija</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+119"/>
         <source>Clear kept media</source>
         <translation>Išvalyti laikomą mediją</translation>
     </message>
@@ -35826,7 +35942,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Nieko neišvalyta: nėra prisijungusios paskyros.</translation>
     </message>
     <message>
-        <location line="+232"/>
+        <location line="+243"/>
         <source>Sender and message is the default: a notification carries the message text. Sender only shows who wrote and never what they wrote, and Private withholds the sender and the room as well. Encrypted messages that cannot be decrypted always show a generic notification. Notifications are suppressed while the room is open, focused, and at the latest message.</source>
         <translation>Numatytasis yra „Siuntėjas ir žinutė“: pranešime rodomas žinutės tekstas. „Tik siuntėjas“ rodo, kas rašė, bet niekada – ką parašė, o „Privatu“ nerodo nei siuntėjo, nei kambario. Šifruotų žinučių, kurių nepavyksta iššifruoti, pranešimas visada bendras. Pranešimai nerodomi, kol kambarys atidarytas, fokusuotas ir ties naujausia žinute.</translation>
     </message>
@@ -35836,8 +35952,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Pranešimo garso stilius</translation>
     </message>
     <message>
-        <location line="-3632"/>
-        <location line="+3655"/>
+        <location line="-3684"/>
+        <location line="+3707"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -35878,7 +35994,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kiekvieno kambario pranešimų režimai (nustatomi kambario informacijoje) taikomi tik šiam įrenginiui – tai nėra serverio siunčiamųjų pranešimų taisyklės. </translation>
     </message>
     <message>
-        <location line="+551"/>
+        <location line="+560"/>
         <source>Media playback</source>
         <translation>Medijos atkūrimas</translation>
     </message>
@@ -35922,14 +36038,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Skambučių garsų garsumas</translation>
     </message>
     <message>
-        <location line="-604"/>
-        <location line="+589"/>
+        <location line="-613"/>
+        <location line="+598"/>
         <location line="+40"/>
         <source>Test</source>
         <translation>Išbandyti</translation>
     </message>
     <message>
-        <location line="-8960"/>
+        <location line="-9053"/>
         <source>chat background wallpaper picture image photo backdrop room conversation own set custom others shared hide</source>
         <translation>pokalbio fonas ekrano užsklanda paveikslėlis vaizdas nuotrauka fonas kambarys pokalbis savas nustatyti pasirinktinis kiti bendrinami slėpti</translation>
     </message>
@@ -35997,12 +36113,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+42"/>
-        <location line="+6749"/>
+        <location line="+6795"/>
         <source>Index encrypted rooms</source>
         <translation>Indeksuoti šifruotus kambarius</translation>
     </message>
     <message>
-        <location line="-4613"/>
+        <location line="-4659"/>
         <source>background</source>
         <translation>fonas</translation>
     </message>
@@ -36018,34 +36134,34 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-1663"/>
-        <location line="+2216"/>
+        <location line="+2226"/>
         <source>Custom colours and gradients</source>
         <translation>Pasirinktinės spalvos ir gradientai</translation>
     </message>
     <message>
-        <location line="-2214"/>
+        <location line="-2224"/>
         <source>Chat background and depth</source>
         <translation>Pokalbio fonas ir gylis</translation>
     </message>
     <message>
         <location line="+734"/>
         <location line="+1002"/>
-        <location line="+1773"/>
+        <location line="+1805"/>
         <source>Layout</source>
         <translation>Išdėstymas</translation>
     </message>
     <message>
-        <location line="-3507"/>
+        <location line="-3539"/>
         <source>Text and fonts</source>
         <translation>Tekstas ir šriftai</translation>
     </message>
     <message>
-        <location line="+2289"/>
+        <location line="+2299"/>
         <source>Pick a colour for any part of the window, or a gradient for its large areas, and watch a sample room repaint.</source>
         <translation>Pasirinkite bet kurios lango dalies spalvą arba didelių sričių gradientą ir stebėkite, kaip perpiešiamas pavyzdinis kambarys.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+40"/>
         <source>Gradients: %1</source>
         <translation>Gradientai: %1</translation>
     </message>
@@ -36075,24 +36191,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Naudoti šią temą</translation>
     </message>
     <message>
-        <location line="-3462"/>
-        <location line="+4765"/>
+        <location line="-3483"/>
+        <location line="+4797"/>
         <source>Message spacing</source>
         <translation>Tarpai tarp žinučių</translation>
     </message>
     <message>
-        <location line="-4764"/>
+        <location line="-4796"/>
         <source>message spacing density compact cozy roomy gap padding</source>
         <translation>tarpai tarp žinučių tankis kompaktiškas patogus erdvus tarpas atitraukimas</translation>
     </message>
     <message>
         <location line="+161"/>
-        <location line="+4188"/>
+        <location line="+4220"/>
         <source>Increase contrast</source>
         <translation>Padidinti kontrastą</translation>
     </message>
     <message>
-        <location line="-4187"/>
+        <location line="-4219"/>
         <source>high contrast accessibility borders text readable vision</source>
         <translation>didelis kontrastas prieinamumas kraštinės tekstas įskaitomas regėjimas</translation>
     </message>
@@ -36108,23 +36224,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-13"/>
-        <location line="+4187"/>
+        <location line="+4219"/>
         <source>Always underline links</source>
         <translation>Visada pabraukti nuorodas</translation>
     </message>
     <message>
-        <location line="-4186"/>
+        <location line="-4218"/>
         <source>underline links mentions accessibility colour blind</source>
         <translation>pabraukti nuorodos paminėjimai prieinamumas spalvų aklumas</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4200"/>
+        <location line="+4232"/>
         <source>Name colour readability</source>
         <translation>Vardų spalvų įskaitomumas</translation>
     </message>
     <message>
-        <location line="-4199"/>
+        <location line="-4231"/>
         <source>name color colour contrast sender readable strong weak off</source>
         <translation>vardo spalva kontrastas siuntėjas įskaitomas stiprus silpnas išjungta</translation>
     </message>
@@ -36141,12 +36257,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+391"/>
-        <location line="+6911"/>
+        <location line="+6959"/>
         <source>Photo details when sending</source>
         <translation>Nuotraukos informacija siunčiant</translation>
     </message>
     <message>
-        <location line="-6910"/>
+        <location line="-6958"/>
         <source>photo image exif gps location metadata strip remove privacy upload picture camera</source>
         <translation>nuotrauka paveikslėlis exif gps vietovė metaduomenys pašalinti privatumas įkelti kamera</translation>
     </message>
@@ -36162,12 +36278,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+83"/>
-        <location line="+11824"/>
+        <location line="+11981"/>
         <source>Game activity</source>
         <translation>Žaidimų veikla</translation>
     </message>
     <message>
-        <location line="-11823"/>
+        <location line="-11980"/>
         <source>playing game status steam presence activity</source>
         <translation>žaidžia žaidimas būsena steam buvimas veikla</translation>
     </message>
@@ -36273,12 +36389,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+12"/>
-        <location line="+3208"/>
+        <location line="+3240"/>
         <source>Accessibility</source>
         <translation>Prieinamumas</translation>
     </message>
     <message>
-        <location line="-3184"/>
+        <location line="-3216"/>
         <source>Previews</source>
         <translation>Peržiūros</translation>
     </message>
@@ -36325,12 +36441,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+11085"/>
+        <location line="+11226"/>
         <source>Recovery key</source>
         <translation>Atkūrimo raktas</translation>
     </message>
     <message>
-        <location line="-9734"/>
+        <location line="-9875"/>
         <location line="+1"/>
         <location line="+445"/>
         <source>Copy link to this setting</source>
@@ -36375,7 +36491,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="+2238"/>
+        <location line="+2270"/>
         <source>Nheko compact</source>
         <translation>Nheko kompaktiškas</translation>
     </message>
@@ -36435,8 +36551,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Tarpas tarp žinučių ir tarp siuntėjų</translation>
     </message>
     <message>
-        <location line="-3921"/>
-        <location line="+4186"/>
+        <location line="-3953"/>
+        <location line="+4218"/>
         <source>Show the Spaces rail</source>
         <translation>Rodyti erdvių juostą</translation>
     </message>
@@ -36496,8 +36612,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Siuntėjų vardai šviesinami arba tamsinami, kol tampa įskaitomi fone: „Stipru“ siekia 4,5:1, „Silpna“ – 3:1, o „Išjungta“ palieka spalvą tiksliai tokią, kokia pasirinkta.</translation>
     </message>
     <message>
-        <location line="-4054"/>
-        <location line="+6088"/>
+        <location line="-4086"/>
+        <location line="+6114"/>
         <source>Use call keys from any window</source>
         <translation>Naudoti skambučio klavišus iš bet kurio lango</translation>
     </message>
@@ -36512,32 +36628,22 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Keiskite klavišus savo darbalaukio nustatymuose</translation>
     </message>
     <message>
-        <location line="+372"/>
+        <location line="+371"/>
         <source>Private receipts still clear the unread badge on your own other devices; nobody else sees them. Receipts you have already sent cannot be taken back, and other people&apos;s receipts are still shown to you.</source>
         <translation>Privatūs patvirtinimai vis tiek nuvalo neskaitytų ženklelį kituose jūsų įrenginiuose; kiti jų nemato. Jau išsiųstų patvirtinimų atsiimti negalima, o kitų žmonių patvirtinimai jums vis dar rodomi.</translation>
     </message>
     <message>
-        <location line="+620"/>
-        <source>If your homeserver cannot build the preview, Lightning fetches the link itself and the site sees your IP address.</source>
-        <translation>Jei jūsų namų serveris negali sudaryti peržiūros, „Lightning“ pati paima nuorodą, o svetainė mato jūsų IP adresą.</translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="+652"/>
         <source>Asking for a preview tells your homeserver which link was in an encrypted message.</source>
         <translation>Prašant peržiūros jūsų namų serveriui pasakoma, kokia nuoroda buvo šifruotoje žinutėje.</translation>
     </message>
     <message>
-        <location line="+208"/>
-        <source>Only the words you search for go to the provider. Your Matrix ID, rooms and messages never do.</source>
-        <translation>Teikėjui siunčiami tik žodžiai, kurių ieškote. Jūsų Matrix ID, kambariai ir žinutės – niekada.</translation>
-    </message>
-    <message>
-        <location line="+503"/>
+        <location line="+751"/>
         <source>Lightning does not register for push, so its notifications arrive only while it is running, in the window or the tray.</source>
         <translation>„Lightning“ nesiregistruoja siuntiminiams pranešimams (push), todėl jos pranešimai ateina tik kol ji veikia – lange arba dėkle.</translation>
     </message>
     <message>
-        <location line="+524"/>
+        <location line="+533"/>
         <source>%1 · an experiment, set in Labs or from the call&apos;s microphone menu</source>
         <translation>%1 · eksperimentas, nustatomas skiltyje Laboratorijos arba skambučio mikrofono meniu</translation>
     </message>
@@ -36590,12 +36696,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-25"/>
-        <location line="+551"/>
+        <location line="+563"/>
         <source>Not set</source>
         <translation>Nenustatyta</translation>
     </message>
     <message>
-        <location line="-541"/>
+        <location line="-553"/>
         <source>Edit display name</source>
         <translation>Redaguoti rodomą pavadinimą</translation>
     </message>
@@ -36618,12 +36724,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-391"/>
         <location line="+391"/>
-        <location line="+161"/>
+        <location line="+173"/>
         <source>Save</source>
         <translation>Išsaugoti</translation>
     </message>
     <message>
-        <location line="-511"/>
+        <location line="-523"/>
         <source>Name colour</source>
         <translation>Vardo spalva</translation>
     </message>
@@ -36698,9 +36804,9 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Pasirinkite profilio nuotrauką</translation>
     </message>
     <message>
-        <location line="-9758"/>
+        <location line="-9851"/>
         <location line="+1157"/>
-        <location line="+8626"/>
+        <location line="+8719"/>
         <source>About you</source>
         <translation>Apie tave</translation>
     </message>
@@ -36725,7 +36831,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Jūsų namų serveris dar nepalaiko profilio aprašų.</translation>
     </message>
     <message>
-        <location line="+170"/>
+        <location line="+182"/>
         <source>Open Privacy &amp; security</source>
         <translation>Atidarykite Privatumas ir sauga</translation>
     </message>
@@ -36740,7 +36846,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Profilio reklamjuostė</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+85"/>
         <source>No banner</source>
         <translation>Nėra banerio</translation>
     </message>
@@ -36760,17 +36866,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Reklamjuostės išsaugoti nepavyko (%1).</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Your homeserver does not support profile banners yet. They need extended profile fields (MSC4133), which most servers have not enabled. Nothing is wrong with your image.</source>
-        <translation>Jūsų namų serveris dar nepalaiko profilio reklamjuosčių. Joms reikia išplėstinių profilio laukų (MSC4133), kurių dauguma serverių neįjungė. Jūsų paveikslėlis tvarkingas.</translation>
-    </message>
-    <message>
-        <location line="-135"/>
+        <location line="-127"/>
         <source>A wide image shown behind your profile card, about 3:1. It is part of your public profile, so anyone who can see your account can see it. Saved under both the standard and the Commet field names, so clients that already show banners will show yours.</source>
         <translation>Platus vaizdas, rodomas už jūsų profilio kortelės, maždaug 3:1. Tai yra jūsų viešojo profilio dalis, todėl ją gali matyti visi, kurie gali matyti jūsų paskyrą. Išsaugotas ir standartiniu, ir Commet laukų pavadinimais, todėl klientai, kurie jau rodo reklamjuostes, parodys jūsų.</translation>
     </message>
     <message>
-        <location line="+144"/>
+        <location line="+145"/>
         <source>Choose a banner image</source>
         <translation>Pasirinkite reklamjuostės vaizdą</translation>
     </message>
@@ -36785,7 +36886,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Paleidimas</translation>
     </message>
     <message>
-        <location line="+526"/>
+        <location line="+538"/>
         <source>Secret backend: %1</source>
         <translation>Slaptųjų duomenų posistemė: %1</translation>
     </message>
@@ -36811,12 +36912,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+21"/>
-        <location line="+882"/>
+        <location line="+899"/>
         <source>Refresh</source>
         <translation>Atnaujinti</translation>
     </message>
     <message>
-        <location line="-820"/>
+        <location line="-837"/>
         <source>Request keys again</source>
         <translation>Dar kartą paprašykite raktų</translation>
     </message>
@@ -36832,19 +36933,19 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1178"/>
+        <location line="+1202"/>
         <source>Use recovery key instead</source>
         <translation>Vietoj to naudoti atkūrimo raktą</translation>
     </message>
     <message>
-        <location line="-1167"/>
-        <location line="+695"/>
-        <location line="+499"/>
+        <location line="-1191"/>
+        <location line="+712"/>
+        <location line="+506"/>
         <source>Use recovery key</source>
         <translation>Naudoti atkūrimo raktą</translation>
     </message>
     <message>
-        <location line="-1182"/>
+        <location line="-1206"/>
         <source>Yes</source>
         <translation>Taip</translation>
     </message>
@@ -36854,14 +36955,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Nr</translation>
     </message>
     <message>
-        <location line="-10045"/>
+        <location line="-10163"/>
         <location line="+16"/>
-        <location line="+10029"/>
+        <location line="+10147"/>
         <source>Unknown</source>
         <translation>Nežinoma</translation>
     </message>
     <message>
-        <location line="-11036"/>
+        <location line="-11154"/>
         <source>Network and proxy</source>
         <translation>Tinklas ir tarpinis serveris</translation>
     </message>
@@ -36872,69 +36973,69 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+38"/>
-        <location line="+4827"/>
+        <location line="+4859"/>
         <source>Thread style</source>
         <translation>Gijų stilius</translation>
     </message>
     <message>
-        <location line="-4826"/>
+        <location line="-4858"/>
         <source>thread threads style panel inline nheko element interleaved</source>
         <translation>gija gijos stilius skydelis laiko juosta nheko element thread</translation>
     </message>
     <message>
         <location line="+56"/>
-        <location line="+3734"/>
+        <location line="+3755"/>
         <location line="+36"/>
         <source>Text rendering</source>
         <translation>Teksto atvaizdavimas</translation>
     </message>
     <message>
-        <location line="-3769"/>
+        <location line="-3790"/>
         <source>text rendering anti-aliasing antialiasing aliasing smooth hinting font native blurry fuzzy sharp subpixel fontconfig</source>
         <translation>teksto atvaizdavimas glotninimas suglotninimas lyginimas šriftas hintingas natyvus suliejęs neryškus ryškus subpikselis fontconfig anti-aliasing antialiasing</translation>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+5480"/>
+        <location line="+5510"/>
         <source>When returning to a conversation</source>
         <translation>Grįžtant į pokalbį</translation>
     </message>
     <message>
-        <location line="-5479"/>
+        <location line="-5509"/>
         <source>return reopen room position latest selected message reading restore remember scroll</source>
         <translation>grįžti atidaryti kambarys vieta naujausios pažymėta žinutė skaitymas atkurti prisiminti slinkti</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5520"/>
+        <location line="+5550"/>
         <source>Show the message selection outline when returning</source>
         <translation>Grįžtant rodyti žinutės pažymėjimo rėmelį</translation>
     </message>
     <message>
-        <location line="-5519"/>
+        <location line="-5549"/>
         <source>selection outline highlight return reopen keyboard</source>
         <translation>pažymėjimas rėmelis paryškinimas grįžti atidaryti klaviatūra</translation>
     </message>
     <message>
         <location line="+78"/>
-        <location line="+4365"/>
+        <location line="+4397"/>
         <location line="+19"/>
         <source>Animated images</source>
         <translation>Animuoti vaizdai</translation>
     </message>
     <message>
-        <location line="-4383"/>
+        <location line="-4415"/>
         <source>gif gifs autoplay animated animation avatar avatars banner sticker stickers emoji webp background play hover pause stop focus cpu battery resources</source>
         <translation>gif gifai automatinis atkūrimas animuotas animacija avataras avatarai reklamjuostė lipdukas lipdukai jaustukas webp fonas atkurti užvedus pristabdyti sustabdyti fokusas procesorius baterija ištekliai</translation>
     </message>
     <message>
         <location line="+68"/>
-        <location line="+4837"/>
+        <location line="+4869"/>
         <source>Show bridge badges in the room list</source>
         <translation>Rodyti tilto ženklelius kambarių sąraše</translation>
     </message>
     <message>
-        <location line="-4836"/>
+        <location line="-4868"/>
         <source>bridge network badge chip tag whatsapp rcs sms telegram room list hide</source>
         <translation>tiltas tinklas ženklelis žyma whatsapp rcs sms telegram kambarių sąrašas slėpti</translation>
     </message>
@@ -36960,34 +37061,34 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+67"/>
-        <location line="+5573"/>
+        <location line="+5600"/>
         <source>Also check</source>
         <translation>Taip pat tikrinti</translation>
     </message>
     <message>
-        <location line="-5572"/>
+        <location line="-5599"/>
         <source>spell spelling languages several multiple second extra dictionary bilingual</source>
         <translation>rašyba rašybos tikrinimas kalbos kelios keletas antra papildoma žodynas dvikalbis</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5692"/>
+        <location line="+5719"/>
         <source>Correct obvious typos as you type</source>
         <translation>Taisyti akivaizdžias klaidas rašant</translation>
     </message>
     <message>
-        <location line="-5691"/>
+        <location line="-5718"/>
         <source>autocorrect auto correct autocorrection typo fix replace capital</source>
         <translation>automatinis taisymas savitaisa klaida taisyti keisti didžioji raidė</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5704"/>
+        <location line="+5731"/>
         <source>Personal dictionary</source>
         <translation>Asmeninis žodynas</translation>
     </message>
     <message>
-        <location line="-5703"/>
+        <location line="-5730"/>
         <source>spell spelling dictionary personal words added learned remove</source>
         <translation>rašyba žodynas asmeninis žodžiai pridėta išmokta šalinti</translation>
     </message>
@@ -37121,13 +37222,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+13"/>
-        <location line="+6829"/>
+        <location line="+6873"/>
         <location line="+3"/>
         <source>Preload videos and audio</source>
         <translation>Iš anksto įkelti vaizdo ir garso įrašus</translation>
     </message>
     <message>
-        <location line="-6831"/>
+        <location line="-6875"/>
         <source>video audio voice preload prefetch download size megabytes data disk instant play</source>
         <translation>vaizdo garso balso įkelti iš anksto parsisiųsti dydis megabaitai duomenys diskas iškart atkurti</translation>
     </message>
@@ -37143,12 +37244,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+43"/>
-        <location line="+11830"/>
+        <location line="+11987"/>
         <source>Music activity</source>
         <translation>Muzikos veikla</translation>
     </message>
     <message>
-        <location line="-11829"/>
+        <location line="-11986"/>
         <source>listening music spotify song status presence activity</source>
         <translation>klausoma muzika spotify daina būsena buvimas veikla</translation>
     </message>
@@ -37183,7 +37284,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Poskyriai paslėpti</translation>
     </message>
     <message>
-        <location line="+3094"/>
+        <location line="+3126"/>
         <source>Thread panel</source>
         <translation>Gijų skydelis</translation>
     </message>
@@ -37193,7 +37294,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Laiko juostoje</translation>
     </message>
     <message>
-        <location line="-1022"/>
+        <location line="-1033"/>
         <source>Smooth (default)</source>
         <translation>Glotnus (numatytasis)</translation>
     </message>
@@ -37208,7 +37309,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Natyvus režimas perduoda tekstą jūsų sistemos šriftų atvaizdavimo priemonei, todėl laikosi jos hintingo ir glotninimo nustatymų. Įsigalioja kitą kartą paleidus Lightning.</translation>
     </message>
     <message>
-        <location line="+1415"/>
+        <location line="+1426"/>
         <source>Notifications need the menu bar icon</source>
         <translation>Pranešimams reikia meniu juostos piktogramos</translation>
     </message>
@@ -37223,7 +37324,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Užvėrus langą jis visada paslepiamas, o Lightning toliau veikia. Spustelėkite meniu juostos piktogramą, kad langas sugrįžtų. Cmd+Q išjungia programą.</translation>
     </message>
     <message>
-        <location line="+368"/>
+        <location line="+366"/>
         <source>Previous position</source>
         <translation>Ankstesnė vieta</translation>
     </message>
@@ -37253,12 +37354,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Apibrėžti paskutinę pažymėtą žinutę neperkeliant klaviatūros fokuso</translation>
     </message>
     <message>
-        <location line="-1059"/>
+        <location line="-1057"/>
         <source>Whether GIFs, stickers and animated avatars play on their own, only under the pointer, or not at all</source>
         <translation>Ar GIF, lipdukai ir animuoti avatarai atkuriami patys, tik po žymekliu, ar visai neatkuriami</translation>
     </message>
     <message>
-        <location line="-4572"/>
+        <location line="-4604"/>
         <location line="+5"/>
         <location line="+4"/>
         <location line="+6"/>
@@ -37272,12 +37373,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-8"/>
         <location line="+2612"/>
-        <location line="+2222"/>
+        <location line="+2254"/>
         <source>Collapse the thread&apos;s first message</source>
         <translation>Sutraukti pirmąją gijos žinutę</translation>
     </message>
     <message>
-        <location line="-4833"/>
+        <location line="-4865"/>
         <source>thread threads root first message original header card collapse collapsed compact one line expand</source>
         <translation>gija gijos šaknis pirmoji žinutė originali antraštė kortelė sutraukti sutraukta kompaktiška viena eilutė išskleisti</translation>
     </message>
@@ -37317,24 +37418,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-12"/>
-        <location line="+5323"/>
+        <location line="+5353"/>
         <source>Message actions on hover</source>
         <translation>Žinučių veiksmai užvedus pelę</translation>
     </message>
     <message>
-        <location line="-5322"/>
+        <location line="-5352"/>
         <source>message actions hover bar toolbar react reply thread popup hide declutter irc</source>
         <translation>žinučių veiksmai užvedimas juosta įrankių juosta reaguoti atsakyti gija iššokantis slėpti tvarka irc</translation>
     </message>
     <message>
         <location line="+9"/>
         <location line="+2494"/>
-        <location line="+2858"/>
+        <location line="+2888"/>
         <source>Go to the newest message when I send</source>
         <translation>Siunčiant pereiti prie naujausios žinutės</translation>
     </message>
     <message>
-        <location line="-5351"/>
+        <location line="-5381"/>
         <source>send jump scroll bottom latest newest stay place history</source>
         <translation>siųsti šokti slinkti apačia paskutinė naujausia likti vieta istorija</translation>
     </message>
@@ -37364,12 +37465,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-59"/>
         <location line="+2443"/>
-        <location line="+3040"/>
+        <location line="+3070"/>
         <source>Vim-style editing in the composer</source>
         <translation>Vim stiliaus redagavimas rašymo lauke</translation>
     </message>
     <message>
-        <location line="-5482"/>
+        <location line="-5512"/>
         <source>vim modal normal insert mode keys editor composer message box hjkl</source>
         <translation>vim režimas normal insert režimas klavišai redaktorius rašymo laukas žinutės laukas hjkl</translation>
     </message>
@@ -37390,53 +37491,53 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+89"/>
-        <location line="+8388"/>
+        <location line="+8481"/>
         <location line="+10"/>
         <source>Album art</source>
         <translation>Albumo viršelis</translation>
     </message>
     <message>
-        <location line="-8337"/>
+        <location line="-8430"/>
         <location line="+656"/>
-        <location line="+7375"/>
+        <location line="+7459"/>
         <source>Unread dot</source>
         <translation>Neskaitytų taškas</translation>
     </message>
     <message>
-        <location line="-8030"/>
+        <location line="-8114"/>
         <source>unread dot badge indicator room list bold muted mentions hide</source>
         <translation>neskaityta taškas ženklelis indikatorius kambarių sąrašas paryškinta nutildyta paminėjimai slėpti</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+8054"/>
+        <location line="+8142"/>
         <source>Mark all rooms read automatically</source>
         <translation>Automatiškai pažymėti visus kambarius kaip skaitytus</translation>
     </message>
     <message>
-        <location line="-8053"/>
+        <location line="-8141"/>
         <source>mark all read automatically auto timer interval minutes unread clear</source>
         <translation>pažymėti visus skaitytais automatiškai laikmatis intervalas minutės neskaityta išvalyti</translation>
     </message>
     <message>
         <location line="+147"/>
-        <location line="+6617"/>
+        <location line="+6657"/>
         <source>Index older messages in the background</source>
         <translation>Indeksuoti senesnes žinutes fone</translation>
     </message>
     <message>
-        <location line="-6616"/>
+        <location line="-6656"/>
         <source>message search index background automatic startup older messages encrypted history</source>
         <translation>žinučių paieška indeksas fonas automatinis paleidimas senesnės žinutės šifruota istorija</translation>
     </message>
     <message>
         <location line="+44"/>
-        <location line="+6899"/>
+        <location line="+6943"/>
         <source>Spoiler blur</source>
         <translation>Spoilerio suliejimas</translation>
     </message>
     <message>
-        <location line="-6898"/>
+        <location line="-6942"/>
         <source>spoiler blur hidden image video msc4193</source>
         <translation>spoileris suliejimas paslėpta vaizdas vaizdo įrašas msc4193</translation>
     </message>
@@ -37467,25 +37568,25 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+247"/>
-        <location line="+3518"/>
+        <location line="+3550"/>
         <source>Messages and threads</source>
         <translation>Žinutės ir gijos</translation>
     </message>
     <message>
-        <location line="-3514"/>
-        <location line="+3815"/>
+        <location line="-3546"/>
+        <location line="+3847"/>
         <source>Room list and panels</source>
         <translation>Kambarių sąrašas ir skydeliai</translation>
     </message>
     <message>
-        <location line="-3093"/>
+        <location line="-3125"/>
         <location line="+1007"/>
-        <location line="+2398"/>
+        <location line="+2430"/>
         <source>Chat</source>
         <translation>Pokalbiai</translation>
     </message>
     <message>
-        <location line="-2921"/>
+        <location line="-2953"/>
         <location line="+1"/>
         <source>Show settings names and search</source>
         <translation>Rodyti nustatymų pavadinimus ir paiešką</translation>
@@ -37497,17 +37598,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Rodyti tik piktogramas</translation>
     </message>
     <message>
-        <location line="+686"/>
+        <location line="+689"/>
         <source>Theme, colours and gradients, chat background, text and fonts — per account. How the window is arranged is under Layout; the timeline and the message box are under Chat.</source>
         <translation>Tema, spalvos ir gradientai, pokalbio fonas, tekstas ir šriftai — kiekvienai paskyrai. Lango išdėstymas yra skiltyje „Išdėstymas“, laiko juosta ir žinutės laukas — skiltyje „Pokalbiai“.</translation>
     </message>
     <message>
-        <location line="+556"/>
+        <location line="+574"/>
         <source>Scales message, list and Settings text, and the Spaces rail with it, so its nesting levels stay readable at any size. Icons and the window layout keep their size — Interface zoom below scales the whole window.</source>
         <translation>Keičia žinučių, sąrašų ir nustatymų teksto dydį kartu su erdvių juosta, kad jos įdėjimo lygiai liktų įskaitomi bet kokiu dydžiu. Piktogramos ir lango išdėstymas išlaiko savo dydį – žemiau esantis Sąsajos priartinimas keičia viso lango mastelį.</translation>
     </message>
     <message>
-        <location line="+949"/>
+        <location line="+960"/>
         <source>Play automatically</source>
         <translation>Atkurti automatiškai</translation>
     </message>
@@ -37587,7 +37688,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Ką rodo kambarys ir kaip jame rašote — kiekvienai paskyrai.</translation>
     </message>
     <message>
-        <location line="+232"/>
+        <location line="+230"/>
         <source>Show the react, reply and thread buttons on the message under the pointer, or not at all. The right-click menu offers every action either way</source>
         <translation>Rodyti reakcijos, atsakymo ir gijos mygtukus ant žinutės po žymekliu arba visai nerodyti. Dešiniojo spustelėjimo meniu bet kuriuo atveju siūlo visus veiksmus</translation>
     </message>
@@ -37597,7 +37698,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kai išjungta, siunčiant iš istorijos jūsų vieta išlaikoma. Atsakant vieta išlaikoma visada.</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+351"/>
         <source>Hunspell (system and bundled dictionaries)</source>
         <translation>Hunspell (sistemos ir įtraukti žodynai)</translation>
     </message>
@@ -37657,17 +37758,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Pašalinti „%1“ iš žodyno</translation>
     </message>
     <message>
-        <location line="+1035"/>
+        <location line="+1033"/>
         <source>No longer ignored</source>
         <translation>Nebeignoruojama</translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+155"/>
         <source>Index encrypted rooms fetches older history for every encrypted room you are in, one room at a time and up to the same per-room limit as Index this room, so you can search it here. It can take a long time and uses bandwidth, and like the rest of the index it stores the decrypted message text on this device. Messages that cannot be decrypted yet are skipped until their keys arrive — run it again then and they are added. It pauses during calls and continues after a restart. With background indexing on, it runs by itself shortly after start-up and walks only rooms not yet indexed.</source>
         <translation>Indeksuoti šifruotus kambarius gauna senesnę kiekvieno šifruoto kambario, kuriame esate, istoriją – po vieną kambarį ir iki tos pačios vienam kambariui taikomos ribos kaip Indeksuoti šį kambarį, – kad joje galėtumėte ieškoti čia. Tai gali užtrukti ilgai ir naudoja duomenų srautą, o kaip ir visas indeksas, saugo iššifruotą žinučių tekstą šiame įrenginyje. Žinutės, kurių dar negalima iššifruoti, praleidžiamos, kol gaunami jų raktai – tada paleiskite dar kartą ir jos bus pridėtos. Skambučių metu indeksavimas pristabdomas ir tęsiamas paleidus iš naujo. Įjungus indeksavimą fone, jis paleidžiamas savaime netrukus po paleidimo ir apeina tik dar neindeksuotus kambarius.</translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+232"/>
         <source>Media</source>
         <translation>Medija</translation>
     </message>
@@ -37682,7 +37783,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Spoilerio suliejimo stiprumas</translation>
     </message>
     <message>
-        <location line="+704"/>
+        <location line="+744"/>
         <source>Lightning plays its own chime, and mentions get a slightly more urgent one; the desktop&apos;s notification sound is turned off. It stays quiet during calls. Choose System default to let the desktop play its own, where the desktop can; on macOS it cannot, and Lightning&apos;s chime plays instead.</source>
         <translation>Lightning groja savo gongą, o paminėjimai skamba kiek skubiau; darbalaukio pranešimų garsas išjungtas. Skambučių metu išlieka tylu. Pasirinkite „Sistemos numatytasis“, kad garsą grotų pats darbalaukis, jei tai įmanoma; macOS tai neįmanoma, todėl groja Lightning gongas.</translation>
     </message>
@@ -37692,8 +37793,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Kartoti skambučio garsą, kol skamba įeinantis balso skambutis. Tai nepriklauso nuo pranešimų garso: skambėjimą lemia tik šis nustatymas. Išjungus skambutis vis tiek rodomas – nutildomas tik skambėjimas.</translation>
     </message>
     <message>
-        <location line="-3629"/>
-        <location line="+3782"/>
+        <location line="-3681"/>
+        <location line="+3834"/>
         <source>All rooms</source>
         <translation>Visi kambariai</translation>
     </message>
@@ -37703,13 +37804,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Tik kambariai su įjungtais pranešimais</translation>
     </message>
     <message>
-        <location line="-1584"/>
-        <location line="+1585"/>
+        <location line="-1643"/>
+        <location line="+1644"/>
         <source>Never</source>
         <translation>Niekada</translation>
     </message>
     <message>
-        <location line="-8727"/>
+        <location line="-8840"/>
         <source>Protected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37744,12 +37845,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+36"/>
         <source>This account&apos;s local storage is protected. An unlocked running app, the operating system, backups and snapshots remain outside this protection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-26"/>
+        <location line="+30"/>
         <source>Some of this account&apos;s local stores are protected and some are not.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37779,12 +37881,43 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-31"/>
+        <location line="+34"/>
         <source>Local storage protection is not available for this account in this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="-55"/>
+        <source>Local storage is protected; the running app, OS, backups and snapshots are outside it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Encrypted copy is in use; remove the old unprotected copy from Protect storage.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Protected storage is locked. Unlock it to use it again — no sign-in needed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Could not classify local storage safely; nothing changed, check after an update.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Not protected; protection applies to new accounts, leaving this one unchanged.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Not protected; anyone who can copy the account folder can read it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+102"/>
         <source>Message notification</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37876,24 +38009,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+31"/>
         <location line="+1144"/>
-        <location line="+3730"/>
+        <location line="+3762"/>
         <source>Starter layouts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4873"/>
+        <location line="-4905"/>
         <source>starter layout goal preset compact chat community focused reading calls get started new</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+4752"/>
+        <location line="+4784"/>
         <location line="+29"/>
         <source>Use bubbles in</source>
         <translation>Naudoti burbulus</translation>
     </message>
     <message>
-        <location line="-4780"/>
+        <location line="-4812"/>
         <source>bubbles bubble scope direct messages private public group rooms all rooms</source>
         <translation>burbulai burbulas apimtis tiesioginės žinutės privatūs vieši grupiniai kambariai visi kambariai</translation>
     </message>
@@ -37904,138 +38037,138 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+17"/>
-        <location line="+5576"/>
+        <location line="+5606"/>
         <source>Select the destination after keyboard reply jumps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5574"/>
+        <location line="-5604"/>
         <location line="+4"/>
         <source>Chat · Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-2"/>
-        <location line="+5579"/>
+        <location line="+5609"/>
         <source>Skip the replies popup when there is only one reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5565"/>
+        <location line="-5595"/>
         <location line="+2492"/>
-        <location line="+2733"/>
+        <location line="+2765"/>
         <source>Show hidden events</source>
         <translation>Rodyti paslėptus įvykius</translation>
     </message>
     <message>
-        <location line="-5224"/>
+        <location line="-5256"/>
         <source>hidden events unsupported unknown debug developer state</source>
         <translation>paslėpti įvykiai nepalaikomi nežinomi derinimas kūrėjas būsena</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2495"/>
-        <location line="+2734"/>
+        <location line="+2766"/>
         <source>Show a placeholder for removed messages</source>
         <translation>Rodyti pašalintų žinučių vietos žymą</translation>
     </message>
     <message>
-        <location line="-5228"/>
+        <location line="-5260"/>
         <source>removed deleted redacted redaction message placeholder hide</source>
         <translation>pašalinta ištrinta redaguota žinutė vietos žymė slėpti</translation>
     </message>
     <message>
         <location line="+12"/>
         <location line="+2506"/>
-        <location line="+2748"/>
+        <location line="+2778"/>
         <source>Show image file names</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5253"/>
+        <location line="-5283"/>
         <source>image picture photo file name filename caption</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+50"/>
         <location line="+2495"/>
-        <location line="+1666"/>
+        <location line="+1698"/>
         <source>Low vision preset</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4160"/>
+        <location line="-4192"/>
         <source>low vision accessibility large text scale contrast underlined links focus ring grayscale colour blind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
         <location line="+2480"/>
-        <location line="+1784"/>
+        <location line="+1816"/>
         <source>Focus mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4263"/>
+        <location line="-4295"/>
         <source>focus mode calm distraction concentration one conversation pause notifications reduce motion accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+4228"/>
+        <location line="+4260"/>
         <source>Show profile colours from other users</source>
         <translation>Rodyti kitų naudotojų profilio spalvas</translation>
     </message>
     <message>
-        <location line="-4227"/>
+        <location line="-4259"/>
         <source>profile card colour color background name sable theme</source>
         <translation>profilio kortelė spalva fonas vardas sable tema</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+2471"/>
-        <location line="+1830"/>
+        <location line="+1862"/>
         <source>Always show scrollbars</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4300"/>
+        <location line="-4332"/>
         <source>scrollbar scrollbars scroll bar always visible show hide overlay fade thin accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+54"/>
-        <location line="+5444"/>
+        <location line="+5474"/>
         <location line="+34"/>
         <source>Undo send delay</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5477"/>
+        <location line="-5507"/>
         <source>undo send grace delay cancel take back recall composer message box seconds</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+10"/>
         <location line="+2446"/>
-        <location line="+3050"/>
+        <location line="+3079"/>
         <source>Show the Vim mode badge</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5495"/>
+        <location line="-5524"/>
         <source>vim insert normal mode badge indicator cursor block bar message box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+5"/>
         <location line="+2448"/>
-        <location line="+3056"/>
+        <location line="+3084"/>
         <source>Show which account you&apos;re sending from</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5503"/>
+        <location line="-5531"/>
         <source>account cue avatar sending from identity signed in multiple accounts composer message box</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38171,12 +38304,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+51"/>
         <location line="+625"/>
-        <location line="+7260"/>
+        <location line="+7344"/>
         <source>Muted people</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7884"/>
+        <location line="-7968"/>
         <source>mute muted people person users senders silence no notifications from user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38208,12 +38341,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+18"/>
-        <location line="+9747"/>
+        <location line="+9869"/>
         <source>Event cache retention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9746"/>
+        <location line="-9868"/>
         <source>event cache history disk storage retention days cached messages clear vacuum</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38224,12 +38357,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+35"/>
-        <location line="+6311"/>
+        <location line="+6336"/>
         <source>Show online status dots</source>
         <translation>Rodyti prisijungimo būsenos taškus</translation>
     </message>
     <message>
-        <location line="-6310"/>
+        <location line="-6335"/>
         <source>presence online idle offline status dot show hide matrix.org</source>
         <translation>buvimas prisijungęs neaktyvus neprisijungęs būsena taškas rodyti slėpti matrix.org</translation>
     </message>
@@ -38261,25 +38394,25 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+11"/>
-        <location line="+11900"/>
-        <location line="+18"/>
+        <location line="+12057"/>
+        <location line="+16"/>
         <source>Room tabs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11917"/>
+        <location line="-12072"/>
         <source>tabs tab rooms open restore remember session thread workspace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+11950"/>
+        <location line="+12105"/>
         <location line="+27"/>
         <source>Protect storage for new accounts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11976"/>
+        <location line="-12131"/>
         <source>protect encrypted local storage new accounts fresh stores passphrase vault experimental</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38380,12 +38513,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+2"/>
         <location line="+341"/>
-        <location line="+11140"/>
+        <location line="+11285"/>
         <source>Local storage passphrase</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11480"/>
+        <location line="-11625"/>
         <source>storage passphrase vault unlock enroll keyringless encrypted local</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38421,18 +38554,18 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+172"/>
-        <location line="+4489"/>
+        <location line="+4519"/>
         <source>Forwarding</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4488"/>
-        <location line="+4525"/>
+        <location line="-4518"/>
+        <location line="+4555"/>
         <source>Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4494"/>
+        <location line="-4524"/>
         <source>Sound files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38443,12 +38576,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+9144"/>
+        <location line="+9254"/>
         <source>Event cache</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8989"/>
+        <location line="-9099"/>
         <source>Compact chat</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38483,13 +38616,28 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2417"/>
+        <location line="+1701"/>
+        <source>Theme, colours, chat background and fonts — per account; see Layout and Chat for more.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+363"/>
+        <source>Pick colours or gradients for any part of the window with a live preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+374"/>
         <location line="+47"/>
         <source>Applies after a restart.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+516"/>
+        <location line="+486"/>
+        <source>Changes take effect now; a few open panels update next time you open them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Largest message text, stronger contrast and underlined links in one switch</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38569,7 +38717,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Palikti eilutę „Žinutė ištrinta“ ten, kur žinutė buvo pašalinta</translation>
     </message>
     <message>
-        <location line="+288"/>
+        <location line="+286"/>
         <source>Include original sender by default</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38609,12 +38757,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+19"/>
         <source>When the badge is hidden, the cursor is a bar while typing and a coloured block in Normal mode.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+519"/>
+        <location line="+516"/>
         <source>Practice shortcuts</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38676,17 +38824,12 @@ Nustatymų puslapio veiksmai taip pat priima Tab ir Shift+Tab; šie priskyrimai 
 Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavišą, kuris pagal numatymą priskirtas kitam veiksmui, galima perimti: tada tas veiksmas neturi klavišo, kol jam jo nepriskirsite.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+55"/>
         <source>Room keys are not shared with devices their owner has not cross-signed, and messages from unsigned devices are not decrypted. Messages already readable through a legacy session stay readable. Calls follow the same rule, so a call can be silent in one direction. Anyone who has not cross-signed their own devices becomes unreadable to you, and you to them.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
-        <source>Devices in past conversations that are not verified may stop being readable. This setting does not guarantee that existing history stays readable.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+92"/>
         <source>Configured: On</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38711,12 +38854,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Strict trust works best when this session is verified, so your other sessions can share keys with it. Verification is a separate step and never starts by itself.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+31"/>
+        <location line="+38"/>
         <source>Verification is in progress. It does not change this setting.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38741,12 +38879,12 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Prisijungusio, pasitraukusio ir neprisijungusio taškai šalia žmonių. Kai kurie serveriai, pvz., matrix.org, niekada nesidalija niekieno būsena, todėl visi atrodytų neprisijungę; Automatiškai ten taškus slepia. Niekada taip pat nustoja klausti serverio.</translation>
     </message>
     <message>
-        <location line="+254"/>
+        <location line="+248"/>
         <source>Lightning keeps its own index of the messages it has seen, so you can search rooms your homeserver cannot — encrypted ones included. It stores the message text on this device only, in this account&apos;s own folder, and it is deleted when the account is removed. Until the index is encrypted, its on-disk message text may remain readable. Device disk encryption is still recommended.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+45"/>
         <source>Search index is locked</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38766,7 +38904,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+556"/>
+        <location line="+594"/>
         <source>You can hide up to %1 images. Show an image to free a slot.</source>
         <translation>Galite paslėpti iki %1 vaizdų. Parodykite vaizdą, kad atlaisvintumėte vietą.</translation>
     </message>
@@ -38776,17 +38914,17 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+160"/>
         <source>Clearing removes media you have downloaded, so it downloads again when you open it. Attachments that have not been uploaded yet are kept.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+6"/>
         <source>Protected pending data: attachments that have not been uploaded yet are kept. This screen cannot show how much space they use.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+46"/>
         <source>Some kept media could not be removed. Try again. Attachments that have not been uploaded were kept.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38836,7 +38974,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Nutildyti kambariai jo niekada nerodo. Kai pasirinkta tik su įjungtais pranešimais, kambarys, nustatytas paminėjimams ir raktažodžiams arba naudojantis numatytąjį paskyros nustatymą „tik paminėjimai“, taško nerodo. Paminėjimų ženkleliai rodomi visada.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+56"/>
         <source>Every 15 minutes</source>
         <translation>Kas 15 minučių</translation>
     </message>
@@ -38866,12 +39004,12 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Minutės tarp automatinių pažymėjimų skaitytais</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="-51"/>
         <source>Sends read receipts for every unread room except the one you have open, as Mark all as read does, following your read receipt privacy. Custom takes 5 to 1440 minutes.</source>
         <translation>Siunčia skaitymo patvirtinimus kiekvienam neskaitytam kambariui, išskyrus atidarytą, kaip ir Pažymėti visus kaip skaitytus, laikydamasi jūsų skaitymo patvirtinimų privatumo. Pasirinktinai priima nuo 5 iki 1440 minučių.</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+233"/>
         <source>Show the audio player as a strip under the header</source>
         <translation>Rodyti garso grotuvą juostoje po antraste</translation>
     </message>
@@ -38986,23 +39124,18 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+726"/>
-        <location line="+48"/>
+        <location line="+730"/>
+        <location line="+56"/>
         <source>Time zone</source>
         <translation>Laiko juosta</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-49"/>
         <source>Your profile shows your local time. Your time zone and pronouns are public: anyone can read them.</source>
         <translation>Jūsų profilyje rodomas jūsų vietos laikas. Jūsų laiko juosta ir įvardžiai yra vieši: juos gali perskaityti bet kas.</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>This device has no time zone list, so your time zone cannot be set here and local times are not shown.</source>
-        <translation>Šiame įrenginyje nėra laiko juostų sąrašo, todėl laiko juostos čia nustatyti negalima, o vietos laikas nerodomas.</translation>
-    </message>
-    <message>
-        <location line="+16"/>
+        <location line="+40"/>
         <source>Search time zones</source>
         <translation>Ieškoti laiko juostų</translation>
     </message>
@@ -39033,7 +39166,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Nepavyko atnaujinti jūsų profilio (%1).</translation>
     </message>
     <message>
-        <location line="+339"/>
+        <location line="+356"/>
         <source>How long cached room history is kept for rooms you have not opened</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39063,12 +39196,12 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="-26"/>
         <source>After the first sync, cached history for rooms not opened for longer than this is removed from this device and the cache is compacted. A room open now, or with a thread panel open, is kept. Opening a room again fetches its history from the server.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+65"/>
         <source>What leaves this device</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39098,18 +39231,108 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9700"/>
-        <location line="+9722"/>
+        <location line="-9818"/>
+        <location line="+9840"/>
         <source>Get set up on this device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-416"/>
+        <location line="-3913"/>
+        <source>Devices in past conversations that are not verified may stop being readable. This setting does not guarantee that existing history stays readable. Verification is a separate step and never starts by itself.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>You and unverified devices can&apos;t read each other&apos;s new messages, and calls may be silent.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Verify this session so your other sessions can share encryption keys with it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+450"/>
+        <source>Decrypted message text is stored on this device so you can search encrypted rooms.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
+        <source>Fetches older encrypted rooms one at a time and stores their message text on this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+166"/>
+        <source>If your homeserver can&apos;t preview a link, the site sees your IP address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+156"/>
+        <source>Remove location strips GPS position and any named place (city, country, location) from JPEG, PNG, WebP and HEIC photos before sending; camera and time stay. Remove all details strips every metadata field. Neither re-encodes the picture or changes your own file, and both keep its rotation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+85"/>
+        <source>Only your search words go to the provider, never your Matrix ID, rooms or messages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+95"/>
+        <source>Hiding one affects only what you see, and nothing is sent.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>You have not hidden any images.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+177"/>
+        <source>Keeps opened media on this device up to about 2 GB for 60 days, until you sign out.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Removes downloaded media; unsent attachments are kept.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+640"/>
+        <source>Marks other unread rooms read on a timer, sending receipts as your settings allow.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1260"/>
+        <source>Time zone and pronouns are public: anyone can read them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This device has no time zone list, so time zone and local times are unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+174"/>
+        <source>Banners require extended profile fields (MSC4133), which most servers have not enabled yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Part of your public profile: anyone who can see your account can see it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+422"/>
+        <location line="+126"/>
+        <source>Your homeserver does not support profile banners yet; your image is fine.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+193"/>
+        <source>Removes cached history for unopened rooms after this time; opening fetches it again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+112"/>
         <source>Verifying this session and having a usable backup are separate. Neither step is marked done until the encryption state says so, and a finished screen is not trust.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39164,12 +39387,12 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+21"/>
         <source>Resume now</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>Workspace label</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39532,17 +39755,17 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Nustatyti kryžminį pasirašymą ir atkūrimą…</translation>
     </message>
     <message>
-        <location line="+1303"/>
+        <location line="+1286"/>
         <source>Not available in this session. Protecting a new account&apos;s storage needs a secure credential store to keep its store keys; without one, Lightning cannot create a protected account here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+210"/>
+        <location line="+259"/>
         <source>Matrix engine: matrix-sdk 0.20.0 / matrix-sdk-ui 0.20.0 (Rust)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2470"/>
+        <location line="-2502"/>
         <location line="+958"/>
         <source>Set up recovery and backup</source>
         <translation>Nustatyti atkūrimą ir atsarginę kopiją</translation>
@@ -39583,12 +39806,12 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>%1 iš 3 patikrinimų atlikta</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+37"/>
         <source>Enter your recovery key or passphrase. It restores your message keys, and if your account&apos;s cross-signing keys are stored with it, this session becomes verified without another device.</source>
         <translation>Įveskite atkūrimo raktą arba slaptafrazę. Jis atkuria jūsų žinučių raktus, o jei kartu su juo saugomi jūsų paskyros kryžminio pasirašymo raktai, šis seansas tampa patvirtintas be kito įrenginio.</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+74"/>
         <source>Manage this in the account page that just opened, then press Refresh here.</source>
         <translation>Tvarkykite tai ką tik atidarytame paskyros puslapyje, tada paspauskite čia Atnaujinti.</translation>
     </message>
@@ -39628,27 +39851,22 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Šis seansas</translation>
     </message>
     <message>
-        <location line="+227"/>
+        <location line="+195"/>
         <source>Verify this session using another session already signed in to this Matrix account, or with your recovery key. Verifying with another session does not import room keys — key import is a separate action below.</source>
         <translation>Patvirtinkite šį seansą kitu seansu, jau prisijungusiu prie šios Matrix paskyros, arba atkūrimo raktu. Patvirtinimas kitu seansu neimportuoja kambarių raktų – raktų importavimas yra atskiras veiksmas žemiau.</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+194"/>
         <source>Entering your recovery key or passphrase restores your message keys and verifies this session, with no second device needed, when your account&apos;s cross-signing keys are stored with them. Without it, some old messages may show &quot;[unable to decrypt yet]&quot; until another verified device shares the room keys.</source>
         <translation>Įvedus atkūrimo raktą ar slaptafrazę atkuriami jūsų žinučių raktai ir patvirtinamas šis seansas, nereikalaujant antro įrenginio, jei kartu saugomi jūsų paskyros kryžminio pasirašymo raktai. Be jų kai kurios senos žinutės gali rodyti „[dar nepavyksta iššifruoti]“, kol kitas patvirtintas įrenginys pasidalys kambarių raktais.</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+84"/>
         <source>Passphrase storage is not available in this build.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>No passphrase vault for this account yet. If your system has a secure credential store (keyring), using it is recommended; a passphrase vault is the alternative for systems without one.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+5"/>
         <source>A passphrase vault exists for this account and is unlocked.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39659,34 +39877,34 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
     </message>
     <message>
         <location line="+15"/>
-        <location line="+399"/>
+        <location line="+403"/>
         <source>Local storage: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-374"/>
+        <location line="-378"/>
         <source>If you forget the passphrase, the local data it protects may become unreadable.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+408"/>
+        <location line="+407"/>
         <source>Set a passphrase…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-405"/>
         <source>Change passphrase…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+404"/>
+        <location line="+403"/>
         <source>Unlock with passphrase…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-378"/>
+        <location line="-377"/>
         <source>Offline archive</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39706,26 +39924,26 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+37"/>
         <source>Reset deletes only Lightning&apos;s local Rust SDK store for this account (also available from a terminal: lightning-matrix --reset-crypto-store). It does not touch server messages or Element data. You will need to sign in again afterwards.</source>
         <translation>Nustatymas iš naujo ištrina tik vietinę „Lightning“ Rust SDK saugyklą šiai paskyrai (taip pat galima iš terminalo: lightning-matrix --reset-crypto-store). Jis nepaliečia serveryje esančių žinučių ar Element duomenų. Vėliau turėsite prisijungti iš naujo.</translation>
     </message>
     <message>
-        <location line="-11558"/>
+        <location line="-11693"/>
         <location line="+10"/>
-        <location line="+10841"/>
+        <location line="+10976"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation>Patvirtinta</translation>
     </message>
     <message>
-        <location line="-2188"/>
-        <location line="+488"/>
+        <location line="-2230"/>
+        <location line="+501"/>
         <source>Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)</source>
         <translation>Paveikslėliai (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)</translation>
     </message>
     <message>
-        <location line="+621"/>
+        <location line="+633"/>
         <source>Access tokens are stored in the system credential store: %1. Logout clears them.</source>
         <translation>Prieigos raktai saugomi sistemos kredencialų saugykloje: %1. Atsijungus jie išvalomi.</translation>
     </message>
@@ -39740,9 +39958,9 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Nustatant iš naujo sukuriamas NAUJAS atkūrimo raktas, o senasis nustoja veikti – viskas, ką dabar galima atkurti tik senuoju raktu, bus prarasta. Spauskite dar kartą, kad patvirtintumėte.</translation>
     </message>
     <message>
-        <location line="-10515"/>
+        <location line="-10633"/>
         <location line="+10"/>
-        <location line="+10942"/>
+        <location line="+11077"/>
         <source>Not verified</source>
         <translation>Nepatvirtinta</translation>
     </message>
@@ -39807,7 +40025,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Norint atsijungti nuo seanso, gali reikėti paskyros slaptažodžio. Toliau nurodytam patvirtinimui visada reikalingas aiškus abiejų seansų patvirtinimas.</translation>
     </message>
     <message>
-        <location line="+359"/>
+        <location line="+369"/>
         <source>Device ID: %1</source>
         <translation>Įrenginio ID: %1</translation>
     </message>
@@ -39817,7 +40035,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>(dar nepasiekiamas)</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+24"/>
         <source>Verify again</source>
         <translation>Patvirtinkite dar kartą</translation>
     </message>
@@ -39827,12 +40045,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Šis Lightning seansas patvirtintas naudojant Matrix kryžminį pasirašymą.</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <source>This session is not verified. Verify it to prove it is yours, so your other sessions share encryption keys with it.</source>
-        <translation>Šis seansas nepatvirtintas. Patvirtinkite jį, kad įrodytumėte, jog jis jūsų, ir kiti jūsų seansai su juo bendrintų šifravimo raktus.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+64"/>
         <source>This session is verified through Matrix cross-signing.</source>
         <translation>Šis seansas patvirtintas naudojant Matrix kryžminį pasirašymą.</translation>
     </message>
@@ -39862,25 +40075,55 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Patvirtinimas sukuria pasitikėjimą šiuo seansu. Saugus atsarginis kopijavimas ir kambario raktų importavimas suteikia žinučių istorijos iššifravimo raktus. Tai yra atskiros operacijos.</translation>
     </message>
     <message>
-        <location line="-12360"/>
-        <location line="+12567"/>
+        <location line="-12501"/>
+        <location line="+12728"/>
         <source>Hide</source>
         <translation>Slėpti</translation>
     </message>
     <message>
-        <location line="-12569"/>
-        <location line="+7902"/>
-        <location line="+4667"/>
+        <location line="-12730"/>
+        <location line="+7976"/>
+        <location line="+4754"/>
         <source>Show</source>
         <translation>Rodyti</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-848"/>
+        <source>Restores message keys and verifies this session if cross-signing keys are stored.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+462"/>
+        <source>Verify with another signed-in session or your recovery key; key import is separate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+97"/>
+        <source>Not verified yet. Verify this session so your other sessions share encryption keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+120"/>
+        <source>If your system has a secure credential store (keyring), using it is recommended; a passphrase vault is the alternative for systems without one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>No passphrase vault yet; use a system keyring if available, or set a passphrase.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+149"/>
         <source>Toggle danger zone</source>
         <translation>Perjungti pavojaus zoną</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+15"/>
+        <source>Deletes only Lightning&apos;s local store for this account; you will need to sign in again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Reset local Lightning session</source>
         <translation>Atstatyti vietinį Lightning seansą</translation>
     </message>
@@ -39900,7 +40143,7 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Taip ištrinama vietinė šios paskyros Lightning Matrix Rust SDK saugykla ir visi išsaugoti bandomieji seansai. Serverio žinutės, Element duomenys ir kitos paskyros nekeičiami. Po to reikės prisijungti iš naujo.</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+119"/>
         <source>Keep open rooms as tabs above the conversation. Each account restores its own tabs and open thread.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39910,12 +40153,17 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+41"/>
         <source>When on, a newly created account opens its local stores with per-account keys. This request does not protect, migrate or sign in again any existing account, and turning it off does not unprotect a store that was created protected.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+60"/>
+        <source>Not available: this needs a secure credential store.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+27"/>
         <source>Remove the old unprotected copy…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39980,51 +40228,51 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Licencija: GPL-3.0 arba naujesnė</translation>
     </message>
     <message>
-        <location line="-12806"/>
-        <location line="+4294"/>
+        <location line="-12956"/>
+        <location line="+4326"/>
         <source>Disable cursor blinking</source>
         <translation>Išjungti teksto žymeklio mirksėjimą</translation>
     </message>
     <message>
-        <location line="-4293"/>
+        <location line="-4325"/>
         <source>text cursor caret blink steady accessibility</source>
         <translation>teksto žymeklis kursorius mirksėjimas pastovus prieinamumas</translation>
     </message>
     <message>
-        <location line="+4296"/>
+        <location line="+4328"/>
         <source>Keep text cursors steady in all text inputs. When off, follow the system cursor setting.</source>
         <translation>Laikyti teksto žymeklį nemirksintį visuose teksto laukuose. Kai išjungta, naudojamas sistemos žymeklio nustatymas.</translation>
     </message>
     <message>
-        <location line="-580"/>
+        <location line="-591"/>
         <location line="+67"/>
         <source>Search fonts</source>
         <translation>Ieškokite šriftų</translation>
     </message>
     <message>
-        <location line="-4072"/>
+        <location line="-4093"/>
         <source>On hover</source>
         <translation>Užvedus pelę</translation>
     </message>
     <message>
         <location line="+213"/>
-        <location line="+5255"/>
+        <location line="+5285"/>
         <source>Avatars in messages</source>
         <translation>Avatarai žinutėse</translation>
     </message>
     <message>
-        <location line="-5254"/>
+        <location line="-5284"/>
         <source>avatar avatars picture profile sender hide hover gutter declutter</source>
         <translation>avataras avatarai paveikslėlis profilis siuntėjas slėpti užvedimas paraštė tvarka</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5277"/>
+        <location line="+5307"/>
         <source>Reactions</source>
         <translation>Reakcijos</translation>
     </message>
     <message>
-        <location line="-5276"/>
+        <location line="-5306"/>
         <source>reaction reactions emoji chips hide hover declutter</source>
         <translation>reakcija reakcijos jaustukai ženkleliai slėpti užvedimas tvarka</translation>
     </message>
@@ -40036,17 +40284,17 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
     <message>
         <location line="+8"/>
         <location line="+2491"/>
-        <location line="+2857"/>
+        <location line="+2887"/>
         <source>Show emoji-only messages large</source>
         <translation>Rodyti vien jaustukų žinutes didelius</translation>
     </message>
     <message>
-        <location line="-5347"/>
+        <location line="-5377"/>
         <source>big large emoji jumbo size</source>
         <translation>didelis didelis jaustukas jumbo dydis</translation>
     </message>
     <message>
-        <location line="+5259"/>
+        <location line="+5289"/>
         <source>Show sender pictures beside messages, only on the message under the pointer, or not at all</source>
         <translation>Rodyti siuntėjų paveikslėlius šalia žinučių, tik ant žinutės po žymekliu arba visai nerodyti</translation>
     </message>
@@ -40061,12 +40309,12 @@ Escape ir keli klavišai, kuriuos naudoja pati Lightning, yra rezervuoti. Klavi�
         <translation>Rodyti, kas perskaitė iki žinutės, tik ant žinutės po žymekliu arba visai nerodyti</translation>
     </message>
     <message>
-        <location line="-183"/>
+        <location line="-181"/>
         <source>Applies to rooms, threads and jump-to-message views. &quot;On hover&quot; also shows them on the message selected with the keyboard. Hiding read receipts here does not stop sending your own; that is under Privacy.</source>
         <translation>Taikoma kambariams, gijoms ir perėjimo prie žinutės rodiniams. „Užvedus pelę“ juos taip pat rodo ant klaviatūra pasirinktos žinutės. Čia paslėpus skaitymo patvirtinimus, jūsų pačių patvirtinimai vis tiek siunčiami; tai nustatoma skiltyje Privatumas.</translation>
     </message>
     <message>
-        <location line="+220"/>
+        <location line="+218"/>
         <source>Draw a message of one to three emoji at a larger size</source>
         <translation>Rodyti žinutę iš vieno–trijų jaustukų didesniu dydžiu</translation>
     </message>
@@ -45281,7 +45529,7 @@ Siūloma auditorija
         <translation>Jaustukų ir lipdukų rinkiniai</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+40"/>
         <source>Packs are not available with this connection.</source>
         <translation>Rinkiniai su šiuo ryšiu nepasiekiami.</translation>
     </message>
@@ -45315,7 +45563,7 @@ Siūloma auditorija
         <translation>Naudoti visur</translation>
     </message>
     <message>
-        <location line="-138"/>
+        <location line="-146"/>
         <source>a room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -45340,17 +45588,27 @@ Siūloma auditorija
         <translation>nepavyko įkelti</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>A room&apos;s packs work inside that room. Turn on Use everywhere to use a pack in every room. Packs from the room you have open, its Spaces and the ones you turned on are listed here.</source>
         <translation>Kambario paketai veikia tame kambaryje. Įjunkite „Naudoti visur“, kad paketą naudotumėte visuose kambariuose. Čia rodomi atidaryto kambario, jo erdvių ir jūsų įjungti paketai.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+5"/>
         <source>Pack images are stored as regular Matrix media and are visible to the hosting server, including when you use them in encrypted chats.</source>
         <translation>Paketų paveikslėliai saugomi kaip įprasta Matrix medija ir yra matomi juos talpinančiam serveriui, net kai juos naudojate šifruotuose pokalbiuose.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+4"/>
+        <source>Just for you: personal packs are private to your account and your other devices. Shared packs are created from the room&apos;s own info panel.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Pack images are regular Matrix media and visible to the server even in encrypted chats.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Personal</source>
         <translation type="unfinished"></translation>
     </message>
@@ -45421,12 +45679,17 @@ Siūloma auditorija
         <translation>Kam skirtas paketas</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+24"/>
+        <source>Private to your account and devices; create shared packs from a room&apos;s info panel.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+89"/>
         <source>Your personal pack is ready.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-156"/>
+        <location line="-155"/>
         <source>No packs yet. Import one, or add a sticker from the sticker picker to start your own.</source>
         <translation>Rinkinių dar nėra. Importuokite vieną arba pridėkite lipduką iš lipdukų parinkiklio, kad pradėtumėte savąjį.</translation>
     </message>
@@ -45436,12 +45699,7 @@ Siūloma auditorija
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>Just for you: this pack is private to your account and your other devices. Shared packs are created from the room&apos;s own info panel.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+34"/>
         <source>Import a sticker pack</source>
         <translation>Importuoti lipdukų rinkinį</translation>
     </message>
@@ -45683,6 +45941,36 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+6"/>
+        <source>Temporary copies of media being viewed or sent; leftovers can be cleaned.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Regenerable QML and shader caches; cleaning leaves updates and logs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Staged app updates managed by the updater; not removed here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Kept for diagnostics. Delete them from log settings, not here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This account&apos;s keys, history and files; never removed here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Files you chose to save; Lightning never deletes them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Temporary plaintext copies of media being viewed or sent, removed when used or when Lightning exits. Cleaning removes leftovers only: anything a running view or send still holds, and anything younger than an hour, stays. The media itself can be fetched again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -45698,17 +45986,7 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+3"/>
-        <source>Kept for diagnostics. They are deleted from the log settings, not here.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
         <source>This account&apos;s encryption keys, room history and account files. Locally unique — never removed here.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Files you chose to save. Locally unique — Lightning never deletes them.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -45742,7 +46020,7 @@ Siūloma auditorija
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+52"/>
         <source>Clean</source>
         <translation type="unfinished"></translation>
     </message>
@@ -47818,7 +48096,7 @@ Siūloma auditorija
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="-522"/>
+        <location filename="../src/threads/ThreadController.cpp" line="-577"/>
         <location line="+12"/>
         <location line="+18"/>
         <source>Attachments are not supported on this backend.</source>
@@ -47830,13 +48108,13 @@ Siūloma auditorija
         <translation>Šio failo perskaityti nepavyksta.</translation>
     </message>
     <message>
-        <location line="+71"/>
-        <location line="+39"/>
+        <location line="+76"/>
+        <location line="+50"/>
         <source>The clipboard image could not be read.</source>
         <translation>Nepavyko nuskaityti iškarpinės vaizdo.</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+129"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation>Nuotraukos informacijos iš šio paveikslėlio pašalinti nepavyko, todėl jis neišsiųstas. Tai galite pakeisti nustatymuose, skiltyje Privatumas.</translation>
     </message>
@@ -47851,7 +48129,7 @@ Siūloma auditorija
         <translation>Priedo nepavyko įtraukti į eilę.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <location line="+26"/>
         <location line="+22"/>
         <source>The voice message could not be sent.</source>
@@ -47878,7 +48156,7 @@ Siūloma auditorija
         <translation>Pažymėti šią giją kaip perskaitytą</translation>
     </message>
     <message>
-        <location line="+1657"/>
+        <location line="+1778"/>
         <source>Jump to the newest reply</source>
         <translation>Pereiti prie naujausio atsakymo</translation>
     </message>
@@ -47892,7 +48170,7 @@ Siūloma auditorija
         </translation>
     </message>
     <message>
-        <location line="-2318"/>
+        <location line="-2439"/>
         <source>This room has been replaced.</source>
         <translation>Šis kambarys buvo pakeistas.</translation>
     </message>
@@ -48193,12 +48471,12 @@ Siūloma auditorija
         <translation>Dar nėra atsakymų. Pradėkite pokalbį žemiau.</translation>
     </message>
     <message>
-        <location line="+642"/>
+        <location line="+746"/>
         <source>Loading older replies…</source>
         <translation>Įkeliami senesni atsakymai…</translation>
     </message>
     <message>
-        <location line="+184"/>
+        <location line="+201"/>
         <location line="+48"/>
         <source>Replying to %1</source>
         <translation>Atsakymas į %1</translation>
@@ -48296,12 +48574,12 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+1"/>
-        <location line="+899"/>
+        <location line="+905"/>
         <source>Attach files</source>
         <translation>Pridėkite failus</translation>
     </message>
     <message>
-        <location line="-898"/>
+        <location line="-904"/>
         <source>Attach</source>
         <translation>Prikabinti</translation>
     </message>
@@ -48336,7 +48614,7 @@ Siūloma auditorija
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+213"/>
         <source>Collapse message box</source>
         <translation>Sutraukti pranešimo laukelį</translation>
     </message>
@@ -48391,12 +48669,12 @@ Siūloma auditorija
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+131"/>
         <source>The recording reached the maximum length. Listen to it, then send or discard it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>The microphone was disconnected. The recording was kept — review it below.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48411,7 +48689,7 @@ Siūloma auditorija
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1166"/>
+        <location line="-1177"/>
         <location line="+211"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>Dar kartą paspauskite Enter, kad išsiųstumėte kaip žinutę.</translation>
@@ -48519,7 +48797,7 @@ Siūloma auditorija
         <translation>Išmesti</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+15"/>
         <source>Finish and review</source>
         <translation>Baigti ir peržiūrėti</translation>
     </message>
@@ -48535,7 +48813,7 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+1"/>
-        <location line="+36"/>
+        <location line="+39"/>
         <source>Send</source>
         <translation>Siųsti</translation>
     </message>
@@ -48809,12 +49087,12 @@ Siūloma auditorija
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+402"/>
-        <location line="+6287"/>
+        <location line="+6341"/>
         <source>Space</source>
         <translation>Erdvė</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7274"/>
+        <location filename="../qml/TimelinePane.qml" line="-7328"/>
         <location line="+988"/>
         <source>Home</source>
         <translation>Pradžia</translation>
@@ -48927,12 +49205,12 @@ Siūloma auditorija
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4532"/>
+        <location line="+4586"/>
         <source>Room information</source>
         <translation>Informacija apie kambarį</translation>
     </message>
     <message>
-        <location line="-4521"/>
+        <location line="-4575"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Daugiau kambario veiksmų</translation>
@@ -49229,14 +49507,14 @@ Siūloma auditorija
         <translation>Paieškos užbaigti nepavyko.</translation>
     </message>
     <message>
-        <location line="+3154"/>
+        <location line="+3206"/>
         <location line="+27"/>
-        <location line="+471"/>
+        <location line="+473"/>
         <source>Loading older messages…</source>
         <translation>Įkeliamos senesnės žinutės…</translation>
     </message>
     <message>
-        <location line="-498"/>
+        <location line="-500"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49261,7 +49539,7 @@ Siūloma auditorija
         <translation>Bandykite dar kartą</translation>
     </message>
     <message>
-        <location line="+129"/>
+        <location line="+131"/>
         <source>Loading conversation…</source>
         <translation>Įkeliamas pokalbis…</translation>
     </message>
@@ -49644,9 +49922,9 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7772"/>
+        <location filename="../qml/TimelinePane.qml" line="-7826"/>
         <location line="+5"/>
-        <location line="+7944"/>
+        <location line="+7998"/>
         <source>Room</source>
         <translation>Kambarys</translation>
     </message>
@@ -49716,13 +49994,13 @@ Siūloma auditorija
         <translation>Atšaukti</translation>
     </message>
     <message>
-        <location line="-6889"/>
+        <location line="-6943"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Peržiūrėti profilį</translation>
     </message>
     <message>
-        <location line="+6106"/>
+        <location line="+6160"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Paveikslėliai (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -49799,7 +50077,7 @@ Siūloma auditorija
         <translation>Numeskite failus, kuriuos norite pridėti</translation>
     </message>
     <message>
-        <location line="-6037"/>
+        <location line="-6091"/>
         <source>Join space</source>
         <translation>Prisijungti prie erdvės</translation>
     </message>
@@ -50217,23 +50495,28 @@ Siūloma auditorija
         <translation>Atnaujinti kanalą: stabilus</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Automatic checks</source>
         <translation>Automatiniai patikrinimai</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <location line="+6"/>
         <source>Automatically check for updates</source>
         <translation>Automatiškai tikrinti, ar nėra naujinimų</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="-18"/>
         <source>On by default; turn it off here at any time. Lightning periodically checks our release server for a newer version. The request never includes any account, device, or Matrix information, and creates no tracking identifier; Lightning sends only its own version number.</source>
         <translation>Įjungta pagal numatytuosius nustatymus; bet kada čia išjunkite. Lightning periodiškai tikrina, ar mūsų leidimo serveryje nėra naujesnės versijos. Užklausoje niekada nėra jokios paskyros, įrenginio ar Matrix informacijos ir nesukuriamas stebėjimo identifikatorius; Lightning siunčia tik savo versijos numerį.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+37"/>
+        <source>On by default; turn it off here. A check never includes any account, device, or Matrix data.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Last checked: %1</source>
         <translation>Paskutinį kartą tikrinta: %1</translation>
     </message>
@@ -50249,23 +50532,23 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+15"/>
-        <source>Automatic installation is disabled for this build. A manual check may still report whether a newer version exists.</source>
-        <translation>Šios versijos automatinis diegimas išjungtas. Neautomatinis patikrinimas vis tiek gali pranešti, ar yra naujesnė versija.</translation>
+        <source>Automatic installation is disabled for this build; a check may still report a newer version.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+12"/>
         <source>Status</source>
         <translation>Būsena</translation>
     </message>
     <message>
         <location line="+38"/>
         <location line="+342"/>
-        <location line="+56"/>
+        <location line="+54"/>
         <source>Dismiss</source>
         <translation>Atsisakyti</translation>
     </message>
     <message>
-        <location line="-381"/>
+        <location line="-379"/>
         <source>No check has run since Lightning started.</source>
         <extracomment>Shown under Status when no update check has run since the application started, but one has run before -- the date is on the &quot;Last checked&quot; row above.</extracomment>
         <translation>Nuo „Lightning“ paleidimo patikra nebuvo vykdyta.</translation>
@@ -50412,11 +50695,11 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+27"/>
-        <source>Lightning never installs an update that fails verification. There is no way to bypass this check.</source>
-        <translation>„Lightning“ niekada neįdiegia naujinimo, kurio nepavyksta patvirtinti. Šio patikrinimo negalima apeiti.</translation>
+        <source>Updates that fail verification are never installed; this cannot be bypassed.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+7"/>
         <source>Retry</source>
         <translation>Bandykite dar kartą</translation>
     </message>
