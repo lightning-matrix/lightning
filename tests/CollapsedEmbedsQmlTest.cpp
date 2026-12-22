@@ -295,13 +295,13 @@ private Q_SLOTS:
         QVERIFY(label != nullptr);
         const QString text = label->property("text").toString();
         QVERIFY2(text.contains(QStringLiteral("Image")), qPrintable(text));
-        QVERIFY2(text.contains(QStringLiteral("holiday.png")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("holiday.png")), qPrintable(text));
         QVERIFY2(text.contains(QStringLiteral("1920")), qPrintable(text));
         QVERIFY2(text.contains(QStringLiteral("1080")), qPrintable(text));
 
         auto *line = find(d, "collapsedEmbedRow");
         QVERIFY(line != nullptr);
-        const QString summary = line->property("summaryText").toString();
+        const QString summary = line->property("spokenSummary").toString();
         QVERIFY2(summary.contains(QStringLiteral("Image"))
                      && summary.contains(QStringLiteral("holiday.png")),
                  qPrintable(QStringLiteral("the spoken summary is \"%1\" — a "
