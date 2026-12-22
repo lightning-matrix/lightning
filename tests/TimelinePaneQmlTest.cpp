@@ -2877,8 +2877,8 @@ private Q_SLOTS:
             "(function() {"
             " beginExplicitTopApproach();"
             " explicitTopStartRows -= explicitTopRowCeiling;"
-            " nearTopRowsThisApproach = 100000;"
             " if (!trimRowWindowDuringMotion()) return -1;"
+            " nearTopRowsThisApproach = 100000;"
             " renewPinnedTopBudget();"
             " return nearTopRowsThisApproach;"
             "})()"));
