@@ -53,6 +53,7 @@ ColumnLayout {
                 }
                 Label {
                     id: profileLabel
+                    Layout.maximumWidth: implicitWidth
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
@@ -64,24 +65,22 @@ ColumnLayout {
                                       root.setProfile(!root.profileOn)
                     }
                 }
-            }
-            Hint {
-                objectName: "lowBandwidthProfileHint"
-                text: qsTr("Turns off media that loads by itself: automatic "
-                           + "link previews, images and videos shown from "
-                           + "links, animated images and video and audio "
-                           + "preloading. Everything still opens when you tap "
-                           + "it. Turning the switch off puts back the exact "
-                           + "choices that were set before, including any "
-                           + "single one you change while the profile is on.")
-            }
-            Hint {
-                objectName: "lowBandwidthProfileScopeHint"
-                text: qsTr("Switches that live in your account (inline link "
-                           + "media, animated images) change on every device "
-                           + "signed in to this account; this profile switch "
-                           + "itself stays on this computer, like your privacy "
-                           + "and security switches.")
+                InfoTip {
+                    objectName: "lowBandwidthProfileScopeHint"
+                    text: qsTr("Turns off media that loads by itself: automatic "
+                               + "link previews, images and videos shown from "
+                               + "links, animated images and video and audio "
+                               + "preloading. Everything still opens when you tap "
+                               + "it. Turning the switch off puts back the exact "
+                               + "choices that were set before, including any "
+                               + "single one you change while the profile is on.")
+                        + "\n\n" + qsTr("Switches that live in your account (inline link "
+                                   + "media, animated images) change on every device "
+                                   + "signed in to this account; this profile switch "
+                                   + "itself stays on this computer, like your privacy "
+                                   + "and security switches.")
+                }
+                Item { Layout.fillWidth: true }
             }
         }
     }
