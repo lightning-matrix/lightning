@@ -13,6 +13,7 @@ QString readQml(const QString &name)
 const QStringList kPaneLocalFiles{
     QStringLiteral("TimelinePane.qml"),
     QStringLiteral("MessageComposerBar.qml"),
+    QStringLiteral("ComposerThreadMenu.qml"),
     QStringLiteral("ThreadPanel.qml"),
     QStringLiteral("MessageDelegate.qml"),
     QStringLiteral("ContextView.qml"),

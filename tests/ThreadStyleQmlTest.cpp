@@ -5,6 +5,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlExpression>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QDateTime>
@@ -1618,6 +1619,94 @@ ApplicationWindow {
         timeline()->setProperty("threadFilterRootId", QString());
         QTRY_VERIFY(chip->isVisible());
         QCOMPARE(composer->property("threadTargetRootId").toString(), QString());
+    }
+
+    void composerThreadPickerRowsTellThreadsApartAtLargeText()
+    {
+        setThreadStyle(1);
+        openDevRoom();
+        const QString root = threadRoot();
+        QVERIFY(!root.isEmpty());
+        auto *chip = item("composerThreadTargetChip");
+        QVERIFY(chip);
+        QTRY_VERIFY(chip->isVisible());
+        QQmlExpression scale(qmlContext(chip), chip,
+                             QStringLiteral("AppTheme.textScale = 2"));
+        scale.evaluate();
+        QVERIFY2(!scale.hasError(), qPrintable(scale.error().toString()));
+
+        QVERIFY(testsupport::clickWhenSettled(m_window, chip));
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = objectNamed(
+                         QStringLiteral("composerThreadTargetMenu"))) != nullptr);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY(item("composerThreadTargetEntry"));
+        auto *entry = item("composerThreadTargetEntry");
+        const auto text = [this](QQuickItem *row, const char *name) {
+            const auto found = itemsNamed(QString::fromLatin1(name), row);
+            return found.isEmpty() ? QString()
+                                   : found.first()->property("text").toString();
+        };
+        QVERIFY(!text(entry, "composerThreadRowSender").isEmpty());
+        QVERIFY(!text(entry, "composerThreadRowTime").isEmpty());
+        QVERIFY(!text(entry, "composerThreadRowReplies").isEmpty());
+        QVERIFY(text(entry, "composerThreadRowPreview")
+                    .contains(QStringLiteral("Should we backport")));
+        QVERIFY(testsupport::clickWhenSettled(m_window, entry));
+        QTRY_COMPARE(m_controller->composer()->property("threadTargetRootId")
+                         .toString(), root);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QVERIFY(testsupport::clickWhenSettled(m_window, chip));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY(item("composerThreadTargetEntry"));
+        QVERIFY(item("composerThreadTargetEntry")
+                    ->property("radioSelected").toBool());
+
+        QVariantList threads;
+        for (int i = 0; i < 2; ++i) {
+            threads.append(QVariantMap{
+                { QStringLiteral("rootEventId"), QStringLiteral("$long%1").arg(i) },
+                { QStringLiteral("rootSender"), QStringLiteral("@a:example.org") },
+                { QStringLiteral("rootSenderName"),
+                  QStringLiteral("Bartholomew ").repeated(12) },
+                { QStringLiteral("rootPreview"),
+                  QStringLiteral("a long root message ").repeated(16) },
+                { QStringLiteral("replyCount"), 12 },
+                { QStringLiteral("latestTimestamp"), QDateTime::currentDateTime() },
+            });
+        }
+        QVERIFY(menu->setProperty("threads", threads));
+        QTRY_COMPARE(itemsNamed(QStringLiteral("composerThreadTargetEntry")).size(), 2);
+        QTest::qWait(100);
+        const auto sceneRect = [](QQuickItem *i) {
+            return i->mapRectToScene(QRectF(0, 0, i->width(), i->height()));
+        };
+        QList<QRectF> rows;
+        for (QQuickItem *row : itemsNamed(QStringLiteral("composerThreadTargetEntry"))) {
+            const QRectF bounds = sceneRect(row).adjusted(-0.5, -0.5, 0.5, 0.5);
+            QVERIFY(bounds.left() >= 0 && bounds.right() <= m_window->width() + 1);
+            QList<QRectF> parts;
+            for (const char *name : { "composerThreadRowSender",
+                                      "composerThreadRowTime",
+                                      "composerThreadRowPreview",
+                                      "composerThreadRowReplies" }) {
+                const auto found = itemsNamed(QString::fromLatin1(name), row);
+                QCOMPARE(found.size(), 1);
+                const QRectF r = sceneRect(found.first());
+                QVERIFY2(bounds.contains(r), name);
+                for (const QRectF &other : std::as_const(parts))
+                    QVERIFY2(!other.intersects(r.adjusted(0.5, 0.5, -0.5, -0.5)),
+                             name);
+                parts.append(r);
+            }
+            auto *preview = itemsNamed(QStringLiteral("composerThreadRowPreview"),
+                                       row).first();
+            QCOMPARE(preview->property("lineCount").toInt(), 2);
+            QVERIFY(preview->property("truncated").toBool());
+            rows.append(sceneRect(row));
+        }
+        QVERIFY(rows.at(0).bottom() <= rows.at(1).top() + 0.5);
     }
 
     void keyboardSelectInlineReplyTargetsRootAndResetsOnRoomSwitch()

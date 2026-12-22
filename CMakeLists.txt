@@ -1549,6 +1549,7 @@ set(APP_QML_FILES
     qml/RoomActivityDelegate.qml
     qml/ShortcutRow.qml
     qml/MessageComposerBar.qml
+    qml/ComposerThreadMenu.qml
     qml/ComposerBehavior.js
     qml/DialogEditorKeys.js
     qml/DialogListKeys.js
