@@ -154,6 +154,11 @@ confuse them.
   with `whisper_full_default_params`; language/segment accessors are the
   `whisper_lang_str`, `whisper_full_get_segment_t0/t1` and
   `whisper_full_get_token_p` family. All were re-read at the pinned tag.
+- Accepted when building from source: 1.9.2 up to, but excluding, 1.10, with or
+  without `-dev`. `whisper.h` is identical from v1.9.2 to v1.9.5. Shipped
+  helpers stay on the pin.
+- The nixpkgs engines load ggml's CPU backends as plugins, so the Nix package
+  compiles their directory in (`LIGHTNING_AI_{WHISPER,LLAMA}_BACKEND_DIR`).
 - Build:
   `-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
   -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF

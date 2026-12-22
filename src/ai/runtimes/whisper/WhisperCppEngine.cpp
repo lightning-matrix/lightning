@@ -1,5 +1,6 @@
 #include "ai/runtimes/whisper/WhisperCppEngine.h"
 
+#include "ai/runtimes/GgmlBackends.h"
 #include "ai/runtimes/whisper/WhisperParams.h"
 
 #include <QByteArray>
@@ -60,6 +61,11 @@ public:
     {
         silenceWhisperLogging();
         unload();
+        if (!loadGgmlBackends(LIGHTNING_AI_GGML_BACKEND_DIR)) {
+            if (errorId)
+                *errorId = QStringLiteral("engine_failed");
+            return false;
+        }
 
         whisper_context_params params = whisper_context_default_params();
         params.use_gpu = false;

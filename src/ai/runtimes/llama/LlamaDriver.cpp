@@ -1,5 +1,7 @@
 #include "ai/runtimes/llama/LlamaDriver.h"
 
+#include "ai/runtimes/GgmlBackends.h"
+
 #include <llama.h>
 
 #include <QFile>
@@ -47,6 +49,11 @@ public:
 
     bool probeModel(const QString &path, QString *errorId) override
     {
+        if (!loadGgmlBackends(LIGHTNING_AI_GGML_BACKEND_DIR)) {
+            if (errorId)
+                *errorId = QStringLiteral("engine_failed");
+            return false;
+        }
         if (!looksLikeGguf(firstBytes(path, 4))) {
             if (errorId)
                 *errorId = QStringLiteral("model_incompatible");
@@ -72,6 +79,11 @@ public:
     bool loadModel(const QString &path, int threads, QString *errorId) override
     {
         unloadModel();
+        if (!loadGgmlBackends(LIGHTNING_AI_GGML_BACKEND_DIR)) {
+            if (errorId)
+                *errorId = QStringLiteral("engine_failed");
+            return false;
+        }
         if (path.isEmpty() || !looksLikeGguf(firstBytes(path, 4))) {
             if (errorId)
                 *errorId = QStringLiteral("model_incompatible");

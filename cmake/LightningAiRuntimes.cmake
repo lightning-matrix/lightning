@@ -57,6 +57,16 @@ function(lightning_add_ai_runtime)
     endif()
 endfunction()
 
+# Only for engines built with GGML_BACKEND_DL, whose CPU backend is a plugin.
+foreach(_engine IN ITEMS LLAMA WHISPER)
+    set(LIGHTNING_AI_${_engine}_BACKEND_DIR "" CACHE STRING
+        "Absolute directory of the ggml backend plugins; empty for built-in backends")
+    if(NOT "${LIGHTNING_AI_${_engine}_BACKEND_DIR}" STREQUAL ""
+            AND NOT IS_ABSOLUTE "${LIGHTNING_AI_${_engine}_BACKEND_DIR}")
+        message(FATAL_ERROR "LIGHTNING_AI_${_engine}_BACKEND_DIR must be an absolute path")
+    endif()
+endforeach()
+
 set(LIGHTNING_AI_LLAMA "AUTO" CACHE STRING
     "Build the llama.cpp summarization runtime (AUTO, ON, OFF)")
 set_property(CACHE LIGHTNING_AI_LLAMA PROPERTY STRINGS AUTO ON OFF)
@@ -89,6 +99,8 @@ if(NOT LIGHTNING_AI_LLAMA STREQUAL "OFF")
                 src/ai/runtimes/llama/LlamaDriver.cpp
                 src/ai/runtimes/llama/LlamaPure.cpp
             LIBS ${_lightning_llama_libs})
+        target_compile_definitions(lightning-ai-llama PRIVATE
+            "LIGHTNING_AI_GGML_BACKEND_DIR=\"${LIGHTNING_AI_LLAMA_BACKEND_DIR}\"")
         # DT_RPATH outranks LD_LIBRARY_PATH so a second ggml cannot be loaded.
         if(UNIX AND NOT APPLE AND LIGHTNING_LLAMA_LIBRARY_DIRS)
             string(JOIN ":" _lightning_llama_rpath
@@ -154,6 +166,8 @@ if(NOT LIGHTNING_AI_WHISPER STREQUAL "OFF")
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/whisper/WhisperBackend.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/whisper/WhisperCppEngine.cpp"
             LIBS ${_whisper_lib})
+        target_compile_definitions(lightning-ai-whisper PRIVATE
+            "LIGHTNING_AI_GGML_BACKEND_DIR=\"${LIGHTNING_AI_WHISPER_BACKEND_DIR}\"")
         message(STATUS
             "whisper.cpp ${_lightning_whisper_version} interface found — building lightning-ai-whisper")
     elseif(LIGHTNING_AI_WHISPER STREQUAL "ON")

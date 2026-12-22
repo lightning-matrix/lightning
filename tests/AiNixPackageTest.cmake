@@ -21,6 +21,8 @@ foreach(_needle IN ITEMS
         "withLocalAi ? true"
         "aiLane = withLocalAi &&"
         "cmakeBool \"LIGHTNING_ENABLE_LOCAL_AI\" withLocalAi"
+        "cmakeFeature \"LIGHTNING_AI_WHISPER_BACKEND_DIR\" whisperBackendDir"
+        "cmakeFeature \"LIGHTNING_AI_LLAMA_BACKEND_DIR\""
         "isx86_64"
         "bergamot.nix")
     string(FIND "${_package}" "${_needle}" _at)
@@ -54,3 +56,18 @@ string(FIND "${_overlay}" "pkgs = final" _at)
 if(_at EQUAL -1)
     message(FATAL_ERROR "nix/overlay.nix does not pass pkgs to package.nix for the Bergamot derivation")
 endif()
+
+file(READ "${SOURCE_DIR}/src/ai/runtimes/GgmlBackends.h" _backends)
+string(FIND "${_backends}" "qunsetenv(\"GGML_BACKEND_PATH\")" _unset)
+string(FIND "${_backends}" "ggml_backend_load_all_from_path(directory)" _load)
+if(_unset EQUAL -1 OR _load LESS _unset)
+    message(FATAL_ERROR "GgmlBackends.h must drop GGML_BACKEND_PATH before loading from its directory")
+endif()
+foreach(_source IN ITEMS llama/LlamaDriver.cpp whisper/WhisperCppEngine.cpp)
+    file(READ "${SOURCE_DIR}/src/ai/runtimes/${_source}" _text)
+    string(FIND "${_text}" "loadGgmlBackends(LIGHTNING_AI_GGML_BACKEND_DIR)" _at)
+    string(FIND "${_text}" "ggml_backend_load_all" _unsafe)
+    if(_at EQUAL -1 OR NOT _unsafe EQUAL -1)
+        message(FATAL_ERROR "${_source} must load ggml backends through GgmlBackends.h only")
+    endif()
+endforeach()
