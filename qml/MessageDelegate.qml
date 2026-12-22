@@ -900,10 +900,13 @@ Item {
         if (model.isFile === true) return qsTr("File")
         return qsTr("Attachment")
     }
-    function mediaEmbedDetail() {
+    function mediaEmbedDetail(spoken) {
         if (root.isGallery) return ""
         var parts = []
         var name = (model.mediaFilename || "").trim()
+        if ((model.isImage === true || model.isSticker === true)
+            && !root.showImageFileNames && spoken !== true)
+            name = ""
         if (name.length > 0 && model.mediaIsVoice !== true)
             parts.push(name)
         if (model.isVideo === true || model.isAudio === true) {
@@ -1646,8 +1649,27 @@ Item {
         || model.isFile === true
     readonly property real uploadProgress:
         model.uploadProgress === undefined ? -1 : model.uploadProgress
+    readonly property bool showImageFileNames:
+        app.settings.showImageFileNames === true
+    function looksLikeImageFileName(text) {
+        var t = (text || "").trim()
+        return t.length <= 255 && t.indexOf("\n") < 0
+            && /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg|tiff?|jxl)$/i.test(t)
+    }
+    // MSC2530: without a separate filename the body is the file name. Bridges
+    // also send captions that way, so only a body shaped like one counts.
+    readonly property bool imageBodyIsFileName:
+        model.isImage === true
+        && (model.mediaFilename || "").trim().length === 0
+        && (model.formattedBody || "").length === 0
+        && looksLikeImageFileName(model.body)
+    readonly property string imageFileName:
+        !model.isImage ? ""
+        : (model.mediaFilename || "").trim()
+          || (imageBodyIsFileName ? model.body.trim() : "")
     readonly property bool mediaCaptionBody: {
-        if (!mediaRowBody || model.isSticker === true) return false
+        if (!mediaRowBody || model.isSticker === true || imageBodyIsFileName)
+            return false
         var body = (model.body || "").trim()
         var name = (model.mediaFilename || "").trim()
         return body.length > 0
@@ -2693,7 +2715,14 @@ Item {
                                 }
                                 Label {
                                     objectName: "replyQuoteBody"
-                                    text: model.replyToPreview
+                                    readonly property string shownPreview:
+                                        !root.showImageFileNames
+                                        && ["image", "gif", "sticker"].indexOf(
+                                               model.replyToKind || "") >= 0
+                                        && root.looksLikeImageFileName(
+                                               model.replyToPreview)
+                                        ? "" : (model.replyToPreview || "")
+                                    text: shownPreview
                                           || (model.replyToRedacted === true
                                               ? qsTr("Original message removed") : "")
                                           || root.replyKindLabel()
@@ -2727,6 +2756,7 @@ Item {
                             iconName: root.mediaEmbedIcon()
                             kindLabel: root.mediaEmbedKind()
                             detailText: root.mediaEmbedDetail()
+                            spokenDetail: root.mediaEmbedDetail(true)
                             onToggleRequested: root.toggleEmbedExpanded()
                         }
                     }
@@ -2764,6 +2794,34 @@ Item {
                                               ? audioComponent
                                             : model.isFile  ? fileComponent
                                             : null
+                        }
+                    }
+
+                    // Under the picture when asked for, and whenever the
+                    // picture cannot be drawn.
+                    Loader {
+                        id: imageFileNameLoader
+                        active: root.imageFileName.length > 0
+                                && !model.redacted && !root.mediaEmbedCollapsed
+                                && !root.imageGridLeader && !root.isGallery
+                                && !root.svgWithoutThumbnail
+                                && !root.mediaHidden && !root.spoilerHidden
+                                && (root.showImageFileNames
+                                    || (!!mediaLoader.item
+                                        && mediaLoader.item.cannotShow === true))
+                        visible: active
+                        Layout.alignment: Qt.AlignLeft
+                        Layout.maximumWidth: root.contentInnerCap
+                        sourceComponent: Label {
+                            objectName: "imageFileName"
+                            text: root.imageFileName
+                            textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
+                            maximumLineCount: 1
+                            font.pixelSize: AppTheme.textMeta
+                            color: root.drawsOnOwnBubble
+                                   ? root.ownBubbleSecondaryInk
+                                   : AppTheme.textMuted
                         }
                     }
 
@@ -7494,6 +7552,12 @@ Item {
             implicitWidth: dispW
             implicitHeight: dispH
 
+            readonly property bool cannotShow:
+                !root.mediaHidden
+                && (img.status === Image.Error || bridgeFailed)
+            Accessible.role: Accessible.Graphic
+            Accessible.name: root.imageFileName || qsTr("Image")
+
             readonly property bool isGif:
                 (model.mediaMimetype || "").toLowerCase() === "image/gif"
             readonly property bool isRasterImage: {
@@ -7933,9 +7997,7 @@ Item {
                         : qsTr("Image unavailable")
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
-                visible: !root.mediaHidden
-                         && (img.status === Image.Error
-                             || imageBox.bridgeFailed)
+                visible: imageBox.cannotShow
             }
         }
     }
@@ -8088,7 +8150,9 @@ Item {
                 delay: 400
                 text: stickerBox.loadFailed
                       ? qsTr("Sticker failed to load — click to retry")
-                      : (model.body || "")
+                      : !root.showImageFileNames
+                        && root.looksLikeImageFileName(model.body)
+                        ? "" : (model.body || "")
                 x: Math.max(0, (parent.width - width) / 2)
                 y: Math.max(0, parent.height - height - AppTheme.spacing4)
             }

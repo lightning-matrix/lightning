@@ -782,6 +782,76 @@ private Q_SLOTS:
                  qPrintable(QStringLiteral("off: %1\non: %2").arg(diag(small), bigDiag)));
     }
 
+    static QVariantMap imageRow(const QString &body, const QString &filename)
+    {
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("isImage"), true);
+        f.insert(QStringLiteral("body"), body);
+        f.insert(QStringLiteral("mediaFilename"), filename);
+        f.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/png"));
+        f.insert(QStringLiteral("formattedBody"), QString{});
+        f.insert(QStringLiteral("mediaKey"), QString{});
+        f.insert(QStringLiteral("mediaThumbAvailable"), false);
+        return f;
+    }
+
+    void imageFileNamesAreHiddenButCaptionsStay()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        QCOMPARE(app.settings()->property("showImageFileNames").toBool(), false);
+
+        const QString name = QStringLiteral("image.png");
+        for (const QString &filename : { QString{}, name }) {
+            Delegate d;
+            QVERIFY(build(app, imageRow(name, filename), d));
+            auto *body = find(d, "messageBodyLoader");
+            QVERIFY(body);
+            QVERIFY2(!body->property("active").toBool(), qPrintable(filename));
+            QVERIFY(!find(d, "imageFileName"));
+            auto *image = find(d, "imageMedia");
+            QVERIFY(image);
+            QQmlProperty accessibleName(image, QStringLiteral("Accessible.name"),
+                                        qmlContext(image));
+            QCOMPARE(accessibleName.read().toString(), name);
+        }
+        const std::pair<QString, QString> captions[] = {
+            { QStringLiteral("a cat"), name },
+            { QStringLiteral("sent without a filename field"), QString{} },
+        };
+        for (const auto &[body, filename] : captions) {
+            Delegate d;
+            QVERIFY(build(app, imageRow(body, filename), d));
+            auto *loader = find(d, "messageBodyLoader");
+            QVERIFY(loader);
+            QVERIFY2(loader->property("active").toBool(), qPrintable(body));
+        }
+
+        set(app, "showImageFileNames", true);
+        Delegate shown;
+        QVERIFY(build(app, imageRow(name, QString{}), shown));
+        auto *label = find(shown, "imageFileName");
+        QVERIFY(label);
+        QCOMPARE(label->property("text").toString(), name);
+        QVERIFY(SettingsManager().property("showImageFileNames").toBool());
+    }
+
+    void aReplyQuoteNamesAnImageByItsKind()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("replyToEventId"), QStringLiteral("$target"));
+        f.insert(QStringLiteral("replyToSender"), QStringLiteral("Ada"));
+        f.insert(QStringLiteral("replyToKind"), QStringLiteral("image"));
+        f.insert(QStringLiteral("replyToPreview"), QStringLiteral("pasted-image.png"));
+        Delegate d;
+        QVERIFY(build(app, f, d));
+        auto *quote = find(d, "replyQuoteBody");
+        QVERIFY(quote);
+        QCOMPARE(quote->property("text").toString(), QStringLiteral("Image"));
+    }
+
     void anIgnoredCallRowIsHidden()
     {
         AppController app(AppController::MockBackend);
