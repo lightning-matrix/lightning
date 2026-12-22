@@ -1202,12 +1202,13 @@ void ThreadController::reserveVoicePlace()
     releaseVoicePlace();
     if (m_client && m_state == Ready && !m_roomId.isEmpty()
         && !m_rootEventId.isEmpty())
-        m_voicePlace = m_client->reserveSendPlace(m_roomId, m_rootEventId);
+        m_reservedVoice = {m_roomId, m_rootEventId, m_replyToEventId,
+                           m_client->reserveSendPlace(m_roomId, m_rootEventId)};
 }
 
 void ThreadController::releaseVoicePlace()
 {
-    const quint64 place = std::exchange(m_voicePlace, 0);
+    const quint64 place = std::exchange(m_reservedVoice, {}).sendPlace;
     if (m_client && place != 0)
         m_client->endSendPlace(place);
 }
@@ -1339,9 +1340,13 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
                                         qreal durationMs,
                                         const QVariantList &waveform)
 {
-    const SendPlaceScope place(m_client, std::exchange(m_voicePlace, 0));
-    if (!m_client || m_state != Ready || m_roomId.isEmpty()
-        || m_rootEventId.isEmpty() || localPath.isEmpty() || mime.isEmpty()
+    const bool reserved = voicePlaceReserved();
+    const VoiceTarget target = reserved
+        ? std::exchange(m_reservedVoice, {})
+        : VoiceTarget{m_roomId, m_rootEventId, m_replyToEventId, 0};
+    const SendPlaceScope place(m_client, target.sendPlace);
+    if (!m_client || (!reserved && m_state != Ready) || target.roomId.isEmpty()
+        || target.threadRootId.isEmpty() || localPath.isEmpty() || mime.isEmpty()
         || durationMs <= 0) {
         QFile::remove(localPath);
         Q_EMIT attachmentRejected(tr("The voice message could not be sent."));
@@ -1361,11 +1366,11 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
     amplitudes.reserve(waveform.size());
     for (const QVariant &value : waveform)
         amplitudes.append(value.toInt());
-    const QString targetRoom = m_roomId;
-    const QString targetRoot = m_rootEventId;
+    const QString &targetRoom = target.roomId;
+    const QString &targetRoot = target.threadRootId;
     const quint64 opId = m_client->sendThreadVoiceMessage(
         targetRoom, targetRoot, localPath, mime,
-        static_cast<qint64>(durationMs), amplitudes, m_replyToEventId);
+        static_cast<qint64>(durationMs), amplitudes, target.replyToEventId);
     if (opId == 0) {
         // Never retried as a room send: a thread voice message must not land
         // in the main timeline.
@@ -1374,7 +1379,9 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
         return;
     }
     m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom, targetRoot});
-    cancelReply();
+    if (targetRoom == m_roomId && targetRoot == m_rootEventId
+        && target.replyToEventId == m_replyToEventId)
+        cancelReply();
 }
 
 void ThreadController::onAttachmentQueueFinished(quint64 opId,
@@ -1460,7 +1467,6 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
 
 void ThreadController::parkAttachments()
 {
-    releaseVoicePlace();
     const QList<AttachmentQueueModel::Entry> entries = m_attachments->takeAll();
     const QString key = timelineId();
     if (key.isEmpty()) {

@@ -959,6 +959,7 @@ const ORDER_ROOM: &str = "!places:localhost";
 
 struct OrderFixture {
     registry: Arc<TimelineRegistry>,
+    client: Client,
     room: matrix_sdk::Room,
     server: MatrixMockServer,
     runtime: tokio::runtime::Runtime,
@@ -989,7 +990,7 @@ impl OrderFixture {
         });
         let registry = registry();
         registry
-            .open_room_view(&runtime, client, ORDER_ROOM.to_owned())
+            .open_room_view(&runtime, client.clone(), ORDER_ROOM.to_owned())
             .expect("the view opens");
         runtime.block_on(async {
             let deadline = Instant::now() + Duration::from_secs(10);
@@ -998,7 +999,7 @@ impl OrderFixture {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         });
-        Self { registry, room, server, runtime }
+        Self { registry, client, room, server, runtime }
     }
 
     fn send_text(&self, body: &str) {
@@ -1026,6 +1027,42 @@ impl OrderFixture {
                     continue;
                 }
                 assert!(Instant::now() < deadline, "the expected diff never came");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+    }
+
+    fn send_picture(&self, room_id: &str) -> Result<(), String> {
+        self.registry.send_attachment(
+            &self.runtime,
+            self.client.clone(),
+            room_id.to_owned(),
+            AttachmentSource::Data {
+                bytes: b"prepared late".to_vec(),
+                filename: "picture.txt".to_owned(),
+            },
+            "text/plain".to_owned(),
+            Some("look at this".to_owned()),
+            None,
+            None,
+            None,
+            9,
+        )
+    }
+
+    fn wait_event(&self, wanted: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+        self.runtime.block_on(async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let raw = self.registry.events.lock().unwrap().pop_front();
+                if let Some(raw) = raw {
+                    let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                    if wanted(&value) {
+                        return value;
+                    }
+                    continue;
+                }
+                assert!(Instant::now() < deadline, "the expected event never came");
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
@@ -1074,6 +1111,7 @@ fn a_text_waits_on_screen_behind_a_reserved_place_and_leaves_after_it() {
         .registry
         .send_attachment(
             &fixture.runtime,
+            fixture.client.clone(),
             ORDER_ROOM.to_owned(),
             AttachmentSource::Data {
                 bytes: b"prepared late".to_vec(),
@@ -1132,5 +1170,78 @@ fn a_cancelled_waiting_text_is_never_queued() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(fixture.sent_bodies(), ["kept"]);
+    fixture.registry.shutdown(&fixture.runtime);
+}
+
+#[test]
+fn a_message_prepared_after_its_room_was_closed_still_goes_there_in_its_place() {
+    let fixture = OrderFixture::new();
+    let place = fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
+    fixture.send_text("second");
+    fixture.registry.close_room_view(None, ORDER_ROOM);
+    assert!(fixture.registry.timeline_for(ORDER_ROOM).is_none());
+
+    fixture.registry.begin_send_place(place);
+    fixture.send_picture(ORDER_ROOM).expect("a closed room still takes its message");
+    fixture.registry.end_send_place(place);
+
+    let result = fixture.wait_event(|value| value["type"] == "attachment_send_result");
+    assert_eq!(result["op_id"], 9);
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["room_id"], ORDER_ROOM);
+    assert_ne!(result["transaction_id"], "");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while fixture.sent_bodies().len() < 2 {
+        assert!(Instant::now() < deadline, "both messages must be sent");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(fixture.sent_bodies(), ["look at this", "second"]);
+
+    fixture
+        .registry
+        .open_room_view(&fixture.runtime, fixture.client.clone(), ORDER_ROOM.to_owned())
+        .expect("the room opens again");
+    fixture.wait_event(|value| {
+        matches!(value["type"].as_str(), Some("timeline_reset" | "timeline_diff"))
+            && value.to_string().contains("look at this")
+    });
+    fixture.registry.shutdown(&fixture.runtime);
+}
+
+#[test]
+fn a_room_never_opened_or_no_longer_joined_refuses_a_message() {
+    let fixture = OrderFixture::new();
+    assert!(fixture.send_picture("!never:localhost").is_err());
+    fixture.registry.reserve_room_view("!gone:localhost").unwrap();
+    fixture.registry.close_room_view(None, "!gone:localhost");
+    assert!(fixture.send_picture("!gone:localhost").is_err());
+
+    fixture.registry.close_room_view(None, ORDER_ROOM);
+    fixture.registry.advance_lifecycle();
+    assert!(
+        fixture.send_picture(ORDER_ROOM).is_err(),
+        "a room opened in an ended session counts as opened"
+    );
+    fixture.registry.shutdown(&fixture.runtime);
+}
+
+#[test]
+fn a_closed_rooms_message_dies_with_its_session() {
+    let fixture = OrderFixture::new();
+    let place = fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
+    fixture.registry.close_room_view(None, ORDER_ROOM);
+    fixture.send_picture(ORDER_ROOM).expect("accepted while the session lives");
+    fixture.registry.advance_lifecycle();
+    fixture.registry.end_send_place(place);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !fixture.registry.send_lanes.lock().unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "the lane must drain");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(fixture.queued(), 0);
+    assert!(fixture.sent_bodies().is_empty());
+    let events = fixture.registry.events.lock().unwrap();
+    assert!(!events.iter().any(|raw| raw.contains("attachment_send_result")));
+    drop(events);
     fixture.registry.shutdown(&fixture.runtime);
 }

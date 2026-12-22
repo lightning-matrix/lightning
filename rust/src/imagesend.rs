@@ -70,6 +70,7 @@ pub(crate) fn send_image_path(
     let caption = if caption.trim().is_empty() { None } else { Some(caption) };
     bridge.timelines.send_attachment(
         &bridge.runtime,
+        crate::rooms::require_client(bridge)?,
         room_id,
         AttachmentSource::File(std::path::PathBuf::from(path)),
         mime,

@@ -224,6 +224,15 @@ public:
                 slot.open = false;
         }
     }
+    QString voiceRoot;
+    quint64 sendThreadVoiceMessage(const QString &, const QString &root,
+                                   const QString &, const QString &, qint64,
+                                   const QList<int> &, const QString &) override
+    {
+        voiceRoot = root;
+        put(QStringLiteral("voice"));
+        return ++next;
+    }
     using MockMatrixClient::sendThreadReplyTo;
     void sendThreadReplyTo(const QString &, const QString &, const QString &,
                            const QString &body, const QStringList &,
@@ -2742,6 +2751,43 @@ private Q_SLOTS:
         controller.discardAllAttachments();
         QCOMPARE(client.openPlaces(), 0);
         QCOMPARE(client.wire().last(), QStringLiteral("third"));
+    }
+
+    void aVoiceMessageSentBeforeClosingTheThreadStillGoesThere()
+    {
+        PlacedThreadClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.reserveVoicePlace();
+        controller.setText(QStringLiteral("after"));
+        controller.sendText(QStringLiteral("after"));
+        controller.close();
+        QCOMPARE(client.wire(), QStringList());
+
+        QTemporaryDir dir;
+        QFile take(dir.filePath(QStringLiteral("v.ogg")));
+        QVERIFY(take.open(QIODevice::WriteOnly));
+        take.write("OggS");
+        take.close();
+        controller.sendVoiceMessage(take.fileName(), QStringLiteral("audio/ogg"),
+                                    900, {});
+        QCOMPARE(client.voiceRoot, rootId);
+        QCOMPARE(client.wire(),
+                 (QStringList{QStringLiteral("voice"), QStringLiteral("after")}));
+
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.reserveVoicePlace();
+        QCOMPARE(client.openPlaces(), 1);
+        controller.discardAllAttachments();
+        QVERIFY(!controller.voicePlaceReserved());
+        QCOMPARE(client.openPlaces(), 0);
     }
 
     void aThreadPhotoLeavesWithoutItsLocation()
