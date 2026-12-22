@@ -102,7 +102,7 @@ public:
     QString version() const override
     {
         silenceWhisperLogging();
-        return QString::fromLatin1(whisper_version());
+        return whisperReleaseVersion(QString::fromLatin1(whisper_version()));
     }
 
     int languageCount() const override { return m_languages.size(); }

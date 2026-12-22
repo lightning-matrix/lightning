@@ -502,6 +502,7 @@ private Q_SLOTS:
     void initTestCase();
     void cleanup();
 
+    void devSuffixIsNotPartOfTheVersion();
     void helloAdvertisesSpeechOnly();
     void helloReportsEngineVersion();
     void probeRejectsGarbage();
@@ -555,6 +556,13 @@ void WhisperRuntimeTest::cleanup()
     m_settings.reset();
     QSettings().clear();
     QDir(storeRoot()).removeRecursively();
+}
+
+void WhisperRuntimeTest::devSuffixIsNotPartOfTheVersion()
+{
+    using lightning::ai::whisper::whisperReleaseVersion;
+    QCOMPARE(whisperReleaseVersion(QStringLiteral("1.9.5-dev")), QStringLiteral("1.9.5"));
+    QCOMPARE(whisperReleaseVersion(QStringLiteral("1.9.2")), QStringLiteral("1.9.2"));
 }
 
 void WhisperRuntimeTest::helloAdvertisesSpeechOnly()
