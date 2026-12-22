@@ -1756,9 +1756,8 @@ _nix_package = open(os.path.join(HERE, "..", "..", "nix", "package.nix"),
                     encoding="utf-8").read()
 for _ai_option in ("LIGHTNING_AI_WHISPER", "LIGHTNING_AI_TESSERACT",
                    "LIGHTNING_AI_LLAMA", "LIGHTNING_AI_BERGAMOT"):
-    check(f'cmakeBool "{_ai_option}"' not in _nix_package
-          and f'cmakeFeature "{_ai_option}"' in _nix_package,
-          f"nix/package.nix passes {_ai_option} as a tri-state string, not via cmakeBool")
+    check(f'cmakeBool "{_ai_option}"' in _nix_package,
+          f"nix/package.nix sets {_ai_option} explicitly, never AUTO")
 _ai_lanes = [
     ("validate-appimage.sh", "whisper,tesseract,llama"),
     ("validate-deb.sh", "whisper,tesseract,llama"),

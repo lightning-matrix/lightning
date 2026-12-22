@@ -13,10 +13,10 @@ foreach(_needle IN ITEMS
         "openblas"
         "curl"
         "llama-cpp"
-        "LIGHTNING_AI_WHISPER\" \"ON\""
-        "LIGHTNING_AI_TESSERACT\" \"ON\""
-        "LIGHTNING_AI_LLAMA\" \"ON\""
-        "LIGHTNING_AI_BERGAMOT\" (if bergamotLane then \"ON\" else \"OFF\")"
+        "cmakeBool \"LIGHTNING_AI_WHISPER\" true"
+        "cmakeBool \"LIGHTNING_AI_TESSERACT\" true"
+        "cmakeBool \"LIGHTNING_AI_LLAMA\" true"
+        "cmakeBool \"LIGHTNING_AI_BERGAMOT\" bergamotLane"
         "Bergamot_ROOT"
         "withLocalAi ? true"
         "aiLane = withLocalAi &&"
@@ -47,18 +47,6 @@ foreach(_needle IN ITEMS "libarchive" "openblas" "curl")
     string(FIND "${_ai_block}" "${_needle}" _at)
     if(_at EQUAL -1)
         message(FATAL_ERROR "nix/package.nix aiLane buildInputs are missing: ${_needle}")
-    endif()
-endforeach()
-
-foreach(_option IN ITEMS
-        "LIGHTNING_AI_WHISPER"
-        "LIGHTNING_AI_TESSERACT"
-        "LIGHTNING_AI_LLAMA"
-        "LIGHTNING_AI_BERGAMOT")
-    string(FIND "${_package}" "cmakeBool \"${_option}\"" _at)
-    if(NOT _at EQUAL -1)
-        message(FATAL_ERROR
-            "nix/package.nix passes the tri-state ${_option} via cmakeBool, which renders TRUE/FALSE instead of ON/OFF/AUTO")
     endif()
 endforeach()
 
