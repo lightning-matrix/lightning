@@ -52,8 +52,41 @@ Item {
         for (var i = 0; i < rows.length; ++i)
             if (live(rows[i]))
                 rows[i].applyDragSelection("none", null, null)
-        ids = []
+        frameTimer.stop()
+        refreshPending = false
+        setIds([])
         currentStable = ""
+    }
+
+    // Assigning an equal list would still re-run every delegate's binding on it.
+    function setIds(value) {
+        var n = value.length
+        if (n === ids.length) {
+            var i = 0
+            while (i < n && value[i] === ids[i])
+                ++i
+            if (i === n)
+                return
+        }
+        ids = value
+    }
+
+    // A fast mouse sends many moves per frame and each refresh walks the rows,
+    // so moves are applied at most once per frame.
+    property bool refreshPending: false
+    function requestRefresh() {
+        if (frameTimer.running) {
+            refreshPending = true
+            return
+        }
+        frameTimer.start()
+        refresh()
+    }
+    function flushRefresh() {
+        if (!refreshPending)
+            return
+        refreshPending = false
+        refresh()
     }
 
     function begin(sp) {
@@ -121,7 +154,7 @@ Item {
         lastPoint = mapToItem(null, local.x, y)
         autoScroll.depth = local.y < edge ? local.y - edge
                          : local.y > height - edge ? local.y - (height - edge) : 0
-        refresh()
+        requestRefresh()
     }
 
     // Over a block's header or scrollbar no text item contains the point; the
@@ -207,15 +240,15 @@ Item {
                 originItem.applyDragTextRange(originText, originPos, target,
                                               targetPos)
                 touched = [originItem]
-                ids = target === originText && targetPos === originPos
-                        ? [] : [model.eventIdAt(origin)]
+                setIds(target === originText && targetPos === originPos
+                       ? [] : [model.eventIdAt(origin)])
                 currentStable = model.stableIdAt(hit.row)
             } else {
                 for (var j = 0; j < touched.length; ++j)
                     if (live(touched[j]))
                         touched[j].applyDragSelection("none", null, originText)
                 touched = originItem ? [originItem] : []
-                ids = []
+                setIds([])
                 currentStable = ""
             }
             return
@@ -223,22 +256,26 @@ Item {
         var lo = Math.min(origin, hit.row)
         var hi = Math.max(origin, hit.row)
         var next = []
+        var kept = new Set()
         for (var r = lo; r <= hi; ++r) {
             var item = r === hit.row ? hit.item : itemForRow(r)
             if (!live(item))
                 continue
-            item.applyDragSelection(r === lo ? "tail" : r === hi ? "head" : "all",
-                                    r === origin ? originScene
-                                    : r === hit.row ? lastPoint : null,
-                                    null)
+            var mode = r === lo ? "tail" : r === hi ? "head" : "all"
+            if (mode !== "all" || item.dragMode !== "all")
+                item.applyDragSelection(mode,
+                                        r === origin ? originScene
+                                        : r === hit.row ? lastPoint : null,
+                                        null)
             next.push(item)
+            kept.add(item)
         }
         for (var i = 0; i < touched.length; ++i)
-            if (live(touched[i]) && next.indexOf(touched[i]) < 0)
+            if (live(touched[i]) && !kept.has(touched[i]))
                 touched[i].applyDragSelection("none", null, null)
         touched = next
         currentStable = model.stableIdAt(hit.row)
-        ids = model.messageIdsInRows(lo, hi)
+        setIds(model.messageIdsInRows(lo, hi))
     }
 
     function finish() {
