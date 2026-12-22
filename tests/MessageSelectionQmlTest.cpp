@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QFile>
+#include <QPointingDevice>
 #include <QTemporaryDir>
 #include <QWheelEvent>
 
@@ -2585,7 +2586,7 @@ Item {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
-    void holdInThePaddingSelectsFromTheFirstCharacter_data()
+    void dragInThePaddingSelectsImmediatelyFromTheFirstCharacter_data()
     {
         QTest::addColumn<int>("layout");
         QTest::addColumn<int>("bubbleScope");
@@ -2594,7 +2595,7 @@ Item {
         QTest::newRow("irc") << 2 << 0;
     }
 
-    void holdInThePaddingSelectsFromTheFirstCharacter()
+    void dragInThePaddingSelectsImmediatelyFromTheFirstCharacter()
     {
         QFETCH(int, layout);
         QFETCH(int, bubbleScope);
@@ -2618,12 +2619,15 @@ Item {
         QVERIFY(cursor);
         QTest::mousePress(m_window, Qt::LeftButton, {}, press);
         QVERIFY(!selection->property("holdArmed").toBool());
-        QTRY_VERIFY_WITH_TIMEOUT(selection->property("holdArmed").toBool(), 3000);
-        QCOMPARE(cursor->property("cursorShape").toInt(), int(Qt::IBeamCursor));
+        QVERIFY(!selection->property("blankDrag").toBool());
+        QVERIFY(cursor->property("cursorShape").toInt() != int(Qt::IBeamCursor));
         QVERIFY(!list->property("interactive").toBool());
         QTest::mouseMove(m_window, end);
+        QVERIFY(selection->property("blankDrag").toBool());
+        QCOMPARE(cursor->property("cursorShape").toInt(), int(Qt::IBeamCursor));
         QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
         QTRY_VERIFY(list->property("interactive").toBool());
+        QVERIFY(!selection->property("blankDrag").toBool());
         QVERIFY(!selection->property("holdArmed").toBool());
         QCOMPARE(body->property("selectionStart").toInt(), 0);
         QCOMPARE(body->property("selectionEnd").toInt(), expectedEnd);
@@ -2636,7 +2640,7 @@ Item {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
-    void aHoldOnTheScrollBarSelectsNothing()
+    void aDragOnTheScrollBarSelectsNothing()
     {
         openJoinedRoom();
         QQuickItem *body = firstLongBody(bodiesOnScreen());
@@ -2647,15 +2651,19 @@ Item {
         const QPoint press(qRound(bar->mapToScene(QPointF(bar->width() / 2, 0)).x()),
                            scenePoint(body, 0, body->height() / 2).y());
         QTest::mousePress(m_window, Qt::LeftButton, {}, press);
-        QTest::qWait(600);
+        QTest::mouseMove(m_window, press + QPoint(0, 40));
+        const bool blank = selection->property("blankDrag").toBool();
         const bool armed = selection->property("holdArmed").toBool();
         const bool pressed = bar->property("pressed").toBool();
-        QTest::mouseRelease(m_window, Qt::LeftButton, {}, press);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, press + QPoint(0, 40));
         QVERIFY(pressed);
+        QVERIFY(!blank);
         QVERIFY(!armed);
+        QVERIFY(!selection->property("active").toBool());
+        QVERIFY(body->property("selectedText").toString().isEmpty());
     }
 
-    void aHoldInThePaddingDragsAcrossMessages()
+    void dragInThePaddingDragsAcrossMessages()
     {
         openJoinedRoom();
         const QList<QQuickItem *> bodies = bodiesOnScreen();
@@ -2679,7 +2687,6 @@ Item {
         auto *selection = item("timelineDragSelection");
         QVERIFY(selection);
         QTest::mousePress(m_window, Qt::LeftButton, {}, press);
-        QTRY_VERIFY_WITH_TIMEOUT(selection->property("holdArmed").toBool(), 3000);
         QTest::mouseMove(m_window, press + (end - press) * 1 / 2);
         QTest::mouseMove(m_window, end);
         QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
@@ -2695,7 +2702,7 @@ Item {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
-    void aQuickClickOrDragInThePaddingDoesNotSelect()
+    void aPlainClickInThePaddingDoesNotSelect()
     {
         openJoinedRoom();
         QQuickItem *body = firstLongBody(bodiesOnScreen());
@@ -2706,11 +2713,9 @@ Item {
         auto *editor = item("composerInput");
         QVERIFY(selection && list && pane && editor);
         const QPoint press = leftOfText(body);
-        QTest::mousePress(m_window, Qt::LeftButton, {}, press);
-        QTest::mouseMove(m_window, press + QPoint(40, 0));
-        QTest::qWait(500);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, press);
+        QVERIFY(!selection->property("blankDrag").toBool());
         QVERIFY(!selection->property("holdArmed").toBool());
-        QTest::mouseRelease(m_window, Qt::LeftButton, {}, press + QPoint(40, 0));
         QVERIFY(body->property("selectedText").toString().isEmpty());
         QVERIFY(!selection->property("active").toBool());
 
@@ -2726,6 +2731,275 @@ Item {
         QTRY_VERIFY(editor->hasActiveFocus());
         QTRY_COMPARE(editor->property("text").toString(), QStringLiteral("just"));
         QVERIFY(pane->property("keyboardSelectedEventId").toString().isEmpty());
+    }
+
+    void touchDragScrollsWithoutSelectingAndLongPressSelects()
+    {
+        openJoinedRoom();
+        const QList<QQuickItem *> bodies = bodiesOnScreen();
+        QVERIFY(bodies.size() >= 2);
+        QQuickItem *first = firstLongBody(bodies);
+        QVERIFY(first);
+        QQuickItem *other = bodies.last() == first ? bodies.first() : bodies.last();
+        auto *selection = item("timelineDragSelection");
+        auto *list = item("timelineListView");
+        QVERIFY(selection && list);
+
+        QPointingDevice *touch = QTest::createTouchDevice();
+        const QPoint onText = scenePoint(first, 12, first->height() / 2);
+        const QPoint toOther = scenePoint(other, 12, other->height() / 2);
+        QTest::touchEvent(m_window, touch).press(0, onText);
+        QVERIFY(list->property("interactive").toBool());
+        QVERIFY(!selection->property("holdsView").toBool());
+        QTest::touchEvent(m_window, touch).move(0, toOther);
+        QTest::touchEvent(m_window, touch).release(0, toOther);
+        QVERIFY(!selection->property("active").toBool());
+        QVERIFY(!selection->property("holdArmed").toBool());
+        QVERIFY(!selection->property("blankDrag").toBool());
+        QVERIFY(first->property("selectedText").toString().isEmpty());
+
+        const QPoint pad = leftOfText(first);
+        const qreal endX = qMin(48.0, first->width() * 0.6);
+        const int expectedEnd = posAt(first, QPointF(endX, 4));
+        QVERIFY(expectedEnd > 0);
+        const QPoint end = scenePoint(first, endX, 4);
+        QTest::touchEvent(m_window, touch).press(0, pad);
+        QVERIFY(list->property("interactive").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(selection->property("holdArmed").toBool(), 3000);
+        QVERIFY(!list->property("interactive").toBool());
+        QTest::touchEvent(m_window, touch).move(0, end);
+        QTest::touchEvent(m_window, touch).release(0, end);
+        QTRY_VERIFY(list->property("interactive").toBool());
+        QCOMPARE(first->property("selectionStart").toInt(), 0);
+        QCOMPARE(first->property("selectionEnd").toInt(), expectedEnd);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
+    void interactiveControlsNeverStartDragSelection()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        const QDateTime base = QDateTime::currentDateTimeUtc().addSecs(-10);
+
+        TimelineEvent linkMsg;
+        linkMsg.eventId = QStringLiteral("$ctrl-link:lightning.example");
+        linkMsg.sender = QStringLiteral("@peer:example.org");
+        linkMsg.timestamp = base;
+        linkMsg.body = QStringLiteral("https://example.org/drag link row");
+        linkMsg.formattedBody = QStringLiteral(
+            "<a href=\"https://example.org/drag\">https://example.org/drag</a> link row");
+        Reaction r;
+        r.key = QStringLiteral("\xF0\x9F\x91\x8D");
+        r.count = 1;
+        linkMsg.reactions.append(r);
+
+        TimelineEvent codeMsg;
+        codeMsg.eventId = QStringLiteral("$ctrl-code:lightning.example");
+        codeMsg.sender = QStringLiteral("@peer:example.org");
+        codeMsg.timestamp = base.addSecs(1);
+        codeMsg.body = QStringLiteral("```txt\nalpha beta\n```");
+        codeMsg.formattedBody = QStringLiteral("<pre><code>alpha beta</code></pre>");
+
+        TimelineEvent videoMsg;
+        videoMsg.eventId = QStringLiteral("$ctrl-video:lightning.example");
+        videoMsg.sender = QStringLiteral("@peer:example.org");
+        videoMsg.timestamp = base.addSecs(2);
+        videoMsg.type = TimelineEvent::Video;
+        videoMsg.body = QStringLiteral("clip.mp4");
+        videoMsg.mediaFilename = QStringLiteral("clip.mp4");
+        videoMsg.mediaMimetype = QStringLiteral("video/mp4");
+        videoMsg.mediaWidth = 320;
+        videoMsg.mediaHeight = 180;
+
+        mock->resetTimelineForTest(room, {linkMsg, codeMsg, videoMsg}, 0);
+        auto *view = item("timelineListView");
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(view && selection);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *linkBody = nullptr;
+        QQuickItem *reaction = nullptr;
+        QQuickItem *copyBtn = nullptr;
+        QQuickItem *videoMedia = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            for (QQuickItem *b : itemsNamed(QStringLiteral("messageBody"))) {
+                if (b->isVisible() && b->height() > 4
+                        && b->property("text").toString().contains(QStringLiteral("drag"))) {
+                    linkBody = b;
+                    break;
+                }
+            }
+            reaction = item("reactionChip");
+            copyBtn = item("codeBlockCopyButton");
+            videoMedia = item("videoMedia");
+            return linkBody && reaction && reaction->isVisible()
+                && copyBtn && copyBtn->isVisible()
+                && videoMedia && videoMedia->isVisible();
+        })(), 5000);
+
+        auto dragFrom = [&](const QPoint &start, const QPoint &delta) {
+            QTest::mousePress(m_window, Qt::LeftButton, {}, start);
+            const bool held = selection->property("holdsView").toBool();
+            QTest::mouseMove(m_window, start + delta);
+            const bool active = selection->property("active").toBool();
+            const bool blank = selection->property("blankDrag").toBool();
+            QTest::mouseRelease(m_window, Qt::LeftButton, {}, start + delta);
+            return !held && !active && !blank
+                && !selection->property("active").toBool();
+        };
+
+        QRectF linkRect;
+        QVERIFY(QMetaObject::invokeMethod(linkBody, "positionToRectangle",
+                                          Q_RETURN_ARG(QRectF, linkRect), Q_ARG(int, 4)));
+        const QPoint onLink = linkBody->mapToScene(linkRect.center()).toPoint();
+        QVERIFY2(dragFrom(onLink, QPoint(0, 80)),
+                 "pressing directly on a link started drag selection");
+
+        const QPoint onReaction = scenePoint(reaction, reaction->width() / 2,
+                                             reaction->height() / 2);
+        QVERIFY2(dragFrom(onReaction, QPoint(60, 0)),
+                 "pressing on a reaction chip started drag selection");
+
+        const QPoint onCopyBtn = scenePoint(copyBtn, copyBtn->width() / 2,
+                                            copyBtn->height() / 2);
+        QVERIFY2(dragFrom(onCopyBtn, QPoint(-60, 40)),
+                 "pressing on a button started drag selection");
+
+        QVERIFY(videoMedia->setProperty("playerActive", true));
+        const QPoint onVideo = scenePoint(videoMedia, videoMedia->width() / 2,
+                                          videoMedia->height() / 2);
+        QVERIFY2(dragFrom(onVideo, QPoint(60, -60)),
+                 "pressing on an active video player started drag selection");
+
+        QVERIFY(view->setProperty("pinnedActionsKey", linkMsg.eventId));
+        QQuickItem *replyBtn = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            for (QQuickItem *b : itemsNamed(QStringLiteral("messageReplyButton"))) {
+                if (b->isVisible() && b->width() > 4) {
+                    replyBtn = b;
+                    return true;
+                }
+            }
+            return false;
+        })(), 3000);
+        const QPoint onActionBar = scenePoint(replyBtn, replyBtn->width() / 2,
+                                              replyBtn->height() / 2);
+        QVERIFY2(dragFrom(onActionBar, QPoint(-60, 40)),
+                 "pressing on the action bar started drag selection");
+        QVERIFY(view->setProperty("pinnedActionsKey", QString()));
+
+        QQuickItem *delegateRow = linkBody->parentItem();
+        while (delegateRow
+               && delegateRow->objectName() != QLatin1String("messageDelegateRoot"))
+            delegateRow = delegateRow->parentItem();
+        QVERIFY(delegateRow);
+        QQmlComponent controlsComp(m_engine);
+        controlsComp.setData(R"QML(
+import QtQuick
+import QtQuick.Controls
+Item {
+    width: 240; height: 120
+    Slider { id: sl; x: 0; y: 0; width: 100; height: 24 }
+    TextField { id: tf; x: 0; y: 30; width: 100; height: 24 }
+    Rectangle { id: chk; objectName: "messageSelectionCheck"; x: 0; y: 60; width: 20; height: 20 }
+    property alias sliderItem: sl
+    property alias fieldItem: tf
+    property alias checkItem: chk
+}
+)QML", QUrl());
+        QScopedPointer<QQuickItem> controls(
+            qobject_cast<QQuickItem *>(controlsComp.create()));
+        QVERIFY2(controls, qPrintable(controlsComp.errorString()));
+        controls->setParentItem(delegateRow);
+        for (const char *prop : { "sliderItem", "fieldItem", "checkItem" }) {
+            auto *ctrl = controls->property(prop).value<QQuickItem *>();
+            QVERIFY(ctrl);
+            const QPointF p = ctrl->mapToScene(
+                QPointF(ctrl->width() / 2, ctrl->height() / 2));
+            QVariant interactive;
+            QVERIFY(QMetaObject::invokeMethod(
+                delegateRow, "dragInteractiveAt",
+                Q_RETURN_ARG(QVariant, interactive),
+                Q_ARG(QVariant, QVariant::fromValue(p))));
+            QVERIFY2(interactive.toBool(), prop);
+        }
+    }
+
+    void imageClickOpensViewerAndDraggingOffSelects()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        const QDateTime base = QDateTime::currentDateTimeUtc().addSecs(-10);
+
+        TimelineEvent img;
+        img.eventId = QStringLiteral("$img-drag-1:lightning.example");
+        img.sender = QStringLiteral("@peer:example.org");
+        img.timestamp = base;
+        img.type = TimelineEvent::Image;
+        img.body = QStringLiteral("photo.png");
+        img.mediaFilename = QStringLiteral("photo.png");
+        img.mediaMimetype = QStringLiteral("image/png");
+        img.mediaMxcUrl = QStringLiteral("mxc://example.org/pic");
+        img.mediaKey = QStringLiteral("pic-key");
+        img.mediaWidth = 320;
+        img.mediaHeight = 160;
+
+        TimelineEvent text;
+        text.eventId = QStringLiteral("$img-drag-2:lightning.example");
+        text.sender = QStringLiteral("@peer:example.org");
+        text.timestamp = base.addSecs(1);
+        text.body = QStringLiteral("Caption below image");
+
+        mock->resetTimelineForTest(room, {img, text}, 0);
+        auto *view = item("timelineListView");
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(view && selection);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *imageMedia = nullptr;
+        QQuickItem *body = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            imageMedia = item("imageMedia");
+            for (QQuickItem *b : itemsNamed(QStringLiteral("messageBody"))) {
+                if (b->isVisible() && b->height() > 4
+                        && b->property("text").toString().contains(QStringLiteral("Caption"))) {
+                    body = b;
+                    break;
+                }
+            }
+            return imageMedia && imageMedia->isVisible() && imageMedia->height() > 10
+                && body != nullptr;
+        })(), 5000);
+
+        auto findViewer = [&]() -> QObject * {
+            return m_window->findChild<QObject *>(QStringLiteral("imageViewerOverlay"));
+        };
+        QObject *viewer = findViewer();
+        QVERIFY(viewer);
+        const QPoint onImage = scenePoint(imageMedia, imageMedia->width() / 2,
+                                          imageMedia->height() / 2);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, onImage);
+        QTRY_VERIFY(viewer->property("opened").toBool());
+        QVERIFY(!selection->property("active").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!viewer->property("visible").toBool());
+
+        const QPoint onText = scenePoint(body, 24, body->height() / 2);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, onImage);
+        for (int step = 1; step <= 6; ++step)
+            QTest::mouseMove(m_window, onImage + (onText - onImage) * step / 6);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, onText);
+        QVERIFY(!viewer->property("visible").toBool());
+        QTRY_VERIFY(selection->property("active").toBool());
+        QVariant idsValue = selection->property("ids");
+        if (idsValue.userType() == qMetaTypeId<QJSValue>())
+            idsValue = idsValue.value<QJSValue>().toVariant();
+        QCOMPARE(idsValue.toStringList().size(), 2);
+        QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
     void aLinkClickStillReachesTheOpener_data()
@@ -2790,10 +3064,11 @@ Item {
             QVERIFY(browser.opened.isEmpty());
         }
         QVERIFY(!item("timelineDragSelection")->property("holdArmed").toBool());
+        QVERIFY(!item("timelineDragSelection")->property("blankDrag").toBool());
         QVERIFY(!item("timelineDragSelection")->property("active").toBool());
     }
 
-    void aHoldInThePaddingSelectsInThreadReplies()
+    void dragInThePaddingSelectsInThreadReplies()
     {
         const QString room = QStringLiteral("!dev:lightning.example");
         m_controller->openRoom(room);
@@ -2830,9 +3105,9 @@ Item {
         QVERIFY(selection);
         QTest::mousePress(m_window, Qt::LeftButton, {}, press);
         QVERIFY(!selection->property("holdArmed").toBool());
-        QTRY_VERIFY_WITH_TIMEOUT(selection->property("holdArmed").toBool(), 3000);
         QVERIFY(!list->property("interactive").toBool());
         QTest::mouseMove(m_window, end);
+        QVERIFY(selection->property("blankDrag").toBool());
         QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
         QTRY_VERIFY(list->property("interactive").toBool());
         QCOMPARE(body->property("selectionStart").toInt(), 0);

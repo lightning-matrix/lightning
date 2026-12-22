@@ -31,12 +31,16 @@ Item {
     property var touched: []
     readonly property real edge: 40
     property bool holdArmed: false
+    property bool blankDrag: false
+    property bool pendingBlank: false
     property string pendingStable: ""
     property point pressPoint
     // A press on a picture or video: a drag from it starts at the whole message.
     property string mediaStable: ""
-    // The view must not take the press over as a pan.
-    readonly property bool holdsView: holdArmed || mediaStable !== ""
+    readonly property bool programmaticOrigin: holdArmed || blankDrag
+    // The view must not take a non-touch drag or a touch long-press over as a pan.
+    readonly property bool holdsView:
+        holdArmed || blankDrag || pendingBlank || mediaStable !== ""
 
     // touched can hold rows the view has since destroyed; calling one throws.
     function live(item) {
@@ -46,7 +50,9 @@ Item {
     function cancelHold() {
         holdTimer.stop()
         pendingStable = ""
+        pendingBlank = false
         holdArmed = false
+        blankDrag = false
     }
 
     function clear() {
@@ -103,31 +109,47 @@ Item {
                 && scrollBar.contains(scrollBar.mapFromItem(null, sp.x, sp.y)))
             return
         var hit = rowAt ? rowAt(sp) : null
+        if (!hit)
+            return
+        if (hit.item && hit.item.dragInteractiveAt
+                && hit.item.dragInteractiveAt(sp))
+            return
         var device = pointer.point.device
         var touch = !!device && device.type === PointerDevice.TouchScreen
-        var text = hit && hit.item.dragTextItemAt ? hit.item.dragTextItemAt(sp) : null
+        var text = hit.item && hit.item.dragTextItemAt
+                 ? hit.item.dragTextItemAt(sp) : null
         if (text) {
-            originText = text
             var local = text.mapFromItem(null, sp.x, sp.y)
-            originPos = text.positionAt(local.x, local.y)
-            lastPoint = sp
-            originStable = model.stableIdAt(hit.row)
-            return
+            if (typeof text.linkAt === "function"
+                    && text.linkAt(local.x, local.y) !== "")
+                return
+            if (!touch) {
+                originText = text
+                originPos = text.positionAt(local.x, local.y)
+                lastPoint = sp
+                originStable = model.stableIdAt(hit.row)
+                return
+            }
         }
-        if (!hit || pressModifiers !== Qt.NoModifier)
+        if (pressModifiers !== Qt.NoModifier)
             return
-        if (!touch && hit.item.dragMediaAt && hit.item.dragMediaAt(sp)) {
+        if (!touch && hit.item && hit.item.dragMediaAt
+                && hit.item.dragMediaAt(sp)) {
             mediaStable = model.stableIdAt(hit.row)
             pressPoint = sp
+            return
         }
-        if (!hit.item.nearestDragText)
+        if (!hit.item || !hit.item.nearestDragText)
             return
         var localPress = hit.item.mapFromItem(null, sp.x, sp.y)
         if (localPress.y < 0 || localPress.y >= hit.item.height)
             return
         pendingStable = model.stableIdAt(hit.row)
         pressPoint = sp
-        holdTimer.restart()
+        if (touch)
+            holdTimer.restart()
+        else
+            pendingBlank = true
     }
 
     function armHold() {
@@ -149,6 +171,29 @@ Item {
         originText.select(originPos, originPos)
     }
 
+    function armBlankDrag(sp) {
+        var stable = pendingStable
+        pendingStable = ""
+        pendingBlank = false
+        if (!visible || !enabled || !stable)
+            return
+        var hit = rowAt ? rowAt(pressPoint) : null
+        if (!hit || model.stableIdAt(hit.row) !== stable)
+            return
+        var nearest = hit.item && hit.item.nearestDragText
+                    ? hit.item.nearestDragText(pressPoint) : null
+        if (nearest) {
+            originText = nearest.item
+            originPos = nearest.pos
+        } else {
+            originText = null
+            originPos = 0
+        }
+        originStable = stable
+        lastPoint = sp
+        blankDrag = true
+    }
+
     function pastDragDistance(sp) {
         var dx = sp.x - pressPoint.x
         var dy = sp.y - pressPoint.y
@@ -161,6 +206,8 @@ Item {
             cancelHold()
             originStable = mediaStable
             lastPoint = sp
+        } else if (pendingBlank && originStable === "" && pastDragDistance(sp)) {
+            armBlankDrag(sp)
         } else if (holdTimer.running) {
             if (pastDragDistance(sp))
                 cancelHold()
@@ -239,7 +286,7 @@ Item {
                 target = direct
                 var targetLocal = target.mapFromItem(null, lastPoint.x, lastPoint.y)
                 targetPos = target.positionAt(targetLocal.x, targetLocal.y)
-            } else if (holdArmed && hit.item && hit.item.nearestDragText) {
+            } else if (programmaticOrigin && hit.item && hit.item.nearestDragText) {
                 var near = hit.item.nearestDragText(lastPoint)
                 if (near) {
                     target = near.item
@@ -258,7 +305,7 @@ Item {
                 if (live(touched[k]) && touched[k] !== originItem)
                     touched[k].applyDragSelection("none", null, null)
             if (target && originText && originItem
-                    && (target !== originText || holdArmed)
+                    && (target !== originText || programmaticOrigin)
                     && typeof originItem.applyDragTextRange === "function") {
                 originItem.applyDragTextRange(originText, originPos, target,
                                               targetPos)
@@ -305,9 +352,11 @@ Item {
         autoScroll.depth = 0
         flushRefresh()
         if (!active) {
-            // A drag from a picture that reached nothing copyable leaves no
-            // highlight behind, since Escape only clears an active selection.
-            if (originStable !== "" && originStable === mediaStable)
+            // A drag from a picture or blank space that reached nothing
+            // copyable leaves no highlight behind, since Escape only clears
+            // an active selection.
+            if (originStable !== ""
+                    && (originStable === mediaStable || programmaticOrigin))
                 clear()
             originStable = ""
             return
@@ -415,7 +464,7 @@ Item {
     PointHandler {
         id: pointer
         objectName: "holdSelectCursor"
-        cursorShape: root.holdArmed ? Qt.IBeamCursor : undefined
+        cursorShape: root.programmaticOrigin ? Qt.IBeamCursor : undefined
         acceptedButtons: Qt.LeftButton
         onActiveChanged: {
             if (pointer.active) {
