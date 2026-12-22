@@ -78,7 +78,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Storage on this device")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -140,7 +140,7 @@ ColumnLayout {
                             spacing: AppTheme.spacing4
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: root.label(modelData.key)
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormText

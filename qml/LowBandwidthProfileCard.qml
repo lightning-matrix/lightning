@@ -53,7 +53,7 @@ ColumnLayout {
                 }
                 Label {
                     id: profileLabel
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     textFormat: Text.PlainText

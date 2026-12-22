@@ -49,7 +49,7 @@ ColumnLayout {
                 SettingsCheckBox {
                     objectName: "developerToolsSwitch"
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     palette.windowText: AppTheme.stormText
                     text: qsTr("Developer tools")
                     checked: root.enabledTools
@@ -74,7 +74,7 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 Label {
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("This session")
                     color: AppTheme.stormTextSecondary
                     font.pixelSize: AppTheme.textBody

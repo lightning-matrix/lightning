@@ -1068,7 +1068,7 @@ Popup {
                     storm: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Cancel")
                     focus: true
                     onClicked: signOutConfirm.close()
@@ -1078,7 +1078,7 @@ Popup {
                     storm: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     visible: signOutConfirm.keyRisk.level === "no_backup"
                              || signOutConfirm.keyRisk.level === "no_recovery"
                     text: qsTr("Set up recovery")
@@ -1092,7 +1092,7 @@ Popup {
                     storm: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     kind: "danger"
                     text: signOutConfirm.keyRisk.warns && signOutConfirm.keyRisk.level !== "checking"
                           ? qsTr("Sign out anyway") : qsTr("Sign out")

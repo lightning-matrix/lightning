@@ -111,7 +111,7 @@ ColumnLayout {
                     id: allowInvitesCheck
                     objectName: "allowInvitesCheck"
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     palette.windowText: AppTheme.stormText
                     readonly property string policyState: section.prefs
                         ? section.prefs.invitePolicyState : "unknown"

@@ -428,8 +428,8 @@ Rectangle {
             }
             Text {
                 Layout.fillWidth: true
-                Layout.maximumWidth: root.collapsed ? implicitWidth : Number.POSITIVE_INFINITY
-                Layout.preferredWidth: root.collapsed ? implicitWidth : 1
+                Layout.maximumWidth: root.collapsed ? Math.ceil(implicitWidth) + 1 : Number.POSITIVE_INFINITY
+                Layout.preferredWidth: root.collapsed ? Math.ceil(implicitWidth) + 1 : 1
                 text: {
                     var n = root.peopleCount;
                     if (n <= 0)

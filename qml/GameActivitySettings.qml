@@ -115,7 +115,7 @@ ColumnLayout {
         SettingsCheckBox {
             objectName: "gameActivityCheck"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             palette.windowText: AppTheme.stormText
             text: qsTr("Show the game I'm playing")
             checked: root.featureOn
