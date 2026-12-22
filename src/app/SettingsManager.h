@@ -1473,6 +1473,7 @@ private:
     void migrateLegacySessionRecord();
     void migratePrefetchFromAnimation();
     void migrateComposerModeToMarkdown();
+    void adoptDeviceCustomThemes();
     void applyLowBandwidthProfile();
     void restoreLowBandwidthSnapshot();
     void noteLowBandwidthChoice(const QString &key, const QVariant &value);

@@ -3,6 +3,7 @@
 #include "matrix/MockMatrixClient.h"
 #include "models/MessageSearchController.h"
 
+#include <QTranslator>
 #include <QClipboard>
 #include <QFile>
 #include <QGuiApplication>
@@ -105,6 +106,35 @@ private Q_SLOTS:
         AboutController about;
         QCOMPARE(about.reportIssueUrl(),
                  QStringLiteral("https://github.com/lightning-matrix/lightning/issues"));
+    }
+
+    void featureTipsFollowTheLanguage()
+    {
+        class Upper : public QTranslator
+        {
+            bool isEmpty() const override { return false; }
+            QString translate(const char *context, const char *source,
+                              const char *, int) const override
+            {
+                return qstrcmp(context, "AboutController") == 0
+                    ? QString::fromUtf8(source).toUpper()
+                    : QString();
+            }
+        } upper;
+
+        AboutController about;
+        const auto title = [&about] {
+            return about.featureTips().first().toMap()
+                .value(QStringLiteral("title")).toString();
+        };
+        const QString before = title();
+        QSignalSpy spy(&about, &AboutController::featureTipsChanged);
+        QCoreApplication::installTranslator(&upper);
+        Q_EMIT about.versionSummaryChanged();
+        const QString after = title();
+        QCoreApplication::removeTranslator(&upper);
+        QCOMPARE(after, before.toUpper());
+        QCOMPARE(spy.count(), 1);
     }
 
     void featureTipsAreSparseScopedAndResettable()

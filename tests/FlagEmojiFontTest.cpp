@@ -8,6 +8,7 @@
 #include <QRawFont>
 #include <QTemporaryDir>
 #include <QTextLayout>
+#include <QtEndian>
 #include <QtTest>
 
 #include <utility>
@@ -84,6 +85,38 @@ private Q_SLOTS:
         QFile font(QStringLiteral(":/qt/qml/MatrixClient/data/fonts/TwemojiCountryFlags.ttf"));
         QVERIFY2(font.open(QIODevice::ReadOnly), "the flag font is not a Qt resource");
         QVERIFY(font.size() > 0);
+    }
+
+    // DirectWrite sizes a COLRv0 glyph from the base glyph's own outline and
+    // draws nothing when it is empty.
+    void everyColourGlyphHasABaseOutline()
+    {
+        QFile file(QStringLiteral(SOURCE_DIR "/data/fonts/TwemojiCountryFlags.ttf"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray font = file.readAll();
+        const auto u16 = [&font](qsizetype at) {
+            return qFromBigEndian<quint16>(font.constData() + at);
+        };
+        const auto u32 = [&font](qsizetype at) {
+            return qFromBigEndian<quint32>(font.constData() + at);
+        };
+        QHash<QByteArray, qsizetype> tables;
+        for (int i = 0; i < u16(4); ++i)
+            tables.insert(font.mid(12 + 16 * i, 4), u32(20 + 16 * i));
+        const qsizetype loca = tables.value("loca");
+        const qsizetype colr = tables.value("COLR");
+        const bool longOffsets = u16(tables.value("head") + 50) == 1;
+        const auto offset = [&](int glyph) -> quint32 {
+            return longOffsets ? u32(loca + 4 * glyph) : 2u * u16(loca + 2 * glyph);
+        };
+        const int bases = u16(colr + 2);
+        QVERIFY(bases > 250);
+        int empty = 0;
+        for (int i = 0; i < bases; ++i) {
+            const int glyph = u16(colr + u32(colr + 4) + 6 * i);
+            empty += offset(glyph + 1) == offset(glyph) ? 1 : 0;
+        }
+        QCOMPARE(empty, 0);
     }
 
     void aFlaglessSystemFaceHandsFlagsToTheBundledFace()

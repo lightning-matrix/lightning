@@ -969,6 +969,8 @@ AnchoredPopup {
                 visible: picker.previewEmoji.length > 0
                 Label {
                     text: picker.previewEmoji
+                    color: AppTheme.stormText
+                    font.family: app.emojiFontFamily || ""
                     font.pixelSize: AppTheme.textDisplay
                 }
                 Label {

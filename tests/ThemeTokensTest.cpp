@@ -1004,6 +1004,11 @@ private Q_SLOTS:
             "property\\s+color\\s+reactionBackground:[^\\n]*\\n\\s*\\?\\s*_p\\.reaction\\s*:\\s*surface\\b"))));
         QVERIFY(m_theme.contains(QRegularExpression(QStringLiteral(
             "reactionBackground:\\s*p\\.surface\\b"))));
+        // The editor preview reads paletteForTheme(12), which must apply the
+        // same custom reaction fill the application does.
+        QVERIFY(m_theme.contains(QRegularExpression(QStringLiteral(
+            "id === 12 && customOverrides\\.reaction !== undefined\\)\\s*"
+            "out\\.reactionBackground = p\\.reaction\\b"))));
         QVERIFY(delegate.contains(QStringLiteral("reactionHover.hovered ? hoverFill : baseFill")));
         QVERIFY(delegate.contains(QRegularExpression(QStringLiteral(
             "border\\.color:\\s*modelData\\.byMe\\s*\\?\\s*AppTheme\\.reactionSelectedBorder"))));
