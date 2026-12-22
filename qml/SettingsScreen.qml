@@ -3676,6 +3676,7 @@ Item {
                                                 : qsTr("%n colour(s) changed. Pick a colour for any part of the window.",
                                                        "custom theme summary",
                                                        app.customTheme.overrideCount)
+                                        textFormat: Text.PlainText
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
