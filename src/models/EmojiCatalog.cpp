@@ -106,11 +106,11 @@ void EmojiCatalog::load()
         if (entry.emoji == entry.baseEmoji)
             m_categoryBuckets[entry.category].append(i);
     }
-    for (const Entry &entry : std::as_const(m_entries)) {
-        QString stripped = entry.emoji;
+    for (int i = 0; i < m_entries.size(); ++i) {
+        QString stripped = m_entries.at(i).emoji;
         stripped.remove(QChar(0xFE0F));
-        if (!stripped.isEmpty())
-            m_sequencesNoVs16.insert(stripped);
+        if (!stripped.isEmpty() && !m_sequencesNoVs16.contains(stripped))
+            m_sequencesNoVs16.insert(stripped, i);
     }
     for (int i = 0; i < m_entries.size(); ++i) {
         const Entry &entry = m_entries.at(i);
@@ -290,6 +290,25 @@ int EmojiCatalog::emojiOnlySequenceCount(const QString &text) const
 }
 
 bool EmojiCatalog::contains(const QString &emoji) const { return indexOf(emoji) >= 0; }
+
+QString EmojiCatalog::nameFor(const QString &emoji) const
+{
+    // The longest catalogued sequence is well under this.
+    if (emoji.isEmpty() || emoji.size() > 32)
+        return {};
+    int index = indexOf(emoji);
+    QString key = emoji;
+    key.remove(QChar(0xFE0F));
+    if (index < 0)
+        index = m_sequencesNoVs16.value(key, -1);
+    if (index < 0) {
+        // A skin-tone mix the catalogue does not list: name its base.
+        for (char32_t tone = 0x1F3FB; tone <= 0x1F3FF; ++tone)
+            key.remove(QString::fromUcs4(&tone, 1));
+        index = m_sequencesNoVs16.value(key, -1);
+    }
+    return index < 0 ? QString() : m_entries.at(index).name;
+}
 
 QVariantList EmojiCatalog::variantsFor(const QString &baseEmoji) const
 {

@@ -55,6 +55,8 @@ public:
     Q_INVOKABLE void clearRecent();
     void adoptRecents(const QStringList &mru);
     Q_INVOKABLE bool contains(const QString &emoji) const;
+    // Empty for anything that is not one catalogued emoji.
+    Q_INVOKABLE QString nameFor(const QString &emoji) const;
     Q_INVOKABLE int catalogueCount() const { return m_entries.size(); }
 
     Q_INVOKABLE QVariantList completionsForPrefix(const QString &prefix,
@@ -101,7 +103,7 @@ private:
     // VS16-stripped forms of every catalogue sequence, built once at load.
     // Clients disagree about emitting U+FE0F presentation selectors; a
     // cluster missing (or carrying extra) VS16 still matches its sequence.
-    QSet<QString> m_sequencesNoVs16;
+    QHash<QString, int> m_sequencesNoVs16;
     QHash<QString, QList<int>> m_categoryBuckets;
     QHash<QString, QList<int>> m_variants;
     QList<int> m_visible;

@@ -4085,13 +4085,96 @@ Item {
                                 .arg(names.slice(0, -1).join(", "))
                                 .arg(names[names.length - 1])
                         }
+                        function boundedKey(value) {
+                            var chars = Array.from(String(value || "")
+                                                   .substring(0, 66))
+                            return chars.length > 32
+                                   ? chars.slice(0, 32).join("") + "…"
+                                   : chars.join("")
+                        }
                         PlainToolTip {
+                            id: reactionTip
                             objectName: "reactionTooltip"
                             text: reactionChip.reactorSummary
                             visible: reactionHover.hovered
                                      && reactionChip.reactorSummary.length > 0
                             delay: 300
                             width: Math.min(implicitWidth, AppTheme.scaled(320))
+                            contentItem: ColumnLayout {
+                                spacing: AppTheme.spacingXS
+                                Loader {
+                                    Layout.fillWidth: true
+                                    active: reactionTip.visible
+                                    visible: active
+                                    sourceComponent: reactionTipHeader
+                                }
+                                Text {
+                                    objectName: "plainToolTipText"
+                                    Layout.fillWidth: true
+                                    text: reactionTip.text
+                                    textFormat: Text.PlainText
+                                    font: reactionTip.font
+                                    wrapMode: Text.Wrap
+                                    color: reactionTip.palette.toolTipText
+                                }
+                            }
+                        }
+                        Component {
+                            id: reactionTipHeader
+                            ColumnLayout {
+                                spacing: AppTheme.spacingXS
+                                readonly property string emojiName:
+                                    reactionChip.customEmojiReaction
+                                    ? reactionChip.boundedKey(
+                                          reactionChip.customEmojiName)
+                                    : app.emojiCatalog.nameFor(modelData.key)
+                                Item {
+                                    visible: !reactionChip.customEmojiReaction
+                                             && parent.emojiName.length > 0
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: tipGlyph.implicitWidth
+                                    implicitHeight: AppTheme.scaled(40)
+                                    Text {
+                                        id: tipGlyph
+                                        objectName: "reactionTipEmoji"
+                                        y: Math.round(parent.height / 2
+                                                      + 0.36 * font.pixelSize
+                                                      - baselineOffset)
+                                        text: parent.visible ? modelData.key : ""
+                                        textFormat: Text.PlainText
+                                        font.family: app.emojiFontFamily || ""
+                                        font.pixelSize: AppTheme.scaled(32)
+                                    }
+                                }
+                                Loader {
+                                    active: reactionChip.customEmojiReaction
+                                    visible: active
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.preferredWidth: AppTheme.scaled(48)
+                                    Layout.preferredHeight: AppTheme.scaled(48)
+                                    sourceComponent: CustomEmojiImage {
+                                        objectName: "reactionTipCustomEmoji"
+                                        mxc: modelData.key
+                                        edge: 96
+                                        prominent: true
+                                        retained: root.mediaPixmapRetained
+                                        stillCache: root.mediaPixmapCacheAllowed
+                                    }
+                                }
+                                Text {
+                                    objectName: "reactionTipName"
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    // A key that names no emoji is shown itself.
+                                    text: parent.emojiName
+                                          || reactionChip.boundedKey(modelData.key)
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: AppTheme.textMeta
+                                    font.weight: AppTheme.weightBold
+                                    color: reactionTip.palette.toolTipText
+                                }
+                            }
                         }
                         readonly property bool customEmojiReaction:
                             typeof modelData.key === "string"
