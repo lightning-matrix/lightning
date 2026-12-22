@@ -8734,7 +8734,10 @@ pub unsafe extern "C" fn mx_rust_timeline_send_text(
         let spec = timeline::parse_body_spec(&unsafe { cstr_opt_arg(body_spec) }?)?;
         bridge
             .timelines
-            .send_text(&bridge.runtime, room_id, body, mentions, spec)
+            .send_text(
+                &bridge.runtime, rooms::require_client(bridge)?, room_id, body,
+                mentions, spec,
+            )
             .map(|_| String::new())
     })
 }
@@ -8757,9 +8760,28 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
         let spec = timeline::parse_body_spec(&unsafe { cstr_opt_arg(body_spec) }?)?;
         bridge
             .timelines
-            .send_reply(&bridge.runtime, room_id, reply_to, body, mentions, spec)
+            .send_reply(
+                &bridge.runtime, rooms::require_client(bridge)?, room_id, reply_to,
+                body, mentions, spec,
+            )
             .map(|_| String::new())
     })
+}
+
+/// 1 when a message can be sent to the room as from its open view: a view is
+/// open, or the room was opened in this session and is still joined.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_room_takes_sends(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        let Ok(room_id) = (unsafe { cstr_arg(room_id) }) else { return 0 };
+        let Ok(client) = rooms::require_client(bridge) else { return 0 };
+        c_int::from(bridge.timelines.room_takes_sends(&client, &room_id))
+    }))
+    .unwrap_or(0)
 }
 
 /// 0 when no place could be reserved.

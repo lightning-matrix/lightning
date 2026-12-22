@@ -495,7 +495,8 @@ impl SendBoard {
         true
     }
 
-    pub(crate) fn has_waiting(&self) -> bool {
+    #[cfg(test)]
+    fn has_waiting(&self) -> bool {
         self.lock().waiting.iter().any(|row| row.state == WaitingState::Waiting)
     }
 

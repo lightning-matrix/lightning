@@ -2070,6 +2070,10 @@ Q_SIGNALS:
     void eventRedacted(const QString &roomId, const QString &eventId);
     void pollEndBackgroundFinished(quint64 opId, const QString &roomId,
                                    const QString &eventId, bool ok);
+    // A text or reply was refused before anything queued it, so no row holds
+    // it. threadRootId is empty for the room; `body` is as it was handed in.
+    void textSendFailed(const QString &roomId, const QString &threadRootId,
+                        const QString &body);
     // eventId is empty when the sent event's id is not known.
     void sendCancelTooLate(const QString &roomId, const QString &transactionId,
                            const QString &eventId);

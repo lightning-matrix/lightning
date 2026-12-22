@@ -1006,6 +1006,7 @@ impl OrderFixture {
         self.registry
             .send_text(
                 &self.runtime,
+                self.client.clone(),
                 ORDER_ROOM.to_owned(),
                 body.to_owned(),
                 Vec::new(),
@@ -1243,5 +1244,69 @@ fn a_closed_rooms_message_dies_with_its_session() {
     let events = fixture.registry.events.lock().unwrap();
     assert!(!events.iter().any(|raw| raw.contains("attachment_send_result")));
     drop(events);
+    fixture.registry.shutdown(&fixture.runtime);
+}
+
+#[test]
+fn texts_to_a_closed_room_keep_their_formatting_and_order() {
+    let fixture = OrderFixture::new();
+    fixture.registry.close_room_view(None, ORDER_ROOM);
+    let place = fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
+    fixture.send_text("second");
+    fixture.registry.begin_send_place(place);
+    fixture
+        .registry
+        .send_text(
+            &fixture.runtime,
+            fixture.client.clone(),
+            ORDER_ROOM.to_owned(),
+            "**first**".to_owned(),
+            vec!["@bob:localhost".to_owned()],
+            SendBodySpec::default(),
+        )
+        .expect("a closed room still takes a text");
+    fixture.registry.end_send_place(place);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while fixture.sent_bodies().len() < 2 {
+        assert!(Instant::now() < deadline, "both texts must be sent");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(fixture.sent_bodies(), ["**first**", "second"]);
+    let requests = fixture
+        .runtime
+        .block_on(fixture.server.server().received_requests())
+        .expect("requests");
+    let first = requests
+        .iter()
+        .find(|request| request.url.path().contains("/send/m.room.message/"))
+        .unwrap();
+    let content: serde_json::Value = serde_json::from_slice(&first.body).unwrap();
+    assert!(content["formatted_body"].as_str().unwrap().contains("<strong>first</strong>"));
+    assert_eq!(content["m.mentions"]["user_ids"][0], "@bob:localhost");
+    fixture.registry.shutdown(&fixture.runtime);
+}
+
+#[test]
+fn a_text_that_cannot_be_queued_comes_back_with_its_body() {
+    let fixture = OrderFixture::new();
+    fixture.registry.close_room_view(None, ORDER_ROOM);
+    assert!(fixture.registry.room_takes_sends(&fixture.client, ORDER_ROOM));
+    assert!(!fixture.registry.room_takes_sends(&fixture.client, "!never:localhost"));
+    // An unknown reply target cannot be resolved without the event.
+    fixture
+        .registry
+        .send_reply(
+            &fixture.runtime,
+            fixture.client.clone(),
+            ORDER_ROOM.to_owned(),
+            "$unknown:localhost".to_owned(),
+            "a lost reply".to_owned(),
+            Vec::new(),
+            SendBodySpec::default(),
+        )
+        .expect("accepted for sending");
+    let failed = fixture.wait_event(|value| value["type"] == "timeline_send_failed");
+    assert_eq!(failed["room_id"], ORDER_ROOM);
+    assert_eq!(failed["body"], "a lost reply");
     fixture.registry.shutdown(&fixture.runtime);
 }
