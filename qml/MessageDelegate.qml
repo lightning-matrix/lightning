@@ -5616,7 +5616,12 @@ Item {
                               ? pane.thread.rootEventId : (details.threadRootId || "")
                         app.reminders.remind(targetRoom, root.menuEventId, threadRootId,
                                              app.reminders.presetTime(preset))
-                        }
+                        const at = app.reminders.reminderDue(targetRoom, root.menuEventId)
+                        if (at > 0)
+                            app.noticeReported(qsTr("Reminder set for %1").arg(
+                                Qt.formatDateTime(new Date(at),
+                                    "ddd " + app.settings.clockTimeFormat)))
+                    }
                     text: qsTr("Remind me in 1 hour")
                     offered: remindable && due <= 0
                     enabled: offered
@@ -5681,7 +5686,10 @@ Item {
                               ? pane.thread.rootEventId : (details.threadRootId || "")
                         app.followUps.setState(remindMenuItem.targetRoom, root.menuEventId,
                                                threadRootId, state)
-                        }
+                        if (app.followUps.stateOf(remindMenuItem.targetRoom,
+                                                  root.menuEventId) === state)
+                            app.noticeReported(qsTr("Added to To do in Activity"))
+                    }
                     text: qsTr("Needs reply")
                     offered: !!app.followUps && remindMenuItem.remindable && mark !== "reply"
                     enabled: offered

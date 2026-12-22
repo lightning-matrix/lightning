@@ -22,7 +22,9 @@
 #include <QSignalSpy>
 
 #include "app/AppController.h"
+#include "app/FollowUpController.h"
 #include "app/ForwardController.h"
+#include "app/RemindersController.h"
 #include "app/SettingsManager.h"
 #include "app/ShortcutRegistry.h"
 #include "auth/AuthManager.h"
@@ -2095,6 +2097,40 @@ QtObject {
         QTRY_COMPARE(QGuiApplication::clipboard()->text(),
                      QStringLiteral("@fixture:mock.local"));
         QTRY_VERIFY(!menu->property("visible").toBool());
+    }
+
+    void remindAndNeedsReplyConfirmWithANotice()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(loginToGeneral(controller));
+        const QString id = repliableMockEvent(controller);
+        QVERIFY(!id.isEmpty());
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        controller.followUps()->openFor(store.filePath(QStringLiteral("followups.json")));
+        controller.reminders()->openFor(store.filePath(QStringLiteral("reminders.json")));
+        QVariantMap text = baseFixture(controller);
+        text.insert(QStringLiteral("eventId"), id);
+        text.insert(QStringLiteral("body"), QStringLiteral("words"));
+        QSignalSpy notices(&controller, &AppController::noticeReported);
+        Delegate d;
+        QVERIFY(createDelegate(controller, text, d));
+        for (const char *name : { "needsReplyMenuItem", "remindMessageMenuItem" }) {
+            QVERIFY(QMetaObject::invokeMethod(d.root, "openContextMenu", Q_ARG(QVariant, 10),
+                                              Q_ARG(QVariant, 10), Q_ARG(QVariant, false)));
+            auto *menu = d.root->findChild<QObject *>(QStringLiteral("messageContextMenu"));
+            QVERIFY(menu);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            auto *item = menu->findChild<QObject *>(QLatin1String(name));
+            QVERIFY2(item && item->property("offered").toBool(), name);
+            QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+        QCOMPARE(notices.count(), 2);
+        QCOMPARE(notices.at(0).at(0).toString(),
+                 QStringLiteral("Added to To do in Activity"));
+        QVERIFY(notices.at(1).at(0).toString().startsWith(
+            QStringLiteral("Reminder set for ")));
     }
 
     void messageMenuLetterKeysRunTheirItems()
