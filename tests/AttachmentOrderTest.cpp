@@ -1047,6 +1047,48 @@ private Q_SLOTS:
         composer.send();
         QCOMPARE(client.wire(room), QStringList{QStringLiteral("clip.mp4")});
     }
+
+    void destroyingAComposerReleasesAllOpenPlaces()
+    {
+        FakeClient client;
+        const QString roomA = QStringLiteral("!roomA:example.org");
+        const QString roomB = QStringLiteral("!roomB:example.org");
+        QTemporaryDir dir;
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.attachments()->setPosterRequestHook(
+                [](const QString &, const QString &) {});
+            composer.setRoomId(roomA);
+            composer.addAttachment(QUrl::fromLocalFile(
+                writeFile(dir, QStringLiteral("parked.mp4"), kClip)));
+            composer.send();
+
+            // Leave roomA so parked.mp4 stays parked with an open place.
+            composer.setRoomId(roomB);
+            composer.addAttachment(QUrl::fromLocalFile(
+                writeFile(dir, QStringLiteral("open.mp4"), kClip)));
+            composer.send();
+            composer.reserveVoicePlace();
+            QCOMPARE(client.openPlaces(), 3);
+        }
+        QCOMPARE(client.openPlaces(), 0);
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.setRoomId(roomB);
+            composer.setUndoSendSeconds(5);
+            composer.setText(QStringLiteral("held"));
+            composer.send();
+            QVERIFY(composer.undoPending());
+            QCOMPARE(client.openPlaces(), 1);
+        }
+        QCOMPARE(client.openPlaces(), 0);
+        client.sendTextMessage(roomA, QStringLiteral("after-a"));
+        client.sendTextMessage(roomB, QStringLiteral("after-b"));
+        QCOMPARE(client.wire(roomA), QStringList{QStringLiteral("after-a")});
+        QCOMPARE(client.wire(roomB), QStringList{QStringLiteral("after-b")});
+    }
 };
 
 int main(int argc, char **argv)

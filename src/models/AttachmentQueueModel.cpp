@@ -94,8 +94,11 @@ constexpr qint64 kInlineArtifactBytes = 16 * 1024 * 1024;
 AttachmentQueueModel::~AttachmentQueueModel()
 {
     cancelFolderReview();
-    for (const Entry &entry : std::as_const(m_entries))
+    for (const Entry &entry : std::as_const(m_entries)) {
+        if (m_client && entry.sendPlace != 0)
+            m_client->endSendPlace(entry.sendPlace);
         cancelPosterJob(entry);
+    }
     const auto &release = lightning::svgraster::hooks().releaseScratchDir;
     if (m_convertedDir && release)
         release(m_convertedDir->path());

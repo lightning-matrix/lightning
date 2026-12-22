@@ -1807,6 +1807,38 @@ private Q_SLOTS:
         QVERIFY(!b->readReceipts()->timelineVisible());
     }
 
+    void closingASecondaryPaneFlushesHeldSend()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        ConversationPane *b = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(b);
+
+        const QString body = QStringLiteral("held-before-close");
+        b->composer()->setUndoSendSeconds(5);
+        b->composer()->setText(body);
+        b->composer()->send();
+        QVERIFY(b->composer()->undoPending());
+        const auto roomHasBody = [&]() {
+            for (const TimelineEvent &ev : mock->timeline(kRoomB)) {
+                if (ev.body == body)
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(!roomHasBody());
+
+        QVERIFY(app.workspaces()->closePane(b->paneId()));
+        QCOMPARE(app.panes()->rowCount(), 1);
+        QVERIFY(roomHasBody());
+    }
+
 private:
     bool signIn(AppController &app, const QString &userId)
     {

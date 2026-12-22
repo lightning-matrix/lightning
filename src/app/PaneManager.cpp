@@ -733,6 +733,8 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     }
     for (ConversationPane *pane : std::as_const(leftovers)) {
         if (pane) {
+            if (pane->composer())
+                pane->composer()->sendPendingNow();
             pane->advanceComposerGeneration();
             pane->advanceThreadComposerGeneration();
         }
@@ -1211,6 +1213,7 @@ void PaneManager::clearForAccountSwitch()
             entry.pane->timeline()->setRoomId(QString());
             entry.pane->composer()->clear();
             entry.pane->composer()->setClient(nullptr);
+            entry.pane->thread()->setClient(nullptr);
         }
     }
     m_entries.clear();

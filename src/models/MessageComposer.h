@@ -12,6 +12,7 @@
 
 #include <QList>
 #include <QPair>
+#include <QPointer>
 #include <QObject>
 #include <QHash>
 #include <QSet>
@@ -86,6 +87,7 @@ class MessageComposer : public QObject
 
 public:
     explicit MessageComposer(QObject *parent = nullptr);
+    ~MessageComposer() override;
 
     void setClient(MatrixClient *client);
     // Injected by AppController. Without a store the composer wipes text on a
@@ -388,7 +390,7 @@ private:
     bool takeTextAsCaption(const QString &body, const QStringList &mentionIds);
     QString emptyEditError() const;
 
-    MatrixClient *m_client = nullptr;
+    QPointer<MatrixClient> m_client;
     bool m_preparingForSchedule = false;
     quint64 m_slashJoinOp = 0;
     quint64 m_pendingPollOp = 0;

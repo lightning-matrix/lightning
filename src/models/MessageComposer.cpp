@@ -102,6 +102,27 @@ MessageComposer::MessageComposer(QObject *parent)
             &MessageComposer::undoCountdownChanged);
 }
 
+MessageComposer::~MessageComposer()
+{
+    m_undoTimer.stop();
+    const quint64 heldPlace = std::exchange(m_heldSend.sendPlace, 0);
+    if (m_client && heldPlace != 0)
+        m_client->endSendPlace(heldPlace);
+    releaseVoicePlace();
+    for (PendingPastes::Paste &paste : m_pastes.all()) {
+        const quint64 place = std::exchange(paste.sendPlace, 0);
+        if (m_client && place != 0)
+            m_client->endSendPlace(place);
+    }
+    for (auto &entries : m_parkedAttachments) {
+        for (auto &entry : entries) {
+            const quint64 place = std::exchange(entry.sendPlace, 0);
+            if (m_client && place != 0)
+                m_client->endSendPlace(place);
+        }
+    }
+}
+
 void MessageComposer::setDraftStore(DraftStore *store)
 {
     if (m_drafts == store)
@@ -466,14 +487,14 @@ void MessageComposer::addDroppedAttachments(const QList<QUrl> &urls,
     // opens room A. Session, client and account must all still match.
     const QString roomId = m_roomId;
     const quint64 generation = m_dropGeneration;
-    const MatrixClient *client = m_client;
+    const MatrixClient *client = m_client.data();
     const QString userId = m_client->currentUserId();
     AttachmentQueueModel::resolveDroppedUrls(
         urls, portalKey, this,
         [this, roomId, generation, client, userId](
             const QList<QUrl> &resolved) {
             if (m_roomId != roomId || m_dropGeneration != generation
-                || m_client != client || !m_client
+                || m_client.data() != client || !m_client
                 || m_client->currentUserId() != userId)
                 return;
             if (resolved.isEmpty()) {

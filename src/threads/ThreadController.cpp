@@ -144,6 +144,23 @@ ThreadController::ThreadController(QObject *parent)
     });
 }
 
+ThreadController::~ThreadController()
+{
+    releaseVoicePlace();
+    for (PendingPastes::Paste &paste : m_pastes.all()) {
+        const quint64 place = std::exchange(paste.sendPlace, 0);
+        if (m_client && place != 0)
+            m_client->endSendPlace(place);
+    }
+    for (auto &entries : m_parkedAttachments) {
+        for (auto &entry : entries) {
+            const quint64 place = std::exchange(entry.sendPlace, 0);
+            if (m_client && place != 0)
+                m_client->endSendPlace(place);
+        }
+    }
+}
+
 void ThreadController::setDraftStore(DraftStore *store)
 {
     if (m_drafts == store)
@@ -1044,14 +1061,14 @@ void ThreadController::addDroppedAttachments(const QList<QUrl> &urls,
     const QString roomId = m_roomId;
     const QString rootId = m_rootEventId;
     const quint64 generation = m_dropGeneration;
-    const MatrixClient *client = m_client;
+    const MatrixClient *client = m_client.data();
     const QString userId = m_client->currentUserId();
     AttachmentQueueModel::resolveDroppedUrls(
         urls, portalKey, this,
         [this, roomId, rootId, generation, client, userId](
             const QList<QUrl> &resolved) {
             if (m_roomId != roomId || m_rootEventId != rootId
-                || m_dropGeneration != generation || m_client != client
+                || m_dropGeneration != generation || m_client.data() != client
                 || !m_client || m_client->currentUserId() != userId)
                 return;
             if (resolved.isEmpty()) {
