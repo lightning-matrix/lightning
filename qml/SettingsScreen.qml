@@ -1293,6 +1293,9 @@ Item {
             }
             for (var j = at - 1; j >= 0; --j) {
                 var s = sibs[j]
+                // A heading with an info button sits first in its own row.
+                if (typeof s.text !== "string" && s.children.length > 0)
+                    s = s.children[0]
                 if (s.visible && typeof s.text === "string"
                         && s.font && s.font.pixelSize === AppTheme.textTitle)
                     return s

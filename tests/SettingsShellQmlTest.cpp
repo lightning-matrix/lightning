@@ -2600,6 +2600,21 @@ private slots:
         openSection(QStringLiteral("appearance"));
     }
 
+    void aHeadingBesideItsInfoButtonIsStillTheSectionHeading()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *screen = item("settingsScreenRoot");
+        auto *card = item("shortcutPracticeCard");
+        auto *heading = item("shortcutsHeading");
+        QVERIFY(screen && card && heading);
+        QVariant found;
+        QVERIFY(QMetaObject::invokeMethod(
+            screen, "sectionHeadingOf", Q_RETURN_ARG(QVariant, found),
+            Q_ARG(QVariant, QVariant::fromValue<QObject *>(card))));
+        QCOMPARE(found.value<QObject *>(), static_cast<QObject *>(heading));
+        openSection(QStringLiteral("appearance"));
+    }
+
     void textSizeAndZoomSlidersAlign()
     {
         openSection(QStringLiteral("appearance"));
