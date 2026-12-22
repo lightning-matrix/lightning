@@ -103,6 +103,12 @@ rows are dispatched by `Entry::sendTurn`, taken together with the place: a row
 must never wait for the result of one whose place is later. A retry takes a new
 turn.
 
+An attachment that finishes preparing after its room or thread was closed is
+sent on a timeline built for that one send (`TimelineRegistry::sending_timeline`),
+so it carries the same content and relations as with an open view. The room must
+have been opened in this session and still be joined, and nothing is sent once
+the session ended. `attachment_send_result` then has no `room_generation`.
+
 A text waiting behind a place is not in the SDK queue yet. The view shows it as
 a `sending` row with a `waiting:` transaction id after the SDK's rows
 (`drop_waiting` removes those rows before the SDK appends); cancelling it drops

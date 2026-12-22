@@ -15237,12 +15237,9 @@ quint64 RustSdkMatrixClient::sendAttachment(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "attachment send requires the open room timeline";
-        return 0;
-    }
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
     const QByteArray path = localPath.toUtf8();
@@ -15277,12 +15274,9 @@ quint64 RustSdkMatrixClient::sendImageWithThumbnail(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "image send requires the open room timeline";
-        return 0;
-    }
     const bool hasThumb = !thumbnail.isEmpty() && thumbnailWidth > 0
         && thumbnailHeight > 0;
     const quint64 opId = nextOpId();
@@ -15364,12 +15358,9 @@ quint64 RustSdkMatrixClient::sendVideo(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "video send requires the open room timeline";
-        return 0;
-    }
     const bool hasPoster = !thumbnail.isEmpty() && thumbnailWidth > 0
         && thumbnailHeight > 0;
     const quint64 opId = nextOpId();
@@ -15594,13 +15585,9 @@ quint64 RustSdkMatrixClient::sendVoiceMessage(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
         || mime.isEmpty() || durationMs <= 0)
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "voice send requires the open room timeline";
-        return 0;
-    }
     QByteArray amplitudes;
     amplitudes.reserve(waveform.size());
     for (int value : waveform)
@@ -15667,12 +15654,9 @@ quint64 RustSdkMatrixClient::sendAttachmentBytes(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || bytes.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "attachment send requires the open room timeline";
-        return 0;
-    }
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
     const QByteArray name = filename.toUtf8();
@@ -15702,7 +15686,8 @@ quint64 RustSdkMatrixClient::sendAttachmentBytesToRoom(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || bytes.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
+        || mime.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
@@ -15805,13 +15790,9 @@ quint64 RustSdkMatrixClient::sendCaptionedAttachmentBytes(
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
         || mime.isEmpty())
         return 0;
-    if (threadRootId.isEmpty() && !timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "attachment send requires the open room timeline";
-        return 0;
-    }
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
     const QByteArray root = threadRootId.toUtf8();
