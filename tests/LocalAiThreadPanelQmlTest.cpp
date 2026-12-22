@@ -240,7 +240,7 @@ private Q_SLOTS:
         QQuickItem *translate = nullptr;
         QTRY_VERIFY((translate = m_row->findChild<QQuickItem *>(
                          QStringLiteral("localAiTranslateMenuItem"))));
-        QVERIFY(translate->isVisible());
+        QVERIFY(translate->property("offered").toBool());
         const QString menuEventId = m_row->property("menuEventId").toString();
         QVERIFY(!menuEventId.isEmpty());
         QVERIFY(QMetaObject::invokeMethod(translate, "triggered"));

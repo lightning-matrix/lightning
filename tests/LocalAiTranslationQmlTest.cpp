@@ -439,7 +439,7 @@ private:
         auto *item = row->findChild<QQuickItem *>(
             QStringLiteral("localAiTranslateMenuItem"));
         QVERIFY(item);
-        QTRY_VERIFY(item->isVisible());
+        QTRY_VERIFY(item->property("offered").toBool());
         QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
         QTRY_COMPARE_WITH_TIMEOUT(realResult().value(QStringLiteral("state"))
                                        .toString(),

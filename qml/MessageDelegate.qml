@@ -5726,6 +5726,7 @@ Item {
                 dialogShortcuts: moreMenu.dialogShortcuts
                 ownsLocalShortcut: moreMenu.ownsLocalShortcut
                 offered: openMediaMenuItem.offered
+                         || sharedPlaybackStartMenuItem.offered
                          || saveStickerMenuItem.offered
                          || republishPrivateImageMenuItem.offered
                          || saveStickerToRoomMenuItem.offered
@@ -5736,6 +5737,25 @@ Item {
                          || copyImageMenuItem.offered
                          || useAsBackgroundMenuItem.offered
                 enabled: offered
+                AppMenuItem {
+                    id: sharedPlaybackStartMenuItem
+                    objectName: "sharedPlaybackStartMenuItem"
+                    iconName: sharedPlaybackMenuEntry.video ? "videocam"
+                                                            : "graphic_eq"
+                    text: sharedPlaybackMenuEntry.action || ""
+                    offered: root.sharedPlaybackOffered
+                    enabled: sharedPlaybackMenuEntry.enabled
+                    onTriggered: root.requestSharedPlayback()
+                }
+                AppMenuItem {
+                    id: sharedPlaybackUnavailableMenuItem
+                    objectName: "sharedPlaybackUnavailableMenuItem"
+                    iconName: "info"
+                    text: sharedPlaybackMenuEntry.reason || ""
+                    offered: root.sharedPlaybackOffered
+                             && !sharedPlaybackMenuEntry.enabled
+                    enabled: false
+                }
                 AppMenuItem {
                     id: openMediaMenuItem
                     objectName: "openMediaMenuItem"
@@ -5909,33 +5929,12 @@ Item {
                 menuWidth: AppTheme.menuWidthFlyout
                 dialogShortcuts: moreMenu.dialogShortcuts
                 ownsLocalShortcut: moreMenu.ownsLocalShortcut
-                offered: sharedPlaybackStartMenuItem.offered
-                         || sharedPlaybackUnavailableMenuItem.offered
-                         || localAiTranscribeMenuItem.offered
+                offered: localAiTranscribeMenuItem.offered
                          || localAiExtractTextMenuItem.offered
                          || localAiTranslateMenuItem.offered
                          || summarizeSelectionMenuItem.offered
                          || summarizeFromHereMenuItem.offered
                 enabled: offered
-                AppMenuItem {
-                    id: sharedPlaybackStartMenuItem
-                    objectName: "sharedPlaybackStartMenuItem"
-                    iconName: sharedPlaybackMenuEntry.video ? "videocam"
-                                                            : "graphic_eq"
-                    text: sharedPlaybackMenuEntry.action || ""
-                    offered: root.sharedPlaybackOffered
-                    enabled: sharedPlaybackMenuEntry.enabled
-                    onTriggered: root.requestSharedPlayback()
-                }
-                AppMenuItem {
-                    id: sharedPlaybackUnavailableMenuItem
-                    objectName: "sharedPlaybackUnavailableMenuItem"
-                    iconName: "info"
-                    text: sharedPlaybackMenuEntry.reason || ""
-                    offered: root.sharedPlaybackOffered
-                             && !sharedPlaybackMenuEntry.enabled
-                    enabled: false
-                }
                 AppMenuItem {
                     id: localAiTranscribeMenuItem
                     objectName: "localAiTranscribeMenuItem"
@@ -7921,7 +7920,9 @@ Item {
                                .arg(Math.max(1, Math.ceil(imageBox.retrySeconds / 60)))
                          : qsTr("Image failed to load — click to retry"))
                       : imageBox.tooLargeToPreview
-                        ? qsTr("Image too large to preview — open it to view or save")
+                        ? (app.mediaBridge.cachedImageTooLarge(imageBox.bridgeSource, true)
+                           ? qsTr("Image too large to preview — save it to view it")
+                           : qsTr("Image too large to preview — open it to view or save"))
                         : qsTr("Image unavailable")
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
