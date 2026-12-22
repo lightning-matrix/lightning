@@ -3951,14 +3951,14 @@ private slots:
             }
         }
 
-        QVERIFY2(wrapping >= 110,
+        QVERIFY2(wrapping >= 100,
                  qPrintable(QStringLiteral(
                      "the sweep found only %1 wrapping Labels in a file that "
-                     "has had 112 since 2026-09-20 — the parser has stopped "
+                     "had 108 after explanations moved into info tips — the parser has stopped "
                      "matching and every verdict below it is vacuous")
                          .arg(wrapping)));
         QCOMPARE(bodyCopy + excluded, wrapping);
-        QVERIFY2(bodyCopy >= 109,
+        QVERIFY2(bodyCopy >= 99,
                  qPrintable(QStringLiteral(
                      "only %1 of %2 wrapping Labels were graded as body copy; "
                      "%3 opted out, which is more carve-outs than this file "

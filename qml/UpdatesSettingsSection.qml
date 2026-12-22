@@ -207,7 +207,7 @@ ColumnLayout {
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
-                text: qsTr("This build does not install updates; a check may still report a newer version.")
+                text: qsTr("Automatic installation is disabled for this build; a check may still report a newer version.")
             }
         }
     }

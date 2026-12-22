@@ -8318,7 +8318,7 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Removes downloaded media; attachments not uploaded yet are kept.")
+                                    text: qsTr("Removes downloaded media; unsent attachments are kept.")
                                 }
                                 Label {
                                     objectName: "storedMediaStatusLabel"
