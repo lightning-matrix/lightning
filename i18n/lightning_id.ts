@@ -24,7 +24,7 @@
         <translation>Homeserver tidak memberikan jawaban yang dapat digunakan.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Keep a message for later</source>
         <translation type="unfinished"></translation>
     </message>
@@ -129,7 +129,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+214"/>
+        <location line="+216"/>
         <source>Commit</source>
         <translation>Commit</translation>
     </message>
@@ -2672,7 +2672,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
 <context>
     <name>AppMenuItem</name>
     <message>
-        <location filename="../qml/AppMenuItem.qml" line="+43"/>
+        <location filename="../qml/AppMenuItem.qml" line="+46"/>
         <source>Selected</source>
         <translation>Dipilih</translation>
     </message>
@@ -7942,19 +7942,19 @@ Orientasi EXIF: %4</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+270"/>
+        <location line="+273"/>
         <source>Jump to latest</source>
         <translation>Lompat ke terbaru</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-266"/>
         <location line="+1"/>
         <source>Dismiss</source>
         <translation>Tutup</translation>
     </message>
     <message>
-        <location line="+231"/>
-        <location line="+28"/>
+        <location line="+232"/>
+        <location line="+29"/>
         <source>Could not load. Try again</source>
         <translation>Tidak dapat dimuat. Coba lagi</translation>
     </message>
@@ -7969,7 +7969,7 @@ Orientasi EXIF: %4</translation>
         <translation>Tidak ada pesan yang lebih lama di sini</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>Load newer messages</source>
         <translation>Muat pesan yang lebih baru</translation>
     </message>
@@ -8394,12 +8394,12 @@ Orientasi EXIF: %4</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+376"/>
+        <location line="+409"/>
         <source>Ask a question…</source>
         <translation>Ajukan pertanyaan…</translation>
     </message>
     <message>
-        <location line="-375"/>
+        <location line="-408"/>
         <source>Poll question</source>
         <translation>Pertanyaan jajak pendapat</translation>
     </message>
@@ -8424,7 +8424,7 @@ Orientasi EXIF: %4</translation>
         <translation type="unfinished">Cari zona waktu</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>Answer %1</source>
         <translation>Jawaban %1</translation>
     </message>
@@ -8434,28 +8434,28 @@ Orientasi EXIF: %4</translation>
         <translation>Jawaban jajak pendapat %1</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>YYYY-MM-DD</source>
         <translation type="unfinished">YYYY-MM-DD</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Date option %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
-        <location line="+233"/>
+        <location line="+17"/>
+        <location line="+255"/>
         <source>HH:mm</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-231"/>
+        <location line="-248"/>
         <source>Start time for option %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+33"/>
         <source>Duration for option %1, minutes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11819,7 +11819,7 @@ Ukuran: %3</translation>
         <translation>Tidak ada emoji ditemukan</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+56"/>
         <source>Enter selects · Alt+V or right-click opens skin tones · Esc closes</source>
         <translation>Enter memilih · Alt+V atau klik kanan membuka warna kulit · Esc menutup</translation>
     </message>
@@ -12670,13 +12670,13 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+365"/>
+        <location line="+386"/>
         <location line="+65"/>
         <source>Cancel</source>
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-423"/>
+        <location line="-444"/>
         <source>Create</source>
         <translation>Buat</translation>
     </message>
@@ -12747,7 +12747,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Nama berkas</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+36"/>
         <source>File type</source>
         <translation>Jenis berkas</translation>
     </message>
@@ -14338,12 +14338,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+167"/>
         <source>Text extracted — shown under the message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+530"/>
+        <location line="+544"/>
         <source>Copy image</source>
         <translation>Salin gambar</translation>
     </message>
@@ -14359,18 +14359,18 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+756"/>
+        <location line="+763"/>
         <location line="+1"/>
         <source>Open in browser</source>
         <translation>Buka di peramban</translation>
     </message>
     <message>
-        <location line="-749"/>
+        <location line="-756"/>
         <source>Close</source>
         <translation>Tutup</translation>
     </message>
     <message>
-        <location line="+324"/>
+        <location line="+331"/>
         <source>This image is too large to preview. Download it to view it.</source>
         <translation>Gambar ini terlalu besar untuk dipratinjau. Unduh untuk melihatnya.</translation>
     </message>
@@ -14411,7 +14411,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7000"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7107"/>
         <source>Image %1 of %2</source>
         <translation>Gambar %1 dari %2</translation>
     </message>
@@ -16685,7 +16685,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished">Batalkan</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+40"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>Lightning menggambar memakai CPU, bukan kartu grafis Anda, sehingga gulir mungkin lambat. Ini umum terjadi pada AppImage di NixOS.</translation>
     </message>
@@ -16705,13 +16705,13 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Lightning menggambar memakai CPU, bukan kartu grafis Anda, sehingga gulir mungkin lambat. Ini biasanya berarti tidak ada driver grafis yang tersedia untuknya, misalnya di mesin virtual atau sesi desktop jarak jauh.</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+8"/>
         <source>How to fix</source>
         <translation>Cara memperbaiki</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+460"/>
+        <location line="+459"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>Tutup</translation>
@@ -18127,7 +18127,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1181"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1180"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Tambahkan tautan</translation>
@@ -18510,19 +18510,19 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location line="+1280"/>
+        <location line="+1291"/>
         <source>Underline</source>
         <translation>Garis bawah</translation>
     </message>
     <message>
-        <location line="-1265"/>
+        <location line="-1276"/>
         <location line="+1"/>
-        <location line="+1273"/>
+        <location line="+1284"/>
         <source>Numbered list</source>
         <translation>Daftar bernomor</translation>
     </message>
     <message>
-        <location line="-1258"/>
+        <location line="-1269"/>
         <source>Heading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18538,18 +18538,18 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1222"/>
+        <location line="+1233"/>
         <source>Switch to Markdown composing</source>
         <translation>Beralih ke penulisan Markdown</translation>
     </message>
     <message>
-        <location line="-1221"/>
-        <location line="+1222"/>
+        <location line="-1232"/>
+        <location line="+1233"/>
         <source>Switch to rich-text composing</source>
         <translation>Beralih ke penulisan teks kaya</translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1186"/>
         <source>Sending as %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18565,23 +18565,23 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+887"/>
-        <location line="+308"/>
+        <location line="+319"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-304"/>
-        <location line="+304"/>
+        <location line="-315"/>
+        <location line="+315"/>
         <source>Stop dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-303"/>
+        <location line="-314"/>
         <source>Dictate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+235"/>
         <source>Collapse message box</source>
         <translation>Tutup kotak pesan</translation>
     </message>
@@ -18591,7 +18591,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Perluas kotak pesan</translation>
     </message>
     <message>
-        <location line="-1100"/>
+        <location line="-1111"/>
         <source>Aa</source>
         <comment>text-formatting button mark</comment>
         <translation>Aa</translation>
@@ -18603,18 +18603,18 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1101"/>
+        <location line="+1112"/>
         <source>Hide formatting</source>
         <translation>Sembunyikan pemformatan</translation>
     </message>
     <message>
-        <location line="-1100"/>
-        <location line="+1101"/>
+        <location line="-1111"/>
+        <location line="+1112"/>
         <source>Show formatting</source>
         <translation>Tampilkan pemformatan</translation>
     </message>
     <message>
-        <location line="-719"/>
+        <location line="-730"/>
         <source>Select a room to start typing</source>
         <translation>Pilih ruang untuk mulai mengetik</translation>
     </message>
@@ -18670,12 +18670,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+352"/>
+        <location line="+363"/>
         <source>Emoji</source>
         <translation>Emoji</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-339"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
@@ -18687,12 +18687,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="+18"/>
         <location line="+1"/>
-        <location line="+345"/>
+        <location line="+356"/>
         <source>Record a voice message</source>
         <translation>Rekam pesan suara</translation>
     </message>
     <message>
-        <location line="-4316"/>
+        <location line="-4327"/>
         <source>A recording is already in progress.</source>
         <translation>Rekaman sedang berlangsung.</translation>
     </message>
@@ -18759,7 +18759,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Kirim</translation>
     </message>
     <message>
-        <location line="+172"/>
+        <location line="+183"/>
         <source>Draft shelf…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18774,7 +18774,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Pesan terjadwal</translation>
     </message>
     <message>
-        <location line="-190"/>
+        <location line="-201"/>
         <source>Save edit</source>
         <translation>Simpan suntingan</translation>
     </message>
@@ -18790,12 +18790,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+336"/>
+        <location line="+347"/>
         <source>GIFs and stickers</source>
         <translation>GIF dan stiker</translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-130"/>
         <source>Send message</source>
         <translation>Kirim pesan</translation>
     </message>
@@ -18805,7 +18805,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Simpan</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+34"/>
         <location line="+4"/>
         <source>Send options</source>
         <translation>Opsi kirim</translation>
@@ -18834,7 +18834,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5138"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5245"/>
         <source>Today</source>
         <translation>Hari ini</translation>
     </message>
@@ -18883,13 +18883,13 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="+108"/>
         <location line="+1141"/>
-        <location line="+1632"/>
-        <location line="+1645"/>
+        <location line="+1624"/>
+        <location line="+1760"/>
         <source>Reply</source>
         <translation>Balas</translation>
     </message>
     <message>
-        <location line="-4402"/>
+        <location line="-4509"/>
         <source>(original message not loaded)</source>
         <translation>(pesan asli belum dimuat)</translation>
     </message>
@@ -18984,71 +18984,71 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3213"/>
-        <location line="+1320"/>
+        <location line="+3320"/>
+        <location line="+1322"/>
         <location line="+1395"/>
         <source>Retry</source>
         <translation>Coba lagi</translation>
     </message>
     <message>
-        <location line="-5866"/>
-        <location line="+1640"/>
+        <location line="-5975"/>
+        <location line="+1649"/>
         <source>Cancel</source>
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-1635"/>
+        <location line="-1644"/>
         <source>Cancel sending this message</source>
         <translation>Batalkan pengiriman pesan ini</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+2114"/>
+        <location line="+2102"/>
         <source>Hide image</source>
         <translation>Sembunyikan gambar</translation>
     </message>
     <message>
-        <location line="-2110"/>
+        <location line="-2098"/>
         <source>Hide</source>
         <translation>Sembunyikan</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3293"/>
+        <location line="+3400"/>
         <source>React to message</source>
         <translation>Beri reaksi pada pesan</translation>
     </message>
     <message>
-        <location line="-3289"/>
-        <location line="+3290"/>
+        <location line="-3396"/>
+        <location line="+3397"/>
         <source>React</source>
         <translation>Reaksi</translation>
     </message>
     <message>
-        <location line="-3267"/>
-        <location line="+3280"/>
+        <location line="-3374"/>
+        <location line="+3387"/>
         <source>Reply to message</source>
         <translation>Balas pesan</translation>
     </message>
     <message>
-        <location line="-3234"/>
+        <location line="-3341"/>
         <source>Edit message</source>
         <translation>Sunting pesan</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+3227"/>
+        <location line="+3334"/>
         <source>More message actions</source>
         <translation>Tindakan pesan lainnya</translation>
     </message>
     <message>
-        <location line="-3223"/>
-        <location line="+3224"/>
+        <location line="-3330"/>
+        <location line="+3331"/>
         <source>More</source>
         <translation>Lainnya</translation>
     </message>
     <message>
-        <location line="-3089"/>
+        <location line="-3196"/>
         <source>%1 and %2</source>
         <translation>%1 dan %2</translation>
     </message>
@@ -19104,19 +19104,19 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Dibaca oleh %1, %2 dan %3 lainnya</translation>
     </message>
     <message>
-        <location line="+818"/>
+        <location line="+827"/>
         <source>Message · %1 · %2</source>
         <translation>Pesan · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1413"/>
+        <location line="-1422"/>
         <location line="+4"/>
-        <location line="+1620"/>
+        <location line="+1612"/>
         <source>Reply in thread</source>
         <translation>Balas di utas</translation>
     </message>
     <message>
-        <location line="-5422"/>
+        <location line="-5414"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19306,12 +19306,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+2114"/>
+        <location line="+2102"/>
         <source>Hidden image limit reached</source>
         <translation>Batas gambar tersembunyi tercapai</translation>
     </message>
     <message numerus="yes">
-        <location line="-1866"/>
+        <location line="-1854"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 dan %n lainnya</numerusform>
@@ -19319,23 +19319,23 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+5404"/>
+        <location line="+5513"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5392"/>
-        <location line="+1210"/>
+        <location line="-5501"/>
+        <location line="+1202"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1130"/>
+        <location line="-1122"/>
         <source>thread (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+821"/>
+        <location line="+830"/>
         <source>Reason (optional)</source>
         <translation type="unfinished">Alasan (opsional)</translation>
     </message>
@@ -19345,12 +19345,42 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished">Alasan menghapus pesan</translation>
     </message>
     <message>
-        <location line="+269"/>
+        <location line="+252"/>
         <source>Copy selection</source>
         <translation>Salin pilihan</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+106"/>
+        <source>Copy and share</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Remind and follow up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Reminder set for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Added to To do in Activity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Media</source>
+        <translation type="unfinished">Media</translation>
+    </message>
+    <message>
+        <location line="+204"/>
+        <source>Smart tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>Transcribe</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19365,12 +19395,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-481"/>
         <source>Open in room</source>
         <translation>Buka di ruang</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+604"/>
         <source>Pin message</source>
         <translation>Sematkan pesan</translation>
     </message>
@@ -19390,17 +19420,17 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Simpan pesan</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="-495"/>
         <source>Remind me in 1 hour</source>
         <translation>Ingatkan saya dalam 1 jam</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Remind me tomorrow</source>
         <translation>Ingatkan saya besok</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Cancel reminder (%1)</source>
         <translation>Batalkan pengingat (%1)</translation>
     </message>
@@ -19410,32 +19440,32 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>Needs reply</source>
         <translation>Perlu dibalas</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Waiting for reply</source>
         <translation>Menunggu balasan</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Mark done</source>
         <translation>Tandai selesai</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-190"/>
         <source>Copy text</source>
         <translation>Salin teks</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+29"/>
         <source>Copy messages</source>
         <translation>Salin pesan</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+435"/>
         <source>Summarize selected messages… (experimental)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19445,78 +19475,83 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-435"/>
         <source>Quote selection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-30"/>
         <source>Quote</source>
         <translation type="unfinished">Kutipan</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+38"/>
         <source>Copy message link</source>
         <translation>Salin tautan pesan</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+497"/>
         <source>References to this message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="-489"/>
         <source>Export as task or event…</source>
         <translation>Ekspor sebagai tugas atau acara…</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+186"/>
         <source>Open image</source>
         <translation>Buka gambar</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Add to my stickers</source>
         <translation>Tambahkan ke stiker saya</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
         <source>Add to my stickers…</source>
         <translation>Tambahkan ke stiker saya…</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Add to this room&apos;s stickers</source>
         <translation>Tambahkan stiker ke ruangan ini</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Save as…</source>
         <translation>Simpan sebagai…</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Show image</source>
         <translation>Tampilkan gambar</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+737"/>
+        <location line="+856"/>
         <source>Show link preview</source>
         <translation>Tampilkan pratinjau tautan</translation>
     </message>
     <message>
-        <location line="-727"/>
+        <location line="-846"/>
         <source>Copy image</source>
         <translation>Salin gambar</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Use as my background here</source>
         <translation>Gunakan sebagai latar belakang saya di sini</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+99"/>
+        <source>Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>View profile</source>
         <translation>Lihat profil</translation>
     </message>
@@ -19541,7 +19576,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Lihat sumber</translation>
     </message>
     <message>
-        <location line="+434"/>
+        <location line="+461"/>
         <source>Pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19596,7 +19631,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Simpan ke pemilih GIF</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+77"/>
+        <source>Image too large to preview — save it to view it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image too large to preview — open it to view or save</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19712,13 +19752,13 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Belum ada posisi yang diterima.</translation>
     </message>
     <message>
-        <location line="-5018"/>
-        <location line="+1672"/>
+        <location line="-5127"/>
+        <location line="+1612"/>
         <source>Edit</source>
         <translation>Sunting</translation>
     </message>
     <message>
-        <location line="-4672"/>
+        <location line="-4612"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -19752,22 +19792,23 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="-736"/>
         <location line="+734"/>
-        <location line="+4669"/>
+        <location line="+4776"/>
         <location line="+478"/>
         <location line="+802"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6683"/>
+        <location line="-6790"/>
         <location line="+53"/>
         <location line="+680"/>
-        <location line="+5573"/>
+        <location line="+4090"/>
+        <location line="+1590"/>
         <source>Image</source>
         <translation>Gambar</translation>
     </message>
     <message>
-        <location line="-6304"/>
+        <location line="-6411"/>
         <source>Attachment</source>
         <translation>Lampiran</translation>
     </message>
@@ -19833,7 +19874,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>(disunting)</translation>
     </message>
     <message>
-        <location line="+2411"/>
+        <location line="+2397"/>
         <source>Add :%1: to my emoji</source>
         <translation>Tambahkan :%1: ke emoji saya</translation>
     </message>
@@ -19845,41 +19886,41 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         </translation>
     </message>
     <message>
-        <location line="+133"/>
+        <location line="+236"/>
         <location line="+12"/>
         <source>Remove edits</source>
         <translation>Hapus suntingan</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+58"/>
         <location line="+12"/>
         <source>End poll</source>
         <translation>Akhiri jajak pendapat</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-24"/>
         <source>Select messages</source>
         <translation>Pilih pesan</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-632"/>
         <source>Forward</source>
         <translation>Teruskan</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+668"/>
         <source>Report message</source>
         <translation>Laporkan pesan</translation>
     </message>
     <message>
-        <location line="-2476"/>
-        <location line="+1274"/>
-        <location line="+1216"/>
+        <location line="-2583"/>
+        <location line="+1283"/>
+        <location line="+1314"/>
         <source>Delete</source>
         <translation>Hapus</translation>
     </message>
     <message>
-        <location line="-1210"/>
+        <location line="-1308"/>
         <source>Remove message?</source>
         <translation>Hapus pesan?</translation>
     </message>
@@ -19894,7 +19935,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Hapus</translation>
     </message>
     <message>
-        <location line="+1279"/>
+        <location line="+1377"/>
         <source>Message details</source>
         <translation>Detail pesan</translation>
     </message>
@@ -19971,12 +20012,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Target balasan</translation>
     </message>
     <message>
-        <location line="-2818"/>
+        <location line="-2925"/>
         <source>Show preview</source>
         <translation>Tampilkan pratinjau</translation>
     </message>
     <message>
-        <location line="+2656"/>
+        <location line="+2745"/>
         <source>Remove edits?</source>
         <translation>Hapus suntingan?</translation>
     </message>
@@ -19986,7 +20027,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Matrix tidak memiliki pembatalan sunting: ini menghapus suntingan, sehingga pesan kembali ke teks aslinya. Tindakan ini tidak dapat dibatalkan.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+70"/>
         <source>End poll?</source>
         <translation>Akhiri jajak pendapat?</translation>
     </message>
@@ -19996,19 +20037,19 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Ini menutup pemungutan suara dan mempublikasikan hasilnya. Jajak pendapat tidak dapat dibuka kembali.</translation>
     </message>
     <message>
-        <location line="-2432"/>
-        <location line="+1274"/>
+        <location line="-2572"/>
+        <location line="+1283"/>
         <source>Delete message?</source>
         <translation>Hapus pesan?</translation>
     </message>
     <message>
-        <location line="-1273"/>
-        <location line="+1274"/>
+        <location line="-1282"/>
+        <location line="+1283"/>
         <source>This removes the message for everyone in the room. It cannot be undone.</source>
         <translation>Ini menghapus pesan untuk semua orang di ruang. Tindakan ini tidak dapat dibatalkan.</translation>
     </message>
     <message>
-        <location line="+1482"/>
+        <location line="+1580"/>
         <source>Open link in browser</source>
         <translation>Buka tautan di peramban</translation>
     </message>
@@ -20061,20 +20102,20 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+645"/>
-        <location line="+1058"/>
+        <location line="+1060"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Unduh %1</translation>
     </message>
     <message>
-        <location line="-1363"/>
-        <location line="+1058"/>
+        <location line="-1365"/>
+        <location line="+1060"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Unduh</translation>
     </message>
     <message>
-        <location line="-890"/>
+        <location line="-892"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Server media tidak dapat dijangkau — mencoba lagi dalam %1 menit</translation>
     </message>
@@ -20084,17 +20125,17 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Gambar gagal dimuat — klik untuk mencoba lagi</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+162"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>Stiker gagal dimuat — klik untuk mencoba lagi</translation>
     </message>
     <message>
-        <location line="-7104"/>
+        <location line="-7213"/>
         <location line="+57"/>
         <location line="+683"/>
-        <location line="+5571"/>
-        <location line="+1076"/>
+        <location line="+5678"/>
+        <location line="+1078"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
@@ -20106,10 +20147,10 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>video</translation>
     </message>
     <message>
-        <location line="-7491"/>
+        <location line="-7600"/>
         <location line="+736"/>
-        <location line="+5675"/>
-        <location line="+1279"/>
+        <location line="+5782"/>
+        <location line="+1281"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20136,8 +20177,8 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Gagal menyimpan</translation>
     </message>
     <message>
-        <location line="-1307"/>
-        <location line="+1365"/>
+        <location line="-1309"/>
+        <location line="+1367"/>
         <source>file</source>
         <translation>berkas</translation>
     </message>
@@ -24956,7 +24997,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+61"/>
         <source>on</source>
         <translation type="unfinished">aktif</translation>
     </message>
@@ -29678,12 +29719,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
 <context>
     <name>RoomListClassicPresenter</name>
     <message>
-        <location filename="../qml/RoomListClassicPresenter.qml" line="+301"/>
+        <location filename="../qml/RoomListClassicPresenter.qml" line="+293"/>
         <source>Invites</source>
         <translation>Undangan</translation>
     </message>
     <message>
-        <location line="-244"/>
+        <location line="-236"/>
         <source>People</source>
         <translation>Orang</translation>
     </message>
@@ -29703,28 +29744,28 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Percakapan</translation>
     </message>
     <message>
-        <location line="+237"/>
+        <location line="+229"/>
         <source>In a call</source>
         <translation>Dalam panggilan</translation>
     </message>
     <message>
-        <location line="-239"/>
-        <location line="+243"/>
+        <location line="-231"/>
+        <location line="+235"/>
         <source>Favourites</source>
         <translation>Favorit</translation>
     </message>
     <message>
-        <location line="-242"/>
+        <location line="-234"/>
         <source>Archived</source>
         <translation>Terarsip</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+81"/>
         <source>Reset this view</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+13"/>
         <source>%1 is hidden here: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42020,7 +42061,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SoundRegistry</name>
     <message>
-        <location filename="../src/calls/SoundRegistry.cpp" line="+438"/>
+        <location filename="../src/calls/SoundRegistry.cpp" line="+440"/>
         <source>That sound cannot be changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -47363,7 +47404,7 @@ Audiens yang diusulkan
         <translation>Tandai utas ini sudah dibaca</translation>
     </message>
     <message>
-        <location line="+1656"/>
+        <location line="+1657"/>
         <source>Jump to the newest reply</source>
         <translation>Lompat ke balasan terbaru</translation>
     </message>
@@ -47375,7 +47416,7 @@ Audiens yang diusulkan
         </translation>
     </message>
     <message>
-        <location line="-2317"/>
+        <location line="-2318"/>
         <source>This room has been replaced.</source>
         <translation>Ruang ini telah diganti.</translation>
     </message>
@@ -47677,7 +47718,7 @@ Audiens yang diusulkan
         <translation>Memuat balasan lama…</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+190"/>
         <location line="+48"/>
         <source>Replying to %1</source>
         <translation>Membalas %1</translation>
@@ -48282,12 +48323,12 @@ Audiens yang diusulkan
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+402"/>
-        <location line="+6284"/>
+        <location line="+6285"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7271"/>
+        <location filename="../qml/TimelinePane.qml" line="-7272"/>
         <location line="+988"/>
         <source>Home</source>
         <translation>Beranda</translation>
@@ -48400,12 +48441,12 @@ Audiens yang diusulkan
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4529"/>
+        <location line="+4530"/>
         <source>Room information</source>
         <translation>Informasi ruang</translation>
     </message>
     <message>
-        <location line="-4518"/>
+        <location line="-4519"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Tindakan ruang lainnya</translation>
@@ -48704,12 +48745,12 @@ Audiens yang diusulkan
     <message>
         <location line="+3152"/>
         <location line="+27"/>
-        <location line="+470"/>
+        <location line="+471"/>
         <source>Loading older messages…</source>
         <translation>Memuat pesan lama…</translation>
     </message>
     <message>
-        <location line="-497"/>
+        <location line="-498"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48734,7 +48775,7 @@ Audiens yang diusulkan
         <translation>Coba lagi</translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+129"/>
         <source>Loading conversation…</source>
         <translation>Memuat percakapan…</translation>
     </message>
@@ -49107,9 +49148,9 @@ Audiens yang diusulkan
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7769"/>
+        <location filename="../qml/TimelinePane.qml" line="-7770"/>
         <location line="+5"/>
-        <location line="+7941"/>
+        <location line="+7942"/>
         <source>Room</source>
         <translation>Ruang</translation>
     </message>
@@ -49173,13 +49214,13 @@ Audiens yang diusulkan
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-6886"/>
+        <location line="-6887"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Lihat profil</translation>
     </message>
     <message>
-        <location line="+6103"/>
+        <location line="+6104"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Gambar (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -49256,7 +49297,7 @@ Audiens yang diusulkan
         <translation>Lepaskan berkas untuk melampirkannya</translation>
     </message>
     <message>
-        <location line="-6034"/>
+        <location line="-6035"/>
         <source>Join space</source>
         <translation>Gabung ke space</translation>
     </message>

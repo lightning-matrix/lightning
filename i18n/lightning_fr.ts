@@ -24,7 +24,7 @@
         <translation>Le serveur d&apos;accueil n&apos;a pas fourni de réponse exploitable.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Keep a message for later</source>
         <translation type="unfinished"></translation>
     </message>
@@ -129,7 +129,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+214"/>
+        <location line="+216"/>
         <source>Commit</source>
         <translation>Commit</translation>
     </message>
@@ -2686,7 +2686,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
 <context>
     <name>AppMenuItem</name>
     <message>
-        <location filename="../qml/AppMenuItem.qml" line="+43"/>
+        <location filename="../qml/AppMenuItem.qml" line="+46"/>
         <source>Selected</source>
         <translation>Sélectionné</translation>
     </message>
@@ -7979,19 +7979,19 @@ Orientation EXIF : %4</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+270"/>
+        <location line="+273"/>
         <source>Jump to latest</source>
         <translation>Aller au plus récent</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-266"/>
         <location line="+1"/>
         <source>Dismiss</source>
         <translation>Ignorer</translation>
     </message>
     <message>
-        <location line="+231"/>
-        <location line="+28"/>
+        <location line="+232"/>
+        <location line="+29"/>
         <source>Could not load. Try again</source>
         <translation>Chargement impossible. Réessayez</translation>
     </message>
@@ -8006,7 +8006,7 @@ Orientation EXIF : %4</translation>
         <translation>Plus aucun message plus ancien ici</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>Load newer messages</source>
         <translation>Charger les messages plus récents</translation>
     </message>
@@ -8431,12 +8431,12 @@ Orientation EXIF : %4</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+376"/>
+        <location line="+409"/>
         <source>Ask a question…</source>
         <translation>Posez une question…</translation>
     </message>
     <message>
-        <location line="-375"/>
+        <location line="-408"/>
         <source>Poll question</source>
         <translation>Question du sondage</translation>
     </message>
@@ -8461,7 +8461,7 @@ Orientation EXIF : %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>Answer %1</source>
         <translation>Réponse %1</translation>
     </message>
@@ -8471,28 +8471,28 @@ Orientation EXIF : %4</translation>
         <translation>Réponse %1 du sondage</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>YYYY-MM-DD</source>
         <translation type="unfinished">YYYY-MM-DD</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Date option %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
-        <location line="+233"/>
+        <location line="+17"/>
+        <location line="+255"/>
         <source>HH:mm</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-231"/>
+        <location line="-248"/>
         <source>Start time for option %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+33"/>
         <source>Duration for option %1, minutes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11862,7 +11862,7 @@ Taille : %3</translation>
         <translation>Aucun émoji trouvé</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+56"/>
         <source>Enter selects · Alt+V or right-click opens skin tones · Esc closes</source>
         <translation>Entrée sélectionne · Alt+V ou clic droit ouvre les teintes de peau · Échap ferme</translation>
     </message>
@@ -12718,13 +12718,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+6"/>
-        <location line="+365"/>
+        <location line="+386"/>
         <location line="+65"/>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
     <message>
-        <location line="-423"/>
+        <location line="-444"/>
         <source>Create</source>
         <translation>Créer</translation>
     </message>
@@ -12795,7 +12795,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Nom du fichier</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+36"/>
         <source>File type</source>
         <translation>Type de fichier</translation>
     </message>
@@ -14391,12 +14391,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished">Copié</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+167"/>
         <source>Text extracted — shown under the message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+530"/>
+        <location line="+544"/>
         <source>Copy image</source>
         <translation>Copier l&apos;image</translation>
     </message>
@@ -14412,18 +14412,18 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+7"/>
-        <location line="+756"/>
+        <location line="+763"/>
         <location line="+1"/>
         <source>Open in browser</source>
         <translation>Ouvrir dans le navigateur</translation>
     </message>
     <message>
-        <location line="-749"/>
+        <location line="-756"/>
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
     <message>
-        <location line="+324"/>
+        <location line="+331"/>
         <source>This image is too large to preview. Download it to view it.</source>
         <translation>Cette image est trop grande pour un aperçu. Téléchargez-la pour la voir.</translation>
     </message>
@@ -14464,7 +14464,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7000"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7107"/>
         <source>Image %1 of %2</source>
         <translation>Image %1 sur %2</translation>
     </message>
@@ -16744,7 +16744,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished">Annuler</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+40"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>Lightning dessine avec le processeur et non avec votre carte graphique, le défilement peut donc être lent. C&apos;est courant avec l&apos;AppImage sur NixOS.</translation>
     </message>
@@ -16764,13 +16764,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Lightning dessine avec le processeur et non avec votre carte graphique, le défilement peut donc être lent. Cela signifie généralement qu&apos;aucun pilote graphique n&apos;est disponible pour lui, par exemple dans une machine virtuelle ou une session de bureau à distance.</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+8"/>
         <source>How to fix</source>
         <translation>Comment corriger</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+460"/>
+        <location line="+459"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>Ignorer</translation>
@@ -18196,7 +18196,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1181"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1180"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Ajouter un lien</translation>
@@ -18579,19 +18579,19 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location line="+1280"/>
+        <location line="+1291"/>
         <source>Underline</source>
         <translation>Souligné</translation>
     </message>
     <message>
-        <location line="-1265"/>
+        <location line="-1276"/>
         <location line="+1"/>
-        <location line="+1273"/>
+        <location line="+1284"/>
         <source>Numbered list</source>
         <translation>Liste numérotée</translation>
     </message>
     <message>
-        <location line="-1258"/>
+        <location line="-1269"/>
         <source>Heading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18607,18 +18607,18 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1222"/>
+        <location line="+1233"/>
         <source>Switch to Markdown composing</source>
         <translation>Passer à la rédaction en Markdown</translation>
     </message>
     <message>
-        <location line="-1221"/>
-        <location line="+1222"/>
+        <location line="-1232"/>
+        <location line="+1233"/>
         <source>Switch to rich-text composing</source>
         <translation>Passer à la rédaction en texte enrichi</translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1186"/>
         <source>Sending as %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18634,23 +18634,23 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+887"/>
-        <location line="+308"/>
+        <location line="+319"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-304"/>
-        <location line="+304"/>
+        <location line="-315"/>
+        <location line="+315"/>
         <source>Stop dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-303"/>
+        <location line="-314"/>
         <source>Dictate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+235"/>
         <source>Collapse message box</source>
         <translation>Réduire la boîte de message</translation>
     </message>
@@ -18660,7 +18660,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Développer la boîte de message</translation>
     </message>
     <message>
-        <location line="-1100"/>
+        <location line="-1111"/>
         <source>Aa</source>
         <comment>text-formatting button mark</comment>
         <translation>Aa</translation>
@@ -18672,18 +18672,18 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1101"/>
+        <location line="+1112"/>
         <source>Hide formatting</source>
         <translation>Masquer la mise en forme</translation>
     </message>
     <message>
-        <location line="-1100"/>
-        <location line="+1101"/>
+        <location line="-1111"/>
+        <location line="+1112"/>
         <source>Show formatting</source>
         <translation>Afficher la mise en forme</translation>
     </message>
     <message>
-        <location line="-719"/>
+        <location line="-730"/>
         <source>Select a room to start typing</source>
         <translation>Sélectionnez un salon pour commencer à écrire</translation>
     </message>
@@ -18739,12 +18739,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+1"/>
-        <location line="+352"/>
+        <location line="+363"/>
         <source>Emoji</source>
         <translation>Émoji</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-339"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
@@ -18756,12 +18756,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+18"/>
         <location line="+1"/>
-        <location line="+345"/>
+        <location line="+356"/>
         <source>Record a voice message</source>
         <translation>Enregistrer un message vocal</translation>
     </message>
     <message>
-        <location line="-4316"/>
+        <location line="-4327"/>
         <source>A recording is already in progress.</source>
         <translation>Un enregistrement est déjà en cours.</translation>
     </message>
@@ -18828,7 +18828,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Envoyer</translation>
     </message>
     <message>
-        <location line="+172"/>
+        <location line="+183"/>
         <source>Draft shelf…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18843,7 +18843,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Messages programmés</translation>
     </message>
     <message>
-        <location line="-190"/>
+        <location line="-201"/>
         <source>Save edit</source>
         <translation>Enregistrer la modification</translation>
     </message>
@@ -18859,12 +18859,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+3"/>
-        <location line="+336"/>
+        <location line="+347"/>
         <source>GIFs and stickers</source>
         <translation>GIF et autocollants</translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-130"/>
         <source>Send message</source>
         <translation>Envoyer le message</translation>
     </message>
@@ -18874,7 +18874,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Enregistrer</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+34"/>
         <location line="+4"/>
         <source>Send options</source>
         <translation>Options d&apos;envoi</translation>
@@ -18903,7 +18903,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5138"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5245"/>
         <source>Today</source>
         <translation>Aujourd&apos;hui</translation>
     </message>
@@ -18952,13 +18952,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+108"/>
         <location line="+1141"/>
-        <location line="+1632"/>
-        <location line="+1645"/>
+        <location line="+1624"/>
+        <location line="+1760"/>
         <source>Reply</source>
         <translation>Répondre</translation>
     </message>
     <message>
-        <location line="-4402"/>
+        <location line="-4509"/>
         <source>(original message not loaded)</source>
         <translation>(message d&apos;origine non chargé)</translation>
     </message>
@@ -19054,71 +19054,71 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3213"/>
-        <location line="+1320"/>
+        <location line="+3320"/>
+        <location line="+1322"/>
         <location line="+1395"/>
         <source>Retry</source>
         <translation>Réessayer</translation>
     </message>
     <message>
-        <location line="-5866"/>
-        <location line="+1640"/>
+        <location line="-5975"/>
+        <location line="+1649"/>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
     <message>
-        <location line="-1635"/>
+        <location line="-1644"/>
         <source>Cancel sending this message</source>
         <translation>Annuler l&apos;envoi de ce message</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+2114"/>
+        <location line="+2102"/>
         <source>Hide image</source>
         <translation>Masquer l&apos;image</translation>
     </message>
     <message>
-        <location line="-2110"/>
+        <location line="-2098"/>
         <source>Hide</source>
         <translation>Masquer</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3293"/>
+        <location line="+3400"/>
         <source>React to message</source>
         <translation>Réagir au message</translation>
     </message>
     <message>
-        <location line="-3289"/>
-        <location line="+3290"/>
+        <location line="-3396"/>
+        <location line="+3397"/>
         <source>React</source>
         <translation>Réagir</translation>
     </message>
     <message>
-        <location line="-3267"/>
-        <location line="+3280"/>
+        <location line="-3374"/>
+        <location line="+3387"/>
         <source>Reply to message</source>
         <translation>Répondre au message</translation>
     </message>
     <message>
-        <location line="-3234"/>
+        <location line="-3341"/>
         <source>Edit message</source>
         <translation>Modifier le message</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+3227"/>
+        <location line="+3334"/>
         <source>More message actions</source>
         <translation>Plus d&apos;actions sur le message</translation>
     </message>
     <message>
-        <location line="-3223"/>
-        <location line="+3224"/>
+        <location line="-3330"/>
+        <location line="+3331"/>
         <source>More</source>
         <translation>Plus</translation>
     </message>
     <message>
-        <location line="-3089"/>
+        <location line="-3196"/>
         <source>%1 and %2</source>
         <translation>%1 et %2</translation>
     </message>
@@ -19174,19 +19174,19 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Lu par %1, %2 et %3 autres</translation>
     </message>
     <message>
-        <location line="+818"/>
+        <location line="+827"/>
         <source>Message · %1 · %2</source>
         <translation>Message · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1413"/>
+        <location line="-1422"/>
         <location line="+4"/>
-        <location line="+1620"/>
+        <location line="+1612"/>
         <source>Reply in thread</source>
         <translation>Répondre dans un fil</translation>
     </message>
     <message>
-        <location line="-5422"/>
+        <location line="-5414"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19376,12 +19376,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+204"/>
-        <location line="+2114"/>
+        <location line="+2102"/>
         <source>Hidden image limit reached</source>
         <translation>Limite d&apos;images masquées atteinte</translation>
     </message>
     <message numerus="yes">
-        <location line="-1866"/>
+        <location line="-1854"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 et %n autre</numerusform>
@@ -19390,23 +19390,23 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+238"/>
-        <location line="+5404"/>
+        <location line="+5513"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5392"/>
-        <location line="+1210"/>
+        <location line="-5501"/>
+        <location line="+1202"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1130"/>
+        <location line="-1122"/>
         <source>thread (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+821"/>
+        <location line="+830"/>
         <source>Reason (optional)</source>
         <translation type="unfinished">Motif (facultatif)</translation>
     </message>
@@ -19416,12 +19416,42 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished">Motif de la suppression des messages</translation>
     </message>
     <message>
-        <location line="+269"/>
+        <location line="+252"/>
         <source>Copy selection</source>
         <translation>Copier la sélection</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+106"/>
+        <source>Copy and share</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Remind and follow up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Reminder set for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Added to To do in Activity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Media</source>
+        <translation type="unfinished">Médias</translation>
+    </message>
+    <message>
+        <location line="+204"/>
+        <source>Smart tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>Transcribe</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19436,12 +19466,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-481"/>
         <source>Open in room</source>
         <translation>Ouvrir dans le salon</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+604"/>
         <source>Pin message</source>
         <translation>Épingler le message</translation>
     </message>
@@ -19461,17 +19491,17 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Enregistrer le message</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="-495"/>
         <source>Remind me in 1 hour</source>
         <translation>Me le rappeler dans 1 heure</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Remind me tomorrow</source>
         <translation>Me le rappeler demain</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Cancel reminder (%1)</source>
         <translation>Annuler le rappel (%1)</translation>
     </message>
@@ -19481,32 +19511,32 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>Needs reply</source>
         <translation>Réponse requise</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Waiting for reply</source>
         <translation>En attente de réponse</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Mark done</source>
         <translation>Marquer comme terminé</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-190"/>
         <source>Copy text</source>
         <translation>Copier le texte</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+29"/>
         <source>Copy messages</source>
         <translation>Copier les messages</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+435"/>
         <source>Summarize selected messages… (experimental)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19516,78 +19546,83 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-435"/>
         <source>Quote selection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-30"/>
         <source>Quote</source>
         <translation type="unfinished">Citation</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+38"/>
         <source>Copy message link</source>
         <translation>Copier le lien du message</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+497"/>
         <source>References to this message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="-489"/>
         <source>Export as task or event…</source>
         <translation>Exporter comme tâche ou événement…</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+186"/>
         <source>Open image</source>
         <translation>Ouvrir l&apos;image</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Add to my stickers</source>
         <translation>Ajouter à mes autocollants</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
         <source>Add to my stickers…</source>
         <translation>Ajouter à mes autocollants…</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Add to this room&apos;s stickers</source>
         <translation>Ajouter aux autocollants de cette pièce</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Save as…</source>
         <translation>Enregistrer sous…</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Show image</source>
         <translation>Afficher l&apos;image</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+737"/>
+        <location line="+856"/>
         <source>Show link preview</source>
         <translation>Afficher l&apos;aperçu du lien</translation>
     </message>
     <message>
-        <location line="-727"/>
+        <location line="-846"/>
         <source>Copy image</source>
         <translation>Copier l&apos;image</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Use as my background here</source>
         <translation>Utiliser comme mon arrière-plan ici</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+99"/>
+        <source>Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>View profile</source>
         <translation>Voir le profil</translation>
     </message>
@@ -19612,7 +19647,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Voir la source</translation>
     </message>
     <message>
-        <location line="+434"/>
+        <location line="+461"/>
         <source>Pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19667,7 +19702,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Enregistrer dans le sélecteur de GIF</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+77"/>
+        <source>Image too large to preview — save it to view it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image too large to preview — open it to view or save</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19783,13 +19823,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Aucune position reçue pour l’instant.</translation>
     </message>
     <message>
-        <location line="-5018"/>
-        <location line="+1672"/>
+        <location line="-5127"/>
+        <location line="+1612"/>
         <source>Edit</source>
         <translation>Modifier</translation>
     </message>
     <message>
-        <location line="-4672"/>
+        <location line="-4612"/>
         <source>%1 B</source>
         <translation>%1 o</translation>
     </message>
@@ -19823,22 +19863,23 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="-736"/>
         <location line="+734"/>
-        <location line="+4669"/>
+        <location line="+4776"/>
         <location line="+478"/>
         <location line="+802"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6683"/>
+        <location line="-6790"/>
         <location line="+53"/>
         <location line="+680"/>
-        <location line="+5573"/>
+        <location line="+4090"/>
+        <location line="+1590"/>
         <source>Image</source>
         <translation>Image</translation>
     </message>
     <message>
-        <location line="-6304"/>
+        <location line="-6411"/>
         <source>Attachment</source>
         <translation>Pièce jointe</translation>
     </message>
@@ -19906,7 +19947,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>(modifié)</translation>
     </message>
     <message>
-        <location line="+2411"/>
+        <location line="+2397"/>
         <source>Add :%1: to my emoji</source>
         <translation>Ajouter :%1: à mes emoji</translation>
     </message>
@@ -19919,41 +19960,41 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         </translation>
     </message>
     <message>
-        <location line="+133"/>
+        <location line="+236"/>
         <location line="+12"/>
         <source>Remove edits</source>
         <translation>Supprimer les modifications</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+58"/>
         <location line="+12"/>
         <source>End poll</source>
         <translation>Terminer le sondage</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-24"/>
         <source>Select messages</source>
         <translation>Sélectionner des messages</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-632"/>
         <source>Forward</source>
         <translation>Transférer</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+668"/>
         <source>Report message</source>
         <translation>Signaler le message</translation>
     </message>
     <message>
-        <location line="-2476"/>
-        <location line="+1274"/>
-        <location line="+1216"/>
+        <location line="-2583"/>
+        <location line="+1283"/>
+        <location line="+1314"/>
         <source>Delete</source>
         <translation>Supprimer</translation>
     </message>
     <message>
-        <location line="-1210"/>
+        <location line="-1308"/>
         <source>Remove message?</source>
         <translation>Supprimer le message ?</translation>
     </message>
@@ -19968,7 +20009,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Supprimer</translation>
     </message>
     <message>
-        <location line="+1279"/>
+        <location line="+1377"/>
         <source>Message details</source>
         <translation>Détails du message</translation>
     </message>
@@ -20045,12 +20086,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Cible de la réponse</translation>
     </message>
     <message>
-        <location line="-2818"/>
+        <location line="-2925"/>
         <source>Show preview</source>
         <translation>Afficher l&apos;aperçu</translation>
     </message>
     <message>
-        <location line="+2656"/>
+        <location line="+2745"/>
         <source>Remove edits?</source>
         <translation>Supprimer les modifications ?</translation>
     </message>
@@ -20060,7 +20101,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Matrix n&apos;a pas d&apos;annulation de modification : ceci expurge les modifications, donc le message revient à son texte d&apos;origine. Cette action est irréversible.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+70"/>
         <source>End poll?</source>
         <translation>Terminer le sondage ?</translation>
     </message>
@@ -20070,19 +20111,19 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Cela clôt le vote et publie le résultat. Un sondage ne peut pas être rouvert.</translation>
     </message>
     <message>
-        <location line="-2432"/>
-        <location line="+1274"/>
+        <location line="-2572"/>
+        <location line="+1283"/>
         <source>Delete message?</source>
         <translation>Supprimer le message ?</translation>
     </message>
     <message>
-        <location line="-1273"/>
-        <location line="+1274"/>
+        <location line="-1282"/>
+        <location line="+1283"/>
         <source>This removes the message for everyone in the room. It cannot be undone.</source>
         <translation>Cela supprime le message pour tout le monde dans le salon. Cette action est irréversible.</translation>
     </message>
     <message>
-        <location line="+1482"/>
+        <location line="+1580"/>
         <source>Open link in browser</source>
         <translation>Ouvrir le lien dans le navigateur</translation>
     </message>
@@ -20135,20 +20176,20 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+645"/>
-        <location line="+1058"/>
+        <location line="+1060"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Télécharger %1</translation>
     </message>
     <message>
-        <location line="-1363"/>
-        <location line="+1058"/>
+        <location line="-1365"/>
+        <location line="+1060"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Télécharger</translation>
     </message>
     <message>
-        <location line="-890"/>
+        <location line="-892"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Serveur média injoignable — nouvelle tentative dans %1 min</translation>
     </message>
@@ -20158,17 +20199,17 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Échec du chargement de l&apos;image — cliquez pour réessayer</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+162"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>Échec du chargement de l&apos;autocollant — cliquez pour réessayer</translation>
     </message>
     <message>
-        <location line="-7104"/>
+        <location line="-7213"/>
         <location line="+57"/>
         <location line="+683"/>
-        <location line="+5571"/>
-        <location line="+1076"/>
+        <location line="+5678"/>
+        <location line="+1078"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Vidéo</translation>
@@ -20180,10 +20221,10 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>vidéo</translation>
     </message>
     <message>
-        <location line="-7491"/>
+        <location line="-7600"/>
         <location line="+736"/>
-        <location line="+5675"/>
-        <location line="+1279"/>
+        <location line="+5782"/>
+        <location line="+1281"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20210,8 +20251,8 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Échec de l&apos;enregistrement</translation>
     </message>
     <message>
-        <location line="-1307"/>
-        <location line="+1365"/>
+        <location line="-1309"/>
+        <location line="+1367"/>
         <source>file</source>
         <translation>fichier</translation>
     </message>
@@ -25056,7 +25097,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+61"/>
         <source>on</source>
         <translation type="unfinished">activé</translation>
     </message>
@@ -29803,12 +29844,12 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
 <context>
     <name>RoomListClassicPresenter</name>
     <message>
-        <location filename="../qml/RoomListClassicPresenter.qml" line="+301"/>
+        <location filename="../qml/RoomListClassicPresenter.qml" line="+293"/>
         <source>Invites</source>
         <translation>Invitations</translation>
     </message>
     <message>
-        <location line="-244"/>
+        <location line="-236"/>
         <source>People</source>
         <translation>Personnes</translation>
     </message>
@@ -29828,28 +29869,28 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Conversations</translation>
     </message>
     <message>
-        <location line="+237"/>
+        <location line="+229"/>
         <source>In a call</source>
         <translation>En communication</translation>
     </message>
     <message>
-        <location line="-239"/>
-        <location line="+243"/>
+        <location line="-231"/>
+        <location line="+235"/>
         <source>Favourites</source>
         <translation>Favoris</translation>
     </message>
     <message>
-        <location line="-242"/>
+        <location line="-234"/>
         <source>Archived</source>
         <translation>Archivés</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+81"/>
         <source>Reset this view</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+13"/>
         <source>%1 is hidden here: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42183,7 +42224,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SoundRegistry</name>
     <message>
-        <location filename="../src/calls/SoundRegistry.cpp" line="+438"/>
+        <location filename="../src/calls/SoundRegistry.cpp" line="+440"/>
         <source>That sound cannot be changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -47581,7 +47622,7 @@ Audience proposée
         <translation>Marquer ce fil comme lu</translation>
     </message>
     <message>
-        <location line="+1656"/>
+        <location line="+1657"/>
         <source>Jump to the newest reply</source>
         <translation>Aller à la réponse la plus récente</translation>
     </message>
@@ -47594,7 +47635,7 @@ Audience proposée
         </translation>
     </message>
     <message>
-        <location line="-2317"/>
+        <location line="-2318"/>
         <source>This room has been replaced.</source>
         <translation>Ce salon a été remplacé.</translation>
     </message>
@@ -47898,7 +47939,7 @@ Audience proposée
         <translation>Chargement des réponses plus anciennes…</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+190"/>
         <location line="+48"/>
         <source>Replying to %1</source>
         <translation>Réponse à %1</translation>
@@ -48506,12 +48547,12 @@ Audience proposée
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+402"/>
-        <location line="+6284"/>
+        <location line="+6285"/>
         <source>Space</source>
         <translation>Espace</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7271"/>
+        <location filename="../qml/TimelinePane.qml" line="-7272"/>
         <location line="+988"/>
         <source>Home</source>
         <translation>Accueil</translation>
@@ -48624,12 +48665,12 @@ Audience proposée
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4529"/>
+        <location line="+4530"/>
         <source>Room information</source>
         <translation>Informations du salon</translation>
     </message>
     <message>
-        <location line="-4518"/>
+        <location line="-4519"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Autres actions du salon</translation>
@@ -48928,12 +48969,12 @@ Audience proposée
     <message>
         <location line="+3152"/>
         <location line="+27"/>
-        <location line="+470"/>
+        <location line="+471"/>
         <source>Loading older messages…</source>
         <translation>Chargement des messages plus anciens…</translation>
     </message>
     <message>
-        <location line="-497"/>
+        <location line="-498"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48958,7 +48999,7 @@ Audience proposée
         <translation>Réessayer</translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+129"/>
         <source>Loading conversation…</source>
         <translation>Chargement de la conversation…</translation>
     </message>
@@ -49336,9 +49377,9 @@ Audience proposée
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7769"/>
+        <location filename="../qml/TimelinePane.qml" line="-7770"/>
         <location line="+5"/>
-        <location line="+7941"/>
+        <location line="+7942"/>
         <source>Room</source>
         <translation>Salon</translation>
     </message>
@@ -49405,13 +49446,13 @@ Audience proposée
         <translation>Annuler</translation>
     </message>
     <message>
-        <location line="-6886"/>
+        <location line="-6887"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Voir le profil</translation>
     </message>
     <message>
-        <location line="+6103"/>
+        <location line="+6104"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -49488,7 +49529,7 @@ Audience proposée
         <translation>Déposez des fichiers pour les joindre</translation>
     </message>
     <message>
-        <location line="-6034"/>
+        <location line="-6035"/>
         <source>Join space</source>
         <translation>Rejoindre l&apos;espace</translation>
     </message>
