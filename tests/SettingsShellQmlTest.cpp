@@ -660,16 +660,18 @@ private slots:
         auto *note = item("clearStoredMediaNote");
         QVERIFY2(note, "no help text for the clear-media action");
         QVERIFY2(note->property("text").toString().contains(
-                     QStringLiteral("have not been uploaded")),
+                     QStringLiteral("unsent attachments")),
                  qPrintable(note->property("text").toString()));
-        auto *pending = item("clearStoredMediaPendingNote");
-        QVERIFY2(pending, "no protected pending-data line");
-        const QString pendingText = pending->property("text").toString();
-        QVERIFY2(pendingText.contains(QStringLiteral("Protected pending data")),
-                 qPrintable(pendingText));
-        QVERIFY2(pendingText.contains(
+        auto *info = item("clearStoredMediaInfo");
+        QVERIFY2(info, "no info tip for the clear-media action");
+        const QString infoText = info->property("text").toString();
+        QVERIFY2(infoText.contains(QStringLiteral("have not been uploaded")),
+                 qPrintable(infoText));
+        QVERIFY2(infoText.contains(QStringLiteral("Protected pending data")),
+                 qPrintable(infoText));
+        QVERIFY2(infoText.contains(
                      QStringLiteral("cannot show how much space")),
-                 qPrintable(pendingText));
+                 qPrintable(infoText));
 
         mock->deferMediaClear = true;
         const struct {
@@ -3766,13 +3768,17 @@ private slots:
         QCoreApplication::processEvents();
         auto *button = item("indexAllRoomsButton");
         auto *help = item("indexAllHelpText");
-        QVERIFY2(button && help, "the index-all control is not live");
-        const QString disclosure = help->property("text").toString();
+        auto *info = item("indexAllInfo");
+        QVERIFY2(button && help && info, "the index-all control is not live");
+        const QString summary = help->property("text").toString();
+        QVERIFY2(summary.contains(QStringLiteral("message text on this device")),
+                 qPrintable(summary));
+        const QString disclosure = info->property("text").toString();
         QVERIFY2(disclosure.contains(QStringLiteral("every encrypted room"))
                      && disclosure.contains(QStringLiteral("bandwidth"))
                      && disclosure.contains(QStringLiteral("decrypted"))
                      && disclosure.contains(QStringLiteral("cannot be decrypted")),
-                 "the index-all disclosure lost its cost, privacy or "
+                 "the index-all info tip lost its cost, privacy or "
                  "undecryptable-history sentence");
         QCOMPARE(button->property("text").toString(),
                  QStringLiteral("Index encrypted rooms"));

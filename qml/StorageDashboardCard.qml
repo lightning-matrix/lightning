@@ -39,6 +39,23 @@ ColumnLayout {
     }
     function description(key) {
         switch (key) {
+        case "scratch": return qsTr("Temporary copies of media being viewed or "
+            + "sent; leftovers can be cleaned.")
+        case "cache": return qsTr("Regenerable QML and shader caches; cleaning "
+            + "leaves updates and logs.")
+        case "updates": return qsTr("Staged app updates managed by the updater; "
+            + "not removed here.")
+        case "logs": return qsTr("Kept for diagnostics. Delete them from log "
+            + "settings, not here.")
+        case "account": return qsTr("This account's keys, history and files; "
+            + "never removed here.")
+        case "downloads": return qsTr("Files you chose to save; Lightning never "
+            + "deletes them.")
+        }
+        return ""
+    }
+    function detail(key) {
+        switch (key) {
         case "scratch": return qsTr("Temporary plaintext copies of media being "
             + "viewed or sent, removed when used or when Lightning exits. "
             + "Cleaning removes leftovers only: anything a running view or "
@@ -50,12 +67,8 @@ ColumnLayout {
         case "updates": return qsTr("Staged app updates, owned by the updater, "
             + "which sweeps its own stale files. Not removed here so an update "
             + "in progress is never lost.")
-        case "logs": return qsTr("Kept for diagnostics. They are deleted from "
-            + "the log settings, not here.")
         case "account": return qsTr("This account's encryption keys, room "
             + "history and account files. Locally unique — never removed here.")
-        case "downloads": return qsTr("Files you chose to save. Locally unique "
-            + "— Lightning never deletes them.")
         }
         return ""
     }
@@ -123,11 +136,21 @@ ColumnLayout {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
-                        Label {
-                            text: root.label(modelData.key)
-                            textFormat: Text.PlainText
-                            color: AppTheme.stormText
-                            font.pixelSize: AppTheme.textBody
+                        RowLayout {
+                            spacing: AppTheme.spacing4
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: root.label(modelData.key)
+                                textFormat: Text.PlainText
+                                color: AppTheme.stormText
+                                font.pixelSize: AppTheme.textBody
+                            }
+                            InfoTip {
+                                objectName: "storageInfo_" + modelData.key
+                                visible: root.detail(modelData.key).length > 0
+                                text: root.detail(modelData.key)
+                            }
                         }
                         Label {
                             Layout.fillWidth: true

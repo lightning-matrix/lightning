@@ -86,9 +86,8 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextSecondary
                 font.pixelSize: AppTheme.textMeta
-                text: qsTr("Until you choose Private rooms only again, media "
-                           + "also needs the room to be encrypted or a direct "
-                           + "message, as this setting used to mean.")
+                text: qsTr("Still applies only to encrypted rooms and DMs "
+                           + "until you choose Private rooms only again.")
             }
             SettingsCheckBox {
                 id: inviteCheck
@@ -106,22 +105,36 @@ ColumnLayout {
                 Accessible.description: qsTr(
                     "Load the picture a stranger set on a room that invites you")
             }
-            SettingsCheckBox {
-                id: allowInvitesCheck
-                objectName: "allowInvitesCheck"
-                palette.windowText: AppTheme.stormText
-                readonly property string policyState: section.prefs
-                    ? section.prefs.invitePolicyState : "unknown"
-                enabled: policyState === "ready" && !section.prefs.invitePolicyPending
-                text: qsTr("Allow incoming room invitations")
-                checked: section.prefs ? !section.prefs.invitesBlocked : true
-                onToggled: {
-                    section.prefs.setInvitesBlocked(!checked)
-                    checked = Qt.binding(function () {
-                        return section.prefs ? !section.prefs.invitesBlocked : true
-                    })
+            RowLayout {
+                spacing: AppTheme.spacing8
+                SettingsCheckBox {
+                    id: allowInvitesCheck
+                    objectName: "allowInvitesCheck"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    palette.windowText: AppTheme.stormText
+                    readonly property string policyState: section.prefs
+                        ? section.prefs.invitePolicyState : "unknown"
+                    enabled: policyState === "ready" && !section.prefs.invitePolicyPending
+                    text: qsTr("Allow incoming room invitations")
+                    checked: section.prefs ? !section.prefs.invitesBlocked : true
+                    onToggled: {
+                        section.prefs.setInvitesBlocked(!checked)
+                        checked = Qt.binding(function () {
+                            return section.prefs ? !section.prefs.invitesBlocked : true
+                        })
+                    }
+                    Accessible.description: allowInvitesHint.text
                 }
-                Accessible.description: allowInvitesHint.text
+                InfoTip {
+                    objectName: "allowInvitesInfo"
+                    text: qsTr("Turn off to have your homeserver reject new "
+                               + "invitations to this account. Saved in your "
+                               + "account, so other apps follow it. If your "
+                               + "homeserver does not support blocking "
+                               + "invitations, you can still mute invitation "
+                               + "notifications or ignore a person.")
+                }
             }
             Label {
                 id: allowInvitesHint
@@ -138,14 +151,11 @@ ColumnLayout {
                 text: {
                     var st = allowInvitesCheck.policyState
                     if (st === "unsupported")
-                        return qsTr("Your homeserver does not support blocking "
-                                    + "invitations, so this cannot be changed here. "
-                                    + "You can still mute invitation notifications "
-                                    + "or ignore a person.")
+                        return qsTr("Your homeserver cannot block invitations; "
+                                    + "you can still mute or ignore them.")
                     if (st === "offline")
-                        return qsTr("Could not ask your homeserver whether it can "
-                                    + "block invitations. Try again when you are "
-                                    + "connected.")
+                        return qsTr("Could not check if your homeserver blocks "
+                                    + "invitations. Try again when connected.")
                     if (st === "unknown")
                         return qsTr("Checking whether your homeserver can block "
                                     + "invitations…")
@@ -157,9 +167,8 @@ ColumnLayout {
                     return section.prefs && section.prefs.invitesBlocked
                            ? qsTr("Your homeserver rejects new invitations to "
                                   + "this account.")
-                           : qsTr("Turn off to have your homeserver reject new "
-                                  + "invitations to this account. Saved in your "
-                                  + "account, so other apps follow it.")
+                           : qsTr("Turn off so your homeserver rejects new "
+                                  + "invitations on all your apps.")
                 }
             }
             Label {

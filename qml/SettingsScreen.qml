@@ -6840,12 +6840,42 @@ Item {
                             font.weight: AppTheme.weightBold
                         }
 
-                        Label {
-                            text: qsTr("Device trust")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
+                        RowLayout {
                             Layout.topMargin: AppTheme.spacing8
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Device trust")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                objectName: "strictDeviceTrustInfo"
+                                text: qsTr("Room keys are not shared with "
+                                           + "devices their owner has not "
+                                           + "cross-signed, and messages "
+                                           + "from unsigned devices are not "
+                                           + "decrypted. Messages already "
+                                           + "readable through a legacy "
+                                           + "session stay readable. Calls "
+                                           + "follow the same rule, so a "
+                                           + "call can be silent in one "
+                                           + "direction. Anyone who has "
+                                           + "not cross-signed their own "
+                                           + "devices becomes unreadable "
+                                           + "to you, and you to them.")
+                                    + "\n\n"
+                                    + qsTr("Devices in past conversations "
+                                           + "that are not verified may stop "
+                                           + "being readable. This setting "
+                                           + "does not guarantee that "
+                                           + "existing history stays "
+                                           + "readable. Verification is a "
+                                           + "separate step and never starts "
+                                           + "by itself.")
+                            }
                         }
                         SettingsCard {
                             ColumnLayout {
@@ -6902,33 +6932,10 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Room keys are not shared with "
-                                               + "devices their owner has not "
-                                               + "cross-signed, and messages "
-                                               + "from unsigned devices are not "
-                                               + "decrypted. Messages already "
-                                               + "readable through a legacy "
-                                               + "session stay readable. Calls "
-                                               + "follow the same rule, so a "
-                                               + "call can be silent in one "
-                                               + "direction. Anyone who has "
-                                               + "not cross-signed their own "
-                                               + "devices becomes unreadable "
-                                               + "to you, and you to them.")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Devices in past conversations "
-                                               + "that are not verified may stop "
-                                               + "being readable. This setting "
-                                               + "does not guarantee that "
-                                               + "existing history stays "
-                                               + "readable.")
+                                    text: qsTr("You and unverified devices "
+                                               + "can't read each other's new "
+                                               + "messages, and calls may be "
+                                               + "silent.")
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -6963,9 +6970,7 @@ Item {
                                     font.weight: AppTheme.weightStrong
                                     text: qsTr("Saved. Restart Lightning or "
                                                + "reconnect this account to "
-                                               + "apply it. Until then, this "
-                                               + "session keeps the policy it "
-                                               + "started with.")
+                                               + "apply it.")
                                 }
                                 Label {
                                     objectName: "strictDeviceTrustVerificationNotice"
@@ -6976,13 +6981,9 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Strict trust works best when "
-                                               + "this session is verified, so "
-                                               + "your other sessions can "
-                                               + "share keys with it. "
-                                               + "Verification is a separate "
-                                               + "step and never starts by "
-                                               + "itself.")
+                                    text: qsTr("Verify this session so your "
+                                               + "other sessions can share "
+                                               + "encryption keys with it.")
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -7390,13 +7391,33 @@ Item {
                         // The local message index stores decrypted message text
                         // (the sanctioned exception in CLAUDE.md §6), so the
                         // user must be able to see it and clear it.
-                        Label {
-                            text: qsTr("Message search index")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
+                        RowLayout {
                             Layout.topMargin: AppTheme.spacing8
+                            spacing: AppTheme.spacing8
                             visible: app.messageSearch.localAvailable
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Message search index")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                objectName: "searchIndexInfo"
+                                text: qsTr("Lightning keeps its own index "
+                                    + "of the messages it has seen, so "
+                                    + "you can search rooms your "
+                                    + "homeserver cannot — encrypted ones "
+                                    + "included. It stores the message "
+                                    + "text on this device only, in this "
+                                    + "account's own folder, and it is "
+                                    + "deleted when the account is "
+                                    + "removed. Until the index is encrypted, "
+                                    + "its on-disk message text may remain "
+                                    + "readable. Device disk encryption is "
+                                    + "still recommended.")
+                            }
                         }
                         SettingsCard {
                             visible: app.messageSearch.localAvailable
@@ -7410,18 +7431,9 @@ Item {
                                     lineHeight: AppTheme.lineHeightBody
                                     lineHeightMode: Text.ProportionalHeight
                                     textFormat: Text.PlainText
-                                    text: qsTr("Lightning keeps its own index "
-                                        + "of the messages it has seen, so "
-                                        + "you can search rooms your "
-                                        + "homeserver cannot — encrypted ones "
-                                        + "included. It stores the message "
-                                        + "text on this device only, in this "
-                                        + "account's own folder, and it is "
-                                        + "deleted when the account is "
-                                        + "removed. Until the index is encrypted, "
-                                        + "its on-disk message text may remain "
-                                        + "readable. Device disk encryption is "
-                                        + "still recommended.")
+                                    text: qsTr("Decrypted message text is "
+                                        + "stored on this device so you can "
+                                        + "search encrypted rooms.")
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                 }
@@ -7460,50 +7472,60 @@ Item {
                                     }
                                 }
 
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "backgroundIndexingCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    Rectangle {
-                                        objectName: "checkFocusRing"
-                                        anchors.fill: parent
-                                        radius: 4
-                                        color: "transparent"
-                                        border.color: AppTheme.stormText
-                                        border.width: 2
-                                        visible: parent.visualFocus
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "backgroundIndexingCheck"
+                                        Rectangle {
+                                            objectName: "checkFocusRing"
+                                            anchors.fill: parent
+                                            radius: 4
+                                            color: "transparent"
+                                            border.color: AppTheme.stormText
+                                            border.width: 2
+                                            visible: parent.visualFocus
+                                        }
+                                        text: qsTr("Index older messages in the background")
+                                        checked: app.settings.backgroundIndexing
+                                        onToggled: app.settings.backgroundIndexing = checked
                                     }
-                                    text: qsTr("Index older messages in the background")
-                                    checked: app.settings.backgroundIndexing
-                                    onToggled: app.settings.backgroundIndexing = checked
+                                    InfoTip {
+                                        objectName: "indexAllInfo"
+                                        text: qsTr("Index encrypted rooms fetches "
+                                            + "older history for every encrypted room "
+                                            + "you are in, one room at a time and up "
+                                            + "to the same per-room limit as "
+                                            + "Index this room, so you can "
+                                            + "search it here. It can "
+                                            + "take a long time and uses "
+                                            + "bandwidth, and like the rest of "
+                                            + "the index it stores the decrypted "
+                                            + "message text on this device. "
+                                            + "Messages that cannot be decrypted "
+                                            + "yet are skipped until their keys "
+                                            + "arrive — run it again then and "
+                                            + "they are added. It pauses during "
+                                            + "calls and continues after a "
+                                            + "restart. With background indexing "
+                                            + "on, it runs by itself shortly "
+                                            + "after start-up and walks only "
+                                            + "rooms not yet indexed.")
+                                    }
                                 }
                                 Label {
                                     objectName: "indexAllHelpText"
                                     Layout.fillWidth: true
-                                    Layout.topMargin: AppTheme.spacing8
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
                                     lineHeightMode: Text.ProportionalHeight
                                     textFormat: Text.PlainText
-                                    text: qsTr("Index encrypted rooms fetches "
-                                        + "older history for every encrypted room "
-                                        + "you are in, one room at a time and up "
-                                        + "to the same per-room limit as "
-                                        + "Index this room, so you can "
-                                        + "search it here. It can "
-                                        + "take a long time and uses "
-                                        + "bandwidth, and like the rest of "
-                                        + "the index it stores the decrypted "
-                                        + "message text on this device. "
-                                        + "Messages that cannot be decrypted "
-                                        + "yet are skipped until their keys "
-                                        + "arrive — run it again then and "
-                                        + "they are added. It pauses during "
-                                        + "calls and continues after a "
-                                        + "restart. With background indexing "
-                                        + "on, it runs by itself shortly "
-                                        + "after start-up and walks only "
-                                        + "rooms not yet indexed.")
+                                    text: qsTr("Fetches older encrypted rooms "
+                                        + "one at a time and stores their "
+                                        + "message text on this device.")
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                 }
@@ -7667,9 +7689,9 @@ Item {
                                 }
                                 SettingsHint {
                                     objectName: "autoPreviewHint"
-                                    text: qsTr("If your homeserver cannot build the preview, "
-                                               + "Lightning fetches the link itself and the "
-                                               + "site sees your IP address.")
+                                    text: qsTr("Falls back to fetching the "
+                                               + "link directly, showing the "
+                                               + "site your IP address.")
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -7814,9 +7836,31 @@ Item {
                                     Accessible.name: qsTr("Spoiler blur strength")
                                 }
 
-                                Label {
-                                    font.pixelSize: AppTheme.textBody
-                                    text: qsTr("Photo details when sending"); color: AppTheme.stormTextSecondary }
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        font.pixelSize: AppTheme.textBody
+                                        text: qsTr("Photo details when sending")
+                                        color: AppTheme.stormTextSecondary
+                                    }
+                                    InfoTip {
+                                        objectName: "imageMetadataInfo"
+                                        text: qsTr("Remove location strips GPS "
+                                                   + "position and any named "
+                                                   + "place (city, country, "
+                                                   + "location) from JPEG, PNG, "
+                                                   + "WebP and HEIC photos "
+                                                   + "before sending; camera "
+                                                   + "and time stay. Remove all "
+                                                   + "details strips every "
+                                                   + "metadata field. Neither "
+                                                   + "re-encodes the picture or "
+                                                   + "changes your own file, and "
+                                                   + "both keep its rotation.")
+                                    }
+                                }
                                 PhotoMetadataSetting { Layout.fillWidth: true }
 
                                 Label {
@@ -7888,8 +7932,9 @@ Item {
                                 }
                                 SettingsHint {
                                     objectName: "gifProviderHint"
-                                    text: qsTr("Only the words you search for go to the provider. "
-                                               + "Your Matrix ID, rooms and messages never do.")
+                                    text: qsTr("Only your search words go to "
+                                               + "the provider, never your "
+                                               + "Matrix ID, rooms or messages.")
                                 }
                                 Label {
                                     Layout.fillWidth: true
@@ -8049,12 +8094,52 @@ Item {
                                     onClicked: app.mediaVisibility.clear()
                                 }
 
-                                Label {
-                                    text: qsTr("Media kept on this device")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing4
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Media kept on this device")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "keepMediaOnDeviceInfo"
+                                        text: qsTr("Pictures, videos and files you "
+                                                   + "open are kept in this account's "
+                                                   + "folder, so they open again "
+                                                   + "without downloading: up to about "
+                                                   + "2 GB, for 60 days after you "
+                                                   + "last open them, and removed when "
+                                                   + "you sign out. They are kept "
+                                                   + "encrypted, and the key is kept "
+                                                   + "in your system keyring. Media you "
+                                                   + "open in encrypted rooms is kept "
+                                                   + "only then; on macOS, in a "
+                                                   + "portable install and on a "
+                                                   + "desktop with no system keyring "
+                                                   + "the key is kept on this disk "
+                                                   + "instead, and media you open in "
+                                                   + "encrypted rooms is not kept. "
+                                                   + "While the keyring is locked, "
+                                                   + "and in an account's first "
+                                                   + "session, nothing is kept. Files "
+                                                   + "over 100 MB from unencrypted "
+                                                   + "rooms are kept unencrypted; "
+                                                   + "files over 100 MB from "
+                                                   + "encrypted rooms are downloaded "
+                                                   + "again each session. "
+                                                   + "Attachments you "
+                                                   + "send, from any room, are kept "
+                                                   + "the same way until they are "
+                                                   + "uploaded and then for up to 60 "
+                                                   + "days, whatever this setting "
+                                                   + "says. Turning it off stops "
+                                                   + "keeping media you open; Clear "
+                                                   + "removes what is already kept.")
+                                    }
                                 }
                                 SettingsCheckBox {
                                     objectName: "keepMediaOnDeviceCheck"
@@ -8124,38 +8209,48 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Pictures, videos and files you "
-                                               + "open are kept in this account's "
-                                               + "folder, so they open again "
-                                               + "without downloading: up to about "
-                                               + "2 GB, for 60 days after you "
-                                               + "last open them, and removed when "
-                                               + "you sign out. They are kept "
-                                               + "encrypted, and the key is kept "
-                                               + "in your system keyring. Media you "
-                                               + "open in encrypted rooms is kept "
-                                               + "only then; on macOS, in a "
-                                               + "portable install and on a "
-                                               + "desktop with no system keyring "
-                                               + "the key is kept on this disk "
-                                               + "instead, and media you open in "
-                                               + "encrypted rooms is not kept. "
-                                               + "While the keyring is locked, "
-                                               + "and in an account's first "
-                                               + "session, nothing is kept. Files "
-                                               + "over 100 MB from unencrypted "
-                                               + "rooms are kept unencrypted; "
-                                               + "files over 100 MB from "
-                                               + "encrypted rooms are downloaded "
-                                               + "again each session. "
-                                               + "Attachments you "
-                                               + "send, from any room, are kept "
-                                               + "the same way until they are "
-                                               + "uploaded and then for up to 60 "
-                                               + "days, whatever this setting "
-                                               + "says. Turning it off stops "
-                                               + "keeping media you open; Clear "
-                                               + "removes what is already kept.")
+                                    text: qsTr("Keeps opened media on this "
+                                               + "device up to about 2 GB for "
+                                               + "60 days, until you sign out.")
+                                }
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    AppButton {
+                                        objectName: "clearStoredMediaButton"
+                                        storm: true
+                                        kind: "danger"
+                                        text: qsTr("Clear kept media")
+                                        enabled: !root.storedMediaClearing
+                                        onClicked: {
+                                            root.storedMediaStatus = ""
+                                            root.storedMediaClearAccount =
+                                                app.accounts.activeUserId
+                                            root.storedMediaClearSession =
+                                                app.sessionDeviceId
+                                            root.storedMediaClearOp =
+                                                app.clearStoredMedia()
+                                            root.storedMediaClearing =
+                                                root.storedMediaClearOp !== 0
+                                            if (!root.storedMediaClearing)
+                                                root.storedMediaStatus = qsTr(
+                                                    "Nothing was cleared: no account "
+                                                    + "is signed in.")
+                                        }
+                                    }
+                                    InfoTip {
+                                        objectName: "clearStoredMediaInfo"
+                                        text: qsTr("Clearing removes media you have "
+                                                   + "downloaded, so it downloads "
+                                                   + "again when you open it. "
+                                                   + "Attachments that have not "
+                                                   + "been uploaded yet are kept.")
+                                            + "\n\n"
+                                            + qsTr("Protected pending data: "
+                                                   + "attachments that have not been "
+                                                   + "uploaded yet are kept. This "
+                                                   + "screen cannot show how much "
+                                                   + "space they use.")
+                                    }
                                 }
                                 Label {
                                     objectName: "clearStoredMediaNote"
@@ -8165,33 +8260,9 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Clearing removes media you have "
-                                               + "downloaded, so it downloads "
-                                               + "again when you open it. "
-                                               + "Attachments that have not "
-                                               + "been uploaded yet are kept.")
-                                }
-                                AppButton {
-                                    objectName: "clearStoredMediaButton"
-                                    storm: true
-                                    kind: "danger"
-                                    text: qsTr("Clear kept media")
-                                    enabled: !root.storedMediaClearing
-                                    onClicked: {
-                                        root.storedMediaStatus = ""
-                                        root.storedMediaClearAccount =
-                                            app.accounts.activeUserId
-                                        root.storedMediaClearSession =
-                                            app.sessionDeviceId
-                                        root.storedMediaClearOp =
-                                            app.clearStoredMedia()
-                                        root.storedMediaClearing =
-                                            root.storedMediaClearOp !== 0
-                                        if (!root.storedMediaClearing)
-                                            root.storedMediaStatus = qsTr(
-                                                "Nothing was cleared: no account "
-                                                + "is signed in.")
-                                    }
+                                    text: qsTr("Removes downloaded media to "
+                                               + "free space; unsent "
+                                               + "attachments are always kept.")
                                 }
                                 Label {
                                     objectName: "storedMediaStatusLabel"
@@ -8203,20 +8274,6 @@ Item {
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                     text: root.storedMediaStatus
-                                }
-                                Label {
-                                    objectName: "clearStoredMediaPendingNote"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Protected pending data: "
-                                               + "attachments that have not been "
-                                               + "uploaded yet are kept. This "
-                                               + "screen cannot show how much "
-                                               + "space they use.")
                                 }
                                 Connections {
                                     target: app
@@ -10534,11 +10591,27 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Event cache")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Event cache")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "eventCacheRetentionInfo"
+                                        text: qsTr("After the first sync, cached history "
+                                                   + "for rooms not opened for longer "
+                                                   + "than this is removed from this "
+                                                   + "device and the cache is compacted. "
+                                                   + "A room open now, or with a thread "
+                                                   + "panel open, is kept. Opening a room "
+                                                   + "again fetches its history from the "
+                                                   + "server.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -10571,20 +10644,16 @@ Item {
                                     onActivated: app.settings.eventCacheRetentionDays = currentValue
                                 }
                                 Label {
+                                    objectName: "eventCacheRetentionHint"
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("After the first sync, cached history "
-                                               + "for rooms not opened for longer "
-                                               + "than this is removed from this "
-                                               + "device and the cache is compacted. "
-                                               + "A room open now, or with a thread "
-                                               + "panel open, is kept. Opening a room "
-                                               + "again fetches its history from the "
-                                               + "server.")
+                                    text: qsTr("Removes cached history for "
+                                               + "unopened rooms after this "
+                                               + "time; opening fetches it again.")
                                 }
                             }
                         }
@@ -10892,7 +10961,6 @@ Item {
                                             app.activityPause.pauseFor(15, scopes)
                                         }
                                     }
-                                    Item { Layout.fillWidth: true }
                                     AppButton {
                                         objectName: "resumeActivityButton"
                                         storm: true
@@ -10903,6 +10971,7 @@ Item {
                                         text: qsTr("Resume now")
                                         onClicked: app.activityPause.resumeNow()
                                     }
+                                    Item { Layout.fillWidth: true }
                                 }
                                 Label {
                                     objectName: "activityPauseAudience"
