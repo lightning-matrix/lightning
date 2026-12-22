@@ -1,6 +1,6 @@
 #pragma once
 
-#include "update/UpdateDownloader.h"
+#include "net/HttpsTransfer.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -16,7 +16,7 @@ namespace lightning::ai {
 
 // A model file download: catalog hosts only, written to <target>.part until
 // the size and SHA-256 match, then renamed into place.
-class AiModelDownloader final : public lightning::update::UpdateTransferBase
+class AiModelDownloader final : public lightning::net::HttpsTransfer
 {
     Q_OBJECT
 

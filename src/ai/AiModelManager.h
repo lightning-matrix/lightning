@@ -2,7 +2,7 @@
 
 #include "ai/AiCatalog.h"
 #include "ai/AiTypes.h"
-#include "update/UpdateDownloader.h"
+#include "net/HttpsTransfer.h"
 
 #include <QHash>
 #include <QJsonObject>
@@ -111,7 +111,7 @@ private:
 
     void ensureStore() const;
     void finishDownloadFile(const QString &id, bool ok,
-                            lightning::update::TransferError error,
+                            lightning::net::TransferError error,
                             const QString &message);
     void finishDownload(const QString &id);
     bool writeInstalledRecord(const QString &id, const CatalogEntry &entry);

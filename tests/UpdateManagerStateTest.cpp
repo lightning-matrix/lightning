@@ -1402,7 +1402,7 @@ void UpdateManagerStateTest::aRedirectThatCannotTruncateReportsAFailure()
     bool ok = true;
     TransferError seen = TransferError::None;
     lightning::update::UpdateDownloader downloader(nullptr);
-    QObject::connect(&downloader, &lightning::update::UpdateTransferBase::finished,
+    QObject::connect(&downloader, &lightning::net::HttpsTransfer::finished,
                      [&](bool success, TransferError error, const QString &) {
                          ++calls;
                          ok = success;
@@ -1423,7 +1423,7 @@ void UpdateManagerStateTest::aRedirectThatCannotTruncateReportsAFailure()
 
     int quietCalls = 0;
     lightning::update::UpdateDownloader healthy(nullptr);
-    QObject::connect(&healthy, &lightning::update::UpdateTransferBase::finished,
+    QObject::connect(&healthy, &lightning::net::HttpsTransfer::finished,
                      [&](bool, TransferError, const QString &) { ++quietCalls; });
     healthy.prepareForTest(&writable, 4096, kHash);
     healthy.restartForTest();
@@ -1992,7 +1992,7 @@ void UpdateManagerStateTest::theGitlabComFetcherAndDownloaderStayOnGitlabCom()
     QVERIFY(target.open(QIODevice::WriteOnly));
     u::UpdateDownloader downloader(nullptr);
     TransferError seen = TransferError::None;
-    QObject::connect(&downloader, &u::UpdateTransferBase::finished,
+    QObject::connect(&downloader, &lightning::net::HttpsTransfer::finished,
                      [&](bool, TransferError error, const QString &) { seen = error; });
     downloader.deliverForTest(QUrl(QStringLiteral("https://gitlab.com.evil.example/x.deb")),
                               payloadBytes().size(), payloadSha256(), &target, payloadBytes());
@@ -2604,7 +2604,7 @@ void UpdateManagerStateTest::aTrickleThatBeatsTheStallTimerStillEndsAtTheDeadlin
     fetcher.setDeadlineMsForTest(300);
     int calls = 0;
     TransferError seen = TransferError::None;
-    QObject::connect(&fetcher, &u::UpdateTransferBase::finished,
+    QObject::connect(&fetcher, &lightning::net::HttpsTransfer::finished,
                      [&](bool, TransferError error, const QString &) {
                          ++calls;
                          seen = error;
@@ -2643,7 +2643,7 @@ void UpdateManagerStateTest::aStreamingRedirectBodyIsCappedAndASmallChainFollows
         u::UpdateDocumentFetcher fetcher(&network);
         int calls = 0;
         TransferError seen = TransferError::None;
-        QObject::connect(&fetcher, &u::UpdateTransferBase::finished,
+        QObject::connect(&fetcher, &lightning::net::HttpsTransfer::finished,
                          [&](bool, TransferError error, const QString &) {
                              ++calls;
                              seen = error;
@@ -2664,7 +2664,7 @@ void UpdateManagerStateTest::aStreamingRedirectBodyIsCappedAndASmallChainFollows
         u::UpdateDocumentFetcher fetcher(&network);
         int calls = 0;
         bool ok = false;
-        QObject::connect(&fetcher, &u::UpdateTransferBase::finished,
+        QObject::connect(&fetcher, &lightning::net::HttpsTransfer::finished,
                          [&](bool success, TransferError, const QString &) {
                              ++calls;
                              ok = success;

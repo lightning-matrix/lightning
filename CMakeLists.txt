@@ -1242,6 +1242,10 @@ set(APP_SOURCES
     src/presence/MusicActivity.h
     src/presence/MusicActivity.cpp
 
+    # Shared by the updater and the local AI model downloads.
+    src/net/HttpsTransfer.h
+    src/net/HttpsTransfer.cpp
+
     # Application updates. Free of Matrix dependencies: the updater is a
     # separate trust boundary with no access to accounts, tokens or stores.
     # See docs/updates.md.
@@ -10547,6 +10551,7 @@ if(BUILD_TESTING)
     qt_add_executable(update-manager-state-test
         tests/UpdateManagerStateTest.cpp
         ${_update_crypto_sources}
+        src/net/HttpsTransfer.cpp
         src/update/UpdateDownloader.cpp
         src/update/UpdateManager.cpp
         src/updater/ArtifactDigest.cpp

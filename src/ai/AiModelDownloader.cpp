@@ -27,11 +27,11 @@ bool allowedHost(const QStringList &hosts, const QString &host)
 
 AiModelDownloader::AiModelDownloader(QNetworkAccessManager *network,
                                      QStringList allowedHosts, QObject *parent)
-    : UpdateTransferBase(network, parent)
+    : HttpsTransfer(network, parent)
     , m_allowedHosts(std::move(allowedHosts))
 {
-    connect(this, &UpdateTransferBase::finished, this,
-            [this](bool ok, lightning::update::TransferError, const QString &) {
+    connect(this, &HttpsTransfer::finished, this,
+            [this](bool ok, lightning::net::TransferError, const QString &) {
                 if (!ok)
                     removePart();
             });
@@ -99,12 +99,12 @@ void AiModelDownloader::removePart()
 void AiModelDownloader::onChunk(const QByteArray &chunk)
 {
     if (!openPart()) {
-        fail(lightning::update::TransferError::FileError);
+        fail(lightning::net::TransferError::FileError);
         return;
     }
     if (m_file.write(chunk) != chunk.size()) {
         removePart();
-        fail(lightning::update::TransferError::FileError);
+        fail(lightning::net::TransferError::FileError);
     }
 }
 
@@ -112,7 +112,7 @@ bool AiModelDownloader::onCompleted(QString *message)
 {
     if (!m_file.flush()) {
         removePart();
-        fail(lightning::update::TransferError::FileError);
+        fail(lightning::net::TransferError::FileError);
         return false;
     }
     m_file.close();
@@ -121,7 +121,7 @@ bool AiModelDownloader::onCompleted(QString *message)
     const qint64 size = QFileInfo(m_partPath).size();
     if (m_expectedSize > 0 && size != m_expectedSize) {
         removePart();
-        fail(lightning::update::TransferError::SizeMismatch);
+        fail(lightning::net::TransferError::SizeMismatch);
         return false;
     }
 
@@ -129,20 +129,20 @@ bool AiModelDownloader::onCompleted(QString *message)
         QFile file(m_partPath);
         if (!file.open(QIODevice::ReadOnly)) {
             removePart();
-            fail(lightning::update::TransferError::FileError);
+            fail(lightning::net::TransferError::FileError);
             return false;
         }
         QCryptographicHash hash(QCryptographicHash::Sha256);
         if (!hash.addData(&file)) {
             removePart();
-            fail(lightning::update::TransferError::FileError);
+            fail(lightning::net::TransferError::FileError);
             return false;
         }
         const QString actual = QString::fromLatin1(hash.result().toHex());
-        if (!lightning::update::hashesEqual(
+        if (!lightning::net::hashesEqual(
                 QString::fromLatin1(m_expectedSha256), actual)) {
             removePart();
-            fail(lightning::update::TransferError::HashMismatch);
+            fail(lightning::net::TransferError::HashMismatch);
             return false;
         }
     }
@@ -157,7 +157,7 @@ bool AiModelDownloader::onCompleted(QString *message)
     QFile::remove(m_targetPath);
     if (!QFile::rename(m_partPath, m_targetPath)) {
         removePart();
-        fail(lightning::update::TransferError::FileError);
+        fail(lightning::net::TransferError::FileError);
         return false;
     }
     if (message)

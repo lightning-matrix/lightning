@@ -478,7 +478,7 @@ bool AiModelManager::startDownload(const QString &modelId)
     auto *downloader = new AiModelDownloader(
         m_network, entry->allowedHosts, this);
     state.downloader = downloader;
-    connect(downloader, &lightning::update::UpdateTransferBase::progress, this,
+    connect(downloader, &lightning::net::HttpsTransfer::progress, this,
             [this, modelId](qint64 received, qint64) {
                 auto it = m_downloads.find(modelId);
                 if (it == m_downloads.end())
@@ -486,8 +486,8 @@ bool AiModelManager::startDownload(const QString &modelId)
                 it->received = received;
                 Q_EMIT downloadProgress(modelId, it->received, it->total);
             });
-    connect(downloader, &lightning::update::UpdateTransferBase::finished, this,
-            [this, modelId](bool ok, lightning::update::TransferError error,
+    connect(downloader, &lightning::net::HttpsTransfer::finished, this,
+            [this, modelId](bool ok, lightning::net::TransferError error,
                             const QString &message) {
                 finishDownloadFile(modelId, ok, error, message);
             });
@@ -527,7 +527,7 @@ void AiModelManager::cancelDownload(const QString &modelId)
 }
 
 void AiModelManager::finishDownloadFile(const QString &id, bool ok,
-                                        lightning::update::TransferError error,
+                                        lightning::net::TransferError error,
                                         const QString &message)
 {
     auto it = m_downloads.find(id);
@@ -537,23 +537,23 @@ void AiModelManager::finishDownloadFile(const QString &id, bool ok,
     if (!ok) {
         const QString errorId = [error] {
             switch (error) {
-            case lightning::update::TransferError::Cancelled:
+            case lightning::net::TransferError::Cancelled:
                 return QStringLiteral("cancelled");
-            case lightning::update::TransferError::ForeignHost:
+            case lightning::net::TransferError::ForeignHost:
                 return QStringLiteral("foreign_host");
-            case lightning::update::TransferError::SizeMismatch:
+            case lightning::net::TransferError::SizeMismatch:
                 return QStringLiteral("size_mismatch");
-            case lightning::update::TransferError::HashMismatch:
+            case lightning::net::TransferError::HashMismatch:
                 return QStringLiteral("hash_mismatch");
-            case lightning::update::TransferError::FileError:
+            case lightning::net::TransferError::FileError:
                 return QStringLiteral("file_error");
-            case lightning::update::TransferError::Stalled:
+            case lightning::net::TransferError::Stalled:
                 return QStringLiteral("stalled");
             default:
                 return QStringLiteral("network");
             }
         }();
-        if (error != lightning::update::TransferError::Cancelled)
+        if (error != lightning::net::TransferError::Cancelled)
             m_failures.insert(id, errorId);
         if (it->downloader)
             it->downloader->deleteLater();
@@ -574,7 +574,7 @@ void AiModelManager::finishDownloadFile(const QString &id, bool ok,
     it->currentFile = file.name;
     const QString directory = modelDirectory(it->entry.engine, id);
     if (directory.isEmpty()) {
-        finishDownloadFile(id, false, lightning::update::TransferError::FileError,
+        finishDownloadFile(id, false, lightning::net::TransferError::FileError,
                            QString());
         return;
     }

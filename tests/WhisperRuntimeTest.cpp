@@ -1577,7 +1577,7 @@ void WhisperRuntimeTest::changedModelBytesFailDownloadAndStayUninstalled()
 
     AiModelDownloader downloader(nullptr, entry->allowedHosts);
     QSignalSpy downloadSpy(&downloader,
-                           &lightning::update::UpdateTransferBase::finished);
+                           &lightning::net::HttpsTransfer::finished);
     downloader.deliverForTest(QUrl(file.url), file.size,
                               file.sha256.toLatin1(), target,
                               QByteArray(file.size, '\0'));
@@ -1585,7 +1585,7 @@ void WhisperRuntimeTest::changedModelBytesFailDownloadAndStayUninstalled()
     const QList<QVariant> downloadArgs = downloadSpy.takeFirst();
     QVERIFY(!downloadArgs.at(0).toBool());
     QCOMPARE(downloadArgs.at(1).toInt(),
-             int(lightning::update::TransferError::HashMismatch));
+             int(lightning::net::TransferError::HashMismatch));
     QVERIFY(!QFile::exists(target));
     QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
 

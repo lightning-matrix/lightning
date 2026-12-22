@@ -27,8 +27,14 @@
     expire_in: 1 week
 
 # Built inside the checkout: presence-manager-test walks up to find the repository.
+# Also without the in-app updater, as distro packages build it.
+# FOCUS=1 with OPTIONAL_OFF=1 runs this job alone.
 build-nowebrtc:
   extends: .release-check
+  rules:
+    - if: $PACKAGE_LANE == "1"
+      when: never
+    - if: $RELEASE_CHECKS == "1" || $OPTIONAL_OFF == "1"
   variables:
     CCACHE_MAXSIZE: "1G"
     SCCACHE_CACHE_SIZE: "1G"
@@ -49,7 +55,7 @@ build-nowebrtc:
     - export CARGO_PROFILE_DEV_DEBUG=0
     - export RUSTC_WRAPPER=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#sccache)/bin/sccache
     - nix develop -c cargo fetch --locked --manifest-path rust/Cargo.toml
-    - nix develop -c cmake -S . -B build-nowebrtc -G Ninja -DENABLE_RUST_SDK_BACKEND=ON -DLIGHTNING_ENABLE_WEBRTC=OFF -DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0 -DCMAKE_CXX_FLAGS_DEBUG=-g0 -DCMAKE_C_FLAGS_DEBUG=-g0 "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-all" -DCMAKE_JOB_POOLS=lk=4 -DCMAKE_JOB_POOL_LINK=lk 2>&1 | tee out/configure.log | tail -5
+    - nix develop -c cmake -S . -B build-nowebrtc -G Ninja -DENABLE_RUST_SDK_BACKEND=ON -DLIGHTNING_ENABLE_WEBRTC=OFF -DLIGHTNING_ENABLE_UPDATER=OFF -DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0 -DCMAKE_CXX_FLAGS_DEBUG=-g0 -DCMAKE_C_FLAGS_DEBUG=-g0 "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-all" -DCMAKE_JOB_POOLS=lk=4 -DCMAKE_JOB_POOL_LINK=lk 2>&1 | tee out/configure.log | tail -5
     - nix develop -c ccache -z
     - nix develop -c cmake --build build-nowebrtc -j32 -- -k 0 2>&1 | tee out/build.log | tail -60
     - nix develop -c ccache -s

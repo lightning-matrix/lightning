@@ -494,7 +494,7 @@ private Q_SLOTS:
         QVERIFY(targetDir.isValid());
         const QString target = targetDir.path() + QStringLiteral("/model.bin");
         AiModelDownloader downloader(nullptr, { QStringLiteral("example.org") });
-        QSignalSpy finished(&downloader, &lightning::update::UpdateTransferBase::finished);
+        QSignalSpy finished(&downloader, &lightning::net::HttpsTransfer::finished);
 
         const QByteArray wrong = QByteArrayLiteral(
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
@@ -504,7 +504,7 @@ private Q_SLOTS:
         const QList<QVariant> args = finished.takeFirst();
         QVERIFY(!args.at(0).toBool());
         QCOMPARE(args.at(1).toInt(),
-                 int(lightning::update::TransferError::HashMismatch));
+                 int(lightning::net::TransferError::HashMismatch));
         QVERIFY(!QFile::exists(target));
         QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
     }
@@ -523,14 +523,14 @@ private Q_SLOTS:
         const QString target = targetDir.path() + QStringLiteral("/qwen.gguf");
         AiModelDownloader downloader(nullptr, entry->allowedHosts);
         QSignalSpy downloadSpy(&downloader,
-                               &lightning::update::UpdateTransferBase::finished);
+                               &lightning::net::HttpsTransfer::finished);
         downloader.deliverForTest(QUrl(file.url), mockBytes().size(),
                                   file.sha256.toLatin1(), target, mockBytes());
         QCOMPARE(downloadSpy.count(), 1);
         const QList<QVariant> downloadArgs = downloadSpy.takeFirst();
         QVERIFY(!downloadArgs.at(0).toBool());
         QCOMPARE(downloadArgs.at(1).toInt(),
-                 int(lightning::update::TransferError::HashMismatch));
+                 int(lightning::net::TransferError::HashMismatch));
         QVERIFY(!QFile::exists(target));
         QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
 
@@ -542,7 +542,7 @@ private Q_SLOTS:
         const QList<QVariant> alteredDigestArgs = downloadSpy.takeFirst();
         QVERIFY(!alteredDigestArgs.at(0).toBool());
         QCOMPARE(alteredDigestArgs.at(1).toInt(),
-                 int(lightning::update::TransferError::HashMismatch));
+                 int(lightning::net::TransferError::HashMismatch));
         QVERIFY(!QFile::exists(target));
         QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
 
