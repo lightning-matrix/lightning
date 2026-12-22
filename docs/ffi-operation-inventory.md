@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **424** (376 string/buffer-returning `char*`/`unsigned char*`, 48 handle/status/void/number returns).
-- Kinds: accepted 178, send 69, auth 37, sub 36, sync 59, control 31, job 14.
+- Exported declarations: **425** (376 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
+- Kinds: accepted 178, send 69, auth 37, sub 36, sync 60, control 31, job 14.
 - Asynchronous rows without a usable correlation key: **134** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **57**
   (32 legacy-contract, 25 fire-and-forget).
@@ -291,6 +291,7 @@ mx_rust_timeline_redact_other	send	redactEventVia	SDK transaction/timeline ident
 mx_rust_room_user_recent_events	accepted	requestUserRecentEvents	op_id	checked (error string)	user_recent_events	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_timeline_retry_send	send	retryFailedSend	transaction_id	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_cancel_send	send	cancelSend	transaction_id	checked (error string)	SDK timeline_diff; timeline_send_failed (cancel_*)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
+mx_rust_room_takes_sends	sync	roomTakesSends	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_send_place_reserve	control	reserveSendPlace	place id	n/a (0 or ignored)	n/a (control)	process-unique place id	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_send_place_begin	control	beginSendPlace	place id	n/a (0 or ignored)	n/a (control)	process-unique place id	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_send_place_end	control	endSendPlace	place id	n/a (0 or ignored)	n/a (control)	process-unique place id	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.

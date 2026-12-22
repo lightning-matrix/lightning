@@ -103,17 +103,23 @@ rows are dispatched by `Entry::sendTurn`, taken together with the place: a row
 must never wait for the result of one whose place is later. A retry takes a new
 turn.
 
-An attachment that finishes preparing after its room or thread was closed is
-sent on a timeline built for that one send (`TimelineRegistry::sending_timeline`),
+A message that leaves after its room or thread was closed (an attachment
+prepared late, a text or reply held for Undo) is sent on a timeline built for that one send (`TimelineRegistry::sending_timeline`),
 so it carries the same content and relations as with an open view. The room must
 have been opened in this session and still be joined, and nothing is sent once
 the session ended. `attachment_send_result` then has no `room_generation`.
 
+A text or reply that could not be queued has no row to retry from.
+`MatrixClient::textSendFailed` names it and `DraftStore` puts it back, as it was
+written, above whatever that conversation's draft holds by then. Texts held for
+Undo are sent before a quit, an account switch or a sign-out; if the session
+ends without that, `saveOnLogout` keeps those of unencrypted rooms.
+
 A text waiting behind a place is not in the SDK queue yet. The view shows it as
 a `sending` row with a `waiting:` transaction id after the SDK's rows
 (`drop_waiting` removes those rows before the SDK appends); cancelling it drops
-it, and shutdown releases all places and gives the waiting texts up to a second
-to reach the stored queue.
+it, and shutdown releases all places and gives the lanes up to a second to reach
+the stored queue.
 
 **Retry paths that need an open timeline.** `TimelineRegistry::retry_send` and
 `cancel_send` call `timeline_for(&room_id)` and locate the handle from the open

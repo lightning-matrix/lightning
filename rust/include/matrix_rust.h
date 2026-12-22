@@ -1021,6 +1021,9 @@ char *mx_rust_timeline_retry_send(void *client,
 char *mx_rust_timeline_cancel_send(void *client,
                                    const char *room_id,
                                    const char *transaction_id);
+/* 1 when a message can be sent to the room as from its open view: a view is
+ * open, or the room was opened in this session and is still joined. */
+int mx_rust_room_takes_sends(void *client, const char *room_id);
 /* Reserve the next place in a room's (thread_root_id empty) or a thread's send
  * order for a message still being prepared; 0 on failure. Later sends there
  * wait behind it. The send made between begin and end fills it; an end without

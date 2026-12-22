@@ -990,6 +990,14 @@ void FfiWrapperContractTest::mediaSendsNeedNoOpenView()
         QStringLiteral("sendThreadImageWithThumbnail")};
     QStringList issues;
     for (const MethodRange &range : wrapperRanges(code)) {
+        if (range.name == QLatin1String("sendTextMessage")
+            || range.name == QLatin1String("sendReply")) {
+            const QString text = code.mid(range.start, range.end - range.start);
+            if (text.contains(QLatin1String("imelineActiveFor(")))
+                issues.append(QStringLiteral("%1 ignores a closed room").arg(range.name));
+            if (!text.contains(QLatin1String("textSendFailed(")))
+                issues.append(QStringLiteral("%1 loses a refused text").arg(range.name));
+        }
         if (!wanted.remove(range.name))
             continue;
         const QString body = code.mid(range.start, range.end - range.start);

@@ -90,7 +90,7 @@ public:
     void setClient(MatrixClient *client);
     // Injected by AppController. Without a store the composer wipes text on a
     // room switch.
-    void setDraftStore(class DraftStore *store) { m_drafts = store; }
+    void setDraftStore(class DraftStore *store);
 
     QString text() const { return m_text; }
     void setText(const QString &t);
@@ -492,6 +492,7 @@ private:
     void returnHeldSendToDraft();
     void clearHeldSend();
     class DraftStore *m_drafts = nullptr;
+    QList<QMetaObject::Connection> m_draftConnections;
     QTimer m_draftDebounce;
     struct HeldSend {
         bool valid = false;
