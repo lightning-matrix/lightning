@@ -339,6 +339,11 @@ Item {
           section: "chat", breadcrumb: qsTr("Chat · Timeline"),
           control: "collapseEmbeds",
           anchor: "collapseEmbedsCheck" },
+        { title: qsTr("Show image file names"),
+          keywords: QT_TR_NOOP("image picture photo file name filename caption"),
+          section: "chat", breadcrumb: qsTr("Chat · Timeline"),
+          control: "showImageFileNames",
+          anchor: "showImageFileNamesCheck" },
         { title: qsTr("Avatars in messages"),
           keywords: QT_TR_NOOP("avatar avatars picture profile sender hide hover "
                          + "gutter declutter"),
@@ -2835,6 +2840,14 @@ Item {
                                         Accessible.name: qsTr("Collapse media and link embeds")
                                         onToggled: app.settings.collapseEmbeds =
                                             !app.settings.collapseEmbeds
+                                    }
+                                    AppSwitch {
+                                        objectName: "settingsSearchInlineShowImageFileNames_" + resultRow.index
+                                        visible: resultRow.modelData.control === "showImageFileNames"
+                                        checked: app.settings.showImageFileNames
+                                        Accessible.name: qsTr("Show image file names")
+                                        onToggled: app.settings.showImageFileNames =
+                                            !app.settings.showImageFileNames
                                     }
                                     AppSwitch {
                                         objectName: "settingsSearchInlineLargeEmoji_" + resultRow.index
@@ -5575,6 +5588,14 @@ Item {
                                                    + "attachment is not downloaded until you "
                                                    + "expand it.")
                                     }
+                                }
+                                SettingsCheckBox {
+                                    objectName: "showImageFileNamesCheck"
+                                    Layout.topMargin: AppTheme.spacing8
+                                    palette.windowText: AppTheme.stormText
+                                    text: qsTr("Show image file names")
+                                    checked: app.settings.showImageFileNames
+                                    onToggled: app.settings.showImageFileNames = checked
                                 }
                                 Label {
                                     Layout.topMargin: AppTheme.spacing8
