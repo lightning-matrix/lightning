@@ -2400,6 +2400,60 @@ private Q_SLOTS:
         QCOMPARE(settings.theme(), SettingsManager::CustomTheme);
     }
 
+    void aSoleAccountKeepsThemesHeldOnlyByTheDeviceKeys()
+    {
+        const QString base = seedDeviceThemes({ kAlice });
+
+        SettingsManager settings;
+        CustomThemeStore store(&settings);
+        QCOMPARE(themeNames(store), QStringList({ QStringLiteral("Old one") }));
+        QCOMPARE(store.activeThemeId(), QStringLiteral("1"));
+        QCOMPARE(settings.theme(), SettingsManager::CustomTheme);
+        QSettings raw;
+        QCOMPARE(raw.value(base + QStringLiteral("customThemeList")).toString(),
+                 raw.value(QStringLiteral("appearance/customThemeList")).toString());
+
+        settings.saveSession(kHs, kBob, QStringLiteral("BDEV"), QString());
+        SettingsManager restarted;
+        CustomThemeStore later(&restarted);
+        QVERIFY(later.themes().isEmpty());
+        QCOMPARE(restarted.theme(), SettingsManager::SystemTheme);
+    }
+
+    void deviceThemesAreAppendedToAListMadeWithoutThem()
+    {
+        const QString base = seedDeviceThemes({ kAlice });
+        {
+            QSettings raw;
+            raw.setValue(base + QStringLiteral("customThemeList"),
+                         QStringLiteral(R"([{"id":"1","name":"New one"}])"));
+            raw.setValue(base + QStringLiteral("customThemeActive"),
+                         QStringLiteral("1"));
+        }
+
+        SettingsManager settings;
+        CustomThemeStore store(&settings);
+        QCOMPARE(themeNames(store), QStringList({ QStringLiteral("New one"),
+                                                  QStringLiteral("Old one") }));
+        QCOMPARE(store.activeThemeId(), QStringLiteral("1"));
+    }
+
+    void deviceThemesStayPutWhenAnotherAccountOwnsAList()
+    {
+        seedDeviceThemes({ kAlice, kBob });
+        {
+            QSettings raw;
+            raw.setValue(QStringLiteral("accounts/%1/appearance/customThemeList")
+                             .arg(matrix::app_data::safeUserSlug(kBob)),
+                         QStringLiteral(R"([{"id":"1","name":"Bob one"}])"));
+            raw.setValue(QStringLiteral("accounts/active"), kAlice);
+        }
+
+        SettingsManager settings;
+        CustomThemeStore store(&settings);
+        QVERIFY(store.themes().isEmpty());
+    }
+
     void anAccountChangeNotifiesSoTheShellRepaints()
     {
         SettingsManager settings;
@@ -2415,6 +2469,26 @@ private Q_SLOTS:
     }
 
 private:
+    // Saved accounts plus a collection that exists only under the device keys.
+    static QString seedDeviceThemes(const QStringList &users)
+    {
+        QSettings raw;
+        for (const QString &user : users) {
+            raw.setValue(QStringLiteral("accounts/%1/userId")
+                             .arg(matrix::app_data::safeUserSlug(user)),
+                         user);
+        }
+        raw.setValue(QStringLiteral("accounts/active"), users.first());
+        raw.setValue(QStringLiteral("appearance/customThemeList"),
+                     QStringLiteral(R"([{"id":"1","name":"Old one"}])"));
+        raw.setValue(QStringLiteral("appearance/customThemeActive"),
+                     QStringLiteral("1"));
+        raw.setValue(QStringLiteral("ui/theme"),
+                     int(SettingsManager::CustomTheme));
+        return QStringLiteral("accounts/%1/appearance/")
+            .arg(matrix::app_data::safeUserSlug(users.first()));
+    }
+
     static QStringList themeNames(const CustomThemeStore &store)
     {
         QStringList out;

@@ -22,6 +22,9 @@
 #include <QEvent>
 #include <QFileSystemWatcher>
 #include <QHash>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
 #include <QLocale>
 #include <QLoggingCategory>
 #include <QPointer>
@@ -196,6 +199,14 @@ constexpr auto kTextAsCaption       = "composer/textAsCaption";
 constexpr auto kImageMetadataMode   = "composer/imageMetadataMode";
 constexpr auto kEmojiShortcodeAutoConvert = "composer/emojiShortcodeAutoConvert";
 constexpr auto kShortcutsGroup      = "shortcuts";
+// The keys CustomThemeStore uses, and its kMaxThemes.
+constexpr auto kThemeListKey        = "appearance/customThemeList";
+constexpr auto kThemeActiveKey      = "appearance/customThemeActive";
+constexpr auto kThemeColorsKey      = "appearance/customThemeColors";
+constexpr auto kThemeBaseKey        = "appearance/customThemeBase";
+constexpr auto kThemeNameKey        = "appearance/customThemeName";
+constexpr auto kDeviceThemesAdoptedMarker = "appearance/customThemesAdopted";
+constexpr int kMaxStoredThemes      = 24;
 constexpr auto kTimelineWheelSpeed  = "timeline/wheelSpeed";
 // Device-global: main.cpp reads this key before QGuiApplication exists and
 // turns it into QT_SCALE_FACTOR. Keep the key name and the 75..150 clamp in
@@ -565,6 +576,7 @@ SettingsManager::SettingsManager(QObject *parent)
     migrateLegacySessionRecord();
     migratePrefetchFromAnimation();
     migrateComposerModeToMarkdown();
+    adoptDeviceCustomThemes();
     const QSettings::Status readStatus = m_store->status();
     const QSet<QString> unfinished = readStatus == QSettings::NoError
         ? pendingSignInStorePaths() : QSet<QString>{};
@@ -833,6 +845,91 @@ void SettingsManager::migrateComposerModeToMarkdown()
         return;
     m_store->setValue(kComposerMode, QStringLiteral("markdown"));
     m_store->setValue(kComposerMarkdownMarker, true);
+}
+
+// Custom themes are read per account only, but a collection can exist solely
+// under the device keys (removed and re-added account). Runs once, over the
+// accounts saved at that moment, so one added later never receives it. Never
+// removes anything.
+void SettingsManager::adoptDeviceCustomThemes()
+{
+    if (m_store->status() != QSettings::NoError
+        || m_store->value(kDeviceThemesAdoptedMarker).toBool())
+        return;
+    m_store->setValue(kDeviceThemesAdoptedMarker, true);
+
+    const auto parse = [this](const QString &key) {
+        return QJsonDocument::fromJson(m_store->value(key).toString().toUtf8())
+            .array();
+    };
+    const QJsonArray device = parse(QLatin1String(kThemeListKey));
+    if (device.isEmpty()
+        && m_store->value(QLatin1String(kThemeColorsKey)).toString().isEmpty())
+        return;
+
+    QStringList slugs;
+    bool anyOwnsThemes = false;
+    for (const QString &userId : savedAccountUserIds()) {
+        const QString slug = slugForSavedAccount(userId);
+        if (slug.isEmpty())
+            continue;
+        slugs.append(slug);
+        anyOwnsThemes = anyOwnsThemes
+            || m_store->contains(accountKey(slug, kThemeListKey))
+            || m_store->contains(accountKey(slug, kThemeColorsKey));
+    }
+
+    if (!anyOwnsThemes) {
+        for (const QString &slug : std::as_const(slugs)) {
+            for (const char *key : {kThemeListKey, kThemeActiveKey, kThemeColorsKey,
+                                    kThemeBaseKey, kThemeNameKey}) {
+                if (m_store->contains(QLatin1String(key)))
+                    m_store->setValue(accountKey(slug, key),
+                                      m_store->value(QLatin1String(key)));
+            }
+            if (!m_store->contains(accountKey(slug, kTheme))
+                && m_store->value(kTheme).toInt() == CustomTheme)
+                m_store->setValue(accountKey(slug, kTheme), int(CustomTheme));
+        }
+        return;
+    }
+
+    // A sole account that made new themes without ever seeing the device ones
+    // gets those appended. A list sharing a theme with them was derived from
+    // them, so anything missing from it was deleted on purpose.
+    if (slugs.size() != 1)
+        return;
+    const QString listKey = accountKey(slugs.first(), kThemeListKey);
+    QJsonArray own = parse(listKey);
+    if (own.isEmpty())
+        return;
+    QSet<QString> ids;
+    for (const QJsonValue &mine : std::as_const(own)) {
+        const QJsonObject a = mine.toObject();
+        ids.insert(a.value(QLatin1String("id")).toString());
+        for (const QJsonValue &theirs : device) {
+            const QJsonObject b = theirs.toObject();
+            if (a.value(QLatin1String("name")) == b.value(QLatin1String("name"))
+                && (a.value(QLatin1String("id")) == b.value(QLatin1String("id"))
+                    || a.value(QLatin1String("colors"))
+                        == b.value(QLatin1String("colors"))))
+                return;
+        }
+    }
+    int candidate = 1;
+    for (const QJsonValue &value : device) {
+        if (own.size() >= kMaxStoredThemes)
+            break;
+        QJsonObject theme = value.toObject();
+        while (ids.contains(QString::number(candidate)))
+            ++candidate;
+        const QString id = QString::number(candidate);
+        ids.insert(id);
+        theme.insert(QLatin1String("id"), id);
+        own.append(theme);
+    }
+    m_store->setValue(listKey, QString::fromUtf8(
+        QJsonDocument(own).toJson(QJsonDocument::Compact)));
 }
 
 void SettingsManager::migrateLegacySessionRecord()
