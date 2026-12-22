@@ -16,6 +16,8 @@ inline constexpr qint64 kPreviewDecodeBudgetBytes = qint64(64) << 20;
 // Timeline, viewer, avatar and composer decodes: Qt's PNG handler cannot scale while
 // decoding, so a large screenshot has to fit whole.
 inline constexpr qint64 kMediaPreviewDecodeBudgetBytes = qint64(96) << 20;
+// A picture the user opened in the viewer. Only one decode above the preview budget runs at a time.
+inline constexpr qint64 kOpenedImageDecodeBudgetBytes = qint64(kProcessAllocationLimitMiB) << 20;
 
 // The size a viewer draws: QImageReader::size() ignores the EXIF orientation.
 inline QSize displayedSize(QImageReader &reader)

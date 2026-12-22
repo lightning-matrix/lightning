@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QImageReader>
 #include <QLoggingCategory>
+#include <QMutex>
 #include <QPainter>
 #include <QPainterPath>
 #include <QUrl>
@@ -135,6 +136,11 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
         }
     }
 
+    bool opened = false;
+    if (cacheKey.endsWith(QLatin1String("&view=1"))) {
+        opened = true;
+        cacheKey.chop(7);
+    }
     const int revisionPos = cacheKey.lastIndexOf(QLatin1String("?r="));
     if (revisionPos >= 0)
         cacheKey.truncate(revisionPos);
@@ -189,7 +195,8 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
         target.scale(kMaxDecodeEdge, kMaxDecodeEdge, Qt::KeepAspectRatio);
     const QString format = sniffed ? QString::fromLatin1(sniffed->qtFormat)
                                    : QString::fromLatin1(reader.format());
-    const qint64 budget = imagemeta::kMediaPreviewDecodeBudgetBytes;
+    const qint64 budget = opened ? imagemeta::kOpenedImageDecodeBudgetBytes
+                                 : imagemeta::kMediaPreviewDecodeBudgetBytes;
     target = imagemeta::decodeSizeWithinBudget(reader, target, budget);
     if (!imagemeta::decodeFitsBudget(reader, target, budget)) {
         const qint64 needed = imagemeta::decodeAllocationBytes(reader, target);
@@ -203,7 +210,13 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     if (target.isValid() && natural.isValid() && target != natural)
         reader.setScaledSize(target);
 
+    // Held until read() has returned the scaled copy and freed the full-size buffer.
+    static QMutex largeDecode;
+    QMutexLocker largeLock(imagemeta::decodeAllocationBytes(reader, target)
+                                   > imagemeta::kMediaPreviewDecodeBudgetBytes
+                               ? &largeDecode : nullptr);
     QImage image = reader.read();
+    largeLock.unlock();
     if (image.isNull()) {
         QString reason = reader.errorString();
         reason.replace(QLatin1Char('\n'), QLatin1Char(' '));

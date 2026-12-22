@@ -311,8 +311,10 @@ QSize MediaBridge::cachedImageSize(const QString &source) const
     return imagemeta::displayedSize(reader);
 }
 
-bool MediaBridge::cachedImageTooLarge(const QString &source) const
+bool MediaBridge::cachedImageTooLarge(const QString &source, bool opened) const
 {
+    const qint64 budget = opened ? imagemeta::kOpenedImageDecodeBudgetBytes
+                                 : imagemeta::kMediaPreviewDecodeBudgetBytes;
     QByteArray bytes = cachedBytesForSource(source);
     const lightning::imagefmt::RasterFormat *sniffed =
         lightning::imagefmt::sniffRaster(bytes);
@@ -322,11 +324,9 @@ bool MediaBridge::cachedImageTooLarge(const QString &source) const
     buffer.open(QIODevice::ReadOnly);
     QImageReader reader(&buffer, QByteArray(sniffed->qtFormat));
     reader.setAutoDetectImageFormat(false);
-    const QSize target = imagemeta::decodeSizeWithinBudget(
-        reader, QSize(), imagemeta::kMediaPreviewDecodeBudgetBytes);
+    const QSize target = imagemeta::decodeSizeWithinBudget(reader, QSize(), budget);
     return reader.size().isValid()
-        && !imagemeta::decodeFitsBudget(reader, target,
-                                        imagemeta::kMediaPreviewDecodeBudgetBytes);
+        && !imagemeta::decodeFitsBudget(reader, target, budget);
 }
 
 QImage MediaBridge::cachedArtwork(const QString &cacheKey) const

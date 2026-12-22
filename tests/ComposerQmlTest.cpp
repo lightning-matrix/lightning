@@ -2584,6 +2584,46 @@ private slots:
         }
     }
 
+    void rightClickAndLongPressOnSendOpenTheOptionsWithoutSending()
+    {
+        const QString previousRoom = m_controller->currentRoomId();
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QTest::qWait(60);
+        auto *composer = m_controller->composer();
+        auto *send = item("composerSendButton");
+        auto *menu = m_root->findChild<QObject *>(
+            QStringLiteral("composerSendOptionsMenu"));
+        QVERIFY(send && menu);
+        composer->setText(QStringLiteral("held back"));
+        QTRY_VERIFY(send->isEnabled());
+        QSignalSpy clicks(send, SIGNAL(clicked()));
+        const QPoint centre = send->mapToScene(
+            QPointF(send->width() / 2, send->height() / 2)).toPoint();
+
+        QTest::mouseClick(m_window, Qt::RightButton, Qt::NoModifier, centre);
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(clicks.count(), 0);
+
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, centre);
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, centre);
+        QTest::qWait(60);
+        QCOMPARE(clicks.count(), 0);
+        QCOMPARE(composer->text(), QStringLiteral("held back"));
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centre);
+        QCOMPARE(clicks.count(), 1);
+        QTRY_COMPARE(composer->text(), QString());
+        QVERIFY(!menu->property("visible").toBool());
+
+        hoverAway();
+        m_controller->setCurrentRoomId(previousRoom);
+    }
+
     void sendLaterTakesTheQueuedAttachmentsAndClearsTheComposer()
     {
         const QString previousRoom = m_controller->currentRoomId();

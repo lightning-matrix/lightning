@@ -4315,11 +4315,22 @@ Item {
                         Accessible.name: pane.composer.isEditing
                                          ? qsTr("Save edit") : qsTr("Send message")
                         ToolTip.text: pane.composer.isEditing ? qsTr("Save") : qsTr("Send")
-                        ToolTip.visible: hovered
+                        ToolTip.visible: hovered && !sendOptionsMenu.visible
                         ToolTip.delay: 500
                         onClicked: {
                             root.submitComposer()
                             root.activeInput().forceActiveFocus()
+                        }
+                        function openSendOptions() {
+                            if (app.scheduledSends !== null && sendOptionsButton.enabled)
+                                sendOptionsMenu.open()
+                        }
+                        // A handled press-and-hold suppresses clicked() on release.
+                        onPressAndHold: openSendOptions()
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            gesturePolicy: TapHandler.WithinBounds
+                            onTapped: sendButton.openSendOptions()
                         }
                     }
 

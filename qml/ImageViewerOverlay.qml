@@ -154,7 +154,7 @@ Popup {
     readonly property string currentImageSource:
         current === null ? ""
         : (animatedSource.length > 0 && animateGifs ? animatedSource
-           : usesBridge ? bridgeSource
+           : usesBridge ? openedSource
            : String(current.httpUrl || ""))
     readonly property string loadedImageSource: {
         if (animatedImage.visible && animatedImage.status === Image.Ready)
@@ -199,6 +199,9 @@ Popup {
         currentMxc.length > 0 ? ("mxc:0:" + currentMxc)
         : current !== null ? ("full:" + current.mediaKey) : ""
     property string bridgeSource: ""
+    // "view" asks the provider for the larger decode budget of an opened picture.
+    readonly property string openedSource:
+        bridgeSource !== "" ? bridgeSource + "&view=1" : ""
     // The row's thumbnail, shown until the full image is ready.
     property string placeholderSource: ""
     readonly property bool showingPlaceholder:
@@ -207,7 +210,7 @@ Popup {
     property bool bridgeFailed: false
     // Over the decode budget: never handed to the Image, so Download is what remains.
     readonly property bool tooLarge:
-        bridgeSource !== "" && app.mediaBridge.cachedImageTooLarge(bridgeSource)
+        bridgeSource !== "" && app.mediaBridge.cachedImageTooLarge(bridgeSource, true)
     readonly property string currentMime:
         current !== null ? (current.mime || "").toLowerCase() : ""
     readonly property bool maybeAnimated:
@@ -531,6 +534,8 @@ Popup {
         zoom = 1.0
         baseWidth = 0
         baseHeight = 0
+        flick.contentX = 0
+        flick.contentY = 0
         naturalWidth = 0
         naturalHeight = 0
         bridgeSource = ""
@@ -578,6 +583,20 @@ Popup {
         return Math.max(1, Math.floor(thumbStrip.width / thumbStrip.cell))
     }
 
+    // What the header and the bottom controls cover.
+    readonly property real headerInset:
+        AppTheme.spacing12 + Math.max(36, headerRow.height) + AppTheme.spacing8
+    readonly property real footerInset:
+        toolbar.height + AppTheme.spacing16 + AppTheme.spacing8
+        + (totalEntries > 1 ? thumbStrip.height + AppTheme.spacing12 : 0)
+    // Extra pan range so a zoomed picture's edges can be moved out from under them.
+    function panMargin(inset, viewport, extent) {
+        return Math.max(0, inset - Math.max(0, (viewport - extent) / 2))
+    }
+    function clampPan(value, viewport, content, before, after) {
+        return Math.max(-before, Math.min(content - viewport + after, value))
+    }
+
     function fitImage(w, h) {
         if (w <= 0 || h <= 0) return
         naturalWidth = w
@@ -586,10 +605,7 @@ Popup {
     }
     function fitBase(w, h, upscale) {
         var availW = viewer.width - 32
-        var footer = toolbar.height + AppTheme.spacing16 + AppTheme.spacing8
-                     + (viewer.totalEntries > 1
-                        ? thumbStrip.height + AppTheme.spacing12 : 0)
-        var availH = Math.max(120, viewer.height - 2 * Math.max(60, footer))
+        var availH = Math.max(120, viewer.height - 2 * Math.max(60, viewer.footerInset))
         var scale = Math.min(availW / w, availH / h)
         if (!upscale)
             scale = Math.min(1.0, scale)
@@ -619,10 +635,11 @@ Popup {
         var off1y = Math.max(0, (flick.height - img1h) / 2)
         var holderW = Math.max(flick.width, img1w)
         var holderH = Math.max(flick.height, img1h)
-        flick.contentX = Math.max(0, Math.min(holderW - flick.width,
-            off1x + ux * newZoom - viewportPoint.x))
-        flick.contentY = Math.max(0, Math.min(holderH - flick.height,
-            off1y + uy * newZoom - viewportPoint.y))
+        flick.contentX = clampPan(off1x + ux * newZoom - viewportPoint.x,
+                                  flick.width, holderW, 0, 0)
+        flick.contentY = clampPan(off1y + uy * newZoom - viewportPoint.y,
+                                  flick.height, holderH,
+                                  flick.topMargin, flick.bottomMargin)
     }
     // The wheel and pinch never zoom out past fit; the buttons and keys still can.
     function gestureZoomAt(viewportPoint, factor) {
@@ -906,6 +923,13 @@ Popup {
                 anchors.fill: parent
                 contentWidth: imageHolder.width
                 contentHeight: imageHolder.height
+                // Only past fit: at fit the picture is already clear of the controls.
+                topMargin: viewer.zoomedIn
+                           ? viewer.panMargin(viewer.headerInset, height,
+                                              viewer.baseHeight * viewer.zoom) : 0
+                bottomMargin: viewer.zoomedIn
+                              ? viewer.panMargin(viewer.footerInset, height,
+                                                 viewer.baseHeight * viewer.zoom) : 0
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 // Pan 1:1 with no inertia: a coast overshoots the detail being
@@ -916,6 +940,7 @@ Popup {
                 flickDeceleration: 100000
                 interactive: imageHolder.width > width + 0.5
                              || imageHolder.height > height + 0.5
+                             || topMargin > 0.5 || bottomMargin > 0.5
 
                 Item {
                     id: imageHolder
@@ -978,8 +1003,8 @@ Popup {
                         cache: false
                         source: visible && !viewer.tooLarge
                                 ? (viewer.usesBridge
-                                   ? (viewer.bridgeSource !== ""
-                                      ? viewer.bridgeSource : viewer.placeholderSource)
+                                   ? (viewer.openedSource !== ""
+                                      ? viewer.openedSource : viewer.placeholderSource)
                                    : (viewer.current !== null
                                       ? viewer.current.httpUrl : ""))
                                 : ""
@@ -1058,12 +1083,11 @@ Popup {
                             dx = dy
                             dy = 0
                         }
-                        flick.contentX = Math.max(
-                            0, Math.min(flick.contentWidth - flick.width,
-                                        flick.contentX - dx))
-                        flick.contentY = Math.max(
-                            0, Math.min(flick.contentHeight - flick.height,
-                                        flick.contentY - dy))
+                        flick.contentX = viewer.clampPan(
+                            flick.contentX - dx, flick.width, flick.contentWidth, 0, 0)
+                        flick.contentY = viewer.clampPan(
+                            flick.contentY - dy, flick.height, flick.contentHeight,
+                            flick.topMargin, flick.bottomMargin)
                     }
                 }
                 PinchHandler {

@@ -2007,6 +2007,7 @@ RoomsPanel { width: 380; height: 700 }
         QTRY_COMPARE(rooms->filterMode(), 4);
         QTRY_COMPARE(chips->property("current").toInt(), 4);
         QTRY_COMPARE(rooms->rowCount(), 1);
+        QVERIFY2(!reset->isVisible(), "a selected tab alone needs no scope row");
 
         field->setProperty("text", QStringLiteral("General"));
         QTRY_COMPARE(rooms->searchQuery(), QStringLiteral("General"));
@@ -2067,8 +2068,8 @@ RoomsPanel { width: 380; height: 700 }
 
         auto *reset = byName(f.item.get(), QStringLiteral("roomListResetView"));
         QVERIFY(reset);
-        QTRY_VERIFY(reset->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QVERIFY2(!reset->isVisible(), "a selected tab alone needs no scope row");
+        rooms->clearViewFilters();
         QTRY_COMPARE(rooms->filterMode(), 0);
         QTRY_COMPARE(chips->property("current").toInt(), 0);
         QTRY_COMPARE(rooms->rowCount(), 2);
@@ -2165,8 +2166,12 @@ RoomsPanel { width: 380; height: 700 }
 
         auto *reset = byName(f.item.get(), QStringLiteral("roomListResetView"));
         QVERIFY(reset);
+        QVERIFY2(!reset->isVisible(), "the rail already shows the selected Space");
+        const bool railWas = settings->spacesRailVisible();
+        const auto restoreRail = qScopeGuard([&] { settings->setSpacesRailVisible(railWas); });
+        settings->setSpacesRailVisible(false);
         QTRY_VERIFY2(reset->isVisible(),
-                     "a Space-only view offered no Reset this view");
+                     "a Space view with no rail offered no Reset this view");
         QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
         QTRY_VERIFY(spaces->activeSpaceId().isEmpty());
         QTRY_COMPARE(rooms->rowCount(), 3);
