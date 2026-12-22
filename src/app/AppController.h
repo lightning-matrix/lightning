@@ -542,6 +542,8 @@ class AppController : public QObject
     Q_PROPERTY(QObject *ai READ ai CONSTANT)
     Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
+    Q_PROPERTY(QString voiceOwnerPaneId READ voiceOwnerPaneId
+                   NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
                    CONSTANT)
@@ -986,7 +988,9 @@ public:
                                           const QString &paneId = QString()) const;
 #endif
     QString voiceOwner() const { return m_voiceOwner; }
-    Q_INVOKABLE bool startVoiceRecording(const QString &owner);
+    QString voiceOwnerPaneId() const { return m_voiceOwnerPaneId; }
+    Q_INVOKABLE bool startVoiceRecording(const QString &owner,
+                                         const QString &paneId = {});
     Q_INVOKABLE bool voiceRecordingBusy() const;
     void setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder);
     Q_INVOKABLE void endVoiceRecording();
@@ -2089,6 +2093,7 @@ private:
     std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QString m_voiceOwner;
+    QString m_voiceOwnerPaneId;
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();
     void sendRoomNotificationMode(const QString &roomId, int mode);

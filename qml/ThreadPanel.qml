@@ -3812,7 +3812,7 @@ Rectangle {
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
                             onClicked: {
-                                if (!app.startVoiceRecording("thread")) {
+                                if (!app.startVoiceRecording("thread", panel.paneId)) {
                                     panel.attachmentNotice =
                                         app.voiceRecordingBusy()
                                         ? qsTr("A recording is already in "
@@ -4276,7 +4276,8 @@ Rectangle {
         }
     }
 
-    readonly property bool voiceActive: app.voiceOwner === "thread"
+    readonly property bool voiceActive:
+        app.voiceOwner === "thread" && app.voiceOwnerPaneId === panel.paneId
     Connections {
         target: pane.thread
         function onStateChanged() {
@@ -4369,7 +4370,8 @@ Rectangle {
     function endVoiceSend() {
         panel.voiceSending = false
         panel.voiceTargetLeft = false
-        pane.thread.releaseVoicePlace()
+        if (pane && pane.thread)
+            pane.thread.releaseVoicePlace()
     }
     function leaveVoiceTarget() {
         // Send was already pressed: the take goes where it was sent.
@@ -4397,7 +4399,15 @@ Rectangle {
             return
         var v = panel.pendingVoice
         panel.pendingVoice = null
-        app.discardPreparedVoice(v.filePath)
+        if (typeof app !== "undefined" && app)
+            app.discardPreparedVoice(v.filePath)
+    }
+    Component.onDestruction: {
+        if (typeof app !== "undefined" && app && panel.voiceActive) {
+            panel.endVoiceSend()
+            app.cancelVoiceRecording()
+        }
+        panel.discardPendingVoice()
     }
 
     EmojiPicker {

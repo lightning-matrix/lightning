@@ -6459,6 +6459,7 @@ void AppController::configureDictation()
         if (!m_voiceOwner.isEmpty() && m_voiceOwner != key)
             return QStringLiteral("microphone_busy");
         m_voiceOwner = key;
+        m_voiceOwnerPaneId.clear();
         Q_EMIT voiceOwnerChanged();
         return {};
     });
@@ -6466,6 +6467,7 @@ void AppController::configureDictation()
         if (m_voiceOwner != key)
             return;
         m_voiceOwner.clear();
+        m_voiceOwnerPaneId.clear();
         Q_EMIT voiceOwnerChanged();
     });
     dictation->setPlaybackPause([this] {
@@ -6777,21 +6779,27 @@ void AppController::setSharedPlaybackPendingForTest(
     m_sharedPlaybackPendingEventId = eventId;
 }
 
-bool AppController::startVoiceRecording(const QString &owner)
+bool AppController::startVoiceRecording(const QString &owner,
+                                        const QString &paneId)
 {
     if (owner != QLatin1String("room") && owner != QLatin1String("thread"))
         return false;
     if (m_voiceRecorder
         && (m_voiceRecorder->recording() || m_voiceRecorder->processing()))
         return false;
-    if (!m_voiceOwner.isEmpty() && m_voiceOwner != owner)
+    const QString targetPane = paneId.isEmpty()
+        ? (focusedPane() ? focusedPane()->paneId() : QString())
+        : paneId;
+    if (!m_voiceOwner.isEmpty()
+        && (m_voiceOwner != owner || m_voiceOwnerPaneId != targetPane))
         return false;
     if (!voiceRecorder()->start())
         return false;
     if (m_voicePlayback)
         m_voicePlayback->pause();
-    if (m_voiceOwner != owner) {
+    if (m_voiceOwner != owner || m_voiceOwnerPaneId != targetPane) {
         m_voiceOwner = owner;
+        m_voiceOwnerPaneId = targetPane;
         Q_EMIT voiceOwnerChanged();
     }
     return true;
@@ -6800,6 +6808,7 @@ bool AppController::startVoiceRecording(const QString &owner)
 void AppController::setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder)
 {
     m_voiceOwner.clear();
+    m_voiceOwnerPaneId.clear();
     m_voiceRecorder = std::move(recorder);
     Q_EMIT voiceOwnerChanged();
 }
@@ -6817,6 +6826,7 @@ void AppController::endVoiceRecording()
         && m_voiceOwner != QLatin1String("thread"))
         return;
     m_voiceOwner.clear();
+    m_voiceOwnerPaneId.clear();
     Q_EMIT voiceOwnerChanged();
 }
 
@@ -6837,6 +6847,7 @@ void AppController::cancelVoiceRecording()
     if (m_voiceRecorder)
         m_voiceRecorder->cancel();
     m_voiceOwner.clear();
+    m_voiceOwnerPaneId.clear();
     Q_EMIT voiceOwnerChanged();
 }
 

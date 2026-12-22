@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QColor>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QQmlComponent>
@@ -25,9 +26,11 @@
 #include "app/WorkspaceController.h"
 #include "app/WorkPermits.h"
 #include "matrix/MockMatrixClient.h"
+#include "media/VoiceRecorder.h"
 #include "models/AttachmentQueueModel.h"
 #include "models/MediaHistoryModel.h"
 #include "models/MessageComposer.h"
+#include "models/TimelineModel.h"
 #include "storage/InMemorySecretStore.h"
 
 namespace {
@@ -1195,6 +1198,77 @@ private Q_SLOTS:
         QTest::keyClick(m_window, Qt::Key_Space);
         QTRY_VERIFY_WITH_TIMEOUT(opened.count() >= 2, 4000);
         QCOMPARE(opened.at(1).at(1).toInt(), atKey);
+    }
+
+    void voiceRecordingInSecondPaneStaysScopedToSecondPane()
+    {
+        openTwoPanes();
+        ConversationPane *p1 = m_controller->panes()->paneForId(
+            QStringLiteral("p1"));
+        ConversationPane *p2 = m_controller->panes()->paneForId(
+            QStringLiteral("p2"));
+        QVERIFY(p1 && p2);
+        QQuickItem *pane1 = timelineForPane(p1->paneId());
+        QQuickItem *pane2 = timelineForPane(p2->paneId());
+        QVERIFY(pane1 && pane2);
+        QQuickItem *bar1 = findItem(pane1, QStringLiteral("messageComposer"));
+        QQuickItem *bar2 = findItem(pane2, QStringLiteral("messageComposer"));
+        QQuickItem *thread1 = findItem(pane1, QStringLiteral("threadPanel"));
+        QQuickItem *thread2 = findItem(pane2, QStringLiteral("threadPanel"));
+        QVERIFY(bar1 && bar2 && thread1 && thread2);
+
+        VoiceRecorder *rec = m_controller->voiceRecorder();
+        QVERIFY(rec);
+        rec->setStartNowForTest([] { return true; });
+
+        const auto countByBody = [](TimelineModel *model, const QString &body) {
+            int n = 0;
+            for (const TimelineEvent &ev : model->events()) {
+                if (ev.body == body)
+                    ++n;
+            }
+            return n;
+        };
+
+        QVERIFY(QMetaObject::invokeMethod(bar2, "startVoiceMessage"));
+        QCOMPARE(m_controller->voiceOwner(), QStringLiteral("room"));
+        QCOMPARE(m_controller->voiceOwnerPaneId(), QStringLiteral("p2"));
+        QCOMPARE(bar2->property("voiceActive").toBool(), true);
+        QCOMPARE(bar1->property("voiceActive").toBool(), false);
+
+        p2->composer()->reserveVoicePlace();
+        bar2->setProperty("voiceSending", true);
+        QVERIFY(p2->composer()->voicePlaceReserved());
+
+        // Switching another pane's room must not cancel pane 2's recording.
+        p1->setTarget(QStringLiteral("!dm-bob:mock.local"));
+        QCOMPARE(m_controller->voiceOwner(), QStringLiteral("room"));
+        QCOMPARE(m_controller->voiceOwnerPaneId(), QStringLiteral("p2"));
+        QVERIFY(p2->composer()->voicePlaceReserved());
+
+        QTemporaryDir clipDir;
+        QVERIFY(clipDir.isValid());
+        const QString clip = clipDir.filePath(QStringLiteral("pane2.ogg"));
+        QFile file(clip);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("voice-bytes");
+        file.close();
+
+        Q_EMIT rec->ready(clip, QStringLiteral("audio/ogg"), 1200,
+                          QList<int>{10, 20});
+
+        QCOMPARE(countByBody(p2->timeline(), QStringLiteral("pane2.ogg")), 1);
+        QCOMPARE(countByBody(p1->timeline(), QStringLiteral("pane2.ogg")), 0);
+        QVERIFY(!p2->composer()->voicePlaceReserved());
+        QVERIFY(m_controller->voiceOwner().isEmpty());
+        QVERIFY(m_controller->voiceOwnerPaneId().isEmpty());
+
+        QVERIFY(m_controller->startVoiceRecording(QStringLiteral("thread"),
+                                                  QStringLiteral("p2")));
+        QCOMPARE(thread2->property("voiceActive").toBool(), true);
+        QCOMPARE(thread1->property("voiceActive").toBool(), false);
+        m_controller->cancelVoiceRecording();
+        rec->setStartNowForTest({});
     }
 
 private:

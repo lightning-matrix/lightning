@@ -157,6 +157,33 @@ private Q_SLOTS:
         QCOMPARE(rec->startCalls, 0);
         QVERIFY(!rec->isRecording);
     }
+
+    void ownershipIsScopedToTheStartingPane()
+    {
+        AppController app(AppController::MockBackend);
+        auto owned = std::make_unique<FakeRecorder>();
+        auto *rec = owned.get();
+        app.setVoiceRecorderForTest(std::move(owned));
+
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        QStringLiteral("p2")));
+        QCOMPARE(app.voiceOwner(), QStringLiteral("room"));
+        QCOMPARE(app.voiceOwnerPaneId(), QStringLiteral("p2"));
+
+        QVERIFY(!app.startVoiceRecording(QStringLiteral("room"),
+                                         QStringLiteral("p1")));
+        QCOMPARE(app.voiceOwner(), QStringLiteral("room"));
+        QCOMPARE(app.voiceOwnerPaneId(), QStringLiteral("p2"));
+
+        app.endVoiceRecording();
+        rec->isRecording = false;
+        QCOMPARE(app.voiceOwner(), QString{});
+        QCOMPARE(app.voiceOwnerPaneId(), QString{});
+
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        QStringLiteral("p1")));
+        QCOMPARE(app.voiceOwnerPaneId(), QStringLiteral("p1"));
+    }
 };
 
 QTEST_MAIN(VoiceOwnershipTest)
