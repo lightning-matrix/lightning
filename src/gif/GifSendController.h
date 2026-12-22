@@ -58,6 +58,7 @@ private:
         QString rootId;
         QString replyToEventId;
         gif::GifResult result;
+        quint64 sendPlace = 0;
     };
 
     void start(Pending pending);

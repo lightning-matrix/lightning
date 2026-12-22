@@ -5569,6 +5569,29 @@ void RustSdkMatrixClient::cancelSend(const QString &roomId,
     }
 }
 
+quint64 RustSdkMatrixClient::reserveSendPlace(const QString &roomId,
+                                              const QString &threadRootId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
+        return 0;
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray root = threadRootId.toUtf8();
+    return mx_rust_send_place_reserve(m_rustHandle, room.constData(),
+                                      root.constData());
+}
+
+void RustSdkMatrixClient::beginSendPlace(quint64 place)
+{
+    if (m_rustHandle && place != 0)
+        mx_rust_send_place_begin(m_rustHandle, place);
+}
+
+void RustSdkMatrixClient::endSendPlace(quint64 place)
+{
+    if (m_rustHandle && place != 0)
+        mx_rust_send_place_end(m_rustHandle, place);
+}
+
 bool RustSdkMatrixClient::timelineActiveFor(const QString &roomId) const
 {
     if (isThreadTimelineId(roomId))

@@ -3906,7 +3906,10 @@ Rectangle {
                                     ToolTip.text: qsTr("Discard")
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 500
-                                    onClicked: app.cancelVoiceRecording()
+                                    onClicked: {
+                                        pane.thread.releaseVoicePlace()
+                                        app.cancelVoiceRecording()
+                                    }
                                 }
                                 IconButton {
                                     objectName: "threadVoiceDoneButton"
@@ -3936,7 +3939,10 @@ Rectangle {
                                     ToolTip.text: qsTr("Send")
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 500
-                                    onClicked: app.voiceRecorder.stop()
+                                    onClicked: {
+                                        pane.thread.reserveVoicePlace()
+                                        app.voiceRecorder.stop()
+                                    }
                                 }
                             }
                         }
@@ -4274,6 +4280,7 @@ Rectangle {
         function onStateChanged() {
             if (pane.thread.state === ThreadController.Ready)
                 return
+            pane.thread.releaseVoicePlace()
             if (panel.voiceActive)
                 app.cancelVoiceRecording()
             panel.voiceWantsPreview = false
@@ -4283,6 +4290,7 @@ Rectangle {
     Connections {
         target: pane
         function onTargetChanged() {
+            pane.thread.releaseVoicePlace()
             if (panel.voiceActive)
                 app.cancelVoiceRecording()
             panel.voiceWantsPreview = false
@@ -4295,10 +4303,12 @@ Rectangle {
             var capped = app.voiceRecorder.endedByCap === true
             app.endVoiceRecording()
             if (panel.threadPostBlocked) {
+                pane.thread.releaseVoicePlace()
                 app.discardPreparedVoice(filePath)
                 return
             }
             if (panel.voiceWantsPreview || capped) {
+                pane.thread.releaseVoicePlace()
                 panel.voiceWantsPreview = false
                 panel.discardPendingVoice()
                 panel.pendingVoice = { filePath: filePath, mime: mime,
@@ -4315,6 +4325,7 @@ Rectangle {
             pane.thread.sendVoiceMessage(filePath, mime, durationMs, waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
+            pane.thread.releaseVoicePlace()
             app.endVoiceRecording()
             if (panel.threadPostBlocked) {
                 app.discardPreparedVoice(filePath)
@@ -4337,6 +4348,7 @@ Rectangle {
             threadNoticeTimer.restart()
         }
         function onFailed(message) {
+            pane.thread.releaseVoicePlace()
             app.endVoiceRecording()
             panel.voiceWantsPreview = false
             panel.attachmentNotice = message

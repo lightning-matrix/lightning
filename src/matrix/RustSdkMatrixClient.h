@@ -989,6 +989,10 @@ public:
                                          const QString &caption,
                                          int width, int height,
                                          const QString &replyToEventId) override;
+    quint64 reserveSendPlace(const QString &roomId,
+                             const QString &threadRootId) override;
+    void beginSendPlace(quint64 place) override;
+    void endSendPlace(quint64 place) override;
     bool supportsSpoilerMedia() const override { return true; }
     quint64 sendSpoilerMedia(const QString &roomId, const QString &threadRootId,
                              const QString &localPath, const QByteArray &bytes,

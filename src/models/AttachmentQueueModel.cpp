@@ -751,6 +751,7 @@ void AttachmentQueueModel::onArtifactFailed(const QString &id,
             updateEntry(row);
         return;
     }
+    dropSendTurn(*entry);
     entry->artifactPending = false;
     entry->artifactRevision = 0;
     entry->artifactPath.clear();
@@ -1029,6 +1030,7 @@ void AttachmentQueueModel::finishStrip(const QString &tag,
         || entry->stripSourceRevision != entry->artifactRevision) {
         ImageSendPrep::discard(result.sub);
         entry->posterPending = false;
+        notifyPrepared(row);
         return;
     }
     entry->posterPending = false;
@@ -1113,6 +1115,7 @@ void AttachmentQueueModel::finishSvgConversion(
         return;
     entry.posterPending = false;
     const auto fail = [&](const QString &message, bool retryable = true) {
+        dropSendTurn(entry);
         entry.state = QStringLiteral("failed");
         entry.error = message;
         entry.retryable = retryable;
@@ -1281,6 +1284,8 @@ void removeOwnedRendition(const QString &path)
 
 void AttachmentQueueModel::releaseStaged(const Entry &entry)
 {
+    if (m_client && entry.sendPlace != 0)
+        m_client->endSendPlace(entry.sendPlace);
     cancelPosterJob(entry);
     if (!entry.stripMode.isEmpty())
         ImageSendPrep::discard(entry.strip.sub);
@@ -1320,6 +1325,66 @@ void AttachmentQueueModel::retainDispatchSource(const Entry &entry,
             std::move(source), std::move(rendition));
     }
     m_client->retainAttachmentSource(entry.opId, std::move(source));
+}
+
+void AttachmentQueueModel::takeSendTurn(Entry &entry, const QString &roomId)
+{
+    // Shared by every tray: rows of one can be parked beside another's.
+    static quint64 turns = 0;
+    dropSendTurn(entry);
+    entry.sendTurn = ++turns;
+    if (m_client)
+        entry.sendPlace = m_client->reserveSendPlace(roomId, entry.threadRootId);
+}
+
+void AttachmentQueueModel::dropSendTurn(Entry &entry)
+{
+    if (m_client && entry.sendPlace != 0)
+        m_client->endSendPlace(entry.sendPlace);
+    entry.sendPlace = 0;
+    entry.sendTurn = 0;
+}
+
+int AttachmentQueueModel::nextToSend(const QList<Entry> &entries, bool oneAtATime)
+{
+    int next = -1;
+    for (int row = 0; row < entries.size(); ++row) {
+        const Entry &entry = entries.at(row);
+        const bool inFlight = entry.state == QLatin1String("dispatching");
+        const bool requested = entry.state == QLatin1String("queued")
+            && entry.sendRequested;
+        if (entry.forSchedule || !(requested || (inFlight && oneAtATime)))
+            continue;
+        if (next < 0 || entry.sendTurn < entries.at(next).sendTurn)
+            next = row;
+    }
+    if (next < 0)
+        return -1;
+    const Entry &entry = entries.at(next);
+    return entry.state == QLatin1String("dispatching") || entry.posterPending
+            || entry.artifactPending || entry.variantApplyRequest != 0
+        ? -1 : next;
+}
+
+void AttachmentQueueModel::sendInTurn(QList<Entry> &entries,
+                                      const QString &roomId, bool oneAtATime,
+                                      const std::function<void(int)> &dispatch)
+{
+    // A retried row gave its turn up and goes behind what was sent since.
+    for (Entry &entry : entries) {
+        if (entry.state == QLatin1String("queued") && entry.sendRequested
+            && !entry.forSchedule && entry.sendTurn == 0)
+            takeSendTurn(entry, roomId);
+    }
+    for (int row = nextToSend(entries, oneAtATime); row >= 0;
+         row = nextToSend(entries, oneAtATime)) {
+        const quint64 id = entries.at(row).attachmentId;
+        dispatch(row);
+        // Refused without leaving the queue: asking again would not end.
+        if (nextToSend(entries, oneAtATime) == row
+            && entries.at(row).attachmentId == id)
+            return;
+    }
 }
 
 int AttachmentQueueModel::detachInFlight(quint64 generation)
@@ -1740,6 +1805,7 @@ bool AttachmentQueueModel::commitImageEdit(int row)
         entry.error = tr("This attachment could not be prepared for sending. Retry or remove it.");
         entry.retryable = true;
         entry.sendRequested = false;
+        dropSendTurn(entry);
         updateEntry(row);
         return false;
     }
@@ -1754,6 +1820,7 @@ bool AttachmentQueueModel::commitImageEdit(int row)
     entry.error.clear();
     entry.retryable = true;
     entry.sendRequested = false;
+    dropSendTurn(entry);
     updateEntry(row);
     return true;
 }
@@ -2359,6 +2426,7 @@ QString AttachmentQueueModel::adoptVariantRendition(Entry &entry,
         entry.error = message;
         entry.retryable = true;
         entry.sendRequested = false;
+        dropSendTurn(entry);
         return message;
     }
     dropStrip(entry);
@@ -2481,6 +2549,7 @@ void AttachmentQueueModel::finishSizeVariantApply(
             entry.state = QStringLiteral("failed");
             entry.error = message;
             entry.sendRequested = false;
+            dropSendTurn(entry);
             entry.retryable = true;
             notifyPrepared(row);
         }
@@ -2569,6 +2638,7 @@ QVariantMap AttachmentQueueModel::applySizeVariant(int row,
                 entry.state = QStringLiteral("failed");
                 entry.error = message;
                 entry.sendRequested = false;
+                dropSendTurn(entry);
                 entry.retryable = true;
                 notifyPrepared(row);
             } else {
@@ -2780,6 +2850,15 @@ void AttachmentQueueModel::removeAt(int row)
     Q_EMIT countChanged();
 }
 
+AttachmentQueueModel::Entry AttachmentQueueModel::takeAt(int row)
+{
+    beginRemoveRows({}, row, row);
+    Entry entry = m_entries.takeAt(row);
+    endRemoveRows();
+    Q_EMIT countChanged();
+    return entry;
+}
+
 void AttachmentQueueModel::clearAll()
 {
     cancelFolderReview();
@@ -2876,6 +2955,8 @@ void AttachmentQueueModel::retryAt(int row)
     if (entry.state != QLatin1String("failed"))
         return;
     entry.committed = false;
+    entry.forSchedule = false;
+    dropSendTurn(entry);
     if (entry.isSvg) {
         entry.state = QStringLiteral("queued");
         entry.error.clear();

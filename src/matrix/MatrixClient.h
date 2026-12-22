@@ -1820,6 +1820,18 @@ public:
         Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(replyToEventId);
         return 0;
     }
+    // Keeps the next place in a room's (or, with a root, a thread's) send order
+    // for a message that is still being prepared: later sends there wait behind
+    // it. The send made inside a SendPlaceScope fills it; endSendPlace alone
+    // releases it. 0 means the backend keeps no places.
+    virtual quint64 reserveSendPlace(const QString &roomId,
+                                     const QString &threadRootId)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(threadRootId);
+        return 0;
+    }
+    virtual void beginSendPlace(quint64 place) { Q_UNUSED(place); }
+    virtual void endSendPlace(quint64 place) { Q_UNUSED(place); }
     // MSC4193 spoiler media. localPath empty sends `bytes`; threadRootId empty
     // sends to the room. 0 is a refusal: never fall back to an unmarked send.
     virtual bool supportsSpoilerMedia() const { return false; }
@@ -2592,4 +2604,28 @@ Q_SIGNALS:
     /// cancellation request may now settle as cancelled.
     void operationCancelled(quint64 opId);
     void maxUploadSizeChanged();
+};
+
+// The one send made while this lives goes out in `place`; without one the
+// place is released.
+class SendPlaceScope
+{
+public:
+    SendPlaceScope(MatrixClient *client, quint64 place)
+        : m_client(place != 0 ? client : nullptr)
+        , m_place(place)
+    {
+        if (m_client)
+            m_client->beginSendPlace(m_place);
+    }
+    ~SendPlaceScope()
+    {
+        if (m_client)
+            m_client->endSendPlace(m_place);
+    }
+    Q_DISABLE_COPY_MOVE(SendPlaceScope)
+
+private:
+    MatrixClient *m_client;
+    quint64 m_place;
 };

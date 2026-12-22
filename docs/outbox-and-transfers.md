@@ -89,6 +89,26 @@ Not reaching the queue: `mx_rust_room_send_message` (`Room::send`) and
 `mx_rust_room_send_attachment_bytes` (`Room::send_attachment`) send directly;
 redactions use `Room::redact`.
 
+**Send order.** Messages of one room, or of one thread, leave in the order the
+user pressed Send. Every send goes through that room's or thread's lane in
+`TimelineRegistry`, and a message that is still being prepared (a paste being
+encoded, a file being copied, stripped or waiting for its poster, a spoiler
+upload, a GIF download, a recording being finalized, a text held for Undo)
+reserves its place there when Send is pressed (`MatrixClient::reserveSendPlace`,
+`rust/src/sendorder.rs`). The send made inside a `SendPlaceScope` fills the
+place. Every path that ends without a send must call `endSendPlace`: removal,
+failure, undo, sign-out, account change. A place whose release was lost expires
+after five minutes at the head of its lane, and other lanes never wait. Tray
+rows are dispatched by `Entry::sendTurn`, taken together with the place: a row
+must never wait for the result of one whose place is later. A retry takes a new
+turn.
+
+A text waiting behind a place is not in the SDK queue yet. The view shows it as
+a `sending` row with a `waiting:` transaction id after the SDK's rows
+(`drop_waiting` removes those rows before the SDK appends); cancelling it drops
+it, and shutdown releases all places and gives the waiting texts up to a second
+to reach the stored queue.
+
 **Retry paths that need an open timeline.** `TimelineRegistry::retry_send` and
 `cancel_send` call `timeline_for(&room_id)` and locate the handle from the open
 timeline's items; `TimelineModel::retrySend`/`cancelSend` invoke them with a row

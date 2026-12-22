@@ -1,5 +1,6 @@
 #include "models/MessageComposer.h"
 
+#include <QScopeGuard>
 #include <QScopedValueRollback>
 
 #include <utility>
@@ -62,6 +63,8 @@ MessageComposer::MessageComposer(QObject *parent)
     connect(m_attachments, &AttachmentQueueModel::countChanged, this, [this] {
         Q_EMIT attachmentsChanged();
         updateCanSend();
+        // The rows behind a removed one may have waited for it.
+        pumpAttachments();
     });
     connect(m_attachments, &AttachmentQueueModel::entryPrepared,
             this, &MessageComposer::pumpAttachments);
@@ -489,11 +492,11 @@ bool MessageComposer::pasteFromClipboard()
         !image.isNull()) {
         if (qint64(image.width()) * image.height()
             > AttachmentQueueModel::kAsyncPastePixels) {
-            const QString roomId = m_roomId;
-            const quint64 generation = m_dropGeneration;
-            const MatrixClient *client = m_client;
-            const QString userId = m_client->currentUserId();
-            const QSize scaledSize =
+            PendingPastes::Paste paste;
+            paste.roomId = m_roomId;
+            paste.trayKey = draftKey();
+            paste.userId = m_client->currentUserId();
+            paste.size =
                 (image.width() > AttachmentQueueModel::kPasteMaxEdge
                  || image.height() > AttachmentQueueModel::kPasteMaxEdge)
                 ? QSize(image.width(), image.height()).scaled(
@@ -501,52 +504,14 @@ bool MessageComposer::pasteFromClipboard()
                       AttachmentQueueModel::kPasteMaxEdge,
                       Qt::KeepAspectRatio)
                 : image.size();
-            ++m_pasteEncodePending;
+            const quint64 id = m_pastes.add(std::move(paste));
+            updateCanSend();
             auto *watcher = new QFutureWatcher<QByteArray>(this);
             connect(watcher, &QFutureWatcher<QByteArray>::finished, this,
-                    [this, watcher, roomId, generation, client, userId,
-                     scaledSize]() {
-                        const QByteArray bytes = watcher->result();
+                    [this, watcher, id]() {
+                        m_pastes.encoded(id, watcher->result());
                         watcher->deleteLater();
-                        --m_pasteEncodePending;
-                        const bool drained = m_pasteEncodePending == 0;
-                        const bool sendPending = m_pasteSendPending;
-                        const QString replyTo = m_pasteReplyToEventId;
-                        const QString threadRoot = m_pasteThreadRootId;
-                        if (drained)
-                            clearPasteSendPending();
-                        if (m_roomId != roomId
-                            || m_dropGeneration != generation
-                            || m_client != client || !m_client
-                            || m_client->currentUserId() != userId)
-                            return;
-                        if (bytes.isEmpty()) {
-                            Q_EMIT attachmentRejected(
-                                tr("The clipboard image could not be read."));
-                            return;
-                        }
-                        const QString reason = m_attachments->addImageData(
-                            bytes, QStringLiteral("image/png"),
-                            scaledSize.width(), scaledSize.height(), true);
-                        if (!reason.isEmpty()) {
-                            Q_EMIT attachmentRejected(reason);
-                            return;
-                        }
-                        // A Send pressed while this encode ran owns the row,
-                        // with the target that send captured.
-                        if (sendPending) {
-                            auto &entries = m_attachments->entries();
-                            if (!entries.isEmpty()) {
-                                entries.last().sendRequested = true;
-                                if (!threadRoot.isEmpty())
-                                    entries.last().threadRootId = threadRoot;
-                                if (!replyTo.isEmpty())
-                                    entries.last().replyToEventId = replyTo;
-                                m_attachments->prioritizeSendPreparation(
-                                    entries.last());
-                            }
-                            pumpAttachments();
-                        }
+                        deliverPastes();
                     });
             auto *encode = new PasteEncodeRunnable();
             encode->image = image;
@@ -575,6 +540,94 @@ bool MessageComposer::pasteFromClipboard()
     }
 
     return false;
+}
+
+void MessageComposer::requestPendingPastes()
+{
+    const auto target = sendTarget();
+    for (PendingPastes::Paste &paste : m_pastes.all()) {
+        if (paste.sendRequested || paste.roomId != m_roomId)
+            continue;
+        // Taken through an entry, so a paste and a row share one order.
+        AttachmentQueueModel::Entry turn;
+        turn.threadRootId = target.first;
+        m_attachments->takeSendTurn(turn, m_roomId);
+        paste.sendRequested = true;
+        paste.threadRootId = target.first;
+        paste.replyToEventId = target.second;
+        paste.sendTurn = turn.sendTurn;
+        paste.sendPlace = turn.sendPlace;
+    }
+    updateCanSend();
+}
+
+void MessageComposer::deliverPastes()
+{
+    while (const auto paste = m_pastes.takeReady())
+        deliverPaste(*paste);
+    updateCanSend();
+}
+
+void MessageComposer::deliverPaste(const PendingPastes::Paste &paste)
+{
+    // Whatever keeps the picture out of the tray must give up its place.
+    auto unused = qScopeGuard([this, place = paste.sendPlace] {
+        if (m_client && place != 0)
+            m_client->endSendPlace(place);
+    });
+    if (!m_client || m_client->currentUserId() != paste.userId)
+        return;
+    const bool elsewhere = paste.roomId != m_roomId;
+    if (elsewhere && !paste.sendRequested)
+        return;
+    if (paste.bytes.isEmpty()) {
+        Q_EMIT attachmentRejected(tr("The clipboard image could not be read."));
+        return;
+    }
+    const QString reason = m_attachments->addImageData(
+        paste.bytes, QStringLiteral("image/png"), paste.size.width(),
+        paste.size.height(), true);
+    if (!reason.isEmpty()) {
+        Q_EMIT attachmentRejected(reason);
+        return;
+    }
+    if (!paste.sendRequested)
+        return;
+    const int row = static_cast<int>(m_attachments->entries().size()) - 1;
+    const auto fill = [&](AttachmentQueueModel::Entry &entry) {
+        entry.sendRequested = true;
+        entry.threadRootId = paste.threadRootId;
+        entry.replyToEventId = paste.replyToEventId;
+        entry.sendTurn = paste.sendTurn;
+        entry.sendPlace = paste.sendPlace;
+        unused.dismiss();
+        if (entry.state == QLatin1String("failed"))
+            m_attachments->dropSendTurn(entry);
+        m_attachments->prioritizeSendPreparation(entry);
+    };
+    if (!elsewhere) {
+        fill(m_attachments->entries()[row]);
+        pumpAttachments();
+        return;
+    }
+    // Sent before the user left that room, so it still goes there. It leaves
+    // this tray before it is marked for sending, or it could go out here.
+    AttachmentQueueModel::Entry taken = m_attachments->takeAt(row);
+    auto &parked = m_parkedAttachments[paste.trayKey];
+    parked.append(std::move(taken));
+    m_parkedRooms.insert(paste.trayKey, paste.roomId);
+    fill(parked.last());
+    pumpParked(paste.trayKey);
+}
+
+void MessageComposer::discardPendingPastes()
+{
+    const auto pastes = m_pastes.takeAll();
+    for (const PendingPastes::Paste &paste : pastes) {
+        if (m_client && paste.sendPlace != 0)
+            m_client->endSendPlace(paste.sendPlace);
+    }
+    updateCanSend();
 }
 
 void MessageComposer::setSendTextAsCaption(bool on)
@@ -648,6 +701,9 @@ void MessageComposer::beginHeldSend(const QString &body,
     m_heldSend.replyThreadRootId = m_replyThreadRootId;
     m_heldSend.threadPreview = m_threadPreview;
     m_heldSend.threadTargetRootId = m_threadTargetRootId;
+    if (m_client)
+        m_heldSend.sendPlace = m_client->reserveSendPlace(
+            m_heldSend.roomId, m_heldSend.threadRoot);
     m_undoSendAtMs = QDateTime::currentMSecsSinceEpoch()
         + qint64(m_undoSendSeconds) * 1000;
     m_undoTimer.start(static_cast<int>(m_undoSendSeconds) * 1000);
@@ -660,7 +716,9 @@ void MessageComposer::dispatchHeldSend()
     if (!m_heldSend.valid)
         return;
     const HeldSend held = m_heldSend;
+    m_heldSend.sendPlace = 0;
     clearHeldSend();
+    const SendPlaceScope place(m_client, held.sendPlace);
     if (!m_client || held.body.isEmpty())
         return;
     sendComposedTo(held.roomId, held.threadRootId, held.threadRoot,
@@ -736,6 +794,8 @@ void MessageComposer::clearHeldSend()
     m_undoTimer.stop();
     m_undoTick.stop();
     m_undoSendAtMs = 0;
+    if (m_client && m_heldSend.sendPlace != 0)
+        m_client->endSendPlace(m_heldSend.sendPlace);
     m_heldSend = HeldSend{};
     Q_EMIT undoStateChanged();
 }
@@ -807,10 +867,13 @@ void MessageComposer::dispatchAttachments()
         return;
     auto &entries = m_attachments->entries();
     for (int row = 0; row < entries.size(); ++row) {
-        if (entries[row].state != QLatin1String("queued"))
+        // A row an earlier Send already asked for keeps its target and turn.
+        if (entries[row].state != QLatin1String("queued")
+            || entries[row].sendRequested)
             continue;
         entries[row].sendRequested = true;
         captureSendTarget(entries[row]);
+        m_attachments->takeSendTurn(entries[row], m_roomId);
         m_attachments->prioritizeSendPreparation(entries[row]);
     }
     pumpAttachments();
@@ -834,7 +897,7 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
     // The dialog snapshot names the room; the composer may have moved since.
     if (!m_client || m_roomId.isEmpty() || roomId != m_roomId)
         return incomplete();
-    if (m_pasteEncodePending > 0)
+    if (!m_pastes.isEmpty())
         return incomplete();
     // Decide before uploading anything: a row still preparing, a failed row,
     // or a changed source keeps the whole tray and draft for the user.
@@ -873,12 +936,14 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
                 || entry.artifactPending || entry.sendRequested)
                 continue;
             entry.sendRequested = true;
+            entry.forSchedule = true;
             entry.threadRootId = threadRootId;
             entry.replyToEventId = replyToEventId;
             dispatchAttachment(row);
             if (entry.state != QLatin1String("dispatching")) {
                 // Never left for the pump: it would send it now.
                 entry.sendRequested = false;
+                entry.forSchedule = false;
                 if (captioned && entry.caption == caption)
                     entry.caption.clear();
                 continue;
@@ -908,29 +973,16 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
 // The send queue fixes its order when a file has been read and cached, which
 // takes as long as the file is big, so dispatching every row at once lands
 // them in completion order (a 20 MB file behind a 20 KB one arrives second).
-// Rows go one at a time in tray order instead: the next one starts only when
-// the previous result is back (it resolves once the SDK has queued the
-// event), and a video still waiting for its poster holds the rows behind it.
+// Rows go one at a time in the order they were sent instead: the next one
+// starts only when the previous result is back (it resolves once the SDK has
+// queued the event), and a video still waiting for its poster holds the rows
+// behind it.
 void MessageComposer::pumpAttachments()
 {
     if (!m_client || m_roomId.isEmpty())
         return;
-    auto &entries = m_attachments->entries();
-    for (int row = 0; row < entries.size(); ++row) {
-        const QString state = entries[row].state;
-        if (state == QLatin1String("dispatching"))
-            return;
-        if (state != QLatin1String("queued") || !entries[row].sendRequested)
-            continue;
-        if (entries[row].posterPending || entries[row].artifactPending
-            || entries[row].variantApplyRequest != 0)
-            return;
-        dispatchAttachment(row);
-        if (entries[row].state == QLatin1String("dispatching")
-            || entries[row].posterPending || entries[row].artifactPending
-            || entries[row].variantApplyRequest != 0)
-            return;
-    }
+    m_attachments->sendInTurn(m_attachments->entries(), m_roomId, true,
+                              [this](int row) { dispatchAttachment(row); });
 }
 
 void MessageComposer::dispatchAttachment(int row)
@@ -970,6 +1022,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
         sendPath, sendData, strippedSub);
     if (prepared == AttachmentQueueModel::SendImage::Deferred)
         return;
+    const SendPlaceScope place(m_client, std::exchange(entry.sendPlace, 0));
     if (prepared == AttachmentQueueModel::SendImage::Refused) {
         entry.state = QStringLiteral("failed");
         entry.error = tr("Photo details could not be removed from this image, "
@@ -1072,6 +1125,9 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
                                        qreal durationMs,
                                        const QVariantList &waveform)
 {
+    // Pressing Send while a text is held is accepting that text now.
+    dispatchHeldSend();
+    const SendPlaceScope place(m_client, std::exchange(m_voicePlace, 0));
     if (!m_client || m_roomId.isEmpty() || localPath.isEmpty()
         || mime.isEmpty() || durationMs <= 0) {
         QFile::remove(localPath);
@@ -1112,6 +1168,21 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
     clearReplyTarget();
 }
 
+void MessageComposer::reserveVoicePlace()
+{
+    dispatchHeldSend();
+    releaseVoicePlace();
+    if (m_client && !m_roomId.isEmpty())
+        m_voicePlace = m_client->reserveSendPlace(m_roomId, sendThreadRootId());
+}
+
+void MessageComposer::releaseVoicePlace()
+{
+    const quint64 place = std::exchange(m_voicePlace, 0);
+    if (m_client && place != 0)
+        m_client->endSendPlace(place);
+}
+
 void MessageComposer::clearReplyTarget()
 {
     if (m_replyingToEventId.isEmpty())
@@ -1144,6 +1215,7 @@ void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
     m_replyingToPreview.clear();
     m_replyingToMediaKey.clear();
     m_replyThreadRootId.clear();
+    releaseVoicePlace();
     parkAttachments();
     parkEmoticonRefs();
     m_threadTargetRootId = rootEventId;
@@ -1249,18 +1321,10 @@ void MessageComposer::parkAttachments()
 {
     // Rows already sent go now, to the room they were sent from.
     if (m_client && !m_roomId.isEmpty()) {
-        auto &pending = m_attachments->entries();
-        for (int row = 0; row < pending.size(); ++row) {
-            if (pending[row].state == QLatin1String("queued")
-                && pending[row].sendRequested)
-                dispatchAttachment(row);
-            // A row still preparing holds the rows behind it; pumpParked
-            // sends them once it lands.
-            if ((pending[row].posterPending || pending[row].artifactPending
-                 || pending[row].variantApplyRequest != 0)
-                && pending[row].sendRequested)
-                break;
-        }
+        // A row still preparing holds the rows behind it; pumpParked sends
+        // them once it lands.
+        m_attachments->sendInTurn(m_attachments->entries(), m_roomId, false,
+                                  [this](int row) { dispatchAttachment(row); });
     }
     const QList<AttachmentQueueModel::Entry> entries = m_attachments->takeAll();
     const QString key = draftKey();
@@ -1278,17 +1342,10 @@ void MessageComposer::pumpParked(const QString &key)
     const QString roomId = m_parkedRooms.value(key);
     if (it == m_parkedAttachments.end() || roomId.isEmpty())
         return;
-    for (auto &entry : it.value()) {
-        if (entry.posterPending || entry.artifactPending
-            || entry.variantApplyRequest != 0)
-            return;
-        if (entry.state != QLatin1String("queued") || !entry.sendRequested)
-            continue;
-        dispatchEntry(entry, roomId);
-        if (entry.posterPending || entry.artifactPending
-            || entry.variantApplyRequest != 0)
-            return;
-    }
+    auto &entries = it.value();
+    m_attachments->sendInTurn(entries, roomId, false, [&](int row) {
+        dispatchEntry(entries[row], roomId);
+    });
 }
 
 void MessageComposer::unparkAttachments()
@@ -1339,7 +1396,8 @@ bool MessageComposer::finishParkedAttachment(quint64 opId, bool settled)
 void MessageComposer::discardAllAttachments()
 {
     ++m_dropGeneration;
-    clearPasteSendPending();
+    discardPendingPastes();
+    releaseVoicePlace();
     m_attachments->clearAll();
     for (const auto &entries : std::as_const(m_parkedAttachments))
         m_attachments->discardEntries(entries);
@@ -1384,6 +1442,7 @@ void MessageComposer::setRoomId(const QString &r)
     cancelReplyOrEdit();
     m_vim->enterInsert();
     m_threadVim->enterInsert();
+    releaseVoicePlace();
     parkAttachments();
     parkEmoticonRefs();
     if (!m_threadTargetRootId.isEmpty()) {
@@ -1502,12 +1561,13 @@ void MessageComposer::sendInternal(bool allowCommands)
                                   editBody, mentionIds, editSpec);
     } else {
         const bool captioned = takeTextAsCaption(body, mentionIds);
-        recordPasteSendPending();
         const bool hold = m_undoSendSeconds > 0 && !captioned
-            && !body.isEmpty() && !hasAttachments()
-            && m_pasteEncodePending == 0;
-        if (!hold)
+            && !body.isEmpty() && !hasAttachments() && m_pastes.isEmpty();
+        if (!hold) {
+            dispatchHeldSend();
             dispatchAttachments();
+            requestPendingPastes();
+        }
         if (!body.isEmpty() && !captioned) {
             if (hold) {
                 beginHeldSend(body, mentionIds, QVariantMap(), true);
@@ -1546,14 +1606,14 @@ void MessageComposer::sendPrepared(const QString &body, const QString &html,
         m_client->editMessage(editTargetTimelineId(), m_editingEventId, body,
                               mentionUserIds, spec);
     } else {
-        recordPasteSendPending();
-        if (m_undoSendSeconds > 0 && !hasAttachments()
-            && m_pasteEncodePending == 0) {
+        if (m_undoSendSeconds > 0 && !hasAttachments() && m_pastes.isEmpty()) {
             beginHeldSend(body, mentionUserIds, spec, true);
             finishSuccessfulSend();
             return;
         }
+        dispatchHeldSend();
         dispatchAttachments();
+        requestPendingPastes();
         sendComposed(body, mentionUserIds, spec);
         Q_EMIT ownMessageSent();
     }
@@ -1670,6 +1730,7 @@ void MessageComposer::sendComposed(const QString &body,
 {
     if (!m_client || body.isEmpty())
         return;
+    dispatchHeldSend();
     QString outBody = body;
     QVariantMap bodySpec = bodySpecIn;
     prepareOutgoing(outBody, bodySpec);
@@ -1791,7 +1852,7 @@ bool MessageComposer::executeCommand(const SlashCommands::Parse &parsed,
     };
     actions.clearComposer = [this] {
         ++m_dropGeneration;
-        clearPasteSendPending();
+        discardPendingPastes();
         if (m_attachments)
             m_attachments->clearAll();
         stopTyping();
@@ -2749,6 +2810,7 @@ bool MessageComposer::createPollWithIds(const QString &question,
     if (!m_client || m_roomId.isEmpty() || m_pendingPollOp != 0
         || (!answerIds.isEmpty() && answerIds.size() != answers.size()))
         return false;
+    dispatchHeldSend();
     m_pendingPollOp = m_client->createPoll(m_roomId, sendThreadRootId(),
                                            question, answers, answerIds,
                                            undisclosed, maxSelections);
@@ -2758,7 +2820,8 @@ bool MessageComposer::createPollWithIds(const QString &question,
 void MessageComposer::updateCanSend()
 {
     const bool hasQueuedAttachment =
-        hasAttachments() && m_editingEventId.isEmpty();
+        (hasAttachments() || m_pastes.awaitsSend(m_roomId))
+        && m_editingEventId.isEmpty();
     const bool next = m_client
                       && !m_roomId.isEmpty()
                       && (!m_text.trimmed().isEmpty() || hasQueuedAttachment);

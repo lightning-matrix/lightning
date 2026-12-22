@@ -1021,6 +1021,15 @@ char *mx_rust_timeline_retry_send(void *client,
 char *mx_rust_timeline_cancel_send(void *client,
                                    const char *room_id,
                                    const char *transaction_id);
+/* Reserve the next place in a room's (thread_root_id empty) or a thread's send
+ * order for a message still being prepared; 0 on failure. Later sends there
+ * wait behind it. The send made between begin and end fills it; an end without
+ * one releases it. Ids are unique per process, and an unknown id is ignored. */
+unsigned long long mx_rust_send_place_reserve(void *client,
+                                              const char *room_id,
+                                              const char *thread_root_id);
+void mx_rust_send_place_begin(void *client, unsigned long long place);
+void mx_rust_send_place_end(void *client, unsigned long long place);
 
 /*
  * v0.7 — MSC3381 polls. thread_root_id NULL/empty targets the room's live

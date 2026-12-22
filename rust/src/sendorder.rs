@@ -1,10 +1,15 @@
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex, MutexGuard,
+};
+use std::time::Duration;
 
 use matrix_sdk_ui::{
     eyeball_im::{Vector, VectorDiff},
     timeline::TimelineItem,
 };
+use tokio::sync::{oneshot, watch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RowKind {
@@ -246,6 +251,300 @@ impl SendOrder {
     }
 }
 
+pub(crate) type SendJob = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+
+/// How long an unfilled place may hold back the sends behind it once it is
+/// first in line. A place is released explicitly; this bounds a lost release.
+const PLACE_LIMIT: Duration = Duration::from_secs(300);
+/// How long a sent row stays known, so the SDK's own echo can replace it.
+const ECHO_GRACE: Duration = Duration::from_millis(250);
+const WAITING_PREFIX: &str = "waiting:";
+
+/// Process-wide: a place reserved on one client must never name one on another.
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+struct Place {
+    lane: String,
+    fill: oneshot::Sender<SendJob>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WaitingState {
+    Waiting,
+    Sending,
+    Cancelled,
+}
+
+struct WaitingRow {
+    id: u64,
+    lane: String,
+    item: serde_json::Value,
+    state: WaitingState,
+}
+
+#[derive(Default)]
+struct BoardState {
+    places: HashMap<u64, Place>,
+    /// Places per lane whose turn has not ended, filled or not.
+    held: HashMap<String, usize>,
+    next: Option<u64>,
+    waiting: Vec<WaitingRow>,
+}
+
+/// Places in the send lanes for messages still being prepared, and the text
+/// messages waiting behind them.
+pub(crate) struct SendBoard {
+    state: Mutex<BoardState>,
+    version: watch::Sender<u64>,
+}
+
+struct HeldPlace {
+    board: Arc<SendBoard>,
+    lane: String,
+}
+
+impl Drop for HeldPlace {
+    fn drop(&mut self) {
+        let mut state = self.board.lock();
+        if let Some(count) = state.held.get_mut(&self.lane) {
+            *count -= 1;
+            if *count == 0 {
+                state.held.remove(&self.lane);
+            }
+        }
+    }
+}
+
+/// A place taken by a send that queues its event later. Dropping it unfilled
+/// releases the place.
+pub(crate) struct ClaimedPlace(oneshot::Sender<SendJob>);
+
+impl ClaimedPlace {
+    /// Gives the job back when the place has expired.
+    pub(crate) fn fill(self, job: SendJob) -> Result<(), SendJob> {
+        self.0.send(job)
+    }
+}
+
+/// A text send that may be shown as waiting. Dropping it removes the row.
+pub(crate) struct WaitingSend(Option<(Arc<SendBoard>, u64)>);
+
+impl WaitingSend {
+    pub(crate) fn unseen() -> Self {
+        Self(None)
+    }
+
+    /// False when the user cancelled the message while it waited.
+    pub(crate) fn start(&self) -> bool {
+        let Some((board, id)) = &self.0 else { return true };
+        let mut state = board.lock();
+        for row in state.waiting.iter_mut() {
+            if row.id == *id && row.state == WaitingState::Waiting {
+                row.state = WaitingState::Sending;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Keeps the shown row until the SDK's echo had time to arrive.
+    pub(crate) fn sent(self) {
+        if self.0.is_some() {
+            tokio::spawn(async move {
+                tokio::time::sleep(ECHO_GRACE).await;
+                drop(self);
+            });
+        }
+    }
+}
+
+impl Drop for WaitingSend {
+    fn drop(&mut self) {
+        if let Some((board, id)) = self.0.take() {
+            board.lock().waiting.retain(|row| row.id != id);
+            board.changed();
+        }
+    }
+}
+
+impl SendBoard {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(BoardState::default()),
+            version: watch::channel(0).0,
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, BoardState> {
+        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn changed(&self) {
+        self.version.send_modify(|version| *version = version.wrapping_add(1));
+    }
+
+    pub(crate) fn subscribe(&self) -> watch::Receiver<u64> {
+        self.version.subscribe()
+    }
+
+    /// The returned job belongs on `lane`: it runs what fills the place, or
+    /// nothing once the place is released.
+    pub(crate) fn reserve(self: &Arc<Self>, lane: &str) -> (u64, SendJob) {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let (fill, filled) = oneshot::channel::<SendJob>();
+        {
+            let mut state = self.lock();
+            state.places.insert(id, Place { lane: lane.to_owned(), fill });
+            *state.held.entry(lane.to_owned()).or_insert(0) += 1;
+        }
+        let held = HeldPlace { board: Arc::clone(self), lane: lane.to_owned() };
+        let turn: SendJob = Box::pin(async move {
+            match tokio::time::timeout(PLACE_LIMIT, filled).await {
+                Ok(Ok(job)) => job.await,
+                Ok(Err(_)) => {}
+                Err(_) => held.board.end(id),
+            }
+            drop(held);
+        });
+        (id, turn)
+    }
+
+    /// The next send on the place's lane fills it, until `end`.
+    pub(crate) fn begin(&self, id: u64) {
+        self.lock().next = Some(id);
+    }
+
+    /// Releases the place unless a send took it.
+    pub(crate) fn end(&self, id: u64) {
+        let released = {
+            let mut state = self.lock();
+            if state.next == Some(id) {
+                state.next = None;
+            }
+            state.places.remove(&id)
+        };
+        drop(released);
+    }
+
+    pub(crate) fn end_all(&self) {
+        let released = {
+            let mut state = self.lock();
+            state.next = None;
+            std::mem::take(&mut state.places)
+        };
+        drop(released);
+    }
+
+    pub(crate) fn claim(&self, lane: &str) -> Option<ClaimedPlace> {
+        let mut state = self.lock();
+        let id = state.next?;
+        if state.places.get(&id)?.lane != lane {
+            return None;
+        }
+        state.next = None;
+        state.places.remove(&id).map(|place| ClaimedPlace(place.fill))
+    }
+
+    /// Shows `item` as a waiting row while an earlier place is still held on
+    /// the lane; a send with nothing ahead of it gets no row.
+    pub(crate) fn wait(
+        self: &Arc<Self>,
+        lane: &str,
+        item: impl FnOnce() -> serde_json::Value,
+    ) -> WaitingSend {
+        {
+            let state = self.lock();
+            let own = state
+                .next
+                .and_then(|id| state.places.get(&id))
+                .is_some_and(|place| place.lane == lane);
+            if state.held.get(lane).copied().unwrap_or(0) <= usize::from(own) {
+                return WaitingSend::unseen();
+            }
+        }
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let mut item = item();
+        let key = format!("{WAITING_PREFIX}{id}");
+        item["item_id"] = key.clone().into();
+        item["transaction_id"] = key.into();
+        self.lock().waiting.push(WaitingRow {
+            id,
+            lane: lane.to_owned(),
+            item,
+            state: WaitingState::Waiting,
+        });
+        self.changed();
+        WaitingSend(Some((Arc::clone(self), id)))
+    }
+
+    /// True when `transaction_id` names a waiting row; one that is already
+    /// being sent keeps going and is cancelled through its echo.
+    pub(crate) fn cancel(&self, transaction_id: &str) -> bool {
+        let Some(id) = transaction_id.strip_prefix(WAITING_PREFIX) else { return false };
+        if let Ok(id) = id.parse::<u64>() {
+            if let Some(row) = self
+                .lock()
+                .waiting
+                .iter_mut()
+                .find(|row| row.id == id && row.state == WaitingState::Waiting)
+            {
+                row.state = WaitingState::Cancelled;
+            }
+            self.changed();
+        }
+        true
+    }
+
+    pub(crate) fn has_waiting(&self) -> bool {
+        self.lock().waiting.iter().any(|row| row.state == WaitingState::Waiting)
+    }
+
+    pub(crate) fn waiting(&self, shows: impl Fn(&str) -> bool) -> Vec<(u64, serde_json::Value)> {
+        self.lock()
+            .waiting
+            .iter()
+            .filter(|row| row.state == WaitingState::Waiting && shows(&row.lane))
+            .map(|row| (row.id, row.item.clone()))
+            .collect()
+    }
+}
+
+/// The waiting rows one view shows after the SDK's rows.
+#[derive(Default)]
+pub(crate) struct WaitingTail {
+    shown: Vec<u64>,
+}
+
+impl WaitingTail {
+    /// True when the shown rows must be dropped before `diff` is applied:
+    /// the diff addresses the end of the list, which is the SDK's last row.
+    pub(crate) fn drop_before<T: Clone>(&mut self, diff: &VectorDiff<T>) -> bool {
+        match diff {
+            VectorDiff::Append { .. }
+            | VectorDiff::PushBack { .. }
+            | VectorDiff::PopBack
+            | VectorDiff::Truncate { .. } => !std::mem::take(&mut self.shown).is_empty(),
+            VectorDiff::Clear | VectorDiff::Reset { .. } => {
+                self.shown.clear();
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether to drop the shown rows, and the rows to append after that.
+    pub(crate) fn sync(
+        &mut self,
+        wanted: Vec<(u64, serde_json::Value)>,
+    ) -> (bool, Vec<serde_json::Value>) {
+        let ids: Vec<u64> = wanted.iter().map(|(id, _)| *id).collect();
+        let drop_shown = !ids.starts_with(&self.shown);
+        let kept = if drop_shown { 0 } else { self.shown.len() };
+        self.shown = ids;
+        (drop_shown, wanted.into_iter().skip(kept).map(|(_, item)| item).collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -483,5 +782,115 @@ mod sdk_tests {
         until(&mut view, &mut stream, &["one", "two"]).await;
         assert_eq!(own_bodies(&view.shown), ["one", "two"], "display order after both echoes");
         assert_eq!(ids(&view.shown), ids(&view.sdk));
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn log() -> Arc<Mutex<Vec<&'static str>>> {
+        Arc::new(Mutex::new(Vec::new()))
+    }
+
+    fn note(log: &Arc<Mutex<Vec<&'static str>>>, name: &'static str) -> SendJob {
+        let log = Arc::clone(log);
+        Box::pin(async move { log.lock().unwrap().push(name) })
+    }
+
+    #[tokio::test]
+    async fn a_place_runs_the_send_that_fills_it() {
+        let board = SendBoard::new();
+        let seen = log();
+        let (id, turn) = board.reserve("room");
+        board.begin(id);
+        assert!(board.claim("other").is_none(), "another lane took the place");
+        assert!(board.claim("room").unwrap().fill(note(&seen, "image")).is_ok());
+        board.end(id);
+        turn.await;
+        assert_eq!(*seen.lock().unwrap(), ["image"]);
+        assert!(board.lock().held.is_empty());
+    }
+
+    #[tokio::test]
+    async fn ending_an_unused_place_releases_it() {
+        let board = SendBoard::new();
+        let (first, first_turn) = board.reserve("room");
+        let (_second, second_turn) = board.reserve("room");
+        board.end(first);
+        first_turn.await;
+        board.end_all();
+        second_turn.await;
+        assert!(board.lock().held.is_empty());
+        assert!(board.lock().places.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_dropped_turn_or_claim_leaves_nothing_held() {
+        let board = SendBoard::new();
+        let (id, turn) = board.reserve("room");
+        drop(turn);
+        assert!(board.lock().held.is_empty());
+        board.end(id);
+
+        let (id, turn) = board.reserve("room");
+        board.begin(id);
+        drop(board.claim("room"));
+        turn.await;
+        assert!(board.lock().held.is_empty());
+    }
+
+    #[test]
+    fn only_a_send_behind_a_held_place_is_shown_waiting() {
+        let board = SendBoard::new();
+        let all = |_: &str| true;
+        let _direct = board.wait("room", || json!({}));
+        assert!(board.waiting(all).is_empty());
+
+        let (id, turn) = board.reserve("room");
+        board.begin(id);
+        let _own = board.wait("room", || json!({}));
+        assert!(board.waiting(all).is_empty(), "a send waited for its own place");
+        board.lock().next = None;
+
+        let _elsewhere = board.wait("other", || json!({}));
+        let waiting = board.wait("room", || json!({ "body": "two" }));
+        let rows = board.waiting(all);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1["body"], "two");
+        assert!(board.waiting(|lane| lane == "other").is_empty());
+        assert!(waiting.start());
+        assert!(board.waiting(all).is_empty());
+        drop(turn);
+    }
+
+    #[test]
+    fn a_cancelled_waiting_send_does_not_start() {
+        let board = SendBoard::new();
+        let (_id, _turn) = board.reserve("room");
+        let waiting = board.wait("room", || json!({}));
+        let txn = board.waiting(|_| true)[0].1["transaction_id"].as_str().unwrap().to_owned();
+        assert!(!board.cancel("an-sdk-transaction"));
+        assert!(board.cancel(&txn));
+        assert!(!board.has_waiting());
+        assert!(!waiting.start());
+    }
+
+    #[test]
+    fn waiting_rows_stay_behind_every_sdk_row() {
+        let mut tail = WaitingTail::default();
+        let row = |id: u64| (id, json!({ "id": id }));
+        assert_eq!(tail.sync(vec![row(1)]), (false, vec![json!({ "id": 1 })]));
+        assert_eq!(tail.sync(vec![row(1), row(2)]), (false, vec![json!({ "id": 2 })]));
+        assert!(!tail.drop_before(&VectorDiff::Set { index: 0, value: 0 }));
+        assert!(!tail.drop_before(&VectorDiff::PushFront { value: 0 }));
+        assert!(tail.drop_before(&VectorDiff::PushBack { value: 0 }));
+        assert!(!tail.drop_before(&VectorDiff::PushBack { value: 0 }));
+        assert_eq!(tail.sync(vec![row(2)]), (false, vec![json!({ "id": 2 })]));
+        assert_eq!(tail.sync(vec![]), (true, vec![]));
+        tail.sync(vec![row(3)]);
+        assert!(!tail.drop_before(&VectorDiff::<i32>::Clear));
+        assert_eq!(tail.sync(vec![row(3)]), (false, vec![json!({ "id": 3 })]));
     }
 }

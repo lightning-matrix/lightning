@@ -446,7 +446,7 @@ fn caption_room_mentions(caption: &str, room_mention_allowed: bool) -> Option<Va
 }
 
 /// Reads, uploads and builds the event. Runs outside the room's ordered send
-/// lane so a long upload never holds back text sends.
+/// lane; only a place the caller reserved there holds back later sends.
 pub(crate) async fn prepare_spoiler(
     client: &Client,
     room: &Room,
