@@ -4933,8 +4933,6 @@ Item {
                                     RowLayout {
                                         spacing: AppTheme.spacing8
                                         SegmentedControl {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
                                             storm: true
                                             objectName: "layoutPresetControl"
                                             model: [
