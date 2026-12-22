@@ -110,6 +110,11 @@ from the overlay (here `inputs` is supplied by your HM configuration):
 }
 ```
 
+To build without the local AI engines (for example when your nixpkgs
+ships a version Lightning cannot use), use
+`pkgs.lightning-matrix-client.override { withLocalAi = false; }`; the same
+`override` works on the debug package and as the Home Manager `package`.
+
 ## Installed package with debug symbols
 
 Replace the normal package with `pkgs.lightning-matrix-client-debug`

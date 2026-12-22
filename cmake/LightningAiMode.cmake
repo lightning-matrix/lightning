@@ -18,3 +18,12 @@ function(lightning_ai_normalise_mode _option)
         set(${_option} "${_mode}" CACHE STRING "${_doc}" FORCE)
     endif()
 endfunction()
+
+# 1.9.2 up to, but excluding, 1.10. Untagged builds report "<version>-dev".
+function(lightning_ai_whisper_version_supported _version _out)
+    set(_supported OFF)
+    if("${_version}" MATCHES "^1\\.9\\.([0-9]+)(-dev)?$" AND CMAKE_MATCH_1 GREATER_EQUAL 2)
+        set(_supported ON)
+    endif()
+    set(${_out} "${_supported}" PARENT_SCOPE)
+endfunction()

@@ -57,6 +57,16 @@ function(lightning_add_ai_runtime)
     endif()
 endfunction()
 
+# Only for engines built with GGML_BACKEND_DL, whose CPU backend is a plugin.
+foreach(_engine IN ITEMS LLAMA WHISPER)
+    set(LIGHTNING_AI_${_engine}_BACKEND_DIR "" CACHE STRING
+        "Absolute directory of the ggml backend plugins; empty for built-in backends")
+    if(NOT "${LIGHTNING_AI_${_engine}_BACKEND_DIR}" STREQUAL ""
+            AND NOT IS_ABSOLUTE "${LIGHTNING_AI_${_engine}_BACKEND_DIR}")
+        message(FATAL_ERROR "LIGHTNING_AI_${_engine}_BACKEND_DIR must be an absolute path")
+    endif()
+endforeach()
+
 set(LIGHTNING_AI_LLAMA "AUTO" CACHE STRING
     "Build the llama.cpp summarization runtime (AUTO, ON, OFF)")
 set_property(CACHE LIGHTNING_AI_LLAMA PROPERTY STRINGS AUTO ON OFF)
@@ -89,6 +99,8 @@ if(NOT LIGHTNING_AI_LLAMA STREQUAL "OFF")
                 src/ai/runtimes/llama/LlamaDriver.cpp
                 src/ai/runtimes/llama/LlamaPure.cpp
             LIBS ${_lightning_llama_libs})
+        target_compile_definitions(lightning-ai-llama PRIVATE
+            "LIGHTNING_AI_GGML_BACKEND_DIR=\"${LIGHTNING_AI_LLAMA_BACKEND_DIR}\"")
         # DT_RPATH outranks LD_LIBRARY_PATH so a second ggml cannot be loaded.
         if(UNIX AND NOT APPLE AND LIGHTNING_LLAMA_LIBRARY_DIRS)
             string(JOIN ":" _lightning_llama_rpath
@@ -108,7 +120,7 @@ set(LIGHTNING_AI_WHISPER AUTO CACHE STRING
     "Build the whisper.cpp transcription runtime (AUTO, ON, OFF)")
 set_property(CACHE LIGHTNING_AI_WHISPER PROPERTY STRINGS AUTO ON OFF)
 lightning_ai_normalise_mode(LIGHTNING_AI_WHISPER)
-set(_lightning_whisper_version "1.9.2")
+set(_lightning_whisper_version "1.9 (1.9.2 or newer)")
 if(NOT LIGHTNING_AI_WHISPER STREQUAL "OFF")
     set(_whisper_lib "")
     set(_whisper_reason
@@ -121,7 +133,8 @@ if(NOT LIGHTNING_AI_WHISPER STREQUAL "OFF")
         set(_whisper_cmake_target whisper::whisper)
     endif()
     if(_whisper_cmake_target)
-        if("${whisper_VERSION}" STREQUAL "${_lightning_whisper_version}")
+        lightning_ai_whisper_version_supported("${whisper_VERSION}" _whisper_ok)
+        if(_whisper_ok)
             set(_whisper_lib ${_whisper_cmake_target})
             set(_whisper_reason "")
         elseif("${whisper_VERSION}" STREQUAL "")
@@ -129,18 +142,19 @@ if(NOT LIGHTNING_AI_WHISPER STREQUAL "OFF")
                 "whisper.cpp was found via CMake but its version could not be confirmed")
         else()
             set(_whisper_reason
-                "whisper.cpp ${whisper_VERSION} was found; ${_lightning_whisper_version} is required")
+                "whisper.cpp ${whisper_VERSION} was found; ${_lightning_whisper_version} is required, other release lines are unchecked")
         endif()
     endif()
     if(NOT _whisper_lib AND PkgConfig_FOUND)
         pkg_check_modules(WHISPER QUIET IMPORTED_TARGET whisper)
         if(TARGET PkgConfig::WHISPER)
-            if("${WHISPER_VERSION}" STREQUAL "${_lightning_whisper_version}")
+            lightning_ai_whisper_version_supported("${WHISPER_VERSION}" _whisper_ok)
+            if(_whisper_ok)
                 set(_whisper_lib PkgConfig::WHISPER)
                 set(_whisper_reason "")
             elseif(NOT "${WHISPER_VERSION}" STREQUAL "")
                 set(_whisper_reason
-                    "whisper.cpp ${WHISPER_VERSION} was found; ${_lightning_whisper_version} is required")
+                    "whisper.cpp ${WHISPER_VERSION} was found; ${_lightning_whisper_version} is required, other release lines are unchecked")
             endif()
         endif()
     endif()
@@ -152,6 +166,8 @@ if(NOT LIGHTNING_AI_WHISPER STREQUAL "OFF")
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/whisper/WhisperBackend.cpp"
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/whisper/WhisperCppEngine.cpp"
             LIBS ${_whisper_lib})
+        target_compile_definitions(lightning-ai-whisper PRIVATE
+            "LIGHTNING_AI_GGML_BACKEND_DIR=\"${LIGHTNING_AI_WHISPER_BACKEND_DIR}\"")
         message(STATUS
             "whisper.cpp ${_lightning_whisper_version} interface found — building lightning-ai-whisper")
     elseif(LIGHTNING_AI_WHISPER STREQUAL "ON")

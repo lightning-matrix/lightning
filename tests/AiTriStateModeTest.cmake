@@ -71,3 +71,19 @@ endforeach()
 
 _check_mode_fatal(LIGHTNING_AI_BERGAMOT "maybe")
 _check_mode_fatal(LIGHTNING_AI_TESSERACT "sometimes")
+
+include("${SOURCE_DIR}/cmake/LightningAiMode.cmake")
+function(_check_whisper _version _expected)
+    lightning_ai_whisper_version_supported("${_version}" _got)
+    if(NOT _got STREQUAL "${_expected}")
+        message(FATAL_ERROR
+            "whisper.cpp '${_version}' supported=${_got}, expected ${_expected}")
+    endif()
+endfunction()
+
+foreach(_version IN ITEMS "1.9.2" "1.9.5" "1.9.5-dev" "1.9.12")
+    _check_whisper("${_version}" ON)
+endforeach()
+foreach(_version IN ITEMS "" "1.9" "1.9.1" "1.8.9" "1.10.0" "2.9.5" "1.9.5-rc1")
+    _check_whisper("${_version}" OFF)
+endforeach()
