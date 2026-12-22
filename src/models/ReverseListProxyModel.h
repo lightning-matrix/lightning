@@ -27,6 +27,9 @@ public:
 
     Q_INVOKABLE bool extendWindowAtNewEnd(int extraRows);
 
+    // Withholds the newest exposed rows; the old end keeps growing as before.
+    Q_INVOKABLE bool trimWindowAtNewEnd(int dropRows);
+
 Q_SIGNALS:
     void windowChanged();
 
