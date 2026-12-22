@@ -15070,6 +15070,33 @@ false);
                  "a reply sent from history jumped to the newest");
     }
 
+    void aSendWhileTheOldPlaceIsBeingRestoredCancelsTheRestore()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(
+            controller, engine, window, roomId,
+            textFixture(roomId, 80, QStringLiteral("own"), QStringLiteral("body")),
+            0, 600, &timeline);
+        QVERIFY(root != nullptr);
+        QVERIFY(timeline != nullptr);
+        QCOMPARE(timeline->property("stickToBottom").toBool(), true);
+        QVERIFY(timeline->setProperty("restoreHoldsGate", true));
+        const int epoch = timeline->property("navigationEpoch").toInt();
+
+        controller.composer()->setText(QStringLiteral("sent while opening"));
+        controller.composer()->send();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            timeline->property("navigationEpoch").toInt() > epoch, kSignalTimeoutMs);
+        QCOMPARE(timeline->property("restoreHoldsGate").toBool(), false);
+        QTRY_COMPARE_WITH_TIMEOUT(timeline->property("stickToBottom").toBool(), true,
+                                  kSignalTimeoutMs);
+    }
+
     void turningOffTheSendJumpKeepsThePlaceOnAPlainSend()
     {
         AppController controller(AppController::MockBackend);

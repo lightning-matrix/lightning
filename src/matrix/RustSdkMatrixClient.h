@@ -1555,6 +1555,8 @@ private:
     void handleTimelineRetryDecryption(const QJsonObject &event);
     void updateRoomPreviewFrom(const QString &roomId,
                                const QList<TimelineEvent> &newestFirstCandidates);
+    // An open view, or a room opened earlier in this session and still joined.
+    bool roomTakesSends(const QString &roomId) const;
     bool timelineActiveFor(const QString &roomId) const;
     bool timelineReadyForPagination(const QString &roomId) const;
     bool roomViewEventCurrent(const QString &roomId, quint64 generation) const;

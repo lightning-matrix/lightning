@@ -5996,7 +5996,7 @@ Rectangle {
                             return
                         if (root.focusedContextActive)
                             app.eventContext.jumpToLatest()
-                        else if (!timeline.stickToBottom)
+                        else if (!timeline.stickToBottom || timeline.restoreHoldsGate)
                             timeline.goToLatest()
                     }
                 }

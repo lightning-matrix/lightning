@@ -6038,6 +6038,7 @@ pub(crate) fn send_voice_path(
     let info = Some(voice_info(duration_ms, metadata.len(), &waveform));
     bridge.timelines.send_attachment(
         &bridge.runtime,
+        require_client(bridge)?,
         room_id,
         AttachmentSource::File(std::path::PathBuf::from(path)),
         mime,
@@ -6146,6 +6147,7 @@ pub(crate) fn send_video_path(
     let caption = if caption.trim().is_empty() { None } else { Some(caption) };
     bridge.timelines.send_attachment(
         &bridge.runtime,
+        require_client(bridge)?,
         room_id,
         attachment_source_for(&path, &filename),
         mime,
@@ -6230,6 +6232,7 @@ pub(crate) fn send_attachment_path(
     let caption = if caption.trim().is_empty() { None } else { Some(caption) };
     bridge.timelines.send_attachment(
         &bridge.runtime,
+        require_client(bridge)?,
         room_id,
         attachment_source_for(&path, &filename),
         mime,
@@ -6265,6 +6268,7 @@ pub(crate) fn send_attachment_bytes(
     let caption = if caption.trim().is_empty() { None } else { Some(caption) };
     bridge.timelines.send_attachment(
         &bridge.runtime,
+        require_client(bridge)?,
         room_id,
         AttachmentSource::Data { bytes, filename },
         mime,

@@ -967,9 +967,85 @@ private Q_SLOTS:
         QCOMPARE(client.wire(room),
                  (QStringList{QStringLiteral("voice"), QStringLiteral("after")}));
 
+        composer.beginReply(QStringLiteral("$target"), QStringLiteral("Bob"), {});
         composer.reserveVoicePlace();
         composer.setRoomId(QStringLiteral("!other:example.org"));
+        composer.sendVoiceMessage(
+            writeFile(dir, QStringLiteral("w.ogg"), QByteArray(16, 'w')),
+            QStringLiteral("audio/ogg"), 900, {});
+        QCOMPARE(client.lastVoiceRoom, room);
+        QCOMPARE(client.lastReplyTo, QStringLiteral("$target"));
         QCOMPARE(client.openPlaces(), 0);
+
+        composer.reserveVoicePlace();
+        QVERIFY(composer.voicePlaceReserved());
+        composer.discardAllAttachments();
+        QVERIFY(!composer.voicePlaceReserved());
+        QCOMPARE(client.openPlaces(), 0);
+    }
+
+    // Every kind that can finish preparing after the user left its room.
+    void whatWasSentStillGoesToItsRoomAfterLeavingIt()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        QStringList tags;
+        composer.attachments()->setPosterRequestHook(
+            [&tags](const QString &t, const QString &) { tags << t; });
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("clip.mp4"), kClip)));
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("song.mp3"), QByteArray(16, 'a'))));
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("secret.png"), tinyPng())));
+        composer.attachments()->setSpoilerAt(2, true);
+        composer.setText(QStringLiteral("text"));
+        composer.send();
+        composer.setRoomId(QStringLiteral("!other:example.org"));
+        QCOMPARE(client.wire(room), QStringList());
+
+        QCOMPARE(tags.size(), 2);
+        composer.attachments()->applyPoster(tags.at(1), {}, {}, {}, 1000);
+        QCOMPARE(client.wire(room), QStringList());
+        composer.attachments()->applyPoster(tags.at(0), {}, {}, {}, 1000);
+        QCOMPARE(client.wire(room),
+                 (QStringList{QStringLiteral("clip.mp4"), QStringLiteral("song.mp3"),
+                              QStringLiteral("secret.png"), QStringLiteral("text")}));
+        QCOMPARE(client.wire(QStringLiteral("!other:example.org")), QStringList());
+        QCOMPARE(client.openPlaces(), 0);
+    }
+
+    void aSendRefusedAfterLeavingKeepsItsRowForRetry()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        QString tag;
+        composer.attachments()->setPosterRequestHook(
+            [&tag](const QString &t, const QString &) { tag = t; });
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("clip.mp4"), kClip)));
+        composer.send();
+        composer.setRoomId(QStringLiteral("!other:example.org"));
+        client.rejectSends = true;
+        composer.attachments()->applyPoster(tag, {}, {}, {}, 1000);
+        QCOMPARE(client.openPlaces(), 0);
+
+        composer.setRoomId(room);
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        QCOMPARE(composer.attachments()->entries().first().state,
+                 QStringLiteral("failed"));
+        client.rejectSends = false;
+        composer.attachments()->retryAt(0);
+        composer.send();
+        QCOMPARE(client.wire(room), QStringList{QStringLiteral("clip.mp4")});
     }
 };
 

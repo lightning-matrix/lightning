@@ -911,6 +911,8 @@ impl StartCheckClaim<'_> {
 pub struct TimelineRegistry {
     events: EventQueue,
     views: Mutex<HashMap<String, ActiveTimeline>>,
+    /// Rooms opened in this session, whether or not a view is still open.
+    opened_rooms: Mutex<HashSet<String>>,
     /// The view the user last opened or focused; only it may fetch backup keys
     /// immediately after an account-wide recovery reset.
     focused: Mutex<Option<String>>,
@@ -999,6 +1001,7 @@ impl TimelineRegistry {
         Self {
             events,
             views: Mutex::new(HashMap::new()),
+            opened_rooms: Mutex::new(HashSet::new()),
             focused: Mutex::new(None),
             thread_views: Mutex::new(HashMap::new()),
             active_thread_list: Mutex::new(None),
@@ -1879,6 +1882,7 @@ impl TimelineRegistry {
         }
         // A view can be replaced before Qt sees its first generation.
         discard_previous_view_events(&self.events, room_id, None);
+        self.note_room_opened(room_id);
         let room_gen = self.room_gen.fetch_add(1, Ordering::SeqCst) + 1;
         guard.insert(
             room_id.to_owned(),
@@ -2728,15 +2732,15 @@ impl TimelineRegistry {
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
         let registry = Arc::clone(self);
         let open_thread = self.thread_timeline_for(&room_id, &root_event_id);
-        let open_thread_gen = open_thread.as_ref().map(|(_, gen, _)| *gen);
         let lane = send_lane_key(&room_id, &root_event_id);
-        let waiting = match client.user_id() {
-            Some(own) if op_id == 0 => self.send_board.wait(&lane, || {
+        let waiting = if op_id == 0 {
+            self.send_board.wait(&lane, || {
                 let message = outgoing_content(&body, &spec, Vec::new());
                 let reply_to = reply_to.as_ref().map(|id| id.as_str()).unwrap_or_default();
-                waiting_text_json(own, &root_event_id, reply_to, &message.msgtype)
-            }),
-            _ => WaitingSend::unseen(),
+                waiting_text_json(client.user_id(), &root_event_id, reply_to, &message.msgtype)
+            })
+        } else {
+            WaitingSend::unseen()
         };
         self.spawn_ordered(runtime, lane, async move {
             if !waiting.start() {
@@ -2785,11 +2789,9 @@ impl TimelineRegistry {
             let queued = if let Some((timeline, _gen, _lc)) = open_thread {
                 send_on(timeline).await.ok()
             } else {
-                match bounded(build_transient_thread_timeline(
-                    &client, &room_id, &root_event_id,
-                ))
-                .await
-                .flatten()
+                match registry
+                    .sending_timeline(&client, &room_id, &root_event_id, lifecycle)
+                    .await
                 {
                     Some(timeline) => send_on(timeline).await.ok(),
                     None => None,
@@ -2810,13 +2812,7 @@ impl TimelineRegistry {
                 );
                 return;
             }
-            if !sent
-                && open_thread_gen.is_some_and(|generation| {
-                    registry.thread_view_current(
-                        &room_id, &root_event_id, generation, lifecycle,
-                    )
-                })
-            {
+            if !sent && registry.lifecycle_current(lifecycle) {
                 enqueue(
                     &events,
                     json!({
@@ -2825,6 +2821,7 @@ impl TimelineRegistry {
                         "thread_root_id": root_event_id,
                         "lifecycle": lifecycle,
                         "category": "rejected",
+                        "body": body,
                     }),
                 );
             }
@@ -3574,11 +3571,11 @@ impl TimelineRegistry {
         self.send_board.end(place);
     }
 
-    /// Lets the texts waiting behind a released place reach the SDK's stored
-    /// queue before the lanes are dropped.
-    fn drain_waiting_sends(&self, runtime: &tokio::runtime::Runtime) {
+    /// Lets accepted sends reach the SDK's stored queue before the lanes are
+    /// dropped.
+    fn drain_send_lanes(&self, runtime: &tokio::runtime::Runtime) {
         self.send_board.end_all();
-        if !self.send_board.has_waiting() {
+        if self.send_lanes.lock().is_ok_and(|lanes| lanes.is_empty()) {
             return;
         }
         runtime.block_on(async {
@@ -3655,6 +3652,7 @@ impl TimelineRegistry {
     pub fn advance_lifecycle(&self) {
         let _guard = self.lifecycle_commit.lock().unwrap_or_else(|e| e.into_inner());
         self.lifecycle_gen.fetch_add(1, Ordering::SeqCst);
+        self.forget_opened_rooms();
         self.room_gen.fetch_add(1, Ordering::SeqCst);
         self.thread_gen.fetch_add(1, Ordering::SeqCst);
         self.clear_stable_poll_tallies();
@@ -3681,12 +3679,13 @@ impl TimelineRegistry {
     }
 
     pub fn shutdown(&self, runtime: &tokio::runtime::Runtime) {
-        self.drain_waiting_sends(runtime);
+        self.drain_send_lanes(runtime);
         self.clear_send_lanes();
         {
             let _guard = self.lifecycle_commit.lock().unwrap_or_else(|e| e.into_inner());
             self.lifecycle_gen.fetch_add(1, Ordering::SeqCst);
         }
+        self.forget_opened_rooms();
         self.room_gen.fetch_add(1, Ordering::SeqCst);
         self.thread_gen.fetch_add(1, Ordering::SeqCst);
         self.close_context();
@@ -3732,6 +3731,67 @@ impl TimelineRegistry {
             }
         }
         enqueue(&self.events, json!({ "type": "timeline_shutdown" }));
+    }
+
+    fn room_was_opened(&self, room_id: &str) -> bool {
+        self.opened_rooms.lock().is_ok_and(|rooms| rooms.contains(room_id))
+    }
+
+    /// The open view to send on, or None when `sending_timeline` has to stand
+    /// in for it. Fails for a room that was never opened or is not joined.
+    fn sending_view(
+        &self,
+        client: &Client,
+        room_id: &str,
+    ) -> Result<Option<(Arc<Timeline>, u64, u64)>, String> {
+        let open_view = self.timeline_for(room_id);
+        if open_view.is_none() {
+            if !self.room_was_opened(room_id) {
+                return Err("No live timeline is open for that room.".to_owned());
+            }
+            crate::rooms::joined_room(client, room_id)?;
+        }
+        Ok(open_view)
+    }
+
+    pub(crate) fn room_takes_sends(&self, client: &Client, room_id: &str) -> bool {
+        self.sending_view(client, room_id).is_ok()
+    }
+
+    fn forget_opened_rooms(&self) {
+        if let Ok(mut rooms) = self.opened_rooms.lock() {
+            rooms.clear();
+        }
+    }
+
+    fn note_room_opened(&self, room_id: &str) {
+        if let Ok(mut rooms) = self.opened_rooms.lock() {
+            rooms.insert(room_id.to_owned());
+        }
+    }
+
+    /// A timeline to send one message on while no view of the room (or, with a
+    /// root, of the thread) is open. None once the session ended or the room
+    /// was left.
+    async fn sending_timeline(
+        &self,
+        client: &Client,
+        room_id: &str,
+        thread_root_id: &str,
+        lifecycle: u64,
+    ) -> Option<Arc<Timeline>> {
+        if !self.lifecycle_current(lifecycle) {
+            return None;
+        }
+        let room = crate::rooms::joined_room(client, room_id).ok()?;
+        let focus = if thread_root_id.is_empty() {
+            self.live_focus()
+        } else {
+            TimelineFocus::Thread { thread_id: EventId::parse(thread_root_id).ok()? }
+        };
+        let timeline =
+            bounded(lightning_timeline_builder(&room).with_focus(focus).build()).await?.ok()?;
+        self.lifecycle_current(lifecycle).then(|| Arc::new(timeline))
     }
 
     fn timeline_for(&self, room_id: &str) -> Option<(Arc<Timeline>, u64, u64)> {
@@ -3848,30 +3908,40 @@ impl TimelineRegistry {
     pub fn send_text(
         self: &Arc<Self>,
         runtime: &tokio::runtime::Runtime,
+        client: Client,
         room_id: String,
         body: String,
         mention_user_ids: Vec<String>,
         spec: SendBodySpec,
     ) -> Result<(), String> {
-        let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
-            return Err("No live timeline is open for that room.".to_owned());
-        };
+        let open_view = self.sending_view(&client, &room_id)?;
+        let room_gen = open_view.as_ref().map(|(_, gen, _)| *gen);
+        let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         let lane = send_lane_key(&room_id, "");
         let message = outgoing_content(&body, &spec, mention_user_ids);
         let waiting = self.send_board.wait(&lane, || {
-            waiting_text_json(timeline.room().own_user_id(), "", "", &message.msgtype)
+            waiting_text_json(client.user_id(), "", "", &message.msgtype)
         });
         self.spawn_ordered(runtime, lane, async move {
             if !waiting.start() {
                 return;
             }
-            let content = AnyMessageLikeEventContent::RoomMessage(message);
-            unwedge_send_queue(&timeline);
-            if timeline.send(content).await.is_ok() {
+            let timeline = match open_view {
+                Some((timeline, _gen, _lc)) => Some(timeline),
+                None => registry.sending_timeline(&client, &room_id, "", lifecycle).await,
+            };
+            let sent = if let Some(timeline) = timeline {
+                let content = AnyMessageLikeEventContent::RoomMessage(message);
+                unwedge_send_queue(&timeline);
+                timeline.send(content).await.is_ok()
+            } else {
+                false
+            };
+            if sent {
                 waiting.sent();
-            } else if registry.view_current(&room_id, room_gen, lifecycle) {
+            } else if registry.lifecycle_current(lifecycle) {
                 enqueue(
                     &events,
                     json!({
@@ -3880,6 +3950,7 @@ impl TimelineRegistry {
                         "room_generation": room_gen,
                         "lifecycle": lifecycle,
                         "category": "rejected",
+                        "body": body,
                     }),
                 );
             }
@@ -3888,9 +3959,13 @@ impl TimelineRegistry {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// Needs no open view: a message prepared while the user moved on still
+    /// goes to the room it was sent in, as long as that room was opened in
+    /// this session and is still joined.
     pub fn send_attachment(
         self: &Arc<Self>,
         runtime: &tokio::runtime::Runtime,
+        client: Client,
         room_id: String,
         source: impl Into<OutgoingSource>,
         mime_str: String,
@@ -3900,9 +3975,9 @@ impl TimelineRegistry {
         in_reply_to: Option<OwnedEventId>,
         op_id: u64,
     ) -> Result<(), String> {
-        let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
-            return Err("No live timeline is open for that room.".to_owned());
-        };
+        let open_view = self.sending_view(&client, &room_id)?;
+        let room_gen = open_view.as_ref().map(|(_, gen, _)| *gen);
+        let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
         let mime: mime::Mime = mime_str
             .parse()
             .map_err(|_| "Unsupported attachment MIME type.".to_owned())?;
@@ -3911,13 +3986,22 @@ impl TimelineRegistry {
         let events = Arc::clone(&self.events);
         let lane = send_lane_key(&room_id, "");
         self.spawn_ordered(runtime, lane, async move {
-            let allowed = crate::rooms::can_notify_room(timeline.room()).await;
-            let mentions = caption_mentions(caption.as_deref().unwrap_or(""), allowed);
-            let config =
-                attachment_config(info, thumbnail, caption, in_reply_to, mentions);
-            let accepted = source
-                .send_on(&timeline, &registry.attachment_reads, mime, config)
-                .await;
+            let timeline = match open_view {
+                Some((timeline, _gen, _lc)) => Some(timeline),
+                None => registry.sending_timeline(&client, &room_id, "", lifecycle).await,
+            };
+            let accepted = if let Some(timeline) = timeline {
+                let allowed = crate::rooms::can_notify_room(timeline.room()).await;
+                let mentions =
+                    caption_mentions(caption.as_deref().unwrap_or(""), allowed);
+                let config =
+                    attachment_config(info, thumbnail, caption, in_reply_to, mentions);
+                source
+                    .send_on(&timeline, &registry.attachment_reads, mime, config)
+                    .await
+            } else {
+                None
+            };
             if !registry.lifecycle_current(lifecycle) {
                 return;
             }
@@ -4005,15 +4089,16 @@ impl TimelineRegistry {
     pub fn send_reply(
         self: &Arc<Self>,
         runtime: &tokio::runtime::Runtime,
+        client: Client,
         room_id: String,
         in_reply_to: String,
         body: String,
         mention_user_ids: Vec<String>,
         spec: SendBodySpec,
     ) -> Result<(), String> {
-        let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
-            return Err("No live timeline is open for that room.".to_owned());
-        };
+        let open_view = self.sending_view(&client, &room_id)?;
+        let room_gen = open_view.as_ref().map(|(_, gen, _)| *gen);
+        let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
         let reply_to = EventId::parse(&in_reply_to)
             .map_err(|_| "Invalid reply target event id.".to_owned())?;
         let registry = Arc::clone(self);
@@ -4021,21 +4106,28 @@ impl TimelineRegistry {
         let lane = send_lane_key(&room_id, "");
         let waiting = self.send_board.wait(&lane, || {
             let message = outgoing_content(&body, &spec, Vec::new());
-            waiting_text_json(
-                timeline.room().own_user_id(), "", reply_to.as_str(), &message.msgtype,
-            )
+            waiting_text_json(client.user_id(), "", reply_to.as_str(), &message.msgtype)
         });
         self.spawn_ordered(runtime, lane, async move {
             if !waiting.start() {
                 return;
             }
-            let content =
-                outgoing_content_without_relation(&body, &spec, mention_user_ids);
-            unwedge_send_queue(&timeline);
-            // Never timed: see the thread reply path.
-            if timeline.send_reply(content, reply_to).await.is_ok() {
+            let timeline = match open_view {
+                Some((timeline, _gen, _lc)) => Some(timeline),
+                None => registry.sending_timeline(&client, &room_id, "", lifecycle).await,
+            };
+            let sent = if let Some(timeline) = timeline {
+                let content =
+                    outgoing_content_without_relation(&body, &spec, mention_user_ids);
+                unwedge_send_queue(&timeline);
+                // Never timed: see the thread reply path.
+                timeline.send_reply(content, reply_to).await.is_ok()
+            } else {
+                false
+            };
+            if sent {
                 waiting.sent();
-            } else if registry.view_current(&room_id, room_gen, lifecycle) {
+            } else if registry.lifecycle_current(lifecycle) {
                 enqueue(
                     &events,
                     json!({
@@ -4044,6 +4136,7 @@ impl TimelineRegistry {
                         "room_generation": room_gen,
                         "lifecycle": lifecycle,
                         "category": "rejected",
+                        "body": body,
                     }),
                 );
             }
@@ -4179,11 +4272,9 @@ impl TimelineRegistry {
             let timeline = match open_thread {
                 Some((timeline, _gen, _lc)) => Some(timeline),
                 None => {
-                    bounded(build_transient_thread_timeline(
-                        &client, &room_id, &root_event_id,
-                    ))
-                    .await
-                    .flatten()
+                    registry
+                        .sending_timeline(&client, &room_id, &root_event_id, lifecycle)
+                        .await
                 }
             };
             let room = RoomId::parse(&room_id)
@@ -6466,7 +6557,7 @@ send queue owes nothing for them: {in_flight:?}"
 
 /// The row of a text message that waits for an earlier send of its lane.
 fn waiting_text_json(
-    own_user: &UserId,
+    own_user: Option<&UserId>,
     thread_root: &str,
     reply_to: &str,
     msgtype: &MessageType,
@@ -6474,7 +6565,7 @@ fn waiting_text_json(
     let mut out = json!({
         "kind": "event",
         "event_id": "",
-        "sender": own_user.as_str(),
+        "sender": own_user.map(UserId::as_str).unwrap_or_default(),
         "timestamp_ms": u64::from(matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now().get()),
         "is_own": true,
         "is_local_echo": true,
@@ -17479,6 +17570,7 @@ mod attachment_handoff_tests {
         registry
             .send_attachment(
                 &runtime,
+                client.clone(),
                 ROOM.to_owned(),
                 AttachmentSource::Data {
                     bytes: b"reviewed bytes".to_vec(),
@@ -17580,6 +17672,7 @@ mod attachment_offline_handoff_tests {
         registry
             .send_attachment(
                 &runtime,
+                client.clone(),
                 ROOM.to_owned(),
                 AttachmentSource::Data {
                     bytes: b"reviewed bytes".to_vec(),

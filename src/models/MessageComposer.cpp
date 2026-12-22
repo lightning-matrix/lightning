@@ -102,6 +102,30 @@ MessageComposer::MessageComposer(QObject *parent)
             &MessageComposer::undoCountdownChanged);
 }
 
+void MessageComposer::setDraftStore(DraftStore *store)
+{
+    if (m_drafts == store)
+        return;
+    // By connection: the previous store may be gone already.
+    for (const QMetaObject::Connection &connection : std::as_const(m_draftConnections))
+        disconnect(connection);
+    m_draftConnections.clear();
+    m_drafts = store;
+    if (!m_drafts)
+        return;
+    m_draftConnections << connect(m_drafts, &DraftStore::aboutToReturnSend, this,
+            [this](const QString &key) {
+                if (key == draftKey())
+                    preserveDraft();
+            });
+    m_draftConnections << connect(m_drafts, &DraftStore::sendReturned, this,
+            [this](const QString &key) {
+                // An open edit finds the draft again when it ends.
+                if (key == draftKey() && m_editingEventId.isEmpty())
+                    reloadDraft();
+            });
+}
+
 void MessageComposer::saveDraftNow()
 {
     if (!m_drafts || m_roomId.isEmpty() || m_restoringDraft)
@@ -721,6 +745,11 @@ void MessageComposer::dispatchHeldSend()
     const SendPlaceScope place(m_client, held.sendPlace);
     if (!m_client || held.body.isEmpty())
         return;
+    if (m_drafts)
+        m_drafts->noteSent(held.draftKey, held.roomId,
+                           held.threadRootId.isEmpty() ? held.threadRoot
+                                                       : held.threadRootId,
+                           held.body, held.draft);
     sendComposedTo(held.roomId, held.threadRootId, held.threadRoot,
                    held.replyToEventId, held.body, held.mentionIds,
                    held.bodySpec);
@@ -748,10 +777,15 @@ void MessageComposer::undoPendingSend()
                              || !m_replyThreadRootId.isEmpty()
                              || !m_editingEventId.isEmpty()))
         saveDraftNow();
+    if (!sameConversation) {
+        if (m_drafts && !held.draftKey.isEmpty())
+            m_drafts->save(held.draftKey, held.roomId,
+                           DraftStore::merged(held.draft,
+                                              m_drafts->load(held.draftKey)));
+        return;
+    }
     if (m_drafts && !held.draftKey.isEmpty())
         m_drafts->save(held.draftKey, held.roomId, held.draft);
-    if (!sameConversation)
-        return;
     if (!m_editingEventId.isEmpty())
         cancelReplyOrEdit();
     m_text = held.text;
@@ -785,7 +819,10 @@ void MessageComposer::returnHeldSendToDraft()
     if (m_drafts && !m_heldSend.draftKey.isEmpty())
         m_drafts->saveOnLogout(m_heldSend.draftKey, m_heldSend.roomId,
                                m_heldSend.draft, m_heldSend.accountId,
-                               m_heldSend.persistable);
+                               m_heldSend.persistable,
+                               m_heldSend.draftKey == draftKey()
+                                       && m_editingEventId.isEmpty()
+                                   ? currentDraft() : QVariantMap{});
     clearHeldSend();
 }
 
@@ -1125,10 +1162,15 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
                                        qreal durationMs,
                                        const QVariantList &waveform)
 {
-    // Pressing Send while a text is held is accepting that text now.
-    dispatchHeldSend();
-    const SendPlaceScope place(m_client, std::exchange(m_voicePlace, 0));
-    if (!m_client || m_roomId.isEmpty() || localPath.isEmpty()
+    const VoiceTarget target = voicePlaceReserved()
+        ? std::exchange(m_reservedVoice, {})
+        : VoiceTarget{m_roomId, sendThreadRootId(), m_replyingToEventId, 0};
+    // Pressing Send while a text is held is accepting that text now; with a
+    // reserved place it was pressed earlier.
+    if (target.sendPlace == 0)
+        dispatchHeldSend();
+    const SendPlaceScope place(m_client, target.sendPlace);
+    if (!m_client || target.roomId.isEmpty() || localPath.isEmpty()
         || mime.isEmpty() || durationMs <= 0) {
         QFile::remove(localPath);
         Q_EMIT attachmentRejected(tr("The voice message could not be sent."));
@@ -1148,14 +1190,14 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
     amplitudes.reserve(waveform.size());
     for (const QVariant &value : waveform)
         amplitudes.append(value.toInt());
-    const QString targetRoom = m_roomId;
-    const QString threadRoot = sendThreadRootId();
-    const QString replyTo =
-        m_replyingToEventId == threadRoot ? QString() : m_replyingToEventId;
+    const QString &targetRoom = target.roomId;
+    const QString &threadRoot = target.threadRootId;
+    const QString replyTo = target.replyToEventId == threadRoot
+        ? QString() : target.replyToEventId;
     const quint64 opId = threadRoot.isEmpty()
         ? m_client->sendVoiceMessage(
               targetRoom, localPath, mime, static_cast<qint64>(durationMs),
-              amplitudes, m_replyingToEventId)
+              amplitudes, target.replyToEventId)
         : m_client->sendThreadVoiceMessage(
               targetRoom, threadRoot, localPath, mime,
               static_cast<qint64>(durationMs), amplitudes, replyTo);
@@ -1165,20 +1207,23 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
         return;
     }
     m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom});
-    clearReplyTarget();
+    if (targetRoom == m_roomId && target.replyToEventId == m_replyingToEventId)
+        clearReplyTarget();
 }
 
 void MessageComposer::reserveVoicePlace()
 {
     dispatchHeldSend();
     releaseVoicePlace();
-    if (m_client && !m_roomId.isEmpty())
-        m_voicePlace = m_client->reserveSendPlace(m_roomId, sendThreadRootId());
+    if (!m_client || m_roomId.isEmpty())
+        return;
+    m_reservedVoice = {m_roomId, sendThreadRootId(), m_replyingToEventId,
+                       m_client->reserveSendPlace(m_roomId, sendThreadRootId())};
 }
 
 void MessageComposer::releaseVoicePlace()
 {
-    const quint64 place = std::exchange(m_voicePlace, 0);
+    const quint64 place = std::exchange(m_reservedVoice, {}).sendPlace;
     if (m_client && place != 0)
         m_client->endSendPlace(place);
 }
@@ -1215,7 +1260,6 @@ void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
     m_replyingToPreview.clear();
     m_replyingToMediaKey.clear();
     m_replyThreadRootId.clear();
-    releaseVoicePlace();
     parkAttachments();
     parkEmoticonRefs();
     m_threadTargetRootId = rootEventId;
@@ -1442,7 +1486,6 @@ void MessageComposer::setRoomId(const QString &r)
     cancelReplyOrEdit();
     m_vim->enterInsert();
     m_threadVim->enterInsert();
-    releaseVoicePlace();
     parkAttachments();
     parkEmoticonRefs();
     if (!m_threadTargetRootId.isEmpty()) {
@@ -1734,6 +1777,9 @@ void MessageComposer::sendComposed(const QString &body,
     QString outBody = body;
     QVariantMap bodySpec = bodySpecIn;
     prepareOutgoing(outBody, bodySpec);
+    if (m_drafts)
+        m_drafts->noteSent(draftKey(), m_roomId, sendThreadRootId(), outBody,
+                           currentDraft());
     sendComposedTo(m_roomId, m_threadRootId, sendThreadRootId(),
                    m_replyingToEventId, outBody, mentionIds, bodySpec);
 }

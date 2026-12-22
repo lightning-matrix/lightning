@@ -31,9 +31,15 @@ void DraftStore::setClient(MatrixClient *client)
     m_memory.clear();
     m_history.clear();
     m_knownThreadKeys.clear();
+    m_sent.clear();
     Q_EMIT changed();
     if (m_client) {
+        // Queued: a refusal can come from inside the send, before the editor
+        // has cleared the text it just handed over.
+        connect(m_client, &MatrixClient::textSendFailed, this,
+                &DraftStore::returnSend, Qt::QueuedConnection);
         connect(m_client, &MatrixClient::loggedOut, this, [this] {
+            m_sent.clear();
             m_memory.clear();
             m_history.clear();
             Q_EMIT changed();
@@ -224,7 +230,8 @@ void DraftStore::save(const QString &draftKey, const QString &realRoomId,
 void DraftStore::saveOnLogout(const QString &draftKey,
                               const QString &realRoomId,
                               const QVariantMap &draft,
-                              const QString &accountId, bool persistable)
+                              const QString &accountId, bool persistable,
+                              const QVariantMap &later)
 {
     if (draftKey.isEmpty() || accountId.isEmpty() || draftIsEmpty(draft))
         return;
@@ -232,7 +239,8 @@ void DraftStore::saveOnLogout(const QString &draftKey,
         return;
     if (m_settings->activeAccountUserId() != accountId)
         return;
-    QVariantMap current = contentOf(draft);
+    QVariantMap current = merged(
+        draft, draftIsEmpty(later) ? m_settings->roomDraft(draftKey) : later);
     current.insert(QStringLiteral("updatedAt"),
                    QDateTime::currentMSecsSinceEpoch());
     current.insert(QStringLiteral("draftKey"), draftKey);
@@ -240,6 +248,64 @@ void DraftStore::saveOnLogout(const QString &draftKey,
         current.insert(QStringLiteral("roomId"), realRoomId);
     m_settings->setRoomDraft(draftKey, current);
     Q_EMIT changed();
+}
+
+QVariantMap DraftStore::merged(const QVariantMap &first,
+                               const QVariantMap &later)
+{
+    const QVariantMap above = contentOf(first);
+    const QVariantMap below = contentOf(later);
+    if (draftIsEmpty(below) || above == below)
+        return above;
+    if (draftIsEmpty(above))
+        return below;
+    const QString upper = above.value(QStringLiteral("text")).toString();
+    const QString lower = below.value(QStringLiteral("text")).toString();
+    const QString text = upper.isEmpty() || lower.isEmpty()
+        ? upper + lower : upper + QStringLiteral("\n\n") + lower;
+    QVariantList mentions = above.value(QStringLiteral("mentions")).toList();
+    const int shift = static_cast<int>(text.size() - lower.size());
+    for (const QVariant &value : below.value(QStringLiteral("mentions")).toList()) {
+        QVariantMap ref = value.toMap();
+        ref.insert(QStringLiteral("start"),
+                   ref.value(QStringLiteral("start")).toInt() + shift);
+        mentions.append(ref);
+    }
+    QVariantMap out =
+        below.value(QStringLiteral("replyToEventId")).toString().isEmpty()
+            ? above : below;
+    out.insert(QStringLiteral("text"), text);
+    if (mentions.isEmpty())
+        out.remove(QStringLiteral("mentions"));
+    else
+        out.insert(QStringLiteral("mentions"), mentions);
+    return out;
+}
+
+void DraftStore::noteSent(const QString &draftKey, const QString &realRoomId,
+                          const QString &threadRootId, const QString &sentBody,
+                          const QVariantMap &draft)
+{
+    if (draftKey.isEmpty() || draftIsEmpty(draft))
+        return;
+    m_sent.append({draftKey, realRoomId, threadRootId, sentBody, contentOf(draft)});
+    while (m_sent.size() > kMaxSent)
+        m_sent.removeFirst();
+}
+
+void DraftStore::returnSend(const QString &roomId, const QString &threadRootId,
+                            const QString &sentBody)
+{
+    for (qsizetype i = m_sent.size() - 1; i >= 0; --i) {
+        if (m_sent.at(i).roomId != roomId || m_sent.at(i).threadRootId != threadRootId
+            || m_sent.at(i).body != sentBody)
+            continue;
+        const Sent sent = m_sent.takeAt(i);
+        Q_EMIT aboutToReturnSend(sent.draftKey);
+        save(sent.draftKey, sent.roomId, merged(sent.draft, load(sent.draftKey)));
+        Q_EMIT sendReturned(sent.draftKey);
+        return;
+    }
 }
 
 void DraftStore::saveInternal(const QString &draftKey,
@@ -498,6 +564,7 @@ void DraftStore::reconcileEncryption()
 
 void DraftStore::clearMemoryDrafts()
 {
+    m_sent.clear();
     m_memory.clear();
     m_history.clear();
     Q_EMIT changed();

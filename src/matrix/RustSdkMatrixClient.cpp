@@ -3838,14 +3838,18 @@ TimelineEvent RustSdkMatrixClient::buildOwnEcho(const QString &roomId,
 
 void RustSdkMatrixClient::sendTextMessage(const QString &roomId, const QString &body)
 {
-    if (refuseIfStoreMaintenance())
+    if (refuseIfStoreMaintenance()) {
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
+    }
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT errorOccurred(tr("Not signed in."));
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     if (!m_rooms.contains(roomId)) {
         Q_EMIT errorOccurred(tr("Unknown room: %1").arg(roomId));
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     if (isRoomEncrypted(roomId) && !rustSupportsE2ee()) {
@@ -3854,7 +3858,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId, const QString &
         return;
     }
 
-    if (timelineActiveFor(roomId)) {
+    if (roomTakesSends(roomId)) {
         const QByteArray roomBytes = roomId.toUtf8();
         const QByteArray bodyBytes = body.toUtf8();
         const QString result = takeRustString(mx_rust_timeline_send_text(
@@ -3864,6 +3868,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId, const QString &
             Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                      ? result.mid(7)
                                      : result);
+            Q_EMIT textSendFailed(roomId, QString(), body);
         }
         return;
     }
@@ -3893,18 +3898,22 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
                                           const QString &body,
                                           const QStringList &mentionUserIds)
 {
-    if (refuseIfStoreMaintenance())
+    if (refuseIfStoreMaintenance()) {
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
+    }
     if (mentionUserIds.isEmpty()) {
         sendTextMessage(roomId, body);
         return;
     }
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT errorOccurred(tr("Not signed in."));
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     if (!m_rooms.contains(roomId)) {
         Q_EMIT errorOccurred(tr("Unknown room: %1").arg(roomId));
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     if (isRoomEncrypted(roomId) && !rustSupportsE2ee()) {
@@ -3912,7 +3921,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
             "Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified."));
         return;
     }
-    if (!timelineActiveFor(roomId)) {
+    if (!roomTakesSends(roomId)) {
         sendTextMessage(roomId, body);
         return;
     }
@@ -3927,6 +3936,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
+        Q_EMIT textSendFailed(roomId, QString(), body);
     }
 }
 
@@ -3934,10 +3944,13 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QString &replyToEventId,
                                     const QString &body)
 {
-    if (refuseIfStoreMaintenance())
+    if (refuseIfStoreMaintenance()) {
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
-    if (!timelineActiveFor(roomId)) {
+    }
+    if (!roomTakesSends(roomId)) {
         refuseUntilTimelineReady("sendReply");
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     const QByteArray roomBytes = roomId.toUtf8();
@@ -3950,6 +3963,7 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
+        Q_EMIT textSendFailed(roomId, QString(), body);
     }
 }
 
@@ -3958,9 +3972,11 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QString &body,
                                     const QStringList &mentionUserIds)
 {
-    if (refuseIfStoreMaintenance())
+    if (refuseIfStoreMaintenance()) {
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
-    if (mentionUserIds.isEmpty() || !timelineActiveFor(roomId)) {
+    }
+    if (mentionUserIds.isEmpty() || !roomTakesSends(roomId)) {
         sendReply(roomId, replyToEventId, body);
         return;
     }
@@ -3976,6 +3992,7 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
+        Q_EMIT textSendFailed(roomId, QString(), body);
     }
 }
 
@@ -4045,18 +4062,22 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
                                           const QStringList &mentionUserIds,
                                           const QVariantMap &bodySpec)
 {
-    if (refuseIfStoreMaintenance())
+    if (refuseIfStoreMaintenance()) {
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
+    }
     if (bodySpec.isEmpty()) {
         sendTextMessage(roomId, body, mentionUserIds);
         return;
     }
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT errorOccurred(tr("Not signed in."));
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     if (!m_rooms.contains(roomId)) {
         Q_EMIT errorOccurred(tr("Unknown room: %1").arg(roomId));
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     if (isRoomEncrypted(roomId) && !rustSupportsE2ee()) {
@@ -4064,7 +4085,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
             "Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified."));
         return;
     }
-    if (!timelineActiveFor(roomId)) {
+    if (!roomTakesSends(roomId)) {
         qCWarning(lcRust) << "no live timeline for" << roomId
                           << "— sending as plain text without the body spec";
         sendTextMessage(roomId, body);
@@ -4083,6 +4104,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
+        Q_EMIT textSendFailed(roomId, QString(), body);
     }
 }
 
@@ -4092,14 +4114,17 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QStringList &mentionUserIds,
                                     const QVariantMap &bodySpec)
 {
-    if (refuseIfStoreMaintenance())
+    if (refuseIfStoreMaintenance()) {
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
+    }
     if (bodySpec.isEmpty()) {
         sendReply(roomId, replyToEventId, body, mentionUserIds);
         return;
     }
-    if (!timelineActiveFor(roomId)) {
+    if (!roomTakesSends(roomId)) {
         refuseUntilTimelineReady("sendReply(formatted)");
+        Q_EMIT textSendFailed(roomId, QString(), body);
         return;
     }
     const QByteArray roomBytes = roomId.toUtf8();
@@ -4117,6 +4142,7 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
+        Q_EMIT textSendFailed(roomId, QString(), body);
     }
 }
 
@@ -5592,6 +5618,16 @@ void RustSdkMatrixClient::endSendPlace(quint64 place)
         mx_rust_send_place_end(m_rustHandle, place);
 }
 
+bool RustSdkMatrixClient::roomTakesSends(const QString &roomId) const
+{
+    if (timelineActiveFor(roomId))
+        return true;
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
+        return false;
+    const QByteArray room = roomId.toUtf8();
+    return mx_rust_room_takes_sends(m_rustHandle, room.constData()) != 0;
+}
+
 bool RustSdkMatrixClient::timelineActiveFor(const QString &roomId) const
 {
     if (isThreadTimelineId(roomId))
@@ -6129,11 +6165,14 @@ void RustSdkMatrixClient::sendThreadReplyTo(const QString &roomId,
                                             const QStringList &mentionUserIds,
                                             const QVariantMap &bodySpec)
 {
-    if (refuseIfStoreMaintenance())
+    if (refuseIfStoreMaintenance()) {
+        Q_EMIT textSendFailed(roomId, threadRootEventId, body);
         return;
+    }
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
         || threadRootEventId.isEmpty() || body.trimmed().isEmpty()) {
         refuseUntilTimelineReady("sendThreadReply");
+        Q_EMIT textSendFailed(roomId, threadRootEventId, body);
         return;
     }
     const QByteArray roomBytes = roomId.toUtf8();
@@ -6153,6 +6192,7 @@ void RustSdkMatrixClient::sendThreadReplyTo(const QString &roomId,
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
+        Q_EMIT textSendFailed(roomId, threadRootEventId, body);
     }
 }
 
@@ -9357,6 +9397,11 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             return;
         }
         Q_EMIT errorOccurred(tr("The thread reply could not be sent."));
+        if (event.contains(QStringLiteral("body")))
+            Q_EMIT textSendFailed(
+                event.value(QStringLiteral("room_id")).toString(),
+                event.value(QStringLiteral("thread_root_id")).toString(),
+                event.value(QStringLiteral("body")).toString());
         return;
     }
     if (type == QLatin1String("timeline_retry_decryption")) {
@@ -9452,6 +9497,13 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         }
         if (category.startsWith(QLatin1String("poll_"))) {
             Q_EMIT errorOccurred(tr("The poll action could not be completed."));
+            return;
+        }
+        if (event.contains(QStringLiteral("body"))) {
+            Q_EMIT errorOccurred(tr("The message could not be sent."));
+            Q_EMIT textSendFailed(
+                event.value(QStringLiteral("room_id")).toString(), QString(),
+                event.value(QStringLiteral("body")).toString());
             return;
         }
         Q_EMIT errorOccurred(tr("Message could not be sent. You can retry "
@@ -15237,12 +15289,9 @@ quint64 RustSdkMatrixClient::sendAttachment(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "attachment send requires the open room timeline";
-        return 0;
-    }
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
     const QByteArray path = localPath.toUtf8();
@@ -15277,12 +15326,9 @@ quint64 RustSdkMatrixClient::sendImageWithThumbnail(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "image send requires the open room timeline";
-        return 0;
-    }
     const bool hasThumb = !thumbnail.isEmpty() && thumbnailWidth > 0
         && thumbnailHeight > 0;
     const quint64 opId = nextOpId();
@@ -15364,12 +15410,9 @@ quint64 RustSdkMatrixClient::sendVideo(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "video send requires the open room timeline";
-        return 0;
-    }
     const bool hasPoster = !thumbnail.isEmpty() && thumbnailWidth > 0
         && thumbnailHeight > 0;
     const quint64 opId = nextOpId();
@@ -15594,13 +15637,9 @@ quint64 RustSdkMatrixClient::sendVoiceMessage(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
         || mime.isEmpty() || durationMs <= 0)
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "voice send requires the open room timeline";
-        return 0;
-    }
     QByteArray amplitudes;
     amplitudes.reserve(waveform.size());
     for (int value : waveform)
@@ -15667,12 +15706,9 @@ quint64 RustSdkMatrixClient::sendAttachmentBytes(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || bytes.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
+        || mime.isEmpty())
         return 0;
-    if (!timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "attachment send requires the open room timeline";
-        return 0;
-    }
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
     const QByteArray name = filename.toUtf8();
@@ -15702,7 +15738,8 @@ quint64 RustSdkMatrixClient::sendAttachmentBytesToRoom(const QString &roomId,
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || bytes.isEmpty() || mime.isEmpty())
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
+        || mime.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
@@ -15805,13 +15842,9 @@ quint64 RustSdkMatrixClient::sendCaptionedAttachmentBytes(
 {
     if (refuseIfStoreMaintenance())
         return 0;
-    if (!m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || bytes.isEmpty()
         || mime.isEmpty())
         return 0;
-    if (threadRootId.isEmpty() && !timelineActiveFor(roomId)) {
-        qCWarning(lcRust) << "attachment send requires the open room timeline";
-        return 0;
-    }
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
     const QByteArray root = threadRootId.toUtf8();

@@ -528,6 +528,7 @@ private Q_SLOTS:
     void residualAsyncIdentitiesAreDeclared();
     void theResidualGateRejectsAnUnexplainedAsyncRow();
     void sdkSendsKeepOneSdkQueueOwner();
+    void mediaSendsNeedNoOpenView();
     void backgroundConfigurationDoesNotInventResultEvents();
 };
 
@@ -970,6 +971,43 @@ void FfiWrapperContractTest::theResidualGateRejectsAnUnexplainedAsyncRow()
                                            QStringLiteral("auth"), QStringLiteral("none"),
                                            QStringLiteral("lifecycle")}};
     QVERIFY(residualIssues(auth, lifecycleRow).isEmpty());
+}
+
+// A message is prepared after Send is pressed, and its room may be closed by
+// then. Only the backend knows whether the room can still take it.
+void FfiWrapperContractTest::mediaSendsNeedNoOpenView()
+{
+    const QString source = readSource(QStringLiteral("src/matrix/RustSdkMatrixClient.cpp"));
+    QVERIFY2(!source.isEmpty(), "the Rust wrapper source is unreadable");
+    const QString code = codeOnly(source);
+    QSet<QString> wanted{
+        QStringLiteral("sendAttachment"),         QStringLiteral("sendImageWithThumbnail"),
+        QStringLiteral("sendVideo"),              QStringLiteral("sendVoiceMessage"),
+        QStringLiteral("sendAttachmentBytes"),    QStringLiteral("sendCaptionedAttachmentBytes"),
+        QStringLiteral("sendAttachmentBytesToRoom"), QStringLiteral("mediaUpload"),
+        QStringLiteral("sendThreadAttachment"),   QStringLiteral("sendThreadAttachmentBytes"),
+        QStringLiteral("sendThreadVideo"),        QStringLiteral("sendThreadVoiceMessage"),
+        QStringLiteral("sendThreadImageWithThumbnail")};
+    QStringList issues;
+    for (const MethodRange &range : wrapperRanges(code)) {
+        if (range.name == QLatin1String("sendTextMessage")
+            || range.name == QLatin1String("sendReply")) {
+            const QString text = code.mid(range.start, range.end - range.start);
+            if (text.contains(QLatin1String("imelineActiveFor(")))
+                issues.append(QStringLiteral("%1 ignores a closed room").arg(range.name));
+            if (!text.contains(QLatin1String("textSendFailed(")))
+                issues.append(QStringLiteral("%1 loses a refused text").arg(range.name));
+        }
+        if (!wanted.remove(range.name))
+            continue;
+        const QString body = code.mid(range.start, range.end - range.start);
+        if (body.contains(QLatin1String("imelineActiveFor(")))
+            issues.append(QStringLiteral("%1 refuses a closed view").arg(range.name));
+        if (!body.contains(QLatin1String("m_loggedIn")))
+            issues.append(QStringLiteral("%1 does not require a session").arg(range.name));
+    }
+    QVERIFY2(wanted.isEmpty(), "a media send wrapper is gone");
+    QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
 }
 
 void FfiWrapperContractTest::sdkSendsKeepOneSdkQueueOwner()

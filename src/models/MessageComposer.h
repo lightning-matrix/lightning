@@ -90,7 +90,7 @@ public:
     void setClient(MatrixClient *client);
     // Injected by AppController. Without a store the composer wipes text on a
     // room switch.
-    void setDraftStore(class DraftStore *store) { m_drafts = store; }
+    void setDraftStore(class DraftStore *store);
 
     QString text() const { return m_text; }
     void setText(const QString &t);
@@ -276,9 +276,12 @@ public:
                                       const QVariantList &waveform);
 
     // Send was pressed on a recording that is still being finalized: the voice
-    // message goes out in this place. releaseVoicePlace gives it up.
+    // message goes out in this place and to this target, whatever is open by
+    // then. releaseVoicePlace gives it up, as the end of the session does.
     Q_INVOKABLE void reserveVoicePlace();
     Q_INVOKABLE void releaseVoicePlace();
+    Q_INVOKABLE bool voicePlaceReserved() const
+    { return !m_reservedVoice.roomId.isEmpty(); }
 
     AttachmentQueueModel *attachments() const { return m_attachments; }
     VimKeymap *vim() const { return m_vim; }
@@ -423,8 +426,13 @@ private:
     void deliverPastes();
     void deliverPaste(const PendingPastes::Paste &paste);
     void discardPendingPastes();
-    // The place of a recording that is still being finalized.
-    quint64 m_voicePlace = 0;
+    struct VoiceTarget {
+        QString roomId;
+        QString threadRootId;
+        QString replyToEventId;
+        quint64 sendPlace = 0;
+    };
+    VoiceTarget m_reservedVoice;
     QString m_replyingToEventId;
     QString m_replyingToSender;
     QString m_replyingToPreview;
@@ -484,6 +492,7 @@ private:
     void returnHeldSendToDraft();
     void clearHeldSend();
     class DraftStore *m_drafts = nullptr;
+    QList<QMetaObject::Connection> m_draftConnections;
     QTimer m_draftDebounce;
     struct HeldSend {
         bool valid = false;
