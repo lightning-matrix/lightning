@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,13 @@ def check(condition: bool, message: str) -> None:
     else:
         print(f"  FAIL: {message}", file=sys.stderr)
         failures.append(message)
+
+
+def bare_mentions(notes: str) -> list[str]:
+    """Return the @names GitHub would link to an account, ignoring code."""
+    text = re.sub(r"^(`{3,}|~{3,}).*?^\1", "", notes, flags=re.M | re.S)
+    text = re.sub(r"(`+)(?!`).+?(?<!`)\1(?!`)", "code", text, flags=re.S)
+    return re.findall(r"(?<![\w/.@])@[A-Za-z0-9][A-Za-z0-9-]*", text)
 
 
 def append_footer(notes: str, tag: str = "v0.6.7", signed: bool = False) -> str:
@@ -103,6 +111,18 @@ def main() -> int:
     check("Authenticode-signed" in signed_body, "the signed wording is used")
     check("Code signing policy" in signed_body,
           "the policy term is present either way")
+
+    print("release notes do not tag GitHub accounts")
+    check(bare_mentions("an allowed @room mention") == ["@room"],
+          "a bare @room is detected")
+    check(not bare_mentions("`@room`, a@b.example, the @ badge\n```\n@room\n```\n"),
+          "code, email addresses and a lone @ are accepted")
+    notes_files = sorted((ROOT.parent / "docs/releases").glob("v*.md"))
+    check(bool(notes_files), "release notes were found")
+    for path in notes_files:
+        found = bare_mentions(path.read_text(encoding="utf-8"))
+        if found:
+            check(False, f"{path.name}: put {', '.join(found)} in backticks")
 
     if failures:
         print(f"\n{len(failures)} check(s) failed", file=sys.stderr)
