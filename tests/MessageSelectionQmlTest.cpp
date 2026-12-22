@@ -3438,6 +3438,64 @@ Item {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
+    void ctrlCInCodeBlockCopiesOnlyTheSelectedPart()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        const QString code = QStringLiteral("line one\nline two\nline three");
+        TimelineEvent msg;
+        msg.eventId = QStringLiteral("$code-partial-copy:lightning.example");
+        msg.sender = QStringLiteral("@peer:example.org");
+        msg.timestamp = QDateTime::currentDateTimeUtc().addSecs(-1);
+        msg.body = QStringLiteral("```txt\n") + code + QStringLiteral("\n```");
+        msg.formattedBody = QStringLiteral("<pre><code>") + code
+                            + QStringLiteral("</code></pre>");
+        mock->resetTimelineForTest(room, {msg}, 0);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *codeText = nullptr;
+        QQuickItem *copyBtn = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            codeText = item("codeBlockText");
+            copyBtn = item("codeBlockCopyButton");
+            return codeText && codeText->isVisible() && codeText->height() > 4
+                && copyBtn && copyBtn->isVisible();
+        })(), 5000);
+
+        codeText->forceActiveFocus();
+        QTRY_VERIFY(codeText->hasActiveFocus());
+
+        const int start = code.indexOf(QStringLiteral("one"));
+        const int end = code.indexOf(QStringLiteral("\nline three"));
+        QVERIFY(start > 0 && end > start);
+        QVERIFY(QMetaObject::invokeMethod(codeText, "select",
+                                          Q_ARG(int, start), Q_ARG(int, end)));
+        QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(),
+                     QStringLiteral("one\nline two"));
+        QVERIFY(!QGuiApplication::clipboard()->text().contains(QChar(0x2029)));
+
+        // Copy button still copies the entire block even while a slice is selected.
+        QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
+        QTest::mouseClick(m_window, Qt::LeftButton, {},
+                          scenePoint(copyBtn, copyBtn->width() / 2,
+                                     copyBtn->height() / 2));
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), code);
+
+        // Ctrl+C with nothing selected copies the entire block.
+        codeText->forceActiveFocus();
+        QTRY_VERIFY(codeText->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(codeText, "deselect"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), code);
+    }
+
     void escapeClearsAFocusedTextSelectionAndReturnsToTheComposer()
     {
         openJoinedRoom();
