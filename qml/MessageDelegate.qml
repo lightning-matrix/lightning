@@ -209,13 +209,90 @@ Item {
         }
         return null
     }
+    function isDragInteractiveItem(child) {
+        var name = child.objectName
+        if (name === "messageActionBarLoader"
+                || name === "imageGridTileActions"
+                || name === "messageSelectionCheck"
+                || name === "reactionChip"
+                || name === "reactionAddChip"
+                || name === "messageRepliesChip"
+                || name === "previewRestoreInline"
+                || name === "gifHoverStarButton"
+                || name === "collapsedEmbedRow"
+                || name === "spoilerCover"
+                || name === "mediaHiddenPlaceholder"
+                || name === "stickerError"
+                || name === "replyNavigationTarget"
+                || name === "audioCoverButton"
+                || name === "coverArtButton"
+                || name === "stateActivitySummary"
+                || name === "readReceiptRow")
+            return true
+        if (name === "messageStatusText"
+                && model.edited === true && root.rowActionsEnabled)
+            return true
+        if ((name === "videoMedia" || name === "linkMediaCard")
+                && child.playerActive === true)
+            return true
+        if (typeof child.toggle === "function"
+                && child.checkable !== undefined)
+            return true
+        if (typeof child.moved === "function"
+                && child.visualPosition !== undefined)
+            return true
+        if (typeof child.decrease === "function"
+                && child.interactive === true
+                && child.size !== undefined)
+            return true
+        if (child.echoMode !== undefined)
+            return true
+        if (child.selectByMouse !== undefined && child.readOnly === false)
+            return true
+        if (child.acceptedButtons !== undefined
+                && child.containsMouse !== undefined
+                && child.preventStealing !== undefined
+                && (child.acceptedButtons & Qt.LeftButton) !== 0) {
+            var parentName = child.parent ? child.parent.objectName : ""
+            if (name === "imageGridTileMouse"
+                    || parentName === "imageMedia"
+                    || parentName === "messageGalleryTile")
+                return false
+            return true
+        }
+        return false
+    }
+    function dragInteractiveAt(scenePoint) {
+        function walk(item) {
+            for (var i = 0; i < item.children.length; ++i) {
+                var child = item.children[i]
+                if (!child.visible || !child.enabled || child.opacity <= 0)
+                    continue
+                if (isDragInteractiveItem(child)) {
+                    if (child.contains(child.mapFromItem(null, scenePoint.x,
+                                                         scenePoint.y)))
+                        return true
+                }
+                if (!child.clip
+                        || child.contains(child.mapFromItem(null, scenePoint.x,
+                                                            scenePoint.y))) {
+                    if (walk(child))
+                        return true
+                }
+            }
+            return false
+        }
+        return walk(root)
+    }
     function dragMediaAt(scenePoint) {
         function walk(item) {
             for (var i = 0; i < item.children.length; ++i) {
                 var child = item.children[i]
-                if (!child.visible)
+                if (!child.visible || !child.enabled)
                     continue
                 var name = child.objectName
+                if (name === "videoMedia" && child.playerActive === true)
+                    continue
                 if (name === "imageMedia" || name === "stickerMedia"
                         || name === "videoMedia" || name === "imageGrid"
                         || name === "messageGallery") {
@@ -245,8 +322,7 @@ Item {
                 continue
             distance = dy
             var pos = p.y < 0 ? 0 : p.y >= item.height ? item.length
-                    : p.x <= 0 ? 0 : p.x >= item.width ? item.length
-                    : item.positionAt(p.x, p.y)
+                    : item.positionAt(Math.max(0, Math.min(item.width, p.x)), p.y)
             nearest = { item: item, pos: pos }
         }
         return nearest
@@ -1277,6 +1353,10 @@ Item {
             root.timelineView.closeTransientRowSurfaces()
         menuEventId = eventId
         menuSelection = root.dragSelectedText()
+        if (menuSelection === "" && root.inDragSelection
+                && root.timelineView && root.timelineView.dragSelection)
+            menuSelection = root.timelineView.dragSelection.text(
+                app.settings.clockTimeFormat)
         var p = alreadyInOverlaySpace
                 ? Qt.point(x, y)
                 : root.mapToItem(Overlay.overlay,
@@ -1535,7 +1615,8 @@ Item {
     }
     function isBodyTextItem(item) {
         return !!item && (item.objectName === "messageBody"
-                          || item.objectName === "messageSegmentText")
+                          || item.objectName === "messageSegmentText"
+                          || item.objectName === "codeBlockText")
     }
     // A read-only TextEdit with selectByKeyboard consumes Ctrl+Home/End as
     // document moves; the timeline bindings own them.
@@ -1559,6 +1640,13 @@ Item {
             return false
         focused.deselect()
         return true
+    }
+    Keys.onShortcutOverride: (event) => {
+        if (event.key === Qt.Key_Escape) {
+            const focused = root.Window.activeFocusItem
+            if (root.isBodyTextItem(focused) && focused.selectedText !== "")
+                event.accepted = true
+        }
     }
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Escape && root.clearFocusedTextSelection()) {
@@ -7424,10 +7512,29 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: gridTile.hiddenNow ? Qt.ArrowCursor
                                                         : Qt.PointingHandCursor
+                        property point pressPos
+                        property bool dragged: false
+                        onPressed: (mouse) => {
+                            pressPos = Qt.point(mouse.x, mouse.y)
+                            dragged = false
+                        }
+                        onPositionChanged: (mouse) => {
+                            if (dragged)
+                                return
+                            var dx = mouse.x - pressPos.x
+                            var dy = mouse.y - pressPos.y
+                            var t = Qt.styleHints.startDragDistance
+                            if (dx * dx + dy * dy >= t * t)
+                                dragged = true
+                        }
                         onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton)
+                            if (mouse.button === Qt.RightButton) {
                                 gridTile.openMenu(mouse.x, mouse.y)
-                            else if (!gridTile.hiddenNow)
+                                return
+                            }
+                            if (dragged)
+                                return
+                            if (!gridTile.hiddenNow)
                                 gridTile.activate()
                         }
                     }
@@ -7643,7 +7750,24 @@ Item {
                                 enabled: !root.mediaHidden && root.rowActionsEnabled
                                 visible: enabled
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
+                                property point pressPos
+                                property bool dragged: false
+                                onPressed: (mouse) => {
+                                    pressPos = Qt.point(mouse.x, mouse.y)
+                                    dragged = false
+                                }
+                                onPositionChanged: (mouse) => {
+                                    if (dragged)
+                                        return
+                                    var dx = mouse.x - pressPos.x
+                                    var dy = mouse.y - pressPos.y
+                                    var t = Qt.styleHints.startDragDistance
+                                    if (dx * dx + dy * dy >= t * t)
+                                        dragged = true
+                                }
+                                onClicked: (mouse) => {
+                                    if (dragged)
+                                        return
                                     if (galleryTile.failed) {
                                         app.mediaBridge.retry(galleryTile.fetchKind
                                                               + ":" + galleryTile.key)
@@ -8065,7 +8189,26 @@ Item {
                 enabled: !root.mediaHidden && root.rowActionsEnabled
                 visible: enabled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: imageBox.activate()
+                property point pressPos
+                property bool dragged: false
+                onPressed: (mouse) => {
+                    pressPos = Qt.point(mouse.x, mouse.y)
+                    dragged = false
+                }
+                onPositionChanged: (mouse) => {
+                    if (dragged)
+                        return
+                    var dx = mouse.x - pressPos.x
+                    var dy = mouse.y - pressPos.y
+                    var t = Qt.styleHints.startDragDistance
+                    if (dx * dx + dy * dy >= t * t)
+                        dragged = true
+                }
+                onClicked: (mouse) => {
+                    if (dragged)
+                        return
+                    imageBox.activate()
+                }
             }
 
             function activate() {
