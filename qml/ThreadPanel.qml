@@ -1930,11 +1930,71 @@ Rectangle {
                 }
                 property Item dragSelection: threadDragSelection
                 interactive: !threadDragSelection.holdsView
-                function dragRowAt(scenePoint) {
+                function dragRowAt(scenePoint, towardDown) {
+                    if (count <= 0)
+                        return null
                     var p = contentItem.mapFromItem(null, scenePoint.x, scenePoint.y)
                     var row = indexAt(width / 2, p.y)
                     var item = row >= 0 ? itemAtIndex(row) : null
-                    return item ? { item: item, row: row } : null
+                    if (item && item.visible && item.height > 0) {
+                        if (towardDown === false && item.messageTopSpacing > 0) {
+                            var localY = item.mapFromItem(null, scenePoint.x,
+                                                          scenePoint.y).y
+                            if (localY >= 0 && localY < item.messageTopSpacing) {
+                                for (var prev = row - 1; prev >= 0; --prev) {
+                                    var prevItem = itemAtIndex(prev)
+                                    if (!prevItem)
+                                        break
+                                    if (prevItem.visible && prevItem.height > 0)
+                                        return { item: prevItem, row: prev }
+                                }
+                            }
+                        }
+                        return { item: item, row: row }
+                    }
+                    var above = null
+                    var below = null
+                    var children = contentItem.children
+                    for (var i = 0; i < children.length; ++i) {
+                        var child = children[i]
+                        if (!child || !child.visible || child.height <= 0
+                                || typeof child.applyDragSelection !== "function")
+                            continue
+                        if (p.y >= child.y && p.y < child.y + child.height) {
+                            var directRow = indexAt(child.x + child.width / 2,
+                                                    child.y + child.height / 2)
+                            if (directRow >= 0)
+                                return { item: child, row: directRow }
+                        }
+                        if (child.y + child.height <= p.y) {
+                            if (!above
+                                    || child.y + child.height
+                                       > above.y + above.height)
+                                above = child
+                        } else if (child.y >= p.y) {
+                            if (!below || child.y < below.y)
+                                below = child
+                        }
+                    }
+                    var chosen = null
+                    if (above && below) {
+                        if (towardDown === true)
+                            chosen = below
+                        else if (towardDown === false)
+                            chosen = above
+                        else
+                            chosen = (below.y - p.y)
+                                     < (p.y - (above.y + above.height))
+                                     ? below : above
+                    } else {
+                        chosen = below || above
+                    }
+                    if (!chosen)
+                        return null
+                    var chosenRow = indexAt(chosen.x + chosen.width / 2,
+                                            chosen.y + chosen.height / 2)
+                    return chosenRow >= 0
+                           ? { item: chosen, row: chosenRow } : null
                 }
                 function dragScrollBy(dy) {
                     var lo = originY - topMargin

@@ -3118,6 +3118,178 @@ Item {
         QCOMPARE(idsValue.toStringList().size(), 1);
     }
 
+    void dragFromEmptySpacePastFirstOrLastRowClampsToAdjacentRow()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        const QDateTime base = QDateTime::currentDateTimeUtc().addSecs(-10);
+
+        TimelineEvent first;
+        first.eventId = QStringLiteral("$clamp-1:lightning.example");
+        first.sender = QStringLiteral("@alice:example.org");
+        first.timestamp = base;
+        first.body = QStringLiteral("First message in short room");
+
+        TimelineEvent second;
+        second.eventId = QStringLiteral("$clamp-2:lightning.example");
+        second.sender = QStringLiteral("@bob:example.org");
+        second.timestamp = base.addSecs(60);
+        second.body = QStringLiteral("Second message in short room");
+
+        mock->resetTimelineForTest(room, {first, second}, 0);
+        auto *view = item("timelineListView");
+        auto *selection = item("timelineDragSelection");
+        auto *editor = item("composerInput");
+        QVERIFY(view && selection && editor);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QList<QQuickItem *> bodies;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            bodies = bodiesOnScreen();
+            return bodies.size() == 2;
+        })(), 5000);
+
+        QQuickItem *topBody = bodies.first();
+        QQuickItem *bottomBody = bodies.last();
+        QQuickItem *topDelegate = topBody->parentItem();
+        while (topDelegate
+               && topDelegate->objectName() != QLatin1String("messageDelegateRoot"))
+            topDelegate = topDelegate->parentItem();
+        QVERIFY(topDelegate);
+
+        const QRectF viewRect = view->mapRectToScene(
+            QRectF(0, 0, view->width(), view->height()));
+        const qreal topRowY = topDelegate->mapToScene(QPointF(0, 0)).y();
+        QVERIFY2(topRowY - viewRect.top() > 30,
+                 "expected empty space above the two messages");
+
+        const QPoint aboveFirst(
+            qRound(topBody->mapToScene(QPointF(20, 0)).x()),
+            qRound(std::max(viewRect.top() + 8.0, topRowY - 24.0)));
+        const qreal endX = qMin(48.0, topBody->width() * 0.6);
+        const int expectedEnd = posAt(topBody, QPointF(endX, 4));
+        QVERIFY(expectedEnd > 0);
+        const QPoint intoFirst = scenePoint(topBody, endX, 4);
+
+        QTest::mousePress(m_window, Qt::LeftButton, {}, aboveFirst);
+        QTest::mouseMove(m_window, intoFirst);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, intoFirst);
+        QCOMPARE(topBody->property("selectionStart").toInt(), 0);
+        QCOMPARE(topBody->property("selectionEnd").toInt(), expectedEnd);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+
+        // Plain click in empty space above still focuses the composer.
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, aboveFirst);
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QVERIFY(!selection->property("active").toBool());
+
+        // Dragging from the second message upward past the first clamps to it.
+        const QPoint startInSecond = scenePoint(bottomBody, 24,
+                                                bottomBody->height() / 2);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, startInSecond);
+        QTest::mouseMove(m_window, scenePoint(topBody, 24, topBody->height() / 2));
+        QTest::mouseMove(m_window, aboveFirst);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, aboveFirst);
+        QCOMPARE(topBody->property("selectionStart").toInt(), 0);
+        QCOMPARE(topBody->property("selectionEnd").toInt(),
+                 topBody->property("length").toInt());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+
+        // Starting in the vertical gap between two messages anchors to the
+        // row in the drag direction.
+        QQuickItem *bottomDelegate = bottomBody->parentItem();
+        while (bottomDelegate
+               && bottomDelegate->objectName() != QLatin1String("messageDelegateRoot"))
+            bottomDelegate = bottomDelegate->parentItem();
+        QVERIFY(bottomDelegate);
+        const qreal gapHeight = bottomDelegate->property("messageTopSpacing").toReal();
+        QVERIFY(gapHeight >= 4.0);
+        const QPoint inGap(
+            qRound(topBody->mapToScene(QPointF(20, 0)).x()),
+            qRound(bottomDelegate->mapToScene(QPointF(0, gapHeight / 2.0)).y()));
+        const QPoint upIntoTop = scenePoint(topBody, 12, topBody->height() / 2);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, inGap);
+        QTest::mouseMove(m_window, upIntoTop);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, upIntoTop);
+        QVERIFY(!topBody->property("selectedText").toString().isEmpty());
+        QVERIFY(bottomBody->property("selectedText").toString().isEmpty());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
+    void dragPastLastReplyInThreadClampsToAdjacentRow()
+    {
+        const QString room = QStringLiteral("!dev:lightning.example");
+        m_controller->openRoom(room);
+        QTRY_COMPARE(m_controller->currentRoomId(), room);
+        QTRY_VERIFY(m_controller->timeline()->realEventCount() > 2);
+        QString root;
+        for (const TimelineEvent &e : m_controller->timeline()->events()) {
+            if (e.isThreadRoot) {
+                root = e.eventId;
+                break;
+            }
+        }
+        QVERIFY(!root.isEmpty());
+        m_controller->thread()->openThread(room, root);
+        auto *model = m_controller->thread()->model();
+        QTRY_VERIFY(model->rowCount() > 2);
+        QTest::qWait(300);
+        auto *list = item("threadReplyList");
+        auto *selection = item("threadDragSelection");
+        QVERIFY(list && selection);
+        QVERIFY(list->setProperty("currentIndex", model->rowCount() - 1));
+
+        QList<QQuickItem *> bodies;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            bodies = threadBodiesOnScreen(list);
+            return bodies.size() >= 2;
+        })(), 5000);
+
+        QQuickItem *firstBody = bodies.first();
+        QQuickItem *lastBody = bodies.last();
+        const QRectF listRect = list->mapRectToScene(
+            QRectF(0, 0, list->width(), list->height()));
+        QVariant pastTop, pastBottom;
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "dragRowAt", Q_RETURN_ARG(QVariant, pastTop),
+            Q_ARG(QVariant, QVariant::fromValue(QPointF(listRect.center().x(),
+                                                        listRect.top() - 20.0))),
+            Q_ARG(QVariant, QVariant(false))));
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "dragRowAt", Q_RETURN_ARG(QVariant, pastBottom),
+            Q_ARG(QVariant, QVariant::fromValue(QPointF(listRect.center().x(),
+                                                        listRect.bottom() + 20.0))),
+            Q_ARG(QVariant, QVariant(true))));
+        auto rowFromHit = [](QVariant v) {
+            if (v.userType() == qMetaTypeId<QJSValue>())
+                v = v.value<QJSValue>().toVariant();
+            const QVariantMap map = v.toMap();
+            return map.contains(QStringLiteral("row"))
+                       ? map.value(QStringLiteral("row")).toInt() : -1;
+        };
+        QVERIFY2(rowFromHit(pastTop) >= 0,
+                 "thread dragRowAt did not clamp above the first reply");
+        QVERIFY2(rowFromHit(pastBottom) >= 0,
+                 "thread dragRowAt did not clamp below the last reply");
+
+        const QPoint belowLast(
+            qRound(lastBody->mapToScene(QPointF(20, 0)).x()),
+            qRound(listRect.bottom() - 2.0));
+
+        const QPoint startInFirst = scenePoint(firstBody, 12, 4);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, startInFirst);
+        QTest::mouseMove(m_window, scenePoint(lastBody, 12, 4));
+        QTest::mouseMove(m_window, belowLast);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, belowLast);
+        QVERIFY(selection->property("active").toBool());
+        QCOMPARE(lastBody->property("selectionStart").toInt(), 0);
+        QCOMPARE(lastBody->property("selectionEnd").toInt(),
+                 lastBody->property("length").toInt());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
     void escapeClearsAFocusedTextSelectionAndReturnsToTheComposer()
     {
         openJoinedRoom();

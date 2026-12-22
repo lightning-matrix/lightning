@@ -142,7 +142,7 @@ Item {
         if (!hit.item || !hit.item.nearestDragText)
             return
         var localPress = hit.item.mapFromItem(null, sp.x, sp.y)
-        if (localPress.y < 0 || localPress.y >= hit.item.height)
+        if (touch && (localPress.y < 0 || localPress.y >= hit.item.height))
             return
         pendingStable = model.stableIdAt(hit.row)
         pressPoint = sp
@@ -177,8 +177,12 @@ Item {
         pendingBlank = false
         if (!visible || !enabled || !stable)
             return
-        var hit = rowAt ? rowAt(pressPoint) : null
-        if (!hit || model.stableIdAt(hit.row) !== stable)
+        var towardDown = sp.y >= pressPoint.y
+        var hit = rowAt ? rowAt(pressPoint, towardDown) : null
+        if (!hit)
+            return
+        stable = model.stableIdAt(hit.row)
+        if (!stable)
             return
         var nearest = hit.item && hit.item.nearestDragText
                     ? hit.item.nearestDragText(pressPoint) : null
@@ -264,19 +268,20 @@ Item {
 
     function refresh() {
         var origin = model.rowForStableId(originStable)
-        var hit = rowAt(lastPoint)
         if (origin < 0) {
             clear()
             originStable = ""
             return
         }
-        if (!hit)
-            return
         var originItem = itemForRow(origin)
         var originRect = originText ? originText.positionToRectangle(originPos) : null
         var originScene = originRect
             ? originText.mapToItem(null, originRect.x, originRect.y + originRect.height / 2)
             : null
+        var refPoint = originScene || pressPoint
+        var hit = rowAt(lastPoint, lastPoint.y >= refPoint.y)
+        if (!hit)
+            return
         if (hit.row === origin) {
             var target = null
             var targetPos = 0
