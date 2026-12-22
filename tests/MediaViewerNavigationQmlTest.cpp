@@ -284,7 +284,7 @@ private Q_SLOTS:
         mock->setSupportsMediaBridgeForTest(true);
         const auto restore = qScopeGuard([mock] { mock->setSupportsMediaBridgeForTest(false); });
         const QString mxc = QStringLiteral("mxc://mock.local/eightk");
-        mock->setAvatarBytesForTest(mxc, pngfixture::blackRgb(7680, 4320),
+        mock->setAvatarBytesForTest(mxc, pngfixture::blackRgb(10240, 7680),
                                     QStringLiteral("image/png"));
         QVariantMap entry = historyEntry(QString());
         entry.insert(QStringLiteral("mxc"), mxc);
