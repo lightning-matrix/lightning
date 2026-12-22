@@ -7445,6 +7445,20 @@ Item {
                         }
                     }
 
+                    // Several large pictures can push each other's bytes out of the
+                    // bridge before they are decoded; fetch them again, a few times.
+                    property int reloads: 0
+                    onKeyChanged: reloads = 0
+                    function reloadEvictedBytes() {
+                        if (!usesBridge || !wanted || reloads >= 5
+                                || tileImage.status !== Image.Error
+                                || app.mediaBridge.cachedSource(
+                                       fetchKind + ":" + key).length > 0)
+                            return
+                        ++reloads
+                        resolveTick++
+                    }
+
                     function activate() {
                         if (!root.rowActionsEnabled || gridTile.hiddenNow)
                             return
@@ -7496,6 +7510,8 @@ Item {
                             return Math.min(1280, Math.round(imageGrid.tile * 2 * wide))
                         }
                         source: root.mediaPixmapRetained ? gridTile.source : ""
+                        onStatusChanged: if (status === Image.Error)
+                                             Qt.callLater(gridTile.reloadEvictedBytes)
                     }
                     Icon {
                         anchors.centerIn: parent
