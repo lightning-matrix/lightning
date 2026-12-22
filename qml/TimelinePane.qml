@@ -6383,6 +6383,7 @@ Rectangle {
                     return timeline.itemAtViewRow(timeline.viewRowForSourceRow(row))
                 }
                 scrollBy: timeline.dragScrollBy
+                scrollBar: timelineScrollBar
                 // A click on message text focuses that read-only TextEdit,
                 // which would swallow typing; hand it back to the view.
                 onReleased: (modifiers) => {

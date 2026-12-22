@@ -2396,6 +2396,7 @@ Rectangle {
                 rowAt: replyList.dragRowAt
                 itemForRow: function(row) { return replyList.itemAtIndex(row) }
                 scrollBy: replyList.dragScrollBy
+                scrollBar: replyList.ScrollBar.vertical
             }
 
             AbstractButton {
