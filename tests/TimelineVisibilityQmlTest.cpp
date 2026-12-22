@@ -135,6 +135,7 @@ class TimelineVisibilityQmlTest : public QObject
         component.setData(R"QML(
 import QtQuick
 QtObject {
+    property var receiptPositions: ({})
     property bool roomEncrypted: false
     property bool isDirectRoom: false
     property real contentY: 0
@@ -850,6 +851,62 @@ private Q_SLOTS:
         auto *quote = find(d, "replyQuoteBody");
         QVERIFY(quote);
         QCOMPARE(quote->property("text").toString(), QStringLiteral("Image"));
+    }
+
+    static QQuickItem *visualChild(QQuickItem *from, QLatin1String name)
+    {
+        if (from->objectName() == name)
+            return from;
+        for (QQuickItem *child : from->childItems()) {
+            if (QQuickItem *found = visualChild(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+
+    // Two rows share one view: the second takes over the first one's reader.
+    qreal glideOfAMovedReceipt(AppController &app, bool reduced)
+    {
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("readReceipts"), receipts(1));
+        f.insert(QStringLiteral("readReceiptsTotal"), 1);
+        Delegate older;
+        if (!build(app, f, older))
+            return 1;
+        QObject *theme = older.engine->singletonInstance<QObject *>("MatrixClient",
+                                                                    "AppTheme");
+        theme->setProperty("reducedMotion", reduced);
+        QSignalSpy created(older.engine.get(), &QQmlApplicationEngine::objectCreated);
+        older.engine->loadFromModule(QStringLiteral("MatrixClient"),
+                                     QStringLiteral("MessageDelegate"));
+        if (created.isEmpty() && !created.wait(kSignalTimeoutMs))
+            return 1;
+        auto *second = qobject_cast<QQuickItem *>(created.at(0).at(0).value<QObject *>());
+        second->setY(300);
+        second->setWidth(kRowWidth);
+        second->setProperty("timelineView", QVariant::fromValue(older.view));
+        second->setParentItem(older.window->contentItem());
+        QObject *chip = visualChild(second, QLatin1String("readReceiptChip"));
+        if (!chip || !chip->property("glideY").isValid())
+            return 1;
+        qreal lowest = 0;
+        for (int i = 0; i < 20; ++i) {
+            QTest::qWait(10);
+            lowest = qMin(lowest, chip->property("glideY").toReal());
+        }
+        QTest::qWait(400);
+        const qreal rest = chip->property("glideY").toReal();
+        theme->setProperty("reducedMotion", false);
+        return qFuzzyIsNull(rest) ? lowest : 1;
+    }
+
+    void aMovedReadReceiptGlidesDown()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        const qreal moved = glideOfAMovedReceipt(app, false);
+        QVERIFY2(moved < 0, qPrintable(QString::number(moved)));
+        QCOMPARE(glideOfAMovedReceipt(app, true), 0.0);
     }
 
     void anIgnoredCallRowIsHidden()

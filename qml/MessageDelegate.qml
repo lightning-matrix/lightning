@@ -4431,6 +4431,93 @@ Item {
         }
     }
 
+    // A read marker (avatar or sent tick) glides from where it was last drawn.
+    // The view keeps one entry per marker in receiptPositions.
+    function trackReceiptMarker(marker, markerId) {
+        receiptMoveComponent.createObject(marker, { marker: marker,
+                                                        markerId: markerId })
+    }
+    function placeReceiptMarker(move) {
+        var marker = move.marker
+        var view = root.timelineView
+        var places = view ? view.receiptPositions : undefined
+        if (!marker || !places) {
+            move.destroy()
+            return
+        }
+        var animating = false
+        var room = root.timelineModel && root.timelineModel.roomId
+                   ? String(root.timelineModel.roomId) : ""
+        var here = marker.mapToItem(null, 0, 0)
+        var last = places[move.markerId]
+        var moved = !!last && last.room === room && !!last.row
+                    && last.row !== root
+        if (!AppTheme.reducedMotion && !root.scrollHoldsParts
+                && root.rowOnScreen) {
+            var from = moved && last.row.eventIdForActions() === last.eventId
+                       ? last.row.mapToItem(null, last.x,
+                                            last.row.height - last.up) : null
+            var tick = places["*"]
+            // Only downwards, to a newer message, and never across screens.
+            if (from && from.y < here.y && here.y - from.y <= view.height) {
+                var start = marker.parent.mapFromItem(null, from.x, from.y)
+                move.glide(start.x - marker.x, start.y - marker.y)
+                animating = true
+            } else if (move.markerId === "*" ? moved
+                       : !!tick && tick.room === room && tick.row === root
+                         && (!last || last.row !== root)) {
+                move.fade()
+                animating = true
+            }
+        }
+        var at = marker.mapToItem(root, 0, 0)
+        places[move.markerId] = { row: root, room: room,
+                                  eventId: root.eventIdForActions(),
+                                  x: at.x, up: root.height - at.y }
+        if (!animating)
+            move.destroy()
+    }
+    Component {
+        id: receiptMoveComponent
+        Item {
+            id: move
+            property Item marker
+            property string markerId
+            function glide(dx, dy) {
+                slideX.from = dx
+                slideY.from = dy
+                slide.start()
+            }
+            function fade() { fadeIn.start() }
+            // One frame or two, so the row's layout has settled.
+            Timer {
+                interval: 32
+                running: true
+                onTriggered: root.placeReceiptMarker(move)
+            }
+            ParallelAnimation {
+                id: slide
+                onFinished: move.destroy()
+                NumberAnimation {
+                    id: slideX
+                    target: move.marker; property: "glideX"; to: 0
+                    duration: 250; easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    id: slideY
+                    target: move.marker; property: "glideY"; to: 0
+                    duration: 250; easing.type: Easing.OutCubic
+                }
+            }
+            NumberAnimation {
+                id: fadeIn
+                target: move.marker; property: "opacity"; from: 0; to: 1
+                duration: 200
+                onFinished: move.destroy()
+            }
+        }
+    }
+
     Loader {
         id: receiptStripLoader
         readonly property Item row: item ? item.row : null
@@ -4659,7 +4746,14 @@ Item {
                                 easing.bezierCurve: [0.22, 1, 0.36, 1, 1, 1]
                             }
                         }
-                        transform: Translate { y: -chip.liftNow }
+                        property real glideX: 0
+                        property real glideY: 0
+                        transform: Translate {
+                            x: chip.glideX
+                            y: chip.glideY - chip.liftNow
+                        }
+                        Component.onCompleted:
+                            root.trackReceiptMarker(chip, modelData.userId)
                         Rectangle {
                             anchors.fill: parent
                             radius: chip.radius
@@ -4701,10 +4795,21 @@ Item {
                     }
                 }
                 Item {
+                    id: sentCheck
                     objectName: "sentReceiptCheck"
                     visible: readReceiptStrip.sentOnly
                     width: 18
                     height: 18
+                    property real glideX: 0
+                    property real glideY: 0
+                    transform: Translate { x: sentCheck.glideX; y: sentCheck.glideY }
+                    readonly property bool drawn: readReceiptStrip.sentOnly
+                    function track() {
+                        if (drawn)
+                            root.trackReceiptMarker(sentCheck, "*")
+                    }
+                    onDrawnChanged: track()
+                    Component.onCompleted: track()
                     Rectangle {
                         anchors.centerIn: parent
                         width: 16
