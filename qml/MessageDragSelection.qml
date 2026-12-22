@@ -280,8 +280,7 @@ Item {
         var originScene = originRect
             ? originText.mapToItem(null, originRect.x, originRect.y + originRect.height / 2)
             : null
-        var refPoint = originScene || pressPoint
-        var hit = rowAt(lastPoint, lastPoint.y >= refPoint.y)
+        var hit = rowAt(lastPoint)
         if (!hit)
             return
         if (hit.row === origin) {

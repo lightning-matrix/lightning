@@ -2758,11 +2758,13 @@ Item {
         QVERIFY(!selection->property("blankDrag").toBool());
         QVERIFY(first->property("selectedText").toString().isEmpty());
 
-        const QPoint pad = leftOfText(first);
-        const qreal endX = qMin(48.0, first->width() * 0.6);
-        const int expectedEnd = posAt(first, QPointF(endX, 4));
+        QQuickItem *target = firstLongBody(bodiesOnScreen());
+        QVERIFY(target);
+        const QPoint pad = leftOfText(target);
+        const qreal endX = qMin(48.0, target->width() * 0.6);
+        const int expectedEnd = posAt(target, QPointF(endX, 4));
         QVERIFY(expectedEnd > 0);
-        const QPoint end = scenePoint(first, endX, 4);
+        const QPoint end = scenePoint(target, endX, 4);
         QTest::touchEvent(m_window, touch).press(0, pad);
         QVERIFY(list->property("interactive").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(selection->property("holdArmed").toBool(), 3000);
@@ -2770,8 +2772,8 @@ Item {
         QTest::touchEvent(m_window, touch).move(0, end);
         QTest::touchEvent(m_window, touch).release(0, end);
         QTRY_VERIFY(list->property("interactive").toBool());
-        QCOMPARE(first->property("selectionStart").toInt(), 0);
-        QCOMPARE(first->property("selectionEnd").toInt(), expectedEnd);
+        QCOMPARE(target->property("selectionStart").toInt(), 0);
+        QCOMPARE(target->property("selectionEnd").toInt(), expectedEnd);
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
@@ -2850,12 +2852,18 @@ Item {
                 && !selection->property("active").toBool();
         };
 
+        SelectionUrlSink browser;
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "open");
+        const auto restore = qScopeGuard([] {
+            QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+        });
         QRectF linkRect;
         QVERIFY(QMetaObject::invokeMethod(linkBody, "positionToRectangle",
                                           Q_RETURN_ARG(QRectF, linkRect), Q_ARG(int, 4)));
         const QPoint onLink = linkBody->mapToScene(linkRect.center()).toPoint();
         QVERIFY2(dragFrom(onLink, QPoint(0, 80)),
                  "pressing directly on a link started drag selection");
+        QVERIFY(browser.opened.isEmpty());
 
         const QPoint onReaction = scenePoint(reaction, reaction->width() / 2,
                                              reaction->height() / 2);
@@ -2872,6 +2880,7 @@ Item {
                                           videoMedia->height() / 2);
         QVERIFY2(dragFrom(onVideo, QPoint(60, -60)),
                  "pressing on an active video player started drag selection");
+        QVERIFY(videoMedia->setProperty("playerActive", false));
 
         QVERIFY(view->setProperty("pinnedActionsKey", linkMsg.eventId));
         QQuickItem *replyBtn = nullptr;

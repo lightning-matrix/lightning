@@ -235,7 +235,8 @@ Item {
         if ((name === "videoMedia" || name === "linkMediaCard")
                 && child.playerActive === true)
             return true
-        if (typeof child.animateClick === "function")
+        if (typeof child.toggle === "function"
+                && child.checkable !== undefined)
             return true
         if (typeof child.moved === "function"
                 && child.visualPosition !== undefined)
