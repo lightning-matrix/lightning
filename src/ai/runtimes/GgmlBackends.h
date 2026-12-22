@@ -1,7 +1,7 @@
 #pragma once
 
-#include <ggml-backend.h>
-
+// Include the engine header (llama.h or whisper.h) first. Each engine ships its
+// own ggml headers, so including one here could pick the other engine's copy.
 #include <QtGlobal>
 
 namespace lightning::ai {
