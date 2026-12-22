@@ -17,6 +17,8 @@ Item {
     property var takeFocus: null
     // A press on this bar scrolls and never selects.
     property Item scrollBar: null
+    property string timeFormat: ""
+    property var writePrimarySelection: null
 
     property var ids: []
     readonly property bool active: ids.length > 0
@@ -371,6 +373,25 @@ Item {
         if (takeFocus)
             takeFocus()
         refresh()
+        publishPrimarySelection()
+    }
+
+    function publishPrimarySelection() {
+        if (!active)
+            return
+        var sink = writePrimarySelection
+        if (!sink && typeof app !== "undefined" && app
+                && typeof app.setPrimarySelection === "function")
+            sink = app.setPrimarySelection
+        if (!sink)
+            return
+        var format = timeFormat !== ""
+                   ? timeFormat
+                   : (typeof app !== "undefined" && app && app.settings
+                      ? app.settings.clockTimeFormat : "")
+        var selected = text(format)
+        if (selected !== "")
+            sink(selected)
     }
 
     // The ends copy only their selected part; an end row scrolled out of the

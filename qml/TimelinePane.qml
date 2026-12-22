@@ -4430,8 +4430,11 @@ Rectangle {
                 property string hoveredActionsKey: ""
                 readonly property bool rowHoverSuspended:
                     viewportMotionActive || middleClickScroller.active
+                    || messageDragSelection.dragging
                 onRowHoverSuspendedChanged: {
-                    if (!rowHoverSuspended)
+                    if (rowHoverSuspended)
+                        hoveredActionsKey = ""
+                    else
                         resumeRowHover()
                 }
                 function resumeRowHover() {
@@ -6435,6 +6438,7 @@ Rectangle {
                 }
                 scrollBy: timeline.dragScrollBy
                 scrollBar: timelineScrollBar
+                timeFormat: app.settings.clockTimeFormat
                 // A click on message text focuses that read-only TextEdit,
                 // which would swallow typing; hand it back to the view.
                 onReleased: (modifiers) => {

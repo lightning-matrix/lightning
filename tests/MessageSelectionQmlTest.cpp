@@ -3565,6 +3565,156 @@ Item {
         QVERIFY(!codeText->hasActiveFocus());
     }
 
+    void dragSuspendsRowHoverInTimelineAndThread()
+    {
+        openJoinedRoom();
+        const QList<QQuickItem *> bodies = bodiesOnScreen();
+        QVERIFY(bodies.size() >= 2);
+        auto *timeline = item("timelineListView");
+        QVERIFY(timeline);
+        QVERIFY(!timeline->property("rowHoverSuspended").toBool());
+        QQuickItem *firstRow = bodies.first()->parentItem();
+        while (firstRow && firstRow->objectName() != QLatin1String("messageDelegateRoot"))
+            firstRow = firstRow->parentItem();
+        QVERIFY(firstRow);
+        const QString firstKey = firstRow->property("actionKey").toString();
+        QVERIFY(!firstKey.isEmpty());
+        QVERIFY(timeline->setProperty("hoveredActionsKey", firstKey));
+
+        const QPoint start = scenePoint(bodies.first(), 12, 4);
+        const QPoint end = scenePoint(bodies.last(), 12, 4);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, start);
+        QTest::mouseMove(m_window, end);
+        QVERIFY(timeline->property("rowHoverSuspended").toBool());
+        QCOMPARE(timeline->property("hoveredActionsKey").toString(), QString());
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
+        QTRY_VERIFY(!timeline->property("rowHoverSuspended").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+
+        const QString room = QStringLiteral("!dev:lightning.example");
+        m_controller->openRoom(room);
+        QTRY_COMPARE(m_controller->currentRoomId(), room);
+        QTRY_VERIFY(m_controller->timeline()->realEventCount() > 2);
+        QString root;
+        for (const TimelineEvent &e : m_controller->timeline()->events()) {
+            if (e.isThreadRoot) {
+                root = e.eventId;
+                break;
+            }
+        }
+        QVERIFY(!root.isEmpty());
+        m_controller->thread()->openThread(room, root);
+        auto *model = m_controller->thread()->model();
+        QTRY_VERIFY(model->rowCount() > 2);
+        QTest::qWait(300);
+        auto *replyList = item("threadReplyList");
+        QVERIFY(replyList);
+        QList<QQuickItem *> threadBodies;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            threadBodies = threadBodiesOnScreen(replyList);
+            return threadBodies.size() >= 2;
+        })(), 5000);
+        QVERIFY(!replyList->property("rowHoverSuspended").toBool());
+        QTest::mousePress(m_window, Qt::LeftButton, {},
+                          scenePoint(threadBodies.first(), 12, 4));
+        QTest::mouseMove(m_window, scenePoint(threadBodies.last(), 12, 4));
+        QVERIFY(replyList->property("rowHoverSuspended").toBool());
+        QTest::mouseRelease(m_window, Qt::LeftButton, {},
+                            scenePoint(threadBodies.last(), 12, 4));
+        QTRY_VERIFY(!replyList->property("rowHoverSuspended").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        m_controller->thread()->close();
+    }
+
+    void primarySelectionIsPublishedOnceOnReleaseNeverPerMove()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    id: top
+    property int hitRow: 0
+    property var rows: []
+    property int primaryCalls: 0
+    property string primaryText: ""
+    QtObject {
+        id: stub
+        signal modelReset()
+        function stableIdAt(row) { return "s" + row }
+        function rowForStableId(id) { return Number(id.slice(1)) }
+        function eventIdAt(row) { return "e" + row }
+        function messageIdsInRows(lo, hi) {
+            var out = []
+            for (var i = lo; i <= hi; ++i)
+                out.push("e" + i)
+            return out
+        }
+        function plainTextForMessages(ids, fmt, tail, head) {
+            return ids.join("|")
+        }
+    }
+    Component {
+        id: rowComponent
+        Item {
+            property string dragMode: ""
+            function applyDragSelection(mode, point, keep) {
+                dragMode = mode === "none" ? "" : mode
+            }
+            function dragSelectedText() { return "row" }
+        }
+    }
+    MessageDragSelection {
+        id: selection
+        width: 400
+        height: 4000
+        model: stub
+        timeFormat: "HH:mm"
+        rowAt: function(point) {
+            return { item: top.rows[top.hitRow], row: top.hitRow }
+        }
+        itemForRow: function(row) { return top.rows[row] }
+        writePrimarySelection: function(value) {
+            ++top.primaryCalls
+            top.primaryText = value
+        }
+    }
+    Component.onCompleted: {
+        var made = []
+        for (var i = 0; i < 6; ++i)
+            made.push(rowComponent.createObject(top))
+        rows = made
+    }
+    function runMoves() {
+        selection.originStable = "s0"
+        hitRow = 3
+        for (var i = 0; i < 20; ++i)
+            selection.update(Qt.point(10, 100 + i))
+    }
+    function runFinish() {
+        selection.finish()
+    }
+    function runEmptyFinish() {
+        selection.clear()
+        selection.originStable = ""
+        selection.finish()
+    }
+}
+)QML", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "runMoves"));
+        QTest::qWait(50);
+        QCOMPARE(root->property("primaryCalls").toInt(), 0);
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "runFinish"));
+        QCOMPARE(root->property("primaryCalls").toInt(), 1);
+        QCOMPARE(root->property("primaryText").toString(),
+                 QStringLiteral("e0|e1|e2|e3"));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "runEmptyFinish"));
+        QCOMPARE(root->property("primaryCalls").toInt(), 1);
+    }
+
     void escapeClearsAFocusedTextSelectionAndReturnsToTheComposer()
     {
         openJoinedRoom();

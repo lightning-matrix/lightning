@@ -1758,6 +1758,12 @@ Rectangle {
                 // timelineView.hoveredActionsKey; without it the hover toolbar
                 // never appears here.
                 property string hoveredActionsKey: ""
+                readonly property bool rowHoverSuspended:
+                    threadDragSelection.dragging
+                onRowHoverSuspendedChanged: {
+                    if (rowHoverSuspended)
+                        hoveredActionsKey = ""
+                }
                 property var openRowMenu: null
                 property string transientInteractionOwner: ""
                 function claimTransientInteraction(owner) {
@@ -2459,6 +2465,7 @@ Rectangle {
                 itemForRow: function(row) { return replyList.itemAtIndex(row) }
                 scrollBy: replyList.dragScrollBy
                 scrollBar: replyList.ScrollBar.vertical
+                timeFormat: app.settings.clockTimeFormat
                 onReleased: (modifiers) => {
                     for (var it = replyList.Window.activeFocusItem; it;
                          it = it.parent) {
