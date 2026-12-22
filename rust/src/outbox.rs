@@ -566,6 +566,23 @@ impl Outbox {
                 == Some(crate::wedgedsends::RefusedReaction::Rejected)
     }
 
+    /// One log line per stopped send, by category only.
+    fn stopped_event(update: &SendQueueUpdate) -> Option<Value> {
+        let RoomSendQueueUpdate::SendError { error, is_recoverable, .. } = &update.update else {
+            return None;
+        };
+        let category = if *is_recoverable {
+            crate::rooms::classify_send_error(&**error).to_owned()
+        } else {
+            crate::sendstats::refusal_class(&QueueWedgeError::from(&**error))
+        };
+        Some(json!({
+            "type": "send_queue_stopped",
+            "refused": !is_recoverable,
+            "category": category,
+        }))
+    }
+
     fn drain_buffered(
         &self,
         updates: &mut broadcast::Receiver<SendQueueUpdate>,
@@ -1305,6 +1322,9 @@ pub(crate) fn start(
                             if is_current() && outbox.rejects_reaction(&update) {
                                 notice(&update.room_id);
                             }
+                            if let Some(event) = Outbox::stopped_event(&update) {
+                                crate::enqueue(&events, event);
+                            }
                             if !outbox.apply_if_current(&update, lifecycle, &timelines) {
                                 continue;
                             }
@@ -1602,6 +1622,12 @@ mod tests {
             let rejected = outbox.rejects_reaction(&update);
             outbox.apply(&update);
             if matches!(update.update, RoomSendQueueUpdate::SendError { .. }) {
+                assert_eq!(
+                    Outbox::stopped_event(&update),
+                    Some(json!({
+                        "type": "send_queue_stopped", "refused": true, "category": "M_FORBIDDEN"
+                    }))
+                );
                 assert!(rejected, "the refusal would pass without a notice");
                 break;
             }

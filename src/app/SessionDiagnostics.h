@@ -70,6 +70,9 @@ struct Report {
     int storeHandlesRetiring = 0;
     int storeCloseUnconfirmed = 0;
 
+    // mx_rust_send_queue_stats(); empty when the queue could not be read.
+    QJsonObject sending;
+
     int accountCount = 0;
     QStringList accountHashes;
     QString activeAccountHash;

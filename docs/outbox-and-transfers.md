@@ -372,7 +372,7 @@ redaction.
       "room_id": "!room:example.org",
       "transaction_id": "…",
       "thread_root": "$root" | null,
-      "kind": "text" | "attachment" | "other",
+      "kind": "text" | "attachment" | "reaction" | "other",
       "preview": "in-memory text, at most 120 characters; empty for non-text",
       "attachment": {
         "mime": "image/png",

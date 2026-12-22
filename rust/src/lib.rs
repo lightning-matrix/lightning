@@ -131,6 +131,7 @@ mod storelocking;
 mod storecrypt;
 mod storemigrate;
 mod sendrecovery;
+mod sendstats;
 mod wedgedsends;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
@@ -16660,6 +16661,23 @@ pub unsafe extern "C" fn mx_rust_outbox_snapshot(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         bridge.request_outbox(outbox::Request::Snapshot(op_id))
+    })
+}
+
+/// Counts of the active account's send queue as JSON, or "" when they cannot
+/// be read in time. Blocks for at most one second.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_send_queue_stats(ptr: *mut c_void) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let Ok(client) = require_client_for_search(bridge) else {
+            return Ok(String::new());
+        };
+        let stats = bridge.runtime.block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(1), sendstats::collect(&client))
+                .await
+        });
+        Ok(stats.ok().flatten().map(|value| value.to_string()).unwrap_or_default())
     })
 }
 

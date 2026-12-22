@@ -19,7 +19,7 @@ pub(crate) enum RefusedReaction {
 
 /// Status and errcode of a stored server answer. Only the error's text is
 /// kept in the store: `the server returned an error: [403 / M_FORBIDDEN] ..`.
-fn server_answer(error: &QueueWedgeError) -> Option<(u16, &str)> {
+pub(crate) fn server_answer(error: &QueueWedgeError) -> Option<(u16, &str)> {
     let QueueWedgeError::GenericApiError { msg } = error else {
         return None;
     };
