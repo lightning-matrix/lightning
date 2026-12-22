@@ -248,6 +248,11 @@ private Q_SLOTS:
         QVERIFY(captionBlock.contains(QStringLiteral("turn it off")));
         QVERIFY(captionBlock.contains(QStringLiteral("never includes any account")));
         QVERIFY(captionBlock.contains(QStringLiteral("device, or Matrix")));
+        const int tipIdx = section.indexOf(QStringLiteral("updateAutomaticChecksInfo"));
+        QVERIFY(tipIdx >= 0);
+        const QString tipBlock = section.mid(tipIdx, 500);
+        QVERIFY(tipBlock.contains(QStringLiteral("release server")));
+        QVERIFY(tipBlock.contains(QStringLiteral("tracking identifier")));
         QVERIFY(!captionBlock.toLower().contains(QStringLiteral("room id")));
         QVERIFY(!captionBlock.toLower().contains(QStringLiteral("user id")));
 

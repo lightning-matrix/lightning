@@ -124,11 +124,18 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Automatic checks")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
+            RowLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    text: qsTr("Automatic checks")
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightStrong
+                }
+                InfoTip {
+                    objectName: "updateAutomaticChecksInfo"
+                    text: qsTr("On by default; turn it off here at any time. Lightning periodically checks our release server for a newer version. The request never includes any account, device, or Matrix information, and creates no tracking identifier; Lightning sends only its own version number.")
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -164,13 +171,7 @@ ColumnLayout {
                 // States the real default (on). Only the release server is
                 // contacted, and nothing about the account, device or Matrix
                 // data is sent.
-                text: qsTr("On by default; turn it off here at any time. "
-                           + "Lightning periodically checks our release "
-                           + "server for a newer version. The request "
-                           + "never includes any account, device, or Matrix "
-                           + "information, and creates no tracking "
-                           + "identifier; Lightning sends only its own "
-                           + "version number.")
+                text: qsTr("On by default; turn it off here. A check never includes any account, device, or Matrix data.")
             }
             Label {
                 objectName: "updateLastCheckedLabel"
@@ -206,9 +207,7 @@ ColumnLayout {
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
-                text: qsTr("Automatic installation is disabled for this "
-                           + "build. A manual check may still report "
-                           + "whether a newer version exists.")
+                text: qsTr("This build does not install updates; a check may still report a newer version.")
             }
         }
     }
@@ -641,9 +640,7 @@ ColumnLayout {
                     lineHeightMode: Text.ProportionalHeight
                     color: AppTheme.stormTextMuted
                     font.pixelSize: AppTheme.textMeta
-                    text: qsTr("Lightning never installs an update that "
-                               + "fails verification. There is no way "
-                               + "to bypass this check.")
+                    text: qsTr("Updates that fail verification are never installed; this cannot be bypassed.")
                 }
                 RowLayout {
                     spacing: AppTheme.spacing8
