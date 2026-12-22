@@ -4210,7 +4210,7 @@ Item {
             sourceComponent: Rectangle {
                 id: repliesChip
                 objectName: "messageRepliesChip"
-                readonly property color baseFill: AppTheme.reactionBackground
+                readonly property color baseFill: AppTheme.surface
                 color: repliesChipHover.hovered
                        ? (AppTheme.dark ? Qt.lighter(baseFill, 1.35)
                                         : Qt.darker(baseFill, 1.07))
@@ -4673,7 +4673,7 @@ Item {
                     width: Math.max(18, overflowLabel.implicitWidth + 8)
                     height: 18
                     radius: AppTheme.radiusPill
-                    color: AppTheme.reactionBackground
+                    color: AppTheme.surface
                     border.color: AppTheme.border
                     border.width: 1
                     z: receiptRow.zFor(pillIndex)

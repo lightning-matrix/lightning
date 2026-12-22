@@ -2475,7 +2475,7 @@ private Q_SLOTS:
             raw.setValue(QStringLiteral("accounts/%1/appearance/customThemeList")
                              .arg(matrix::app_data::safeUserSlug(kBob)),
                          QStringLiteral(R"([{"id":"1","name":"Bob one"}])"));
-            raw.setValue(QStringLiteral("accounts/%1/appearance/theme")
+            raw.setValue(QStringLiteral("accounts/%1/ui/theme")
                              .arg(matrix::app_data::safeUserSlug(kAlice)),
                          int(SettingsManager::CustomTheme));
         }
