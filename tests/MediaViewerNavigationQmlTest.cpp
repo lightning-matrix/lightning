@@ -1214,6 +1214,51 @@ private Q_SLOTS:
                                 .arg(bottom).arg(stripTop)));
     }
 
+    void aZoomedPicturePansClearOfTheStripTheToolbarAndTheHeader()
+    {
+        const QVariantList history = { historyEntry(QStringLiteral("$a")),
+                                       historyEntry(QStringLiteral("$b")) };
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, QVariant(history)),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "fitTo", Q_ARG(QVariant, QVariant(4000)),
+            Q_ARG(QVariant, QVariant(4000))));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(call("pannable").toBool());
+        QTRY_VERIFY(call("settled").toBool());
+
+        auto *strip = m_window->findChild<QQuickItem *>(
+            QStringLiteral("viewerThumbnailStrip"));
+        auto *close = m_window->findChild<QQuickItem *>(
+            QStringLiteral("viewerCloseButton"));
+        auto *image = m_window->findChild<QQuickItem *>(
+            QStringLiteral("viewerStaticImage"));
+        QVERIFY(strip && close && image);
+        const QPointF centre(m_window->width() / 2.0, m_window->height() / 2.0);
+
+        QTest::wheelEvent(m_window, centre, QPoint(0, 0), QPoint(0, -20000));
+        QCoreApplication::processEvents();
+        const qreal imageBottom = image->mapToScene(QPointF(0, image->height())).y();
+        const qreal stripTop = strip->mapToScene(QPointF(0, 0)).y();
+        QVERIFY2(imageBottom <= stripTop + 0.5,
+                 qPrintable(QStringLiteral("picture ends at %1, strip starts at %2")
+                                .arg(imageBottom).arg(stripTop)));
+
+        QTest::wheelEvent(m_window, centre, QPoint(0, 0), QPoint(0, 40000));
+        QCoreApplication::processEvents();
+        const qreal imageTop = image->mapToScene(QPointF(0, 0)).y();
+        const qreal headerBottom = close->mapToScene(QPointF(0, close->height())).y();
+        QVERIFY2(imageTop >= headerBottom - 0.5,
+                 qPrintable(QStringLiteral("picture starts at %1, header ends at %2")
+                                .arg(imageTop).arg(headerBottom)));
+
+        QMetaObject::invokeMethod(m_root, "fitView");
+        QCoreApplication::processEvents();
+        QCOMPARE(call("contentY").toReal(), 0.0);
+        QVERIFY(!call("pannable").toBool());
+    }
+
     void doubleClickingThePictureZoomsItRatherThanClosingTheViewer()
     {
         const QVariantList history = { historyEntry(QStringLiteral("$a")),
