@@ -11862,22 +11862,22 @@ Size: %3</source>
         <translation>কোনো ইমোজি পাওয়া যায়নি</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+57"/>
         <source>Enter selects · Alt+V or right-click opens skin tones · Esc closes</source>
         <translation>Enter নির্বাচন করে · Alt+V বা ডান-ক্লিক ত্বকের রঙ খোলে · Esc বন্ধ করে</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+27"/>
         <source>select</source>
         <translation>নির্বাচন</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>skin tones</source>
         <translation>ত্বকের রঙ</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>close</source>
         <translation>বন্ধ</translation>
     </message>
@@ -14464,7 +14464,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7107"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7114"/>
         <source>Image %1 of %2</source>
         <translation>%2টির মধ্যে ছবি %1</translation>
     </message>
@@ -18903,7 +18903,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5245"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5252"/>
         <source>Today</source>
         <translation>আজ</translation>
     </message>
@@ -18952,13 +18952,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+108"/>
         <location line="+1141"/>
-        <location line="+1624"/>
+        <location line="+1631"/>
         <location line="+1760"/>
         <source>Reply</source>
         <translation>উত্তর</translation>
     </message>
     <message>
-        <location line="-4509"/>
+        <location line="-4516"/>
         <source>(original message not loaded)</source>
         <translation>(মূল বার্তা লোড হয়নি)</translation>
     </message>
@@ -19013,12 +19013,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>লিঙ্ক</translation>
     </message>
     <message>
-        <location line="+3366"/>
+        <location line="+3373"/>
         <source>Open this thread</source>
         <translation>এই থ্রেডটি খুলুন</translation>
     </message>
     <message>
-        <location line="-975"/>
+        <location line="-982"/>
         <source>Show the link preview again</source>
         <translation>আবার লিঙ্ক প্রিভিউ দেখান</translation>
     </message>
@@ -19054,71 +19054,71 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3320"/>
+        <location line="+3327"/>
         <location line="+1322"/>
         <location line="+1395"/>
         <source>Retry</source>
         <translation>আবার চেষ্টা করুন</translation>
     </message>
     <message>
-        <location line="-5975"/>
-        <location line="+1649"/>
+        <location line="-5982"/>
+        <location line="+1656"/>
         <source>Cancel</source>
         <translation>বাতিল</translation>
     </message>
     <message>
-        <location line="-1644"/>
+        <location line="-1651"/>
         <source>Cancel sending this message</source>
         <translation>এই বার্তা পাঠানো বাতিল করুন</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+2102"/>
+        <location line="+2109"/>
         <source>Hide image</source>
         <translation>ছবি লুকান</translation>
     </message>
     <message>
-        <location line="-2098"/>
+        <location line="-2105"/>
         <source>Hide</source>
         <translation>লুকান</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3400"/>
+        <location line="+3407"/>
         <source>React to message</source>
         <translation>বার্তায় প্রতিক্রিয়া দিন</translation>
     </message>
     <message>
-        <location line="-3396"/>
-        <location line="+3397"/>
+        <location line="-3403"/>
+        <location line="+3404"/>
         <source>React</source>
         <translation>প্রতিক্রিয়া</translation>
     </message>
     <message>
-        <location line="-3374"/>
-        <location line="+3387"/>
+        <location line="-3381"/>
+        <location line="+3394"/>
         <source>Reply to message</source>
         <translation>বার্তায় উত্তর দিন</translation>
     </message>
     <message>
-        <location line="-3341"/>
+        <location line="-3348"/>
         <source>Edit message</source>
         <translation>বার্তা সম্পাদনা করুন</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+3334"/>
+        <location line="+3341"/>
         <source>More message actions</source>
         <translation>আরও বার্তা ক্রিয়া</translation>
     </message>
     <message>
-        <location line="-3330"/>
-        <location line="+3331"/>
+        <location line="-3337"/>
+        <location line="+3338"/>
         <source>More</source>
         <translation>আরও</translation>
     </message>
     <message>
-        <location line="-3196"/>
+        <location line="-3203"/>
         <source>%1 and %2</source>
         <translation>%1 এবং %2</translation>
     </message>
@@ -19128,7 +19128,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>কাস্টম ইমোজি</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+69"/>
         <source>Reaction %1, %2, selected</source>
         <translation>প্রতিক্রিয়া %1, %2, নির্বাচিত</translation>
     </message>
@@ -19179,14 +19179,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>বার্তা · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1422"/>
+        <location line="-1429"/>
         <location line="+4"/>
-        <location line="+1612"/>
+        <location line="+1619"/>
         <source>Reply in thread</source>
         <translation>থ্রেডে উত্তর দিন</translation>
     </message>
     <message>
-        <location line="-5414"/>
+        <location line="-5421"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19376,12 +19376,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+2102"/>
+        <location line="+2109"/>
         <source>Hidden image limit reached</source>
         <translation>লুকানো ছবির সীমায় পৌঁছেছে</translation>
     </message>
     <message numerus="yes">
-        <location line="-1854"/>
+        <location line="-1861"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 এবং আরও ১ জন</numerusform>
@@ -19389,7 +19389,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+238"/>
+        <location line="+245"/>
         <location line="+5513"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
@@ -19823,13 +19823,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>এখনও কোনো অবস্থান পাওয়া যায়নি।</translation>
     </message>
     <message>
-        <location line="-5127"/>
-        <location line="+1612"/>
+        <location line="-5134"/>
+        <location line="+1619"/>
         <source>Edit</source>
         <translation>সম্পাদনা</translation>
     </message>
     <message>
-        <location line="-4612"/>
+        <location line="-4619"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -19863,23 +19863,23 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-736"/>
         <location line="+734"/>
-        <location line="+4776"/>
+        <location line="+4783"/>
         <location line="+478"/>
         <location line="+802"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6790"/>
+        <location line="-6797"/>
         <location line="+53"/>
         <location line="+680"/>
-        <location line="+4090"/>
+        <location line="+4097"/>
         <location line="+1590"/>
         <source>Image</source>
         <translation>ছবি</translation>
     </message>
     <message>
-        <location line="-6411"/>
+        <location line="-6418"/>
         <source>Attachment</source>
         <translation>সংযুক্তি</translation>
     </message>
@@ -19910,13 +19910,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>থ্রেড খুলুন</translation>
     </message>
     <message>
-        <location line="+2255"/>
+        <location line="+2262"/>
         <source>Back to the room</source>
         <translation>রুমে ফিরে যান</translation>
     </message>
     <message>
-        <location line="-3891"/>
-        <location line="+3923"/>
+        <location line="-3898"/>
+        <location line="+3930"/>
         <source>in thread</source>
         <translation>থ্রেডে</translation>
     </message>
@@ -19926,7 +19926,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>থ্রেড</translation>
     </message>
     <message>
-        <location line="-1472"/>
+        <location line="-1479"/>
         <source>Message deleted</source>
         <translation>বার্তা মুছে ফেলা হয়েছে</translation>
     </message>
@@ -19947,7 +19947,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>(সম্পাদিত)</translation>
     </message>
     <message>
-        <location line="+2397"/>
+        <location line="+2404"/>
         <source>Add :%1: to my emoji</source>
         <translation>আমার ইমোজিতে :%1: যোগ করুন</translation>
     </message>
@@ -19987,8 +19987,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>বার্তার অভিযোগ করুন</translation>
     </message>
     <message>
-        <location line="-2583"/>
-        <location line="+1283"/>
+        <location line="-2590"/>
+        <location line="+1290"/>
         <location line="+1314"/>
         <source>Delete</source>
         <translation>মুছুন</translation>
@@ -20086,12 +20086,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>উত্তরের লক্ষ্য</translation>
     </message>
     <message>
-        <location line="-2925"/>
+        <location line="-2932"/>
         <source>Show preview</source>
         <translation>প্রাকদর্শন দেখান</translation>
     </message>
     <message>
-        <location line="+2745"/>
+        <location line="+2752"/>
         <source>Remove edits?</source>
         <translation>সম্পাদনা সরাবেন?</translation>
     </message>
@@ -20111,14 +20111,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>এতে ভোট বন্ধ হয় এবং ফলাফল প্রকাশিত হয়। ভোট আবার খোলা যায় না।</translation>
     </message>
     <message>
-        <location line="-2572"/>
-        <location line="+1283"/>
+        <location line="-2579"/>
+        <location line="+1290"/>
         <source>Delete message?</source>
         <translation>বার্তা মুছবেন?</translation>
     </message>
     <message>
-        <location line="-1282"/>
-        <location line="+1283"/>
+        <location line="-1289"/>
+        <location line="+1290"/>
         <source>This removes the message for everyone in the room. It cannot be undone.</source>
         <translation>এতে রুমের সবার জন্য বার্তাটি সরে যায়। এটি ফেরানো যায় না।</translation>
     </message>
@@ -20205,10 +20205,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>স্টিকার লোড হয়নি — আবার চেষ্টা করতে ক্লিক করুন</translation>
     </message>
     <message>
-        <location line="-7213"/>
+        <location line="-7220"/>
         <location line="+57"/>
         <location line="+683"/>
-        <location line="+5678"/>
+        <location line="+5685"/>
         <location line="+1078"/>
         <location line="+93"/>
         <source>Video</source>
@@ -20221,9 +20221,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>ভিডিও</translation>
     </message>
     <message>
-        <location line="-7600"/>
+        <location line="-7607"/>
         <location line="+736"/>
-        <location line="+5782"/>
+        <location line="+5789"/>
         <location line="+1281"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -40262,7 +40262,7 @@ Escape এবং Lightning নিজে ব্যবহার করে এম�
         <translation>কল আবার সংযুক্ত হলে আপনি স্ক্রিন শেয়ার করতে পারবেন।</translation>
     </message>
     <message>
-        <location line="+937"/>
+        <location line="+940"/>
         <source>Call audio stopped: this computer&apos;s sound output disconnected. It resumes when an output is available again; if it does not, leave and rejoin the call.</source>
         <translation>কলের অডিও থেমে গেছে: এই কম্পিউটারের শব্দ আউটপুট বিচ্ছিন্ন হয়েছে। আউটপুট আবার পাওয়া গেলে এটি চালু হবে; না হলে কল ছেড়ে আবার যোগ দিন।</translation>
     </message>
@@ -40347,7 +40347,7 @@ Escape এবং Lightning নিজে ব্যবহার করে এম�
         <translation>কলটি প্রত্যাখ্যান করা হয়েছে।</translation>
     </message>
     <message>
-        <location line="+585"/>
+        <location line="+599"/>
         <location line="+141"/>
         <location line="+5"/>
         <location line="+7"/>
@@ -40538,7 +40538,7 @@ Escape এবং Lightning নিজে ব্যবহার করে এম�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8094"/>
+        <location line="-8111"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>এই রুমটি এনক্রিপ্ট করা হয়েছে, এবং এনক্রিপ্ট করা কল এখনও এই বিল্ডে উপলব্ধ নেই৷</translation>
     </message>
@@ -47939,7 +47939,7 @@ Proposed audience
         <translation>পুরনো উত্তর লোড হচ্ছে…</translation>
     </message>
     <message>
-        <location line="+190"/>
+        <location line="+184"/>
         <location line="+48"/>
         <source>Replying to %1</source>
         <translation>%1-কে উত্তর</translation>

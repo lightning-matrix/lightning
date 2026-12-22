@@ -11862,22 +11862,22 @@ Größe: %3</translation>
         <translation>Keine Emojis gefunden</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+57"/>
         <source>Enter selects · Alt+V or right-click opens skin tones · Esc closes</source>
         <translation>Enter wählt aus · Alt+V oder Rechtsklick öffnet Hautfarben · Esc schließt</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+27"/>
         <source>select</source>
         <translation>auswählen</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>skin tones</source>
         <translation>Hautfarben</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>close</source>
         <translation>schließen</translation>
     </message>
@@ -14464,7 +14464,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7107"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7114"/>
         <source>Image %1 of %2</source>
         <translation>Bild %1 von %2</translation>
     </message>
@@ -18903,7 +18903,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-6236"/>
+        <location filename="../qml/MessageDelegate.qml" line="-6243"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -18927,14 +18927,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="-743"/>
         <location line="+57"/>
         <location line="+683"/>
-        <location line="+5678"/>
+        <location line="+5685"/>
         <location line="+1078"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-7587"/>
+        <location line="-7594"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -18947,25 +18947,25 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="-736"/>
         <location line="+734"/>
-        <location line="+4776"/>
+        <location line="+4783"/>
         <location line="+478"/>
         <location line="+802"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6790"/>
+        <location line="-6797"/>
         <location line="+53"/>
         <location line="+680"/>
-        <location line="+4090"/>
+        <location line="+4097"/>
         <location line="+1590"/>
         <source>Image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-6412"/>
+        <location line="-6419"/>
         <location line="+736"/>
-        <location line="+5782"/>
+        <location line="+5789"/>
         <location line="+1281"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -18973,7 +18973,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7830"/>
+        <location line="-7837"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -19058,13 +19058,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Absender: %1</translation>
     </message>
     <message>
-        <location line="+1811"/>
+        <location line="+1818"/>
         <source>Back to the room</source>
         <translation>Zurück zum Raum</translation>
     </message>
     <message>
-        <location line="-3891"/>
-        <location line="+3923"/>
+        <location line="-3898"/>
+        <location line="+3930"/>
         <source>in thread</source>
         <translation>im Thread</translation>
     </message>
@@ -19074,7 +19074,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Thread</translation>
     </message>
     <message>
-        <location line="-1778"/>
+        <location line="-1785"/>
         <source>Go to message from %1</source>
         <translation>Zur Nachricht von %1 gehen</translation>
     </message>
@@ -19086,13 +19086,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="+108"/>
         <location line="+1141"/>
-        <location line="+1624"/>
+        <location line="+1631"/>
         <location line="+1760"/>
         <source>Reply</source>
         <translation>Antworten</translation>
     </message>
     <message>
-        <location line="-4511"/>
+        <location line="-4518"/>
         <source>Original message removed</source>
         <translation>Ursprüngliche Nachricht entfernt</translation>
     </message>
@@ -19361,25 +19361,25 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3320"/>
+        <location line="+3327"/>
         <location line="+1322"/>
         <location line="+1395"/>
         <source>Retry</source>
         <translation>Wiederholen</translation>
     </message>
     <message>
-        <location line="-6018"/>
+        <location line="-6025"/>
         <source>Verify this session</source>
         <translation type="unfinished">Diese Sitzung verifizieren</translation>
     </message>
     <message>
         <location line="+43"/>
-        <location line="+1649"/>
+        <location line="+1656"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-1644"/>
+        <location line="-1651"/>
         <source>Cancel sending this message</source>
         <translation>Senden dieser Nachricht abbrechen</translation>
     </message>
@@ -19395,71 +19395,71 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+2102"/>
+        <location line="+2109"/>
         <source>Hide image</source>
         <translation>Bild ausblenden</translation>
     </message>
     <message>
-        <location line="-2102"/>
-        <location line="+2102"/>
+        <location line="-2109"/>
+        <location line="+2109"/>
         <source>Hidden image limit reached</source>
         <translation>Limit für ausgeblendete Bilder erreicht</translation>
     </message>
     <message>
-        <location line="-2098"/>
+        <location line="-2105"/>
         <source>Hide</source>
         <translation>Ausblenden</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3400"/>
+        <location line="+3407"/>
         <source>React to message</source>
         <translation>Auf Nachricht reagieren</translation>
     </message>
     <message>
-        <location line="-3396"/>
-        <location line="+3397"/>
+        <location line="-3403"/>
+        <location line="+3404"/>
         <source>React</source>
         <translation>Reagieren</translation>
     </message>
     <message>
-        <location line="-3374"/>
-        <location line="+3387"/>
+        <location line="-3381"/>
+        <location line="+3394"/>
         <source>Reply to message</source>
         <translation>Auf Nachricht antworten</translation>
     </message>
     <message>
-        <location line="-3362"/>
+        <location line="-3369"/>
         <location line="+4"/>
-        <location line="+1612"/>
+        <location line="+1619"/>
         <source>Reply in thread</source>
         <translation>Im Thread antworten</translation>
     </message>
     <message>
-        <location line="-1595"/>
+        <location line="-1602"/>
         <source>Edit message</source>
         <translation>Nachricht bearbeiten</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1612"/>
+        <location line="+1619"/>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
     </message>
     <message>
-        <location line="-1596"/>
-        <location line="+3334"/>
+        <location line="-1603"/>
+        <location line="+3341"/>
         <source>More message actions</source>
         <translation>Weitere Nachrichtenaktionen</translation>
     </message>
     <message>
-        <location line="-3330"/>
-        <location line="+3331"/>
+        <location line="-3337"/>
+        <location line="+3338"/>
         <source>More</source>
         <translation>Mehr</translation>
     </message>
     <message>
-        <location line="-3196"/>
+        <location line="-3203"/>
         <source>%1 and %2</source>
         <translation>%1 und %2</translation>
     </message>
@@ -19469,7 +19469,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Benutzerdefiniertes Emoji</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+69"/>
         <source>Reaction %1, %2, selected</source>
         <translation>Reaktion %1, %2, ausgewählt</translation>
     </message>
@@ -19918,8 +19918,8 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Noch keine Position empfangen.</translation>
     </message>
     <message>
-        <location line="-5412"/>
-        <location line="+1283"/>
+        <location line="-5419"/>
+        <location line="+1290"/>
         <location line="+1314"/>
         <source>Delete</source>
         <translation>Löschen</translation>
@@ -19930,7 +19930,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Diesen Thread öffnen</translation>
     </message>
     <message numerus="yes">
-        <location line="-296"/>
+        <location line="-303"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 und %n weitere Person</numerusform>
@@ -19939,13 +19939,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="-439"/>
-        <location line="+1283"/>
+        <location line="+1290"/>
         <source>Delete message?</source>
         <translation>Nachricht löschen?</translation>
     </message>
     <message>
-        <location line="-1282"/>
-        <location line="+1283"/>
+        <location line="-1289"/>
+        <location line="+1290"/>
         <source>This removes the message for everyone in the room. It cannot be undone.</source>
         <translation>Dadurch wird die Nachricht für alle im Raum entfernt. Das lässt sich nicht rückgängig machen.</translation>
     </message>
@@ -20037,12 +20037,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Redigiert</translation>
     </message>
     <message>
-        <location line="-2827"/>
+        <location line="-2834"/>
         <source>%1 • not sent: could not be encrypted</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2571"/>
+        <location line="+2578"/>
         <source>Details</source>
         <translation type="unfinished"></translation>
     </message>
@@ -40277,7 +40277,7 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation>Du kannst deinen Bildschirm freigeben, sobald der Anruf wieder verbunden ist.</translation>
     </message>
     <message>
-        <location line="+937"/>
+        <location line="+940"/>
         <source>Call audio stopped: this computer&apos;s sound output disconnected. It resumes when an output is available again; if it does not, leave and rejoin the call.</source>
         <translation>Anruf-Audio gestoppt: Die Tonausgabe dieses Computers wurde getrennt. Es läuft weiter, sobald wieder eine Ausgabe verfügbar ist; falls nicht, verlasse den Anruf und tritt erneut bei.</translation>
     </message>
@@ -40362,7 +40362,7 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation>Der Anruf wurde abgelehnt.</translation>
     </message>
     <message>
-        <location line="+585"/>
+        <location line="+599"/>
         <location line="+141"/>
         <location line="+5"/>
         <location line="+7"/>
@@ -47939,7 +47939,7 @@ Vorgeschlagene Zielgruppe
         <translation>Ältere Antworten werden geladen …</translation>
     </message>
     <message>
-        <location line="+190"/>
+        <location line="+184"/>
         <location line="+48"/>
         <source>Replying to %1</source>
         <translation>Antwort an %1</translation>
