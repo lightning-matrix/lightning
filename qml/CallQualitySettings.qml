@@ -59,11 +59,23 @@ ColumnLayout {
         font.pixelSize: AppTheme.textMeta
     }
 
-    Label {
-        text: qsTr("Quality")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Quality")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textBody
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("Auto is 720p for the camera and 1080p at 30 fps for a "
+                       + "screen share. A bitrate limit only ever lowers the "
+                       + "share's quality, which helps on a slow connection. "
+                       + "A new frame rate applies at once; the other changes "
+                       + "apply to the next camera or share you start.")
+        }
     }
 
     QualityRow {
@@ -124,13 +136,6 @@ ColumnLayout {
         text: qsTr("This resolution and frame rate ask a lot of your "
                    + "computer and may stutter.")
     }
-    Hint {
-        text: qsTr("Auto is 720p for the camera and 1080p at 30 fps for a "
-                   + "screen share. A bitrate limit only ever lowers the "
-                   + "share's quality, which helps on a slow connection. "
-                   + "A new frame rate applies at once; the other changes "
-                   + "apply to the next camera or share you start.")
-    }
 
     Label {
         Layout.topMargin: AppTheme.spacing8
@@ -139,27 +144,37 @@ ColumnLayout {
         font.pixelSize: AppTheme.textBody
         font.weight: AppTheme.weightStrong
     }
-    SettingsCheckBox {
-        objectName: "autoGainControlCheck"
-        palette.windowText: AppTheme.stormText
-        text: qsTr("Automatic gain control")
-        checked: app.settings.autoGainControl
-        onToggled: app.settings.autoGainControl = checked
+    RowLayout {
+        spacing: AppTheme.spacing8
+        SettingsCheckBox {
+            objectName: "autoGainControlCheck"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            palette.windowText: AppTheme.stormText
+            text: qsTr("Automatic gain control")
+            checked: app.settings.autoGainControl
+            onToggled: app.settings.autoGainControl = checked
+        }
+        InfoTip {
+            text: qsTr("Lifts a quiet microphone and evens out loud and soft "
+                       + "speech. Turn it off if you set your level by hand.")
+        }
     }
-    Hint {
-        text: qsTr("Lifts a quiet microphone and evens out loud and soft "
-                   + "speech. Turn it off if you set your level by hand.")
-    }
-    SettingsCheckBox {
-        objectName: "echoCancellationCheck"
-        palette.windowText: AppTheme.stormText
-        text: qsTr("Echo cancellation")
-        checked: app.settings.echoCancellation
-        onToggled: app.settings.echoCancellation = checked
-    }
-    Hint {
-        text: qsTr("Removes your callers' voices from your microphone when "
-                   + "you use speakers. Headphones do not need it. It needs "
-                   + "the WebRTC audio component. Both apply to your next call.")
+    RowLayout {
+        spacing: AppTheme.spacing8
+        SettingsCheckBox {
+            objectName: "echoCancellationCheck"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            palette.windowText: AppTheme.stormText
+            text: qsTr("Echo cancellation")
+            checked: app.settings.echoCancellation
+            onToggled: app.settings.echoCancellation = checked
+        }
+        InfoTip {
+            text: qsTr("Removes your callers' voices from your microphone when "
+                       + "you use speakers. Headphones do not need it. It needs "
+                       + "the WebRTC audio component. Both apply to your next call.")
+        }
     }
 }
