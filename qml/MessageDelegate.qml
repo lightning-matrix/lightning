@@ -4050,22 +4050,29 @@ Item {
                             id: reactionRow
                             anchors.centerIn: parent
                             spacing: 4
-                            Label {
-                                objectName: "reactionEmoji"
+                            Item {
                                 visible: !reactionChip.customEmojiReaction
                                 Layout.alignment: Qt.AlignVCenter
-                                Layout.preferredHeight:
+                                implicitWidth: reactionEmojiLabel.implicitWidth
+                                implicitHeight:
                                     AppTheme.scaled(AppTheme.reactionEmojiBox)
-                                lineHeightMode: Text.FixedHeight
-                                lineHeight: AppTheme.scaled(AppTheme.reactionEmojiBox)
-                                text: reactionChip.customEmojiReaction
-                                      ? "" : modelData.key
-                                // A reaction key is any string the reactor chose.
-                                textFormat: Text.PlainText
-                                font.family: app.emojiFontFamily || ""
-                                font.pixelSize:
-                                    AppTheme.scaled(AppTheme.reactionEmojiSize)
-                                verticalAlignment: Text.AlignVCenter
+                                Label {
+                                    id: reactionEmojiLabel
+                                    objectName: "reactionEmoji"
+                                    // Emoji faces differ in ascent and descent, but
+                                    // their ink is centred about 0.36 em above the
+                                    // baseline, so place the baseline, not the line.
+                                    y: Math.round(parent.height / 2
+                                                  + 0.36 * font.pixelSize
+                                                  - baselineOffset)
+                                    text: reactionChip.customEmojiReaction
+                                          ? "" : modelData.key
+                                    // A reaction key is any string the reactor chose.
+                                    textFormat: Text.PlainText
+                                    font.family: app.emojiFontFamily || ""
+                                    font.pixelSize:
+                                        AppTheme.scaled(AppTheme.reactionEmojiSize)
+                                }
                             }
                             CustomEmojiImage {
                                 id: customEmojiImage

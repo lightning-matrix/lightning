@@ -1,6 +1,5 @@
 #include "ai/runtimes/whisper/WhisperCppEngine.h"
 
-#include "ai/runtimes/GgmlBackends.h"
 #include "ai/runtimes/whisper/WhisperParams.h"
 
 #include <QByteArray>
@@ -8,6 +7,8 @@
 #include <QStringList>
 
 #include <whisper.h>
+
+#include "ai/runtimes/GgmlBackends.h"
 
 #include <algorithm>
 #include <mutex>
