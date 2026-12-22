@@ -8057,7 +8057,7 @@ EXIF orientacija: %4</translation>
     <message numerus="yes">
         <location line="+5"/>
         <source>%n reply(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n atsakymas</numerusform>
             <numerusform>%n atsakymai</numerusform>
             <numerusform>%n atsakymų</numerusform>
