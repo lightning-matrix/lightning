@@ -1518,6 +1518,7 @@ Item {
             app.endVoiceRecording()
             if (root.voiceWantsPreview || capped) {
                 root.voiceWantsPreview = false
+                pane.composer.releaseVoicePlace()
                 root.discardPendingVoice()
                 root.pendingVoice = { filePath: filePath, mime: mime,
                                       durationMs: durationMs,
@@ -1537,6 +1538,7 @@ Item {
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
             // An interrupted take is never sent on its own: it becomes a
             // preview the user must send or discard.
+            pane.composer.releaseVoicePlace()
             app.endVoiceRecording()
             root.voiceWantsPreview = false
             root.discardPendingVoice()
@@ -1555,6 +1557,7 @@ Item {
             noticeTimer.restart()
         }
         function onFailed(message) {
+            pane.composer.releaseVoicePlace()
             app.endVoiceRecording()
             root.voiceWantsPreview = false
             root.attachmentNotice = message
@@ -1657,6 +1660,7 @@ Item {
 
     function onStickerPicked(image) {
         root.mediaSendRequested()
+        pane.composer.sendPendingNow()
         var threadRoot = pane.composer.sendThreadRootId || ""
         if (threadRoot.length > 0) {
             var replyTo = pane.composer.replyingToEventId === threadRoot
@@ -1672,6 +1676,7 @@ Item {
 
     function onGifPicked(result) {
         root.mediaSendRequested()
+        pane.composer.sendPendingNow()
         var threadRoot = pane.composer.sendThreadRootId || ""
         if (threadRoot.length > 0) {
             var replyTo = pane.composer.replyingToEventId === threadRoot
@@ -4248,7 +4253,10 @@ Item {
                                 ToolTip.text: qsTr("Discard")
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 500
-                                onClicked: app.cancelVoiceRecording()
+                                onClicked: {
+                                    pane.composer.releaseVoicePlace()
+                                    app.cancelVoiceRecording()
+                                }
                             }
                             IconButton {
                                 objectName: "composerVoiceDoneButton"
@@ -4280,7 +4288,10 @@ Item {
                                 ToolTip.delay: 500
                                 // stop() finalizes and derives the waveform;
                                 // ready() performs the send.
-                                onClicked: app.voiceRecorder.stop()
+                                onClicked: {
+                                    pane.composer.reserveVoicePlace()
+                                    app.voiceRecorder.stop()
+                                }
                             }
                         }
                     }

@@ -12,6 +12,7 @@
 
 #include "media/ImageSendPrep.h"
 #include "models/AttachmentQueueModel.h"
+#include "models/PendingPastes.h"
 #include "models/MentionTokenizer.h"
 #include "models/PaginationController.h"
 #include "models/TimelineModel.h"
@@ -177,6 +178,10 @@ public:
                                            const QString &portalKey);
     Q_INVOKABLE bool pasteFromClipboard();
     // MSC3245 voice message into the open thread (waveform entries 0..=100).
+    // Send was pressed on a recording that is still being finalized: the voice
+    // message goes out in this place. releaseVoicePlace gives it up.
+    Q_INVOKABLE void reserveVoicePlace();
+    Q_INVOKABLE void releaseVoicePlace();
     // Always an m.thread reply via the SDK thread path; no room-send
     // fallback. Failures surface via attachmentRejected for that thread only.
     Q_INVOKABLE void sendVoiceMessage(const QString &localPath,
@@ -300,23 +305,13 @@ private:
     QString m_roomId;
     QString m_rootEventId;
     quint64 m_dropGeneration = 0;
-    int m_pasteEncodePending = 0;
-    bool m_pasteSendPending = false;
-    // Reply target captured when send-pending was recorded: the send itself
-    // may cancel the live reply before the encode lands.
-    QString m_pasteReplyToEventId;
-    void clearPasteSendPending()
-    {
-        m_pasteSendPending = false;
-        m_pasteReplyToEventId.clear();
-    }
-    void recordPasteSendPending()
-    {
-        if (m_pasteEncodePending <= 0)
-            return;
-        m_pasteSendPending = true;
-        m_pasteReplyToEventId = m_replyToEventId;
-    }
+    PendingPastes m_pastes;
+    bool requestPendingPastes();
+    void deliverPastes();
+    void deliverPaste(const PendingPastes::Paste &paste);
+    void discardPendingPastes();
+    // The place of a recording that is still being finalized.
+    quint64 m_voicePlace = 0;
     QString m_failureCategory;
     QString m_replyToEventId;
     QString m_replyToSender;

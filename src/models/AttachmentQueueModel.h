@@ -91,6 +91,12 @@ public:
         bool isSvg = false;
         bool posterPending = false;
         bool sendRequested = false;
+        // Uploaded for "Send later": it has no part in the send order.
+        bool forSchedule = false;
+        // Set together by takeSendTurn: rows go out by ascending turn, which is
+        // also the order of the places they hold with the backend.
+        quint64 sendTurn = 0;
+        quint64 sendPlace = 0;
         // Stable across tray mutations; the size menu binds its async result
         // to this rather than the row index it was opened at.
         quint64 attachmentId = 0;
@@ -259,6 +265,19 @@ public:
     QList<Entry> takeAll();
     void restoreEntries(const QList<Entry> &entries);
     void discardEntries(const QList<Entry> &entries);
+    // Puts a row whose send was asked for behind every message sent before it.
+    void takeSendTurn(Entry &entry, const QString &roomId);
+    void dropSendTurn(Entry &entry);
+    // The row to dispatch now, or -1. With `oneAtATime` a row in flight holds
+    // the ones behind it; a row still being prepared always does.
+    static int nextToSend(const QList<Entry> &entries, bool oneAtATime);
+    // Dispatches the rows of one room or thread in turn until one has to be
+    // waited for.
+    void sendInTurn(QList<Entry> &entries, const QString &roomId,
+                    bool oneAtATime,
+                    const std::function<void(int row)> &dispatch);
+    // Takes one row out without releasing it.
+    Entry takeAt(int row);
     void retainDispatchSource(const Entry &entry, const QString &path,
                               ImageSendPrep &prep, const QString &strippedSub);
     int detachInFlight(quint64 generation);

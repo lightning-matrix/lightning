@@ -36,6 +36,8 @@
 #include <QUrl>
 #include <QtTest/QtTest>
 
+#include <algorithm>
+
 namespace {
 constexpr int kSignalTimeoutMs = 2000;
 
@@ -159,6 +161,81 @@ public:
                             const QByteArray &, int, int, const QString &) override
     {
         sends << mime;
+        return ++next;
+    }
+};
+
+/// Records the order sends would leave in, with the places reserved for them.
+class PlacedThreadClient final : public MockMatrixClient
+{
+    Q_OBJECT
+public:
+    struct Slot {
+        quint64 place = 0;
+        QString what;
+        bool open = false;
+    };
+    QList<Slot> order;
+    quint64 nextPlace = 100;
+    quint64 begun = 0;
+    quint64 next = 800;
+
+    void put(const QString &what)
+    {
+        for (Slot &slot : order) {
+            if (begun != 0 && slot.place == begun && slot.open) {
+                slot.open = false;
+                slot.what = what;
+                begun = 0;
+                return;
+            }
+        }
+        order.append({0, what, false});
+    }
+    QStringList wire() const
+    {
+        QStringList out;
+        for (const Slot &slot : order) {
+            if (slot.open)
+                break;
+            if (!slot.what.isEmpty())
+                out << slot.what;
+        }
+        return out;
+    }
+    int openPlaces() const
+    {
+        return int(std::count_if(order.cbegin(), order.cend(),
+                                 [](const Slot &slot) { return slot.open; }));
+    }
+    quint64 reserveSendPlace(const QString &, const QString &root) override
+    {
+        if (root.isEmpty())
+            return 0;
+        order.append({++nextPlace, {}, true});
+        return nextPlace;
+    }
+    void beginSendPlace(quint64 place) override { begun = place; }
+    void endSendPlace(quint64 place) override
+    {
+        begun = 0;
+        for (Slot &slot : order) {
+            if (slot.place == place)
+                slot.open = false;
+        }
+    }
+    using MockMatrixClient::sendThreadReplyTo;
+    void sendThreadReplyTo(const QString &, const QString &, const QString &,
+                           const QString &body, const QStringList &,
+                           const QVariantMap &) override
+    {
+        put(body);
+    }
+    quint64 sendThreadVideo(const QString &, const QString &, const QString &,
+                            const QString &, const QString &, const QString &, int, int, qint64,
+                            const QByteArray &, int, int, const QString &) override
+    {
+        put(QStringLiteral("video"));
         return ++next;
     }
 };
@@ -2622,6 +2699,49 @@ private Q_SLOTS:
             true, QStringLiteral("txn-%1").arg(client.next));
         QCOMPARE(client.sends,
                  (QStringList{QStringLiteral("video/mp4"), QStringLiteral("image/png")}));
+    }
+
+    void aThreadReplyStaysBehindTheVideoSentBeforeIt()
+    {
+        PlacedThreadClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        QString tag;
+        controller.attachments()->setPosterRequestHook(
+            [&tag](const QString &t, const QString &) { tag = t; });
+        controller.openThread(kGeneral, firstThreadRootId(client, kGeneral));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        QTemporaryDir dir;
+        const auto attachClip = [&](const QString &name) {
+            QFile video(dir.filePath(name));
+            QVERIFY(video.open(QIODevice::WriteOnly));
+            video.write(QByteArray::fromHex(
+                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431"));
+            video.close();
+            controller.addAttachment(QUrl::fromLocalFile(video.fileName()));
+        };
+        attachClip(QStringLiteral("one.mp4"));
+        QVERIFY(!tag.isEmpty());
+        controller.setText(QStringLiteral("caption"));
+        controller.sendText(QStringLiteral("caption"));
+        controller.setText(QStringLiteral("second"));
+        controller.sendText(QStringLiteral("second"));
+        QCOMPARE(client.wire(), QStringList());
+        controller.attachments()->applyPoster(tag, {}, {}, {}, 1000);
+        QCOMPARE(client.wire(),
+                 (QStringList{QStringLiteral("video"), QStringLiteral("caption"),
+                              QStringLiteral("second")}));
+        QCOMPARE(client.openPlaces(), 0);
+
+        attachClip(QStringLiteral("two.mp4"));
+        controller.setText(QStringLiteral("third"));
+        controller.sendText(QStringLiteral("third"));
+        QCOMPARE(client.openPlaces(), 1);
+        controller.discardAllAttachments();
+        QCOMPARE(client.openPlaces(), 0);
+        QCOMPARE(client.wire().last(), QStringLiteral("third"));
     }
 
     void aThreadPhotoLeavesWithoutItsLocation()
