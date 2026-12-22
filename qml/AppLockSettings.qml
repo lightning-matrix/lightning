@@ -69,12 +69,25 @@ ColumnLayout {
         lock.changePasscode(currentField.text, newField.text)
     }
 
-    Label {
-        text: qsTr("App lock")
-        color: AppTheme.settingsHeading
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
+        spacing: AppTheme.spacing8
+        Label {
+            text: qsTr("App lock")
+            color: AppTheme.settingsHeading
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            objectName: "appLockHint"
+            text: qsTr("A lock hides the window and makes desktop "
+                       + "notifications private. It is not disk "
+                       + "encryption: anyone who can read your user "
+                       + "account's files can read the message store. "
+                       + "Forgotten passcodes cannot be recovered; "
+                       + "resetting signs out every account on this device "
+                       + "after you type the confirmation word.")
+        }
     }
     Pane {
         Layout.fillWidth: true
@@ -130,7 +143,6 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 visible: !section.lock.enabled && section.editorMode === ""
-                Item { Layout.fillWidth: true }
                 AppButton {
                     objectName: "appLockSetButton"
                     storm: true
@@ -138,6 +150,7 @@ ColumnLayout {
                     text: qsTr("Set a passcode")
                     onClicked: section.begin("enable")
                 }
+                Item { Layout.fillWidth: true }
             }
 
             ColumnLayout {
@@ -191,7 +204,6 @@ ColumnLayout {
                         text: qsTr("Change passcode")
                         onClicked: section.begin("change")
                     }
-                    Item { Layout.fillWidth: true }
                     AppButton {
                         objectName: "appLockDisableButton"
                         storm: true
@@ -199,6 +211,7 @@ ColumnLayout {
                         text: qsTr("Turn off")
                         onClicked: section.begin("disable")
                     }
+                    Item { Layout.fillWidth: true }
                 }
             }
 
@@ -216,6 +229,12 @@ ColumnLayout {
                     text: section.editorMode === "enable" ? qsTr("Choose a passcode")
                         : section.editorMode === "change" ? qsTr("Change passcode")
                         : qsTr("Turn off app lock")
+                }
+                SettingsHint {
+                    objectName: "appLockPasscodeWarning"
+                    visible: section.editorMode !== "disable"
+                    text: qsTr("This is not disk encryption. A forgotten passcode "
+                               + "can only be reset by signing out every account.")
                 }
                 AppTextField {
                     id: currentField
@@ -268,7 +287,6 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing8
-                    Item { Layout.fillWidth: true }
                     AppButton {
                         objectName: "appLockEditorCancel"
                         storm: true
@@ -286,6 +304,7 @@ ColumnLayout {
                         enabled: !section.lock.verifying
                         onClicked: section.save()
                     }
+                    Item { Layout.fillWidth: true }
                 }
             }
 
@@ -298,16 +317,6 @@ ColumnLayout {
                 color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textMeta
                 wrapMode: Text.WordWrap
-            }
-            SettingsHint {
-                objectName: "appLockHint"
-                text: qsTr("A lock hides the window and makes desktop "
-                           + "notifications private. It is not disk "
-                           + "encryption: anyone who can read your user "
-                           + "account's files can read the message store. "
-                           + "Forgotten passcodes cannot be recovered; "
-                           + "resetting signs out every account on this device "
-                           + "after you type the confirmation word.")
             }
             Connections {
                 target: section.lock
