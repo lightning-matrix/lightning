@@ -128,23 +128,22 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Feature guide")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                text: qsTr("Useful features are listed here even before you meet "
-                           + "them. A tip is shown once while you work, never "
-                           + "while you type, and dismissing it keeps it away on "
-                           + "this account until you show it again.")
+            RowLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("Feature guide")
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightStrong
+                }
+                InfoTip {
+                    text: qsTr("Useful features are listed here even before you meet "
+                               + "them. A tip is shown once while you work, never "
+                               + "while you type, and dismissing it keeps it away on "
+                               + "this account until you show it again.")
+                }
             }
             TextField {
                 id: featureGuideSearch
@@ -337,21 +336,20 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Local data")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                text: qsTr("If rooms look stale or stuck, clearing the local cache "
-                           + "makes Lightning fetch them from the server again.")
+            RowLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("Local data")
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightStrong
+                }
+                InfoTip {
+                    text: qsTr("If rooms look stale or stuck, clearing the local cache "
+                               + "makes Lightning fetch them from the server again.")
+                }
             }
             RowLayout {
                 spacing: AppTheme.spacing12

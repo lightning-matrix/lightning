@@ -80,6 +80,7 @@ ColumnLayout {
     component LevelRow: RowLayout {
         id: levelRow
         property string title
+        property string info: ""
         property var options: [qsTr("Off"), qsTr("Notify"), qsTr("Loud")]
         property int level: 0
         property string pickerName
@@ -87,12 +88,22 @@ ColumnLayout {
         signal picked(int index)
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
-        Label {
+        RowLayout {
             Layout.fillWidth: true
-            text: levelRow.title
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            elide: Label.ElideRight
+            spacing: AppTheme.spacing8
+            Label {
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                text: levelRow.title
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textBody
+                elide: Label.ElideRight
+            }
+            InfoTip {
+                visible: levelRow.info.length > 0
+                text: levelRow.info
+            }
+            Item { Layout.fillWidth: true }
         }
         AppComboBox {
             storm: true
@@ -117,13 +128,24 @@ ColumnLayout {
         text: qsTr("Loading your account's notification rules…")
     }
 
-    Label {
-        text: qsTr("Account notification rules")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
         visible: root.ready
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Account notification rules")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("These are saved to your Matrix account, so they "
+                       + "apply on every device and in every client you "
+                       + "use. A room you have set up yourself keeps its "
+                       + "own level whatever is chosen here.")
+        }
     }
 
     RulesCard {
@@ -132,12 +154,6 @@ ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing12
 
-            Hint {
-                text: qsTr("These are saved to your Matrix account, so they "
-                           + "apply on every device and in every client you "
-                           + "use. A room you have set up yourself keeps its "
-                           + "own level whatever is chosen here.")
-            }
             Label {
                 objectName: "pushRulesError"
                 visible: root.rules.errorText.length > 0
@@ -154,15 +170,20 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    Label {
-                        text: qsTr("Mute all notifications")
-                        color: AppTheme.stormText
-                        font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightMedium
-                    }
-                    Hint {
-                        text: qsTr("Silences every room on every device until "
-                                   + "you turn it off.")
+                    RowLayout {
+                        spacing: AppTheme.spacing8
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: implicitWidth
+                            text: qsTr("Mute all notifications")
+                            color: AppTheme.stormText
+                            font.pixelSize: AppTheme.textBody
+                            font.weight: AppTheme.weightMedium
+                        }
+                        InfoTip {
+                            text: qsTr("Silences every room on every device until "
+                                       + "you turn it off.")
+                        }
                     }
                 }
                 AppSwitch {
@@ -175,13 +196,23 @@ ColumnLayout {
         }
     }
 
-    Label {
-        text: qsTr("Default alerts")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
         visible: root.ready
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Default alerts")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("This is the level for rooms that have no setting "
+                       + "of their own. Set a single room from its Room "
+                       + "information.")
+        }
     }
     RulesCard {
         visible: root.ready
@@ -212,21 +243,26 @@ ColumnLayout {
                            + "different levels, probably by another client. "
                            + "Choosing a level here sets both.")
             }
-            Hint {
-                text: qsTr("This is the level for rooms that have no setting "
-                           + "of their own. Set a single room from its Room "
-                           + "information.")
-            }
         }
     }
 
-    Label {
-        text: qsTr("Mentions")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
         visible: root.ready
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Mentions")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("Notify alerts you. Loud alerts you with a sound. "
+                       + "Off ignores that kind of mention. These apply "
+                       + "in every room that is not muted.")
+        }
     }
     RulesCard {
         visible: root.ready
@@ -261,21 +297,26 @@ ColumnLayout {
                 level: root.rules.mentionRoom
                 onPicked: (i) => root.rules.setMention("room", i)
             }
-            Hint {
-                text: qsTr("Notify alerts you. Loud alerts you with a sound. "
-                           + "Off ignores that kind of mention. These apply "
-                           + "in every room that is not muted.")
-            }
         }
     }
 
-    Label {
-        text: qsTr("Keywords")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
         visible: root.ready
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Keywords")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("Your homeserver cannot read encrypted messages, so "
+                       + "in encrypted rooms a keyword matches only on "
+                       + "devices that can decrypt them.")
+        }
     }
     RulesCard {
         visible: root.ready
@@ -372,24 +413,33 @@ ColumnLayout {
                     }
                 }
             }
-            Hint {
-                text: qsTr("Your homeserver cannot read encrypted messages, so "
-                           + "in encrypted rooms a keyword matches only on "
-                           + "devices that can decrypt them.")
-            }
         }
     }
 
-    Label {
-        text: qsTr("Other events")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
         visible: root.ready
               && (root.rules.eventReactions >= 0
                   || root.rules.eventInvites >= 0
                   || root.rules.eventNotices >= 0)
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Other events")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            objectName: "pushReactionsNote"
+            visible: root.rules.eventReactions >= 0
+            text: qsTr("Off also hides reactions from Lightning's Activity "
+                       + "feed, including the Reactions tab and its badge. "
+                       + "This rule is saved to your account for other "
+                       + "devices and clients. Lightning does not show "
+                       + "desktop notifications for reactions.")
+        }
     }
     RulesCard {
         visible: root.ready
@@ -407,15 +457,6 @@ ColumnLayout {
                 level: root.rules.eventReactions
                 onPicked: (i) => root.rules.setEventRule("reactions", i)
             }
-            Hint {
-                objectName: "pushReactionsNote"
-                visible: root.rules.eventReactions >= 0
-                text: qsTr("Off also hides reactions from Lightning's Activity "
-                           + "feed, including the Reactions tab and its badge. "
-                           + "This rule is saved to your account for other "
-                           + "devices and clients. Lightning does not show "
-                           + "desktop notifications for reactions.")
-            }
             LevelRow {
                 visible: root.rules.eventInvites >= 0
                 title: qsTr("Invitations to you")
@@ -428,15 +469,13 @@ ColumnLayout {
                 visible: root.rules.eventNotices >= 0
                 title: qsTr("Messages from bots")
                 pickerName: "pushEventNoticesCombo"
-                options: [qsTr("Off"), qsTr("Notify")]
-                level: root.rules.eventNotices
-                onPicked: (i) => root.rules.setEventRule("notices", i)
-            }
-            Hint {
-                text: qsTr("Bot messages are the automated notices some "
+                info: qsTr("Bot messages are the automated notices some "
                            + "bridges and bots post. Off keeps them quiet; "
                            + "Notify treats them like any other message in "
                            + "that room.")
+                options: [qsTr("Off"), qsTr("Notify")]
+                level: root.rules.eventNotices
+                onPicked: (i) => root.rules.setEventRule("notices", i)
             }
         }
     }
@@ -476,13 +515,24 @@ ColumnLayout {
         return out
     }
 
-    Label {
-        text: qsTr("Quiet hours")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
         visible: typeof app !== "undefined" && !!app && !!app.settings
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Quiet hours")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("On this device only, notifications are held "
+                       + "during these hours and summed up when they end. "
+                       + "Activity and unread counts still update, and "
+                       + "calls still ring.")
+        }
     }
     RulesCard {
         objectName: "quietHoursCard"
@@ -491,12 +541,6 @@ ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            Hint {
-                text: qsTr("On this device only, notifications are held "
-                           + "during these hours and summed up when they end. "
-                           + "Activity and unread counts still update, and "
-                           + "calls still ring.")
-            }
             SwitchRow {
                 title: qsTr("Quiet hours")
                 switchName: "quietHoursSwitch"
@@ -619,13 +663,25 @@ ColumnLayout {
         }
     }
 
-    Label {
-        text: qsTr("Not getting notifications?")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
         visible: root.shoot !== null
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Not getting notifications?")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("Checks the things Lightning can see: whether "
+                       + "something can show a notification, the "
+                       + "switches here, your account, and the room you "
+                       + "have open. The test notification covers the "
+                       + "rest.")
+        }
     }
     RulesCard {
         visible: root.shoot !== null
@@ -633,13 +689,6 @@ ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            Hint {
-                text: qsTr("Checks the things Lightning can see: whether "
-                           + "something can show a notification, the "
-                           + "switches here, your account, and the room you "
-                           + "have open. The test notification covers the "
-                           + "rest.")
-            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
@@ -689,14 +738,19 @@ ColumnLayout {
                             : ""
                 }
             }
-            SubTitle {
-                text: qsTr("Test a message against your rules")
+            RowLayout {
                 Layout.topMargin: AppTheme.spacing8
-            }
-            Hint {
-                text: qsTr("Asks your account's rules what they would do with "
-                           + "a message in the room you have open. Nothing is "
-                           + "sent and no rule is changed.")
+                spacing: AppTheme.spacing8
+                SubTitle {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("Test a message against your rules")
+                }
+                InfoTip {
+                    text: qsTr("Asks your account's rules what they would do with "
+                               + "a message in the room you have open. Nothing is "
+                               + "sent and no rule is changed.")
+                }
             }
             RowLayout {
                 Layout.fillWidth: true

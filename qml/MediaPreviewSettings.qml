@@ -29,10 +29,23 @@ ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            Label {
-                text: qsTr("Load media automatically")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
+            RowLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    text: qsTr("Load media automatically")
+                    color: AppTheme.stormText
+                    font.pixelSize: AppTheme.textBody
+                }
+                InfoTip {
+                    objectName: "mediaPreviewHint"
+                    text: qsTr("Pictures, GIFs, stickers, video, audio and files "
+                               + "start as one line you can open, and are not "
+                               + "downloaded until you do. Private rooms are rooms "
+                               + "that not everyone can join: invite-only, knock "
+                               + "or restricted to a Space. The choice is saved in "
+                               + "your account, so other apps that support it "
+                               + "follow it.")
+                }
             }
             AppComboBox {
                 id: modeCombo
@@ -58,24 +71,6 @@ ColumnLayout {
                 }
                 onActivated: section.prefs.setMediaPreviews(currentValue)
                 Accessible.name: qsTr("Load media automatically")
-            }
-            Label {
-                objectName: "mediaPreviewHint"
-                Layout.fillWidth: true
-                Layout.leftMargin: AppTheme.spacing4
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
-                text: qsTr("Pictures, GIFs, stickers, video, audio and files "
-                           + "start as one line you can open, and are not "
-                           + "downloaded until you do. Private rooms are rooms "
-                           + "that not everyone can join: invite-only, knock "
-                           + "or restricted to a Space. The choice is saved in "
-                           + "your account, so other apps that support it "
-                           + "follow it.")
             }
             // An account that chose "Private rooms only" when it meant
             // "encrypted rooms and direct messages" keeps that narrower set

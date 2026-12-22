@@ -72,23 +72,21 @@ ColumnLayout {
         }
     }
 
-    Label {
-        text: qsTr("Updates")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightBold
-    }
-    Label {
-        Layout.fillWidth: true
-        Layout.topMargin: -AppTheme.spacing8
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textBody
-        text: qsTr("Check for and install new Lightning releases. Every "
-                   + "download is verified against a signed manifest "
-                   + "before it is ever installed.")
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Updates")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightBold
+        }
+        InfoTip {
+            text: qsTr("Check for and install new Lightning releases. Every "
+                       + "download is verified against a signed manifest "
+                       + "before it is ever installed.")
+        }
     }
 
     UpdateCard {

@@ -155,12 +155,28 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing12
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: qsTr("Run several accounts at once")
-                    color: AppTheme.stormText
-                    font.weight: AppTheme.weightStrong
-                    wrapMode: Text.WordWrap
+                    Layout.maximumWidth: Number.POSITIVE_INFINITY
+                    spacing: AppTheme.spacing8
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: implicitWidth
+                        text: qsTr("Run several accounts at once")
+                        color: AppTheme.stormText
+                        font.weight: AppTheme.weightStrong
+                        wrapMode: Text.WordWrap
+                    }
+                    InfoTip {
+                        objectName: "labsConcurrentAccountsHelp"
+                        text: qsTr("Keep chosen accounts signed in while you use "
+                                   + "another one. They keep receiving messages and "
+                                   + "show their notifications. Each one uses its own "
+                                   + "memory, network and battery. Lightning sends no "
+                                   + "read receipts or typing from them, and does not "
+                                   + "show them as online.")
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 AppSwitch {
                     objectName: "labsConcurrentAccountsSwitch"
@@ -170,15 +186,6 @@ ColumnLayout {
                     onToggled: app.settings.labsConcurrentAccounts =
                         !(app.settings.labsConcurrentAccounts === true)
                 }
-            }
-            NoteLabel {
-                objectName: "labsConcurrentAccountsHelp"
-                text: qsTr("Keep chosen accounts signed in while you use "
-                           + "another one. They keep receiving messages and "
-                           + "show their notifications. Each one uses its own "
-                           + "memory, network and battery. Lightning sends no "
-                           + "read receipts or typing from them, and does not "
-                           + "show them as online.")
             }
             NoteLabel {
                 objectName: "labsConcurrentAccountsCap"

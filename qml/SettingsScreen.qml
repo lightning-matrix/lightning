@@ -339,6 +339,11 @@ Item {
           section: "chat", breadcrumb: qsTr("Chat · Timeline"),
           control: "collapseEmbeds",
           anchor: "collapseEmbedsCheck" },
+        { title: qsTr("Show image file names"),
+          keywords: QT_TR_NOOP("image picture photo file name filename caption"),
+          section: "chat", breadcrumb: qsTr("Chat · Timeline"),
+          control: "showImageFileNames",
+          anchor: "showImageFileNamesCheck" },
         { title: qsTr("Avatars in messages"),
           keywords: QT_TR_NOOP("avatar avatars picture profile sender hide hover "
                          + "gutter declutter"),
@@ -2837,6 +2842,14 @@ Item {
                                             !app.settings.collapseEmbeds
                                     }
                                     AppSwitch {
+                                        objectName: "settingsSearchInlineShowImageFileNames_" + resultRow.index
+                                        visible: resultRow.modelData.control === "showImageFileNames"
+                                        checked: app.settings.showImageFileNames
+                                        Accessible.name: qsTr("Show image file names")
+                                        onToggled: app.settings.showImageFileNames =
+                                            !app.settings.showImageFileNames
+                                    }
+                                    AppSwitch {
                                         objectName: "settingsSearchInlineLargeEmoji_" + resultRow.index
                                         visible: resultRow.modelData.control === "largeEmoji"
                                         checked: app.settings.largeEmoji
@@ -3708,86 +3721,84 @@ Item {
                             }
                         }
 
-                        AbstractButton {
-                            id: matchSystemSwitch
-                            objectName: "matchSystemSwitch"
+                        RowLayout {
                             Layout.topMargin: AppTheme.spacing8
-                            implicitWidth: matchRow.implicitWidth
-                            implicitHeight: 24
-                            hoverEnabled: true
-                            focusPolicy: Qt.TabFocus
-                            checkable: true
-                            checked: app.settings.theme === 0
-                            Accessible.role: Accessible.CheckBox
-                            Accessible.name: qsTr("Match system light/dark")
-                            onClicked: app.settings.theme =
-                                app.settings.theme === 0 ? AppTheme.effectiveTheme : 0
-                            contentItem: RowLayout {
-                                id: matchRow
-                                spacing: 10
-                                Rectangle {
-                                    objectName: "matchSystemTrack"
-                                    readonly property bool hot:
-                                        matchSystemSwitch.hovered
-                                        || matchSystemSwitch.down
-                                    implicitWidth: 36
-                                    implicitHeight: 20
-                                    radius: AppTheme.radiusPill
-                                    color: {
-                                        if (app.settings.theme === 0)
-                                            return hot ? AppTheme.accentHover
-                                                       : AppTheme.bolt
-                                        return hot ? Qt.lighter(
-                                                         AppTheme.stormBorderStrong, 1.18)
-                                                   : AppTheme.stormBorderStrong
-                                    }
-                                    Behavior on color {
-                                        enabled: !AppTheme.reducedMotion
-                                        ColorAnimation { duration: 120 }
-                                    }
+                            spacing: AppTheme.spacing8
+                            AbstractButton {
+                                id: matchSystemSwitch
+                                objectName: "matchSystemSwitch"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                implicitWidth: matchRow.implicitWidth
+                                implicitHeight: 24
+                                hoverEnabled: true
+                                focusPolicy: Qt.TabFocus
+                                checkable: true
+                                checked: app.settings.theme === 0
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.name: qsTr("Match system light/dark")
+                                onClicked: app.settings.theme =
+                                    app.settings.theme === 0 ? AppTheme.effectiveTheme : 0
+                                contentItem: RowLayout {
+                                    id: matchRow
+                                    spacing: 10
                                     Rectangle {
-                                        width: 16; height: 16; radius: 8
-                                        scale: matchSystemSwitch.down ? 1.12 : 1.0
-                                        Behavior on scale {
-                                            enabled: !AppTheme.reducedMotion
-                                            NumberAnimation { duration: 90 }
+                                        objectName: "matchSystemTrack"
+                                        readonly property bool hot:
+                                            matchSystemSwitch.hovered
+                                            || matchSystemSwitch.down
+                                        implicitWidth: 36
+                                        implicitHeight: 20
+                                        radius: AppTheme.radiusPill
+                                        color: {
+                                            if (app.settings.theme === 0)
+                                                return hot ? AppTheme.accentHover
+                                                           : AppTheme.bolt
+                                            return hot ? Qt.lighter(
+                                                             AppTheme.stormBorderStrong, 1.18)
+                                                       : AppTheme.stormBorderStrong
                                         }
-                                        color: app.settings.theme === 0
-                                               ? AppTheme.boltInk : "#FFFFFF"
-                                        y: 2
-                                        x: app.settings.theme === 0 ? 18 : 2
-                                        Behavior on x {
-                                            NumberAnimation { duration: 150 }
+                                        Behavior on color {
+                                            enabled: !AppTheme.reducedMotion
+                                            ColorAnimation { duration: 120 }
+                                        }
+                                        Rectangle {
+                                            width: 16; height: 16; radius: 8
+                                            scale: matchSystemSwitch.down ? 1.12 : 1.0
+                                            Behavior on scale {
+                                                enabled: !AppTheme.reducedMotion
+                                                NumberAnimation { duration: 90 }
+                                            }
+                                            color: app.settings.theme === 0
+                                                   ? AppTheme.boltInk : "#FFFFFF"
+                                            y: 2
+                                            x: app.settings.theme === 0 ? 18 : 2
+                                            Behavior on x {
+                                                NumberAnimation { duration: 150 }
+                                            }
                                         }
                                     }
+                                    Label {
+                                        text: qsTr("Match system light/dark")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
                                 }
-                                Label {
-                                    text: qsTr("Match system light/dark")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                background: Item {}
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    radius: AppTheme.radiusMd
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: AppTheme.bolt
+                                    visible: matchSystemSwitch.visualFocus
                                 }
                             }
-                            background: Item {}
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                radius: AppTheme.radiusMd
-                                color: "transparent"
-                                border.width: 2
-                                border.color: AppTheme.bolt
-                                visible: matchSystemSwitch.visualFocus
+                            InfoTip {
+                                text: qsTr("When on, Lightning follows the system scheme: "
+                                           + "Moss Light in light mode, Indigo Night in dark mode.")
                             }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: AppTheme.spacing4
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("When on, Lightning follows the system scheme: "
-                                       + "Moss Light in light mode, Indigo Night in dark mode.")
                         }
 
                         ChatBackgroundSettings {
@@ -3799,7 +3810,23 @@ Item {
                             }
                         }
 
-                        SettingsGroupLabel { text: qsTr("Text size") }
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Text size")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("Scales message, list and Settings text, "
+                                           + "and the Spaces rail with it, so its "
+                                           + "nesting levels stay readable at any "
+                                           + "size. Icons and the window layout keep "
+                                           + "their size — Interface zoom below "
+                                           + "scales the whole window.")
+                            }
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing12
@@ -3877,23 +3904,22 @@ Item {
                                 follows: app.settings.textScale
                             }
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: AppTheme.spacing4
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("Scales message, list and Settings text, "
-                                       + "and the Spaces rail with it, so its "
-                                       + "nesting levels stay readable at any "
-                                       + "size. Icons and the window layout keep "
-                                       + "their size — Interface zoom below "
-                                       + "scales the whole window.")
-                        }
 
-                        SettingsGroupLabel { text: qsTr("Interface zoom") }
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Interface zoom")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("Scales the entire interface — text, "
+                                           + "icons and layout. Ctrl+= and Ctrl+- "
+                                           + "adjust it anywhere. Takes effect the "
+                                           + "next time Lightning starts.")
+                            }
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing12
@@ -3964,21 +3990,26 @@ Item {
                                 follows: app.settings.interfaceZoom
                             }
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: AppTheme.spacing4
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("Scales the entire interface — text, "
-                                       + "icons and layout. Ctrl+= and Ctrl+- "
-                                       + "adjust it anywhere. Takes effect the "
-                                       + "next time Lightning starts.")
+                        SettingsHint {
+                            text: qsTr("Applies after a restart.")
                         }
 
-                        SettingsGroupLabel { text: qsTr("Text rendering") }
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Text rendering")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("Native hands text to your system's "
+                                           + "font renderer, so it follows its "
+                                           + "hinting and anti-aliasing settings. "
+                                           + "Takes effect the next time "
+                                           + "Lightning starts.")
+                            }
+                        }
                         AppComboBox {
                             id: textRenderingCombo
                             objectName: "textRenderingCombo"
@@ -4006,22 +4037,23 @@ Item {
                             onActivated: app.settings.textRendering = currentValue
                             Accessible.name: qsTr("Text rendering")
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: AppTheme.spacing4
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("Native hands text to your system's "
-                                       + "font renderer, so it follows its "
-                                       + "hinting and anti-aliasing settings. "
-                                       + "Takes effect the next time "
-                                       + "Lightning starts.")
+                        SettingsHint {
+                            text: qsTr("Applies after a restart.")
                         }
 
-                        SettingsGroupLabel { text: qsTr("Font") }
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Font")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("Applies to the whole interface. Code, Matrix "
+                                           + "IDs, icons, and emoji keep their own fonts.")
+                            }
+                        }
                         ColumnLayout {
                             objectName: "uiFontSelector"
                             Layout.fillWidth: true
@@ -4084,17 +4116,6 @@ Item {
                                     }
                                 }
                             }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: AppTheme.spacing4
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("Applies to the whole interface. Code, Matrix "
-                                       + "IDs, icons, and emoji keep their own fonts.")
                         }
 
                         SettingsCard {
@@ -4161,11 +4182,21 @@ Item {
                                         : ""
                                 }
 
-                                Label {
-                                    text: qsTr("Code font")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Code font")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("The code font is used for code blocks, "
+                                                   + "keyboard shortcuts and Matrix "
+                                                   + "identifiers.")
+                                    }
                                 }
                                 AppComboBox {
                                     id: monoFontCombo
@@ -4213,17 +4244,6 @@ Item {
                                               .arg(root.fontManager.monospaceFamily))
                                         : ""
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("The code font is used for code blocks, "
-                                               + "keyboard shortcuts and Matrix "
-                                               + "identifiers.")
-                                }
                             }
                         }
 
@@ -4233,25 +4253,24 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Your own fonts")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Load a TrueType or OpenType file that is "
-                                               + "not installed system-wide. Lightning "
-                                               + "keeps its own copy, so moving or "
-                                               + "deleting the original changes nothing. "
-                                               + "Only fonts you pick here are ever "
-                                               + "loaded.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Your own fonts")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Load a TrueType or OpenType file that is "
+                                                   + "not installed system-wide. Lightning "
+                                                   + "keeps its own copy, so moving or "
+                                                   + "deleting the original changes nothing. "
+                                                   + "Only fonts you pick here are ever "
+                                                   + "loaded.")
+                                    }
                                 }
                                 Repeater {
                                     model: root.fontManager ? root.fontManager.importedFonts : []
@@ -4353,11 +4372,22 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Application icon")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Application icon")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Applies to the window and to task "
+                                                   + "switchers that follow the running "
+                                                   + "window. The desktop launcher keeps "
+                                                   + "the packaged Lightning icon.")
+                                    }
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing12
@@ -4372,18 +4402,6 @@ Item {
                                         Accessible.role: Accessible.Graphic
                                         Accessible.name:
                                             qsTr("Current application icon")
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                        text: qsTr("Applies to the window and to task "
-                                                   + "switchers that follow the running "
-                                                   + "window. The desktop launcher keeps "
-                                                   + "the packaged Lightning icon.")
                                     }
                                 }
                                 Label {
@@ -4526,55 +4544,81 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "lowVisionCheck"
-                                    text: qsTr("Low vision preset")
-                                    checked: app.settings.lowVision
-                                    onToggled: app.settings.lowVision = checked
-                                    Accessible.description: qsTr(
-                                        "Largest message text, stronger "
-                                        + "contrast and underlined links in "
-                                        + "one switch")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "lowVisionCheck"
+                                        text: qsTr("Low vision preset")
+                                        checked: app.settings.lowVision
+                                        onToggled: app.settings.lowVision = checked
+                                        Accessible.description: qsTr(
+                                            "Largest message text, stronger "
+                                            + "contrast and underlined links in "
+                                            + "one switch")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Sets the message text to its largest size, turns on "
+                                                   + "Increase contrast and Always underline links, and "
+                                                   + "makes the keyboard's focus ring thicker. Turning "
+                                                   + "it off puts the three back the way they were.")
+                                    }
                                 }
-                                SettingsHint {
-                                    text: qsTr("Sets the message text to its largest size, turns on "
-                                               + "Increase contrast and Always underline links, and "
-                                               + "makes the keyboard's focus ring thicker. Turning "
-                                               + "it off puts the three back the way they were.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "highContrastCheck"
+                                        text: qsTr("Increase contrast")
+                                        checked: app.settings.highContrast
+                                        onToggled: app.settings.highContrast = checked
+                                        Accessible.description: qsTr(
+                                            "Make secondary text and borders stronger")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Pulls secondary text toward the main text "
+                                                   + "colour and strengthens borders, on any theme.")
+                                    }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "highContrastCheck"
-                                    text: qsTr("Increase contrast")
-                                    checked: app.settings.highContrast
-                                    onToggled: app.settings.highContrast = checked
-                                    Accessible.description: qsTr(
-                                        "Make secondary text and borders stronger")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "underlineLinksCheck"
+                                        text: qsTr("Always underline links")
+                                        checked: app.settings.underlineLinks
+                                        onToggled: app.settings.underlineLinks = checked
+                                        Accessible.description: qsTr(
+                                            "Underline mentions and in-app links as well")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Web links in messages are always underlined. "
+                                                   + "This adds mentions and the link texts in "
+                                                   + "cards and previews.")
+                                    }
                                 }
-                                SettingsHint {
-                                    text: qsTr("Pulls secondary text toward the main text "
-                                               + "colour and strengthens borders, on any theme.")
-                                }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "underlineLinksCheck"
-                                    text: qsTr("Always underline links")
-                                    checked: app.settings.underlineLinks
-                                    onToggled: app.settings.underlineLinks = checked
-                                    Accessible.description: qsTr(
-                                        "Underline mentions and in-app links as well")
-                                }
-                                SettingsHint {
-                                    text: qsTr("Web links in messages are always underlined. "
-                                               + "This adds mentions and the link texts in "
-                                               + "cards and previews.")
-                                }
-                                Label {
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Name colour readability")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Name colour readability")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Sender names are lightened or darkened until "
+                                                   + "they read against the background: Strong "
+                                                   + "aims for 4.5:1, Weak for 3:1, Off keeps the "
+                                                   + "colour exactly as chosen.")
+                                    }
                                 }
                                 SegmentedControl {
                                     storm: true
@@ -4591,43 +4635,47 @@ Item {
                                         "How strongly sender name colours are adjusted "
                                         + "to stay readable")
                                 }
-                                SettingsHint {
-                                    text: qsTr("Sender names are lightened or darkened until "
-                                               + "they read against the background: Strong "
-                                               + "aims for 4.5:1, Weak for 3:1, Off keeps the "
-                                               + "colour exactly as chosen.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "showProfileColorsCheck"
+                                        text: qsTr("Show profile colours from other users")
+                                        checked: app.settings.showProfileColors
+                                        onToggled: app.settings.showProfileColors = checked
+                                        Accessible.description: qsTr(
+                                            "Use the card and name colours people set on their profile")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Some clients let people colour their profile "
+                                                   + "card and name. When off, profiles use your "
+                                                   + "theme only.")
+                                    }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "showProfileColorsCheck"
-                                    text: qsTr("Show profile colours from other users")
-                                    checked: app.settings.showProfileColors
-                                    onToggled: app.settings.showProfileColors = checked
-                                    Accessible.description: qsTr(
-                                        "Use the card and name colours people set on their profile")
-                                }
-                                SettingsHint {
-                                    text: qsTr("Some clients let people colour their profile "
-                                               + "card and name. When off, profiles use your "
-                                               + "theme only.")
-                                }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "focusModeCheck"
-                                    text: qsTr("Focus mode")
-                                    checked: app.settings.focusMode
-                                    onToggled: app.settings.focusMode = checked
-                                    Accessible.description: qsTr(
-                                        "Calm the window and pause message "
-                                        + "notifications while you work")
-                                }
-                                SettingsHint {
-                                    text: qsTr("Pauses message notifications until you turn "
-                                               + "this off (one summary then), hides the "
-                                               + "conversation list and the Spaces rail, and "
-                                               + "reduces motion. Calls and security prompts "
-                                               + "still come through. Your previous switches "
-                                               + "are restored.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "focusModeCheck"
+                                        text: qsTr("Focus mode")
+                                        checked: app.settings.focusMode
+                                        onToggled: app.settings.focusMode = checked
+                                        Accessible.description: qsTr(
+                                            "Calm the window and pause message "
+                                            + "notifications while you work")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Pauses message notifications until you turn "
+                                                   + "this off (one summary then), hides the "
+                                                   + "conversation list and the Spaces rail, and "
+                                                   + "reduces motion. Calls and security prompts "
+                                                   + "still come through. Your previous switches "
+                                                   + "are restored.")
+                                    }
                                 }
                             }
                         }
@@ -4642,14 +4690,25 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "reducedMotionCheck"
-                                    text: qsTr("Reduce motion")
-                                    checked: app.settings.reducedMotion
-                                    onToggled: app.settings.reducedMotion = checked
-                                    Accessible.description: qsTr(
-                                        "Shorten or remove interface animations")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "reducedMotionCheck"
+                                        text: qsTr("Reduce motion")
+                                        checked: app.settings.reducedMotion
+                                        onToggled: app.settings.reducedMotion = checked
+                                        Accessible.description: qsTr(
+                                            "Shorten or remove interface animations")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Shortens or removes interface "
+                                                   + "animations — panel slides, "
+                                                   + "fades and list reorders. "
+                                                   + "Media you play still plays.")
+                                    }
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -4678,24 +4737,24 @@ Item {
                                     Accessible.description: qsTr(
                                         "Keep scrollbars visible at full width wherever a view can scroll, instead of fading them out when you stop scrolling.")
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Shortens or removes interface "
-                                               + "animations — panel slides, "
-                                               + "fades and list reorders. "
-                                               + "Media you play still plays.")
-                                }
-                                Label {
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Animated images")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Animated images")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
+                                    InfoTip {
+                                        objectName: "gifAutoplayHint"
+                                        text: qsTr("GIFs, stickers, animated avatars, "
+                                                   + "banners and chat backgrounds. They "
+                                                   + "pause while Lightning is not "
+                                                   + "focused; with Reduce motion on, "
+                                                   + "they play only under the pointer.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -4724,21 +4783,6 @@ Item {
                                         }
                                     }
                                     onActivated: app.settings.gifAutoplay = currentValue
-                                }
-                                Label {
-                                    objectName: "gifAutoplayHint"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("GIFs, stickers, animated avatars, "
-                                               + "banners and chat backgrounds. They "
-                                               + "pause while Lightning is not "
-                                               + "focused; with Reduce motion on, "
-                                               + "they play only under the pointer.")
                                 }
                                 Label {
                                     Layout.topMargin: AppTheme.spacing8
@@ -4786,28 +4830,38 @@ Item {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
 
-                        Label {
-                            text: qsTr("Layout")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.topMargin: -AppTheme.spacing8
-                            text: qsTr("How the window is arranged: messages and threads, "
-                                       + "the room list, the Spaces rail and the panels "
-                                       + "— per account.")
-                            color: AppTheme.settingsText
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Layout")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                text: qsTr("How the window is arranged: messages and threads, "
+                                           + "the room list, the Spaces rail and the panels "
+                                           + "— per account.")
+                            }
                         }
 
-                        SettingsGroupLabel {
-                            objectName: "layoutPresetHeading"
-                            text: qsTr("Messages and threads")
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                objectName: "layoutPresetHeading"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Messages and threads")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("Preview uses your current font and colours. "
+                                           + "The preset changes message layout, spacing "
+                                           + "and where threads open; reset restores only "
+                                           + "those three choices.")
+                            }
                         }
                         SettingsCard {
                             ColumnLayout {
@@ -4815,32 +4869,25 @@ Item {
                                 spacing: AppTheme.spacing12
                                 SettingsChoiceRow {
                                     label: qsTr("Layout preset")
-                                    SegmentedControl {
-                                        storm: true
-                                        objectName: "layoutPresetControl"
-                                        model: [
-                                            { label: qsTr("Lightning"), value: 0 },
-                                            { label: qsTr("Nheko compact"), value: 1 },
-                                        ]
-                                        current: app.settings.layoutPreset
-                                        onActivated: (value) =>
-                                            app.settings.layoutPreset = value
-                                        Accessible.description: layoutPresetHint.text
-                                    }
                                     RowLayout {
-                                        Layout.fillWidth: true
                                         spacing: AppTheme.spacing8
-                                        Label {
+                                        SegmentedControl {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            storm: true
+                                            objectName: "layoutPresetControl"
+                                            model: [
+                                                { label: qsTr("Lightning"), value: 0 },
+                                                { label: qsTr("Nheko compact"), value: 1 },
+                                            ]
+                                            current: app.settings.layoutPreset
+                                            onActivated: (value) =>
+                                                app.settings.layoutPreset = value
+                                            Accessible.description: layoutPresetHint.text
+                                        }
+                                        InfoTip {
                                             id: layoutPresetHint
                                             objectName: "layoutPresetHint"
-                                            textFormat: Text.PlainText
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: AppTheme.spacing4
-                                            wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
-                                            color: AppTheme.stormTextMuted
-                                            font.pixelSize: AppTheme.settingsHintSize
                                             text: app.settings.layoutPreset === 1
                                                   ? (app.settings.layoutPresetCustomized
                                                      ? qsTr("Nheko compact, customized. Your "
@@ -4857,19 +4904,19 @@ Item {
                                                          + "preset sets the three choices just "
                                                          + "below it; a choice it set says so.")
                                         }
-                                        AppButton {
-                                            objectName: "layoutPresetResetButton"
-                                            storm: true
-                                            size: "sm"
-                                            visible: app.settings.layoutPreset === 1
-                                                     && app.settings.layoutPresetCustomized
-                                            text: qsTr("Reset preset")
-                                            Accessible.description: qsTr(
-                                                "Returns message layout, spacing and thread "
-                                                + "placement to the Nheko compact values. "
-                                                + "Nothing else changes.")
-                                            onClicked: app.settings.resetLayoutPresetOverrides()
-                                        }
+                                    }
+                                    AppButton {
+                                        objectName: "layoutPresetResetButton"
+                                        storm: true
+                                        size: "sm"
+                                        visible: app.settings.layoutPreset === 1
+                                                 && app.settings.layoutPresetCustomized
+                                        text: qsTr("Reset preset")
+                                        Accessible.description: qsTr(
+                                            "Returns message layout, spacing and thread "
+                                            + "placement to the Nheko compact values. "
+                                            + "Nothing else changes.")
+                                        onClicked: app.settings.resetLayoutPresetOverrides()
                                     }
                                 }
                                 LayoutPresetPreview {
@@ -4880,20 +4927,12 @@ Item {
                                     threadPlacement: app.settings.threadPlacement
                                     roomListWidth: app.settings.roomListWidth
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Preview uses your current font and colours. "
-                                               + "The preset changes message layout, spacing "
-                                               + "and where threads open; reset restores only "
-                                               + "those three choices.")
-                                    textFormat: Text.PlainText
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                }
                                 SettingsChoiceRow {
+                                    info: qsTr("Bubbles applies to the rooms chosen under "
+                                               + "“Use bubbles in”; other rooms keep "
+                                               + "the Modern rows. Compact tightens every timeline. "
+                                               + "Small avatars puts a small avatar beside each "
+                                               + "sender's name, above their messages.")
                                     label: qsTr("Message layout")
                                     SegmentedControl {
                                         storm: true
@@ -4947,20 +4986,6 @@ Item {
                                         onActivated: app.settings.bubbleScope = currentValue
                                         Accessible.name: qsTr("Use bubbles in")
                                     }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: AppTheme.spacing4
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                        text: qsTr("Bubbles applies to the rooms chosen under "
-                                                   + "“Use bubbles in”; other rooms keep "
-                                                   + "the Modern rows. Compact tightens every timeline. "
-                                                   + "Small avatars puts a small avatar beside each "
-                                                   + "sender's name, above their messages.")
-                                    }
                                 }
                                 SettingsChoiceRow {
                                     label: qsTr("Message spacing")
@@ -4984,6 +5009,10 @@ Item {
                                     }
                                 }
                                 SettingsChoiceRow {
+                                    info: qsTr("Where an opened thread is shown: in place of "
+                                               + "the room, with Back to return, or beside it. "
+                                               + "Either way it loads the thread's whole "
+                                               + "history and keeps its own draft.")
                                     label: qsTr("Threads open in")
                                     SegmentedControl {
                                         storm: true
@@ -5000,21 +5029,12 @@ Item {
                                         objectName: "threadPlacementPresetOrigin"
                                         key: "threadPlacement"
                                     }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: AppTheme.spacing4
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.textMeta
-                                        text: qsTr("Where an opened thread is shown: in place of "
-                                                   + "the room, with Back to return, or beside it. "
-                                                   + "Either way it loads the thread's whole "
-                                                   + "history and keeps its own draft.")
-                                    }
                                 }
                                 SettingsChoiceRow {
+                                    info: qsTr("Thread panel keeps thread replies out of the "
+                                               + "room, like Element. Inline keeps them in the "
+                                               + "room in time order with a thread tag, like "
+                                               + "Nheko; click a tag to open that thread.")
                                     label: qsTr("Thread style")
                                     SegmentedControl {
                                         storm: true
@@ -5026,19 +5046,6 @@ Item {
                                         current: app.settings.threadStyle
                                         onActivated: (value) =>
                                             app.settings.threadStyle = value
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: AppTheme.spacing4
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.textMeta
-                                        text: qsTr("Thread panel keeps thread replies out of the "
-                                                   + "room, like Element. Inline keeps them in the "
-                                                   + "room in time order with a thread tag, like "
-                                                   + "Nheko; click a tag to open that thread.")
                                     }
                                 }
                                 SettingsCheckBox {
@@ -5054,29 +5061,29 @@ Item {
                             }
                         }
 
-                        SettingsGroupLabel {
-                            objectName: "starterLayoutsHeading"
-                            text: qsTr("Starter layouts")
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                objectName: "starterLayoutsHeading"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Starter layouts")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("A starting point for a goal. Each one "
+                                           + "changes only the choices written under "
+                                           + "its button — never security, privacy, "
+                                           + "sync or anything else. Every control "
+                                           + "stays editable, and Revert puts back "
+                                           + "exactly what you had.")
+                            }
                         }
                         SettingsCard {
                             objectName: "starterLayoutsCard"
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing12
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("A starting point for a goal. Each one "
-                                               + "changes only the choices written under "
-                                               + "its button — never security, privacy, "
-                                               + "sync or anything else. Every control "
-                                               + "stays editable, and Revert puts back "
-                                               + "exactly what you had.")
-                                }
                                 GridLayout {
                                     columns: root.width < 720 ? 1 : 2
                                     columnSpacing: AppTheme.spacing16
@@ -5141,15 +5148,29 @@ Item {
                             }
                         }
 
-                        SettingsGroupLabel {
-                            objectName: "roomListLayoutHeading"
-                            text: qsTr("Room list and panels")
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                objectName: "roomListLayoutHeading"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Room list and panels")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("Drag the line between two panels to "
+                                           + "resize them. Widths are remembered.")
+                            }
                         }
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing12
                                 SettingsChoiceRow {
+                                    info: qsTr("Channels lists every space you are in as "
+                                               + "a folder, with the rooms it contains "
+                                               + "underneath. Rooms in no space, and your "
+                                               + "direct messages, stay together in Rooms.")
                                     label: qsTr("Conversation list")
                                     RowLayout {
                                         objectName: "roomNavigationLayoutCards"
@@ -5179,19 +5200,6 @@ Item {
                                             onClicked: app.settings.roomNavigationLayout = 1
                                         }
                                     }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: AppTheme.spacing4
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                        text: qsTr("Channels lists every space you are in as "
-                                                   + "a folder, with the rooms it contains "
-                                                   + "underneath. Rooms in no space, and your "
-                                                   + "direct messages, stay together in Rooms.")
-                                    }
                                 }
                             }
                         }
@@ -5217,27 +5225,28 @@ Item {
                                     Accessible.description: qsTr(
                                         "Show the column of rooms and people")
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Drag the line between two panels to "
-                                               + "resize them. Widths are remembered.")
-                                }
 
-                                Label {
-                                    objectName: "spacesRailDepthLabel"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing4
                                     Layout.leftMargin: AppTheme.spacing4
-                                    text: qsTr("Spaces rail depth")
-                                    color: AppTheme.stormText
-                                    font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    font.weight: AppTheme.weightStrong
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        objectName: "spacesRailDepthLabel"
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Spaces rail depth")
+                                        color: AppTheme.stormText
+                                        font.family: AppTheme.uiFont
+                                        font.pixelSize: AppTheme.settingsHintSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Regions tint the rail behind a Space "
+                                                   + "and everything inside it. Classic is "
+                                                   + "the flat rail from earlier versions, "
+                                                   + "where a nested Space steps in instead. "
+                                                   + "Both show the same Spaces.")
+                                    }
                                 }
                                 SegmentedControl {
                                     storm: true
@@ -5258,20 +5267,6 @@ Item {
                                     SettingsNeedsBadge {
                                         needs: qsTr("Show the Spaces rail")
                                     }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Regions tint the rail behind a Space "
-                                               + "and everything inside it. Classic is "
-                                               + "the flat rail from earlier versions, "
-                                               + "where a nested Space steps in instead. "
-                                               + "Both show the same Spaces.")
                                 }
                             }
                         }
@@ -5328,27 +5323,25 @@ Item {
                                     }
                                     Accessible.name: qsTr("Conversation list width")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "keepRoomListOrderStillCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Keep the room list still while I use it")
-                                    checked: app.settings.keepRoomListOrderStill
-                                    onToggled: app.settings.keepRoomListOrderStill = checked
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("New messages still update a room's preview "
-                                               + "and badge at once, but it only moves up "
-                                               + "when you open another room, switch "
-                                               + "Space, tab or search, or come back to "
-                                               + "the window.")
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "keepRoomListOrderStillCheck"
+                                        text: qsTr("Keep the room list still while I use it")
+                                        checked: app.settings.keepRoomListOrderStill
+                                        onToggled: app.settings.keepRoomListOrderStill = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("New messages still update a room's preview "
+                                                   + "and badge at once, but it only moves up "
+                                                   + "when you open another room, switch "
+                                                   + "Space, tab or search, or come back to "
+                                                   + "the window.")
+                                    }
                                 }
                             }
                         }
@@ -5409,20 +5402,39 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "closeToTrayCheck"
-                                    text: Qt.platform.os === "osx" ? qsTr("Show Lightning in the menu bar")
-                                                       : qsTr("Keep running in the tray when the window is closed")
-                                    readonly property bool iconForced:
-                                        Qt.platform.os === "osx"
-                                        && app.settings.notificationsEnabled
-                                    enabled: !iconForced
-                                    checked: iconForced || app.settings.closeToTray
-                                    onToggled: app.settings.closeToTray = checked
-                                    Accessible.description: iconForced
-                                        ? qsTr("Notifications need the menu bar icon")
-                                        : ""
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "closeToTrayCheck"
+                                        text: Qt.platform.os === "osx" ? qsTr("Show Lightning in the menu bar")
+                                                           : qsTr("Keep running in the tray when the window is closed")
+                                        readonly property bool iconForced:
+                                            Qt.platform.os === "osx"
+                                            && app.settings.notificationsEnabled
+                                        enabled: !iconForced
+                                        checked: iconForced || app.settings.closeToTray
+                                        onToggled: app.settings.closeToTray = checked
+                                        Accessible.description: iconForced
+                                            ? qsTr("Notifications need the menu bar icon")
+                                            : ""
+                                    }
+                                    InfoTip {
+                                        text: Qt.platform.os === "osx"
+                                              ? (app.settings.notificationsEnabled
+                                                 ? qsTr("Notifications need the menu bar icon, so it stays "
+                                                        + "while desktop notifications are on. Closing the "
+                                                        + "window always hides it, and Lightning keeps "
+                                                        + "running. Click the icon to bring the window "
+                                                        + "back. Cmd+Q quits.")
+                                                 : qsTr("Closing the window always hides it, and Lightning keeps "
+                                                        + "running. Click the menu bar icon to bring the "
+                                                        + "window back. Cmd+Q quits."))
+                                              : qsTr("Click the tray icon to bring the window "
+                                                     + "back. Ctrl+Q quits.")
+                                    }
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -5433,27 +5445,6 @@ Item {
                                     checked: app.settings.startInTray
                                     onToggled: app.settings.startInTray = checked
                                     SettingsNeedsBadge { needs: qsTr("Keep running in the tray") }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: Qt.platform.os === "osx"
-                                          ? (app.settings.notificationsEnabled
-                                             ? qsTr("Notifications need the menu bar icon, so it stays "
-                                                    + "while desktop notifications are on. Closing the "
-                                                    + "window always hides it, and Lightning keeps "
-                                                    + "running. Click the icon to bring the window "
-                                                    + "back. Cmd+Q quits.")
-                                             : qsTr("Closing the window always hides it, and Lightning keeps "
-                                                    + "running. Click the menu bar icon to bring the "
-                                                    + "window back. Cmd+Q quits."))
-                                          : qsTr("Click the tray icon to bring the window "
-                                                 + "back. Ctrl+Q quits.")
                                 }
                             }
                         }
@@ -5470,54 +5461,63 @@ Item {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
 
-                        Label {
-                            text: qsTr("Chat")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.topMargin: -AppTheme.spacing8
-                            text: qsTr("What a room shows, and how you write in it "
-                                       + "— per account.")
-                            color: AppTheme.settingsText
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Chat")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                text: qsTr("What a room shows, and how you write in it "
+                                           + "— per account.")
+                            }
                         }
 
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Timeline")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Timeline")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "timelineVisibilityHint"
+                                        text: qsTr("Applies to rooms, threads and jump-to-message "
+                                                   + "views. \"On hover\" also shows them on the "
+                                                   + "message selected with the keyboard. Hiding "
+                                                   + "read receipts here does not stop sending "
+                                                   + "your own; that is under Privacy.")
+                                    }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "showRoomActivityCheck"
-                                    text: qsTr("Show room activity")
-                                    checked: app.settings.showRoomActivity
-                                    onToggled: app.settings.showRoomActivity = checked
-                                    Accessible.description: qsTr(
-                                        "Show membership, profile, and room setting updates in timelines")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Hide routine joins, leaves, profile changes, "
-                                               + "and room setting updates. Messages and "
-                                               + "decryption warnings remain visible.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "showRoomActivityCheck"
+                                        text: qsTr("Show room activity")
+                                        checked: app.settings.showRoomActivity
+                                        onToggled: app.settings.showRoomActivity = checked
+                                        Accessible.description: qsTr(
+                                            "Show membership, profile, and room setting updates in timelines")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Hide routine joins, leaves, profile changes, "
+                                                   + "and room setting updates. Messages and "
+                                                   + "decryption warnings remain visible.")
+                                    }
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -5561,35 +5561,41 @@ Item {
                                     Accessible.description: qsTr(
                                         "Leave a Message deleted row where a message was removed")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "collapseEmbedsCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Collapse media and link embeds")
-                                    checked: app.settings.collapseEmbeds
-                                    onToggled: app.settings.collapseEmbeds = checked
-                                    Accessible.description: qsTr(
-                                        "Show attachments and link previews as one line "
-                                        + "with an arrow that expands them")
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "collapseEmbedsCheck"
+                                        text: qsTr("Collapse media and link embeds")
+                                        checked: app.settings.collapseEmbeds
+                                        onToggled: app.settings.collapseEmbeds = checked
+                                        Accessible.description: qsTr(
+                                            "Show attachments and link previews as one line "
+                                            + "with an arrow that expands them")
+                                    }
+                                    InfoTip {
+                                        objectName: "collapseEmbedsHint"
+                                        text: qsTr("Pictures, GIFs, stickers, video, audio, "
+                                                   + "voice messages, files and loaded link "
+                                                   + "previews each become one line naming what "
+                                                   + "they are. Click the arrow, or focus the "
+                                                   + "line and press Enter, to show one. Reply "
+                                                   + "quotes, thread cards, polls and shared "
+                                                   + "places are not affected. A collapsed "
+                                                   + "attachment is not downloaded until you "
+                                                   + "expand it.")
+                                    }
                                 }
-                                Label {
-                                    objectName: "collapseEmbedsHint"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Pictures, GIFs, stickers, video, audio, "
-                                               + "voice messages, files and loaded link "
-                                               + "previews each become one line naming what "
-                                               + "they are. Click the arrow, or focus the "
-                                               + "line and press Enter, to show one. Reply "
-                                               + "quotes, thread cards, polls and shared "
-                                               + "places are not affected. A collapsed "
-                                               + "attachment is not downloaded until you "
-                                               + "expand it.")
+                                SettingsCheckBox {
+                                    objectName: "showImageFileNamesCheck"
+                                    Layout.topMargin: AppTheme.spacing8
+                                    palette.windowText: AppTheme.stormText
+                                    text: qsTr("Show image file names")
+                                    checked: app.settings.showImageFileNames
+                                    onToggled: app.settings.showImageFileNames = checked
                                 }
                                 Label {
                                     Layout.topMargin: AppTheme.spacing8
@@ -5700,21 +5706,6 @@ Item {
                                     onActivated: app.settings.timelineMessageActions = currentValue
                                     Accessible.description: qsTr("Show the react, reply and thread buttons on the message under the pointer, or not at all. The right-click menu offers every action either way")
                                 }
-                                Label {
-                                    objectName: "timelineVisibilityHint"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Applies to rooms, threads and jump-to-message "
-                                               + "views. \"On hover\" also shows them on the "
-                                               + "message selected with the keyboard. Hiding "
-                                               + "read receipts here does not stop sending "
-                                               + "your own; that is under Privacy.")
-                                }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
                                     objectName: "largeEmojiCheck"
@@ -5735,11 +5726,21 @@ Item {
                                         "When off, sending from up in history keeps your place. "
                                         + "A reply always keeps your place.")
                                 }
-                                Label {
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Mouse-wheel speed")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Mouse-wheel speed")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
+                                    InfoTip {
+                                        text: qsTr("How far one physical mouse-wheel notch moves "
+                                                   + "the timeline. Touchpad and precision scrolling "
+                                                   + "stay fine-grained regardless of this setting.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -5767,23 +5768,26 @@ Item {
                                     Accessible.description: qsTr(
                                         "How far one physical mouse-wheel notch scrolls the timeline")
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("How far one physical mouse-wheel notch moves "
-                                               + "the timeline. Touchpad and precision scrolling "
-                                               + "stay fine-grained regardless of this setting.")
-                                }
-                                Label {
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("When returning to a conversation")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("When returning to a conversation")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
+                                    InfoTip {
+                                        objectName: "conversationReturnHint"
+                                        text: qsTr("Previous position puts you back where you were "
+                                                   + "reading, or at the newest messages if you "
+                                                   + "were following them. Selected message opens "
+                                                   + "at the message you last selected with the "
+                                                   + "keyboard, and otherwise at your previous "
+                                                   + "position. Opening a link or a notification "
+                                                   + "always goes to its message.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -5812,23 +5816,6 @@ Item {
                                     Accessible.description: qsTr(
                                         "Where a room opens when you come back to it")
                                 }
-                                Label {
-                                    objectName: "conversationReturnHint"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Previous position puts you back where you were "
-                                               + "reading, or at the newest messages if you "
-                                               + "were following them. Selected message opens "
-                                               + "at the message you last selected with the "
-                                               + "keyboard, and otherwise at your previous "
-                                               + "position. Opening a link or a notification "
-                                               + "always goes to its message.")
-                                }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
                                     objectName: "showSelectionOnReturnCheck"
@@ -5852,24 +5839,22 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "forwardWithSenderByDefaultCheck"
-                                    text: qsTr("Include original sender by default")
-                                    checked: app.settings.forwardWithSenderByDefault
-                                    onToggled: app.settings.forwardWithSenderByDefault = checked
-                                    Accessible.description: forwardingContextHint.text
-                                }
-                                Label {
-                                    id: forwardingContextHint
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("When forwarding multiple messages, include the original sender, room name, and time in each copy.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "forwardWithSenderByDefaultCheck"
+                                        text: qsTr("Include original sender by default")
+                                        checked: app.settings.forwardWithSenderByDefault
+                                        onToggled: app.settings.forwardWithSenderByDefault = checked
+                                        Accessible.description: forwardingContextHint.text
+                                    }
+                                    InfoTip {
+                                        id: forwardingContextHint
+                                        text: qsTr("When forwarding multiple messages, include the original sender, room name, and time in each copy.")
+                                    }
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -5937,12 +5922,22 @@ Item {
                                         ? qsTr("Enter starts a new line; Ctrl+Enter sends.")
                                         : qsTr("Enter sends; Shift+Enter starts a new line.")
                                 }
-                                Label {
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     Layout.leftMargin: AppTheme.spacing4
-                                    text: qsTr("Undo send delay")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Undo send delay")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Holds a text message briefly so it can be "
+                                                   + "taken back before it is sent. It cannot "
+                                                   + "recall a message the server already has.")
+                                    }
                                 }
                                 AppComboBox {
                                     id: undoSendCombo
@@ -5970,58 +5965,42 @@ Item {
                                     onActivated: app.settings.undoSendSeconds = currentValue
                                     Accessible.name: qsTr("Undo send delay")
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Holds a text message briefly so it can be "
-                                               + "taken back before it is sent. It cannot "
-                                               + "recall a message the server already has.")
-                                }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "vimComposerCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Vim-style editing in the composer")
-                                    checked: app.settings.vimComposer
-                                    onToggled: app.settings.vimComposer = checked
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "vimComposerCheck"
+                                        text: qsTr("Vim-style editing in the composer")
+                                        checked: app.settings.vimComposer
+                                        onToggled: app.settings.vimComposer = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("The Normal-mode key is rebindable under "
+                                                   + "Keyboard shortcuts. Normal mode supports hjkl, "
+                                                   + "w b e, d c y with counts, p, u and Ctrl+R; "
+                                                   + "i or a returns to typing, and Enter in Normal mode sends.")
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("The Normal-mode key is rebindable under "
-                                               + "Keyboard shortcuts. Normal mode supports hjkl, "
-                                               + "w b e, d c y with counts, p, u and Ctrl+R; "
-                                               + "i or a returns to typing, and Enter in Normal mode sends.")
-                                }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "vimShowModeBadgeCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Show the Vim mode badge")
-                                    checked: app.settings.vimShowModeBadge
-                                    enabled: app.settings.vimComposer
-                                    onToggled: app.settings.vimShowModeBadge = checked
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("When the badge is hidden, the cursor is a bar "
-                                               + "while typing and a coloured block in Normal mode.")
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "vimShowModeBadgeCheck"
+                                        text: qsTr("Show the Vim mode badge")
+                                        checked: app.settings.vimShowModeBadge
+                                        enabled: app.settings.vimComposer
+                                        onToggled: app.settings.vimShowModeBadge = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("When the badge is hidden, the cursor is a bar "
+                                                   + "while typing and a coloured block in Normal mode.")
+                                    }
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -6248,28 +6227,26 @@ Item {
                                             .arg(names.join(", "))
                                     }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "autocorrectCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing4
-                                    text: qsTr("Correct obvious typos as you type")
-                                    checked: !!app.spell && app.spell.autocorrectEnabled
-                                    enabled: app.settings.spellCheckEnabled
-                                             && (!app.spell || app.spell.available)
-                                    onToggled: app.settings.autocorrectMode = checked ? 1 : 2
-                                }
-                                Label {
-                                    objectName: "autocorrectDetail"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: Qt.platform.os === "osx"
-                                        ? qsTr("Only clear typos are changed, after you finish the word, and never in code, links, mentions or commands. Press Backspace or ⌘Z right after a correction to undo it.")
-                                        : qsTr("Only clear typos are changed, after you finish the word, and never in code, links, mentions or commands. Press Backspace or Ctrl+Z right after a correction to undo it.")
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "autocorrectCheck"
+                                        text: qsTr("Correct obvious typos as you type")
+                                        checked: !!app.spell && app.spell.autocorrectEnabled
+                                        enabled: app.settings.spellCheckEnabled
+                                                 && (!app.spell || app.spell.available)
+                                        onToggled: app.settings.autocorrectMode = checked ? 1 : 2
+                                    }
+                                    InfoTip {
+                                        objectName: "autocorrectDetail"
+                                        text: Qt.platform.os === "osx"
+                                            ? qsTr("Only clear typos are changed, after you finish the word, and never in code, links, mentions or commands. Press Backspace or ⌘Z right after a correction to undo it.")
+                                            : qsTr("Only clear typos are changed, after you finish the word, and never in code, links, mentions or commands. Press Backspace or Ctrl+Z right after a correction to undo it.")
+                                    }
                                 }
                                 Label {
                                     objectName: "personalDictionaryHeading"
@@ -6339,71 +6316,65 @@ Item {
                                     implicitHeight: 1
                                     color: AppTheme.settingsDivider
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "sendTextAsCaptionCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Send text with an attachment as its caption")
-                                    checked: app.settings.sendTextAsCaption
-                                    onToggled: app.settings.sendTextAsCaption = checked
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "sendTextAsCaptionCheck"
+                                        text: qsTr("Send text with an attachment as its caption")
+                                        checked: app.settings.sendTextAsCaption
+                                        onToggled: app.settings.sendTextAsCaption = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("One event instead of two. Clients "
+                                                   + "that do not understand captions "
+                                                   + "show the attachment without the "
+                                                   + "text.")
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("One event instead of two. Clients "
-                                               + "that do not understand captions "
-                                               + "show the attachment without the "
-                                               + "text.")
-                                }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "emojiShortcodeAutoConvertCheck"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("Convert :shortcode: to emoji")
-                                    checked: app.settings.emojiShortcodeAutoConvert
-                                    onToggled: app.settings.emojiShortcodeAutoConvert = checked
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Typing a shortcode like "
-                                               + "\":thumbsup:\" turns it into "
-                                               + "the emoji as soon as it is "
-                                               + "complete. Custom pack "
-                                               + "shortcodes are unaffected.")
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "emojiShortcodeAutoConvertCheck"
+                                        text: qsTr("Convert :shortcode: to emoji")
+                                        checked: app.settings.emojiShortcodeAutoConvert
+                                        onToggled: app.settings.emojiShortcodeAutoConvert = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Typing a shortcode like "
+                                                   + "\":thumbsup:\" turns it into "
+                                                   + "the emoji as soon as it is "
+                                                   + "complete. Custom pack "
+                                                   + "shortcodes are unaffected.")
+                                    }
                                 }
 
-                                Label {
-                                    objectName: "composerButtonsHeading"
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing16
                                     Layout.leftMargin: AppTheme.spacing4
-                                    text: qsTr("Message box buttons")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Turn off what you do not use. "
-                                               + "Attach stays: in a narrow "
-                                               + "window it is where the other "
-                                               + "actions move to.")
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        objectName: "composerButtonsHeading"
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Message box buttons")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Turn off what you do not use. "
+                                                   + "Attach stays: in a narrow "
+                                                   + "window it is where the other "
+                                                   + "actions move to.")
+                                    }
                                 }
                                 Repeater {
                                     model: [
@@ -6464,23 +6435,21 @@ Item {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
 
-                        Label {
-                            objectName: "shortcutsHeading"
-                            text: qsTr("Keyboard shortcuts")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.topMargin: -AppTheme.spacing8
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            text: qsTr("Per account, like your theme. Press Change "
-                                       + "and then the combination you want.")
-                            color: AppTheme.settingsText
-                            font.pixelSize: AppTheme.settingsHintSize
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                objectName: "shortcutsHeading"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Keyboard shortcuts")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                text: qsTr("Per account, like your theme. Press Change "
+                                           + "and then the combination you want.")
+                            }
                         }
 
                         SettingsCard {
@@ -6541,54 +6510,52 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "shortcutPracticeCheck"
-                                    text: qsTr("Practice shortcuts")
-                                    checked: practiceCard.practicing
-                                    onToggled: practiceCard.practicing
-                                        ? practiceCard.stop()
-                                        : practiceCard.start()
-                                    Item {
-                                        id: practiceSink
-                                        objectName: "shortcutPracticeSink"
-                                        width: 0
-                                        height: 0
-                                        focus: false
-                                        activeFocusOnTab: false
-                                        Keys.onShortcutOverride: (event) => {
-                                            if (practiceCard.practicing)
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "shortcutPracticeCheck"
+                                        text: qsTr("Practice shortcuts")
+                                        checked: practiceCard.practicing
+                                        onToggled: practiceCard.practicing
+                                            ? practiceCard.stop()
+                                            : practiceCard.start()
+                                        Item {
+                                            id: practiceSink
+                                            objectName: "shortcutPracticeSink"
+                                            width: 0
+                                            height: 0
+                                            focus: false
+                                            activeFocusOnTab: false
+                                            Keys.onShortcutOverride: (event) => {
+                                                if (practiceCard.practicing)
+                                                    event.accepted = true
+                                            }
+                                            Keys.onPressed: (event) => {
+                                                if (!practiceCard.practicing)
+                                                    return
                                                 event.accepted = true
-                                        }
-                                        Keys.onPressed: (event) => {
-                                            if (!practiceCard.practicing)
-                                                return
-                                            event.accepted = true
-                                            if (event.isAutoRepeat)
-                                                return
-                                            if (practiceCard.practicePress(
-                                                    event.key, event.modifiers))
-                                                event.accepted = true
-                                        }
-                                        onActiveFocusChanged: {
-                                            if (!activeFocus && practiceCard.practicing)
-                                                practiceCard.stop()
+                                                if (event.isAutoRepeat)
+                                                    return
+                                                if (practiceCard.practicePress(
+                                                        event.key, event.modifiers))
+                                                    event.accepted = true
+                                            }
+                                            onActiveFocusChanged: {
+                                                if (!activeFocus && practiceCard.practicing)
+                                                    practiceCard.stop()
+                                            }
                                         }
                                     }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Lightning asks for a shortcut and "
-                                               + "checks what you press against your "
-                                               + "own bindings. No action runs while "
-                                               + "you practise, so nothing is sent, "
-                                               + "changed or deleted.")
+                                    InfoTip {
+                                        text: qsTr("Lightning asks for a shortcut and "
+                                                   + "checks what you press against your "
+                                                   + "own bindings. No action runs while "
+                                                   + "you practise, so nothing is sent, "
+                                                   + "changed or deleted.")
+                                    }
                                 }
                                 ColumnLayout {
                                     visible: practiceCard.practicing
@@ -6674,24 +6641,22 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "globalShortcutsCheck"
-                                    text: qsTr("Use call keys from any window")
-                                    checked: app.settings.globalShortcutsEnabled
-                                    onToggled: app.settings.globalShortcutsEnabled = checked
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Mute, deafen and leave the call while another "
-                                               + "window has the focus. Your desktop asks "
-                                               + "before it allows this.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "globalShortcutsCheck"
+                                        text: qsTr("Use call keys from any window")
+                                        checked: app.settings.globalShortcutsEnabled
+                                        onToggled: app.settings.globalShortcutsEnabled = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Mute, deafen and leave the call while another "
+                                                   + "window has the focus. Your desktop asks "
+                                                   + "before it allows this.")
+                                    }
                                 }
                                 Label {
                                     objectName: "globalShortcutsStatus"
@@ -6759,33 +6724,31 @@ Item {
                                 ColumnLayout {
                                     width: parent.width
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        objectName: shortcutCategoryCard.isDialogCategory
-                                            ? "shortcutDialogsHeading" : ""
-                                        text: shortcutCategoryCard.modelData.label
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
-                                    }
-                                    Label {
-                                        objectName: shortcutCategoryCard.isDialogCategory
-                                            ? "shortcutDialogsScopeHelp" : ""
-                                        visible: shortcutCategoryCard.isDialogCategory
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        textFormat: Text.PlainText
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.textMeta
-                                        text: qsTr("Shared shortcuts are available in Activity and its options menu, "
-                                                   + "Quick Switcher, Settings, Forward, Replies, the message menu, "
-                                                   + "single-message Delete/Remove confirmation, emoji suggestions, "
-                                                   + "reaction pickers, and the Select messages bar. Each surface "
-                                                   + "only uses the actions it supports. Enter keeps its usual behavior "
-                                                   + "without a binding and can do something different from Activate. "
-                                                   + "In a field with selected text, Copy and Cut take priority over Dismiss.")
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            objectName: shortcutCategoryCard.isDialogCategory
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                                ? "shortcutDialogsHeading" : ""
+                                            text: shortcutCategoryCard.modelData.label
+                                            textFormat: Text.PlainText
+                                            color: AppTheme.stormTextSecondary
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                        }
+                                        InfoTip {
+                                            objectName: shortcutCategoryCard.isDialogCategory
+                                                ? "shortcutDialogsScopeHelp" : ""
+                                            visible: shortcutCategoryCard.isDialogCategory
+                                            text: qsTr("Shared shortcuts are available in Activity and its options menu, "
+                                                       + "Quick Switcher, Settings, Forward, Replies, the message menu, "
+                                                       + "single-message Delete/Remove confirmation, emoji suggestions, "
+                                                       + "reaction pickers, and the Select messages bar. Each surface "
+                                                       + "only uses the actions it supports. Enter keeps its usual behavior "
+                                                       + "without a binding and can do something different from Activate. "
+                                                       + "In a field with selected text, Copy and Cut take priority over Dismiss.")
+                                        }
                                     }
                                     Repeater {
                                         model: app.shortcuts
@@ -6822,40 +6785,39 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("A global shortcut can be one key on "
-                                               + "its own, such as a letter, F5 or a "
-                                               + "numpad key; the numpad counts "
-                                               + "separately from the main keyboard. "
-                                               + "A lone letter, digit or symbol works "
-                                               + "only while you are not typing in a "
-                                               + "text field, so typing always wins.\n\n"
-                                               + "Settings page actions also accept Tab "
-                                               + "and Shift+Tab; those bindings replace "
-                                               + "normal focus traversal only in Settings.\n\n"
-                                               + "Message formatting keys apply only "
-                                               + "while the message box has focus. "
-                                               + "Everywhere else, the same key still "
-                                               + "does its usual job.\n\n"
-                                               + "Escape and a few keys Lightning uses "
-                                               + "itself are reserved. A key another "
-                                               + "action has by default can be taken: "
-                                               + "that action then has no key until you "
-                                               + "give it one.")
-                                }
-                                AppButton {
-                                    storm: true
-                                    size: "sm"
-                                    objectName: "shortcutResetAllButton"
-                                    text: qsTr("Reset all shortcuts")
-                                    enabled: app.shortcuts.anyCustomised
-                                    onClicked: app.shortcuts.resetAll()
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    AppButton {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        storm: true
+                                        size: "sm"
+                                        objectName: "shortcutResetAllButton"
+                                        text: qsTr("Reset all shortcuts")
+                                        enabled: app.shortcuts.anyCustomised
+                                        onClicked: app.shortcuts.resetAll()
+                                    }
+                                    InfoTip {
+                                        text: qsTr("A global shortcut can be one key on "
+                                                   + "its own, such as a letter, F5 or a "
+                                                   + "numpad key; the numpad counts "
+                                                   + "separately from the main keyboard. "
+                                                   + "A lone letter, digit or symbol works "
+                                                   + "only while you are not typing in a "
+                                                   + "text field, so typing always wins.\n\n"
+                                                   + "Settings page actions also accept Tab "
+                                                   + "and Shift+Tab; those bindings replace "
+                                                   + "normal focus traversal only in Settings.\n\n"
+                                                   + "Message formatting keys apply only "
+                                                   + "while the message box has focus. "
+                                                   + "Everywhere else, the same key still "
+                                                   + "does its usual job.\n\n"
+                                                   + "Escape and a few keys Lightning uses "
+                                                   + "itself are reserved. A key another "
+                                                   + "action has by default can be taken: "
+                                                   + "that action then has no key until you "
+                                                   + "give it one.")
+                                    }
                                 }
                             }
                         }
@@ -6876,15 +6838,6 @@ Item {
                             color: AppTheme.settingsHeading
                             font.pixelSize: AppTheme.textTitle
                             font.weight: AppTheme.weightBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Network privacy, encryption health, and recovery.")
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
                         }
 
                         Label {
@@ -7083,11 +7036,25 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
 
-                                Label {
-                                    text: qsTr("Read receipts")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Read receipts")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Private receipts still clear the "
+                                                   + "unread badge on your own other "
+                                                   + "devices; nobody else sees them. "
+                                                   + "Receipts you have already sent "
+                                                   + "cannot be taken back, and other "
+                                                   + "people's receipts are still "
+                                                   + "shown to you.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -7101,51 +7068,35 @@ Item {
                                     onActivated: (index) =>
                                         app.settings.readReceiptMode = index
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Private receipts still clear the "
-                                               + "unread badge on your own other "
-                                               + "devices; nobody else sees them. "
-                                               + "Receipts you have already sent "
-                                               + "cannot be taken back, and other "
-                                               + "people's receipts are still "
-                                               + "shown to you.")
-                                }
 
-                                SettingsCheckBox {
-                                    objectName: "sendTypingCheck"
-                                    palette.windowText: AppTheme.stormText
-                                    Rectangle {
-                                        objectName: "checkFocusRing"
-                                        anchors.fill: parent
-                                        radius: 4
-                                        color: "transparent"
-                                        border.color: AppTheme.stormText
-                                        border.width: 2
-                                        visible: parent.visualFocus
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        objectName: "sendTypingCheck"
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        Rectangle {
+                                            objectName: "checkFocusRing"
+                                            anchors.fill: parent
+                                            radius: 4
+                                            color: "transparent"
+                                            border.color: AppTheme.stormText
+                                            border.width: 2
+                                            visible: parent.visualFocus
+                                        }
+                                        text: qsTr("Let others see when I am typing")
+                                        checked: app.settings.sendTypingNotifications
+                                        onToggled:
+                                            app.settings.sendTypingNotifications = checked
                                     }
-                                    text: qsTr("Let others see when I am typing")
-                                    checked: app.settings.sendTypingNotifications
-                                    onToggled:
-                                        app.settings.sendTypingNotifications = checked
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Typing notices are the most frequent "
-                                               + "thing a chat client discloses — "
-                                               + "every few keystrokes, to everyone "
-                                               + "in the room. Turning this off does "
-                                               + "not hide other people's.")
+                                    InfoTip {
+                                        text: qsTr("Typing notices are the most frequent "
+                                                   + "thing a chat client discloses — "
+                                                   + "every few keystrokes, to everyone "
+                                                   + "in the room. Turning this off does "
+                                                   + "not hide other people's.")
+                                    }
                                 }
                             }
                         }
@@ -7164,43 +7115,53 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
 
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "sharePresenceCheck"
-                                    Rectangle {
-                                        objectName: "checkFocusRing"
-                                        anchors.fill: parent
-                                        radius: 4
-                                        color: "transparent"
-                                        border.color: AppTheme.stormText
-                                        border.width: 2
-                                        visible: parent.visualFocus
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "sharePresenceCheck"
+                                        Rectangle {
+                                            objectName: "checkFocusRing"
+                                            anchors.fill: parent
+                                            radius: 4
+                                            color: "transparent"
+                                            border.color: AppTheme.stormText
+                                            border.width: 2
+                                            visible: parent.visualFocus
+                                        }
+                                        text: qsTr("Share my online status")
+                                        checked: app.settings.sharePresence
+                                        onToggled: app.settings.sharePresence = checked
                                     }
-                                    text: qsTr("Share my online status")
-                                    checked: app.settings.sharePresence
-                                    onToggled: app.settings.sharePresence = checked
+                                    InfoTip {
+                                        text: qsTr("Tells your homeserver when you are online or "
+                                                   + "idle, so people you share rooms with can see "
+                                                   + "it. Turning this off publishes offline once "
+                                                   + "and stops updates; whether others' status is "
+                                                   + "visible to you is decided by their servers, "
+                                                   + "not by this switch.")
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Tells your homeserver when you are online or "
-                                               + "idle, so people you share rooms with can see "
-                                               + "it. Turning this off publishes offline once "
-                                               + "and stops updates; whether others' status is "
-                                               + "visible to you is decided by their servers, "
-                                               + "not by this switch.")
-                                }
-                                Label {
-                                    text: qsTr("Show online status dots")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
                                     Layout.topMargin: AppTheme.spacing4
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Show online status dots")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Online, away and offline dots next to people. "
+                                                   + "Some servers, such as matrix.org, never share "
+                                                   + "anyone's status, so everyone would look "
+                                                   + "offline; Automatic hides the dots there. "
+                                                   + "Never also stops asking the server.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -7215,30 +7176,30 @@ Item {
                                     onActivated: (index) =>
                                         app.settings.presenceDisplay = index
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Online, away and offline dots next to people. "
-                                               + "Some servers, such as matrix.org, never share "
-                                               + "anyone's status, so everyone would look "
-                                               + "offline; Automatic hides the dots there. "
-                                               + "Never also stops asking the server.")
-                                }
                             }
                         }
 
-                        Label {
+                        RowLayout {
                             visible: app.moderation.supported
-                            text: qsTr("Ignored users")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
                             Layout.topMargin: AppTheme.spacing8
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Ignored users")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                visible: app.moderation.ignoredUsers.length > 0
+                                text: qsTr("Ignoring hides a person's "
+                                           + "messages and invites in "
+                                           + "every room. The list is "
+                                           + "stored in your Matrix "
+                                           + "account and applies on "
+                                           + "all your clients.")
+                            }
                         }
                         SettingsCard {
                             id: ignoredUsersCard
@@ -7417,21 +7378,6 @@ Item {
                                     color: AppTheme.stormDanger
                                     font.pixelSize: AppTheme.settingsHintSize
                                     text: ignoredUsersCard.unignoreError
-                                }
-                                Label {
-                                    visible: app.moderation.ignoredUsers.length > 0
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Ignoring hides a person's "
-                                               + "messages and invites in "
-                                               + "every room. The list is "
-                                               + "stored in your Matrix "
-                                               + "account and applies on "
-                                               + "all your clients.")
                                 }
                             }
                         }
@@ -7679,12 +7625,32 @@ Item {
                             objectName: "mediaPreviewSettingsSection"
                             Layout.fillWidth: true
                         }
-                        Label {
-                            text: qsTr("Link previews & media")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
+                        RowLayout {
                             Layout.topMargin: AppTheme.spacing8
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Link previews & media")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                text: qsTr("Your homeserver loads the preview, so the "
+                                           + "linked site sees your server rather than "
+                                           + "you. If your server cannot — many have "
+                                           + "previews turned off — Lightning loads it "
+                                           + "directly instead, which may reveal your IP "
+                                           + "address and request timing to a site the "
+                                           + "sender chose. Asking your homeserver also "
+                                           + "tells it which link was previewed, which in "
+                                           + "an encrypted room it would not otherwise "
+                                           + "know. No JavaScript is executed. Both "
+                                           + "switches are off by default; leave them off "
+                                           + "and use the “Show” button on each message's "
+                                           + "link card to decide one at a time.")
+                            }
                         }
                         SettingsCard {
                             ColumnLayout {
@@ -7717,58 +7683,23 @@ Item {
                                     text: qsTr("Asking for a preview tells your homeserver which "
                                                + "link was in an encrypted message.")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "inlineLinkMediaCheck"
-                                    text: qsTr("Show images and videos from links inline")
-                                    checked: app.settings.showLinkMediaInline
-                                    onToggled: app.settings.showLinkMediaInline = checked
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("A picture opens in Lightning's viewer and a video plays here. "
-                                               + "A video, or a picture too large to preview, is downloaded "
-                                               + "from the link's site only when you press Play or open it.")
-                                }
                                 RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
                                     spacing: AppTheme.spacing8
-                                    Rectangle {
-                                        Layout.fillHeight: true
-                                        implicitWidth: 2
-                                        radius: 1
-                                        color: AppTheme.stormDangerBorder
-                                    }
-                                    Label {
+                                    SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                        text: qsTr("Your homeserver loads the preview, so the "
-                                                   + "linked site sees your server rather than "
-                                                   + "you. If your server cannot — many have "
-                                                   + "previews turned off — Lightning loads it "
-                                                   + "directly instead, which may reveal your IP "
-                                                   + "address and request timing to a site the "
-                                                   + "sender chose. Asking your homeserver also "
-                                                   + "tells it which link was previewed, which in "
-                                                   + "an encrypted room it would not otherwise "
-                                                   + "know. No JavaScript is executed. Both "
-                                                   + "switches are off by default; leave them off "
-                                                   + "and use the “Show” button on each message's "
-                                                   + "link card to decide one at a time.")
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "inlineLinkMediaCheck"
+                                        text: qsTr("Show images and videos from links inline")
+                                        checked: app.settings.showLinkMediaInline
+                                        onToggled: app.settings.showLinkMediaInline = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("A picture opens in Lightning's viewer and a video plays here. "
+                                                   + "A video, or a picture too large to preview, is downloaded "
+                                                   + "from the link's site only when you press Play or open it.")
                                     }
                                 }
-
                                 Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 1
@@ -7783,27 +7714,25 @@ Item {
                                     Layout.topMargin: AppTheme.spacing4
                                 }
 
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
-                                    objectName: "videoPrefetchCheck"
-                                    text: qsTr("Preload videos and audio")
-                                    checked: app.settings.videoPrefetchEnabled
-                                    onToggled: app.settings.videoPrefetchEnabled = checked
-                                    Accessible.name: qsTr("Preload videos and audio")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Downloads videos up to the size below, and audio "
-                                               + "and voice messages, before you press Play, so "
-                                               + "playback starts at once. This uses data and disk "
-                                               + "space even for media you never play. When off, "
-                                               + "nothing is downloaded until you press Play.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        objectName: "videoPrefetchCheck"
+                                        text: qsTr("Preload videos and audio")
+                                        checked: app.settings.videoPrefetchEnabled
+                                        onToggled: app.settings.videoPrefetchEnabled = checked
+                                        Accessible.name: qsTr("Preload videos and audio")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Downloads videos up to the size below, and audio "
+                                                   + "and voice messages, before you press Play, so "
+                                                   + "playback starts at once. This uses data and disk "
+                                                   + "space even for media you never play. When off, "
+                                                   + "nothing is downloaded until you press Play.")
+                                    }
                                 }
                                 ColumnLayout {
                                     objectName: "videoPrefetchLimitRow"
@@ -7919,9 +7848,21 @@ Item {
                                     onActivated: app.settings.gifSafeSearch = currentValue
                                 }
 
-                                Label {
-                                    font.pixelSize: AppTheme.textBody
-                                    text: qsTr("Preferred GIF provider"); color: AppTheme.stormTextSecondary }
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        font.pixelSize: AppTheme.textBody
+                                        text: qsTr("Preferred GIF provider"); color: AppTheme.stormTextSecondary }
+                                    InfoTip {
+                                        text: qsTr("GIF searches are sent directly to the "
+                                                   + "selected provider. Saved and recent "
+                                                   + "GIFs are stored locally on this device "
+                                                   + "and are not synchronized; search terms "
+                                                   + "are not saved.")
+                                    }
+                                }
                                 AppComboBox {
                                     storm: true
                                     id: gifProviderCombo
@@ -7971,20 +7912,6 @@ Item {
                                     checked: app.settings.storeRecentGifs
                                     onToggled: app.settings.storeRecentGifs = checked
                                     Accessible.name: qsTr("Store recently used GIFs")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("GIF searches are sent directly to the "
-                                               + "selected provider. Saved and recent "
-                                               + "GIFs are stored locally on this device "
-                                               + "and are not synchronized; search terms "
-                                               + "are not saved.")
                                 }
 
                                 RowLayout {
@@ -8399,38 +8326,36 @@ Item {
                                         onClicked: app.downloads.resetFolder()
                                     }
                                 }
-                                SettingsCheckBox {
-                                    objectName: "alwaysAskWhereToSaveCheck"
-                                    palette.windowText: AppTheme.stormText
-                                    text: qsTr("Always ask where to save files")
-                                    checked: !!app.downloads && app.downloads.asksWhereToSave
-                                    enabled: !!app.downloads
-                                             && !app.downloads.sandboxRequiresAsking
-                                    onToggled:
-                                        app.settings.alwaysAskWhereToSave = checked
-                                }
-                                Label {
-                                    objectName: "alwaysAskWhereToSaveNote"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: !!app.downloads && app.downloads.sandboxRequiresAsking
-                                        ? qsTr("This copy of Lightning runs in "
-                                               + "a sandbox that cannot write to "
-                                               + "your Downloads folder, so it "
-                                               + "asks where to save each file.")
-                                        : qsTr("Download saves a file here "
-                                               + "without asking and never "
-                                               + "replaces one that is already "
-                                               + "there: a second copy is saved "
-                                               + "as \"name (1)\". Save as… "
-                                               + "always asks. Lightning never "
-                                               + "opens a downloaded file by "
-                                               + "itself.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsCheckBox {
+                                        objectName: "alwaysAskWhereToSaveCheck"
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        palette.windowText: AppTheme.stormText
+                                        text: qsTr("Always ask where to save files")
+                                        checked: !!app.downloads && app.downloads.asksWhereToSave
+                                        enabled: !!app.downloads
+                                                 && !app.downloads.sandboxRequiresAsking
+                                        onToggled:
+                                            app.settings.alwaysAskWhereToSave = checked
+                                    }
+                                    InfoTip {
+                                        objectName: "alwaysAskWhereToSaveNote"
+                                        text: !!app.downloads && app.downloads.sandboxRequiresAsking
+                                            ? qsTr("This copy of Lightning runs in "
+                                                   + "a sandbox that cannot write to "
+                                                   + "your Downloads folder, so it "
+                                                   + "asks where to save each file.")
+                                            : qsTr("Download saves a file here "
+                                                   + "without asking and never "
+                                                   + "replaces one that is already "
+                                                   + "there: a second copy is saved "
+                                                   + "as \"name (1)\". Save as… "
+                                                   + "always asks. Lightning never "
+                                                   + "opens a downloaded file by "
+                                                   + "itself.")
+                                    }
                                 }
                             }
                         }
@@ -8446,11 +8371,31 @@ Item {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
 
-                        Label {
-                            text: qsTr("Notifications")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Notifications")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                text: (app.serverRoomNotificationModes
+                                       ? qsTr("Per-room notification modes (set "
+                                              + "from Room information) are saved "
+                                              + "to your account's notification "
+                                              + "settings (server push rules). ")
+                                       : qsTr("Per-room notification modes (set "
+                                              + "from Room information) apply to "
+                                              + "this device only — they are not "
+                                              + "server push rules. "))
+                                      + qsTr("Lightning does not register for "
+                                             + "push, so its notifications arrive "
+                                             + "only while it is running, in the "
+                                             + "window or the tray.")
+                            }
                         }
                         SettingsCard {
                             ColumnLayout {
@@ -8463,11 +8408,30 @@ Item {
                                     checked: app.settings.notificationsEnabled
                                     onToggled: app.settings.notificationsEnabled = checked
                                 }
-                                Label {
-                                    text: qsTr("Notification preview")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Notification preview")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "notificationPreviewHelp"
+                                        text: qsTr("Sender and message is the default: "
+                                                   + "a notification carries the message "
+                                                   + "text. Sender only shows who wrote "
+                                                   + "and never what they wrote, and "
+                                                   + "Private withholds the sender and "
+                                                   + "the room as well. "
+                                                   + "Encrypted messages that cannot be "
+                                                   + "decrypted always show a generic "
+                                                   + "notification. Notifications are "
+                                                   + "suppressed while the room is open, "
+                                                   + "focused, and at the latest message.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -8482,26 +8446,6 @@ Item {
                                     currentIndex: app.settings.notificationPreview
                                     onActivated: (index) =>
                                         app.settings.notificationPreview = index
-                                }
-                                Label {
-                                    objectName: "notificationPreviewHelp"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Sender and message is the default: "
-                                               + "a notification carries the message "
-                                               + "text. Sender only shows who wrote "
-                                               + "and never what they wrote, and "
-                                               + "Private withholds the sender and "
-                                               + "the room as well. "
-                                               + "Encrypted messages that cannot be "
-                                               + "decrypted always show a generic "
-                                               + "notification. Notifications are "
-                                               + "suppressed while the room is open, "
-                                               + "focused, and at the latest message.")
                                 }
                                 // A separate level for encrypted rooms: a
                                 // notification body is written to the desktop
@@ -8529,11 +8473,22 @@ Item {
                                     onActivated: (index) =>
                                         app.settings.notificationPreviewEncrypted = index
                                 }
-                                Label {
-                                    text: qsTr("Notification sound")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Notification sound")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("The sound plays only when a "
+                                                   + "notification is shown, so muted and "
+                                                   + "active rooms stay silent. Bursts are "
+                                                   + "coalesced into a single alert.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -8549,23 +8504,26 @@ Item {
                                     onActivated: (index) =>
                                         app.settings.notificationSound = index
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("The sound plays only when a "
-                                               + "notification is shown, so muted and "
-                                               + "active rooms stay silent. Bursts are "
-                                               + "coalesced into a single alert.")
-                                }
-                                Label {
-                                    text: qsTr("Notification sound style")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Notification sound style")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Lightning plays its own chime, and "
+                                                   + "mentions get a slightly more urgent "
+                                                   + "one; the desktop's notification sound "
+                                                   + "is turned off. It stays quiet during "
+                                                   + "calls. Choose System default to let the "
+                                                   + "desktop play its own, where the desktop "
+                                                   + "can; on macOS it cannot, and Lightning's "
+                                                   + "chime plays instead.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -8633,22 +8591,6 @@ Item {
                                     onMoved: app.settings.notificationSoundVolume =
                                              Math.round(value)
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Lightning plays its own chime, and "
-                                               + "mentions get a slightly more urgent "
-                                               + "one; the desktop's notification sound "
-                                               + "is turned off. It stays quiet during "
-                                               + "calls. Choose System default to let the "
-                                               + "desktop play its own, where the desktop "
-                                               + "can; on macOS it cannot, and Lightning's "
-                                               + "chime plays instead.")
-                                }
                                 SettingsCheckBox {
                                     objectName: "ringForCallsCheck"
                                     palette.windowText: AppTheme.stormText
@@ -8668,35 +8610,30 @@ Item {
                                              + "the ring.")
                                     SettingsNeedsBadge { needs: qsTr("Desktop notifications") }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: (app.serverRoomNotificationModes
-                                           ? qsTr("Per-room notification modes (set "
-                                                  + "from Room information) are saved "
-                                                  + "to your account's notification "
-                                                  + "settings (server push rules). ")
-                                           : qsTr("Per-room notification modes (set "
-                                                  + "from Room information) apply to "
-                                                  + "this device only — they are not "
-                                                  + "server push rules. "))
-                                          + qsTr("Lightning does not register for "
-                                                 + "push, so its notifications arrive "
-                                                 + "only while it is running, in the "
-                                                 + "window or the tray.")
-                                }
                             }
                         }
-                        Label {
-                            text: qsTr("Muted people")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
+                        RowLayout {
                             Layout.topMargin: AppTheme.spacing8
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Muted people")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightStrong
+                            }
+                            InfoTip {
+                                visible: app.settings.mutedSenders.length > 0
+                                text: qsTr("A muted person's messages keep "
+                                           + "appearing and keep counting "
+                                           + "as unread; they never raise "
+                                           + "a desktop notification or "
+                                           + "play a sound, in any room "
+                                           + "of this account. The list "
+                                           + "is saved on this device "
+                                           + "only.")
+                            }
                         }
                         SettingsCard {
                             id: mutedPeopleCard
@@ -8785,23 +8722,6 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
-                                    visible: app.settings.mutedSenders.length > 0
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("A muted person's messages keep "
-                                               + "appearing and keep counting "
-                                               + "as unread; they never raise "
-                                               + "a desktop notification or "
-                                               + "play a sound, in any room "
-                                               + "of this account. The list "
-                                               + "is saved on this device "
-                                               + "only.")
-                                }
                             }
                         }
                         SettingsCard {
@@ -8809,11 +8729,24 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
 
-                                Label {
-                                    text: qsTr("Unread dot")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Unread dot")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Muted rooms never show it. With "
+                                                   + "notifications on only, a room set to "
+                                                   + "mentions and keywords, or following "
+                                                   + "an account default of mentions only, "
+                                                   + "shows no dot. Mention badges are "
+                                                   + "always shown.")
+                                    }
                                 }
                                 AppComboBox {
                                     storm: true
@@ -8827,20 +8760,6 @@ Item {
                                     currentIndex: app.settings.unreadDotMode
                                     onActivated: (index) =>
                                         app.settings.unreadDotMode = index
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Muted rooms never show it. With "
-                                               + "notifications on only, a room set to "
-                                               + "mentions and keywords, or following "
-                                               + "an account default of mentions only, "
-                                               + "shows no dot. Mention badges are "
-                                               + "always shown.")
                                 }
                                 Label {
                                     text: qsTr("Mark all rooms read automatically")
@@ -9039,12 +8958,20 @@ Item {
                                         size: 18
                                         color: AppTheme.stormTextSecondary
                                     }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Media playback volume")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightMedium
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: qsTr("Media playback volume")
+                                            color: AppTheme.stormText
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightMedium
+                                        }
+                                        InfoTip {
+                                            text: qsTr("The level voice messages, audio files and videos start at. Changing the volume on a player remembers it here too.")
+                                        }
+                                        Item { Layout.fillWidth: true }
                                     }
                                     SettingsPercentBox {
                                         objectName: "mediaVolumeSettingReadout"
@@ -9066,15 +8993,6 @@ Item {
                                     // also fire for values coming from the
                                     // store and write them back.
                                     onMoved: app.settings.mediaVolume = value
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("The level voice messages, audio files and videos start at. Changing the volume on a player remembers it here too.")
                                 }
                                 SettingsCheckBox {
                                     objectName: "voicePlayerDockedCheck"
@@ -9144,11 +9062,19 @@ Item {
                             }
                         }
 
-                        Label {
-                            text: qsTr("Call sounds")
-                            color: AppTheme.stormText
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            font.weight: AppTheme.weightBold
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Call sounds")
+                                color: AppTheme.stormText
+                                font.pixelSize: AppTheme.settingsOptionSize
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                text: qsTr("These sounds play only on this computer; nobody else in the call hears them. While you are deafened, only your own actions make a sound. Whether a call rings at all is set under Notifications.")
+                            }
                         }
                         SettingsCard {
                             ColumnLayout {
@@ -9280,39 +9206,29 @@ Item {
                                     onMoved: app.settings.ringerVolume =
                                              Math.round(value)
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("These sounds play only on this computer; nobody else in the call hears them. While you are deafened, only your own actions make a sound. Whether a call rings at all is set under Notifications.")
-                                }
                             }
                         }
 
-                        Label {
-                            text: qsTr("Sounds")
-                            color: AppTheme.stormText
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            font.weight: AppTheme.weightBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("Replace any sound with a file of your "
-                                       + "own. Files are converted on this "
-                                       + "computer to the format Lightning "
-                                       + "plays, and only the copy in "
-                                       + "Lightning's own folder is used. A "
-                                       + "custom notification sound overrides "
-                                       + "the style picked under "
-                                       + "Notifications.")
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Sounds")
+                                color: AppTheme.stormText
+                                font.pixelSize: AppTheme.settingsOptionSize
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                text: qsTr("Replace any sound with a file of your "
+                                           + "own. Files are converted on this "
+                                           + "computer to the format Lightning "
+                                           + "plays, and only the copy in "
+                                           + "Lightning's own folder is used. A "
+                                           + "custom notification sound overrides "
+                                           + "the style picked under "
+                                           + "Notifications.")
+                            }
                         }
                         SettingsCard {
                             objectName: "soundEventList"
@@ -9747,25 +9663,23 @@ Item {
                                     spacing: AppTheme.spacing8
                                     visible: app.nameColors.available
                                              && app.nameColors.supported
-                                    Label {
-                                        text: qsTr("Name colour")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
-                                    }
-                                    Label {
-                                        objectName: "nameColorHelpText"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        textFormat: Text.PlainText
-                                        text: qsTr("Other Lightning users see "
-                                            + "this colour on your name. It is "
-                                            + "adjusted to stay readable on "
-                                            + "whatever theme they use.")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsHintSize
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: qsTr("Name colour")
+                                            color: AppTheme.stormText
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                        }
+                                        InfoTip {
+                                            objectName: "nameColorHelpText"
+                                            text: qsTr("Other Lightning users see "
+                                                + "this colour on your name. It is "
+                                                + "adjusted to stay readable on "
+                                                + "whatever theme they use.")
+                                        }
                                     }
                                     Flow {
                                         objectName: "nameColorSwatchFlow"
@@ -9935,11 +9849,19 @@ Item {
                                     spacing: AppTheme.spacing8
                                     visible: app.canEditOwnAvatar()
 
-                                    Label {
-                                        text: qsTr("Profile picture")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: qsTr("Profile picture")
+                                            color: AppTheme.stormTextSecondary
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                        }
+                                        InfoTip {
+                                            text: qsTr("You choose which part of the image to use.")
+                                        }
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -9979,15 +9901,6 @@ Item {
                                                     enabled: !app.ownAvatarBusy
                                                     onClicked: app.clearOwnAvatar()
                                                 }
-                                            }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.WordWrap
-                                                lineHeight: AppTheme.lineHeightBody
-                                                lineHeightMode: Text.ProportionalHeight
-                                                text: qsTr("You choose which part of the image to use.")
-                                                color: AppTheme.stormTextMuted
-                                                font.pixelSize: AppTheme.settingsHintSize
                                             }
                                         }
                                     }
@@ -10339,11 +10252,27 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Profile banner")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Profile banner")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("A wide image shown behind your profile card, "
+                                                   + "about 3:1. It is part of your public profile, "
+                                                   + "so anyone who can see your account can see it. "
+                                                   + "Saved under both the standard and the Commet "
+                                                   + "field names, so clients that already show "
+                                                   + "banners will show yours.")
+                                    }
+                                }
+                                SettingsHint {
+                                    text: qsTr("Part of your public profile: anyone who can see your account can see it.")
                                 }
                                 Rectangle {
                                     objectName: "ownProfileBannerPreview"
@@ -10473,20 +10402,6 @@ Item {
                                                + "yet. They need extended profile fields "
                                                + "(MSC4133), which most servers have not enabled. "
                                                + "Nothing is wrong with your image.")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("A wide image shown behind your profile card, "
-                                               + "about 3:1. It is part of your public profile, "
-                                               + "so anyone who can see your account can see it. "
-                                               + "Saved under both the standard and the Commet "
-                                               + "field names, so clients that already show "
-                                               + "banners will show yours.")
                                 }
                                 NativeFileDialog {
                                     id: bannerFileDialog
@@ -10679,23 +10594,22 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("What leaves this device")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("A policy view of this client's "
-                                               + "network egress. It names the "
-                                               + "kind of recipient, never your "
-                                               + "rooms, accounts or links.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("What leaves this device")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("A policy view of this client's "
+                                                   + "network egress. It names the "
+                                                   + "kind of recipient, never your "
+                                                   + "rooms, accounts or links.")
+                                    }
                                 }
                                 Repeater {
                                     model: app.privacyOverview
@@ -10769,11 +10683,23 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Get set up on this device")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Get set up on this device")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Verifying this session and having a "
+                                                   + "usable backup are separate. Neither "
+                                                   + "step is marked done until the "
+                                                   + "encryption state says so, and a "
+                                                   + "finished screen is not trust.")
+                                    }
                                 }
                                 Label {
                                     objectName: "trustOnboardingRemaining"
@@ -10840,19 +10766,6 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Verifying this session and having a "
-                                               + "usable backup are separate. Neither "
-                                               + "step is marked done until the "
-                                               + "encryption state says so, and a "
-                                               + "finished screen is not trust.")
-                                }
                             }
                         }
 
@@ -10866,38 +10779,29 @@ Item {
                                 property bool wantTyping: true
                                 property bool wantActivity: true
                                 property bool wantReceipts: true
-                                Label {
-                                    text: qsTr("Pause activity sharing")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("For a meeting or a screen share: "
-                                               + "stop the selected activity for a "
-                                               + "set time without changing your "
-                                               + "long-term preferences.")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Presence, typing, receipts and "
-                                               + "game/music are device settings, "
-                                               + "so a pause covers this device. "
-                                               + "A custom status is paused only "
-                                               + "for the account it was started "
-                                               + "on and comes back when you "
-                                               + "return to that account.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Pause activity sharing")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("For a meeting or a screen share: "
+                                                   + "stop the selected activity for a "
+                                                   + "set time without changing your "
+                                                   + "long-term preferences.")
+                                            + "\n\n" + qsTr("Presence, typing, receipts and "
+                                                       + "game/music are device settings, "
+                                                       + "so a pause covers this device. "
+                                                       + "A custom status is paused only "
+                                                       + "for the account it was started "
+                                                       + "on and comes back when you "
+                                                       + "return to that account.")
+                                    }
                                 }
                                 Label {
                                     objectName: "activityPauseState"
@@ -11020,26 +10924,25 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Workspace label")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("A local name and colour for this "
-                                               + "account's workspace, shown when "
-                                               + "you switch. It is a label, not "
-                                               + "another account: it does not "
-                                               + "isolate data and moves no "
-                                               + "secret or draft between "
-                                               + "accounts.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Workspace label")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("A local name and colour for this "
+                                                   + "account's workspace, shown when "
+                                                   + "you switch. It is a label, not "
+                                                   + "another account: it does not "
+                                                   + "isolate data and moves no "
+                                                   + "secret or draft between "
+                                                   + "accounts.")
+                                    }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -11509,22 +11412,21 @@ Item {
                                 app.refreshSessionDevices()
                         }
 
-                        Label {
-                            text: qsTr("Sessions")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
-                        }
-                        Label {
-                            objectName: "sessionsHeading"
-                            Layout.fillWidth: true
-                            text: qsTr("This account's Matrix sessions and device "
-                                       + "verification.")
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                objectName: "sessionsHeading"
+                                text: qsTr("Sessions")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                text: qsTr("This account's Matrix sessions and device "
+                                           + "verification.")
+                            }
                         }
 
                         SettingsCard {
@@ -11532,22 +11434,21 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                MenuSectionLabel {
-                                    text: qsTr("Sign in another device")
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Use a code instead of a "
-                                               + "password. The new device is "
-                                               + "signed in and verified in "
-                                               + "one step, so it can read "
-                                               + "your existing encrypted "
-                                               + "conversations immediately.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    MenuSectionLabel {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Sign in another device")
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Use a code instead of a "
+                                                   + "password. The new device is "
+                                                   + "signed in and verified in "
+                                                   + "one step, so it can read "
+                                                   + "your existing encrypted "
+                                                   + "conversations immediately.")
+                                    }
                                 }
                                 AppButton {
                                     objectName: "qrLoginOpenButton"
@@ -11752,7 +11653,6 @@ Item {
                                             }
                                         }
                                         RowLayout {
-                                            Item { Layout.fillWidth: true }
                                             AppButton {
                                                 storm: true
                                                 kind: "primary"
@@ -11760,6 +11660,7 @@ Item {
                                                 text: qsTr("I have saved it")
                                                 onClicked: app.backup.acknowledgeSavedRecoveryKey()
                                             }
+                                            Item { Layout.fillWidth: true }
                                         }
                                     }
                                 }
@@ -12053,6 +11954,13 @@ Item {
                                             color: AppTheme.stormTextFaint
                                         }
                                         MenuSectionLabel { text: qsTr("Sessions") }
+                                        InfoTip {
+                                            text: qsTr("Signing out a session may require "
+                                                       + "your account password. "
+                                                       + "Verification below always "
+                                                       + "requires explicit confirmation "
+                                                       + "on both sessions.")
+                                        }
                                     }
                                     Item { Layout.fillWidth: true }
                                     Label {
@@ -12365,19 +12273,6 @@ Item {
                                     Accessible.name: text
                                     onClicked: sessionsListCard.signOutAllOthers()
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    text: qsTr("Signing out a session may require "
-                                               + "your account password. "
-                                               + "Verification below always "
-                                               + "requires explicit confirmation "
-                                               + "on both sessions.")
-                                }
                             }
                         }
 
@@ -12582,22 +12477,26 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
 
-                                MenuSectionLabel { text: qsTr("Recovery key") }
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr(
-                                        "Entering your recovery key or passphrase restores your " +
-                                        "message keys and verifies this session, with no second " +
-                                        "device needed, when your account's cross-signing keys " +
-                                        "are stored with them. Without it, some old messages may show " +
-                                        "\"[unable to decrypt yet]\" until another verified device " +
-                                        "shares the room keys.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    MenuSectionLabel {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Recovery key")
+                                    }
+                                    InfoTip {
+                                        text: qsTr(
+                                            "Entering your recovery key or passphrase restores your " +
+                                            "message keys and verifies this session, with no second " +
+                                            "device needed, when your account's cross-signing keys " +
+                                            "are stored with them. Without it, some old messages may show " +
+                                            "\"[unable to decrypt yet]\" until another verified device " +
+                                            "shares the room keys.")
+                                            + "\n\n" + qsTr(
+                                                "Verification establishes trust in this session. " +
+                                                "Secure Backup and room-key imports provide decryption keys " +
+                                                "for message history. These are separate operations.")
+                                    }
                                 }
 
                                 Label {
@@ -12620,19 +12519,6 @@ Item {
                                 RoomKeyExportSection {
                                     Layout.fillWidth: true
                                     Layout.topMargin: AppTheme.spacing8
-                                }
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr(
-                                        "Verification establishes trust in this session. " +
-                                        "Secure Backup and room-key imports provide decryption keys " +
-                                        "for message history. These are separate operations.")
                                 }
                             }
                         }
@@ -12753,25 +12639,23 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Offline archive")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
-                                    text: qsTr("One encrypted file holding the "
-                                               + "selected rooms' messages, to open "
-                                               + "later without signing in. Different "
-                                               + "from the recovery bundle above: that "
-                                               + "holds room keys only, no message text.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Offline archive")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        text: qsTr("One encrypted file holding the "
+                                                   + "selected rooms' messages, to open "
+                                                   + "later without signing in. Different "
+                                                   + "from the recovery bundle above: that "
+                                                   + "holds room keys only, no message text.")
+                                    }
                                 }
                                 AppButton {
                                     objectName: "offlineArchiveExportButton"
@@ -12910,37 +12794,28 @@ Item {
                             font.pixelSize: AppTheme.textTitle
                             font.weight: AppTheme.weightBold
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Experimental features, and diagnostics.")
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                        }
-                        SettingsGroupLabel {
-                            objectName: "noiseSuppressionHeading"
-                            text: qsTr("Microphone noise suppression")
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            SettingsGroupLabel {
+                                objectName: "noiseSuppressionHeading"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Microphone noise suppression")
+                            }
+                            InfoTip {
+                                Layout.topMargin: AppTheme.spacing8
+                                text: qsTr("Filters background noise out of "
+                                           + "your microphone in calls. One "
+                                           + "method runs at a time, and a "
+                                           + "change applies to a call in "
+                                           + "progress.")
+                            }
                         }
                         SettingsCard {
                             objectName: "noiseSuppressionCard"
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Filters background noise out of "
-                                               + "your microphone in calls. One "
-                                               + "method runs at a time, and a "
-                                               + "change applies to a call in "
-                                               + "progress.")
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                }
                                 NoiseSuppressionSelector {
                                     id: noiseSelector
                                     Layout.fillWidth: true
@@ -12998,26 +12873,24 @@ Item {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing4
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Room tabs")
-                                        color: AppTheme.stormText
-                                        font.weight: AppTheme.weightStrong
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Keep open rooms as tabs above "
-                                                   + "the conversation. Each account "
-                                                   + "restores its own tabs and open "
-                                                   + "thread.")
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: qsTr("Room tabs")
+                                            color: AppTheme.stormText
+                                            font.weight: AppTheme.weightStrong
+                                            wrapMode: Text.WordWrap
+                                            lineHeight: AppTheme.lineHeightBody
+                                            lineHeightMode: Text.ProportionalHeight
+                                        }
+                                        InfoTip {
+                                            text: qsTr("Keep open rooms as tabs above "
+                                                       + "the conversation. Each account "
+                                                       + "restores its own tabs and open "
+                                                       + "thread.")
+                                        }
                                     }
                                 }
                                 AppSwitch {
@@ -13060,15 +12933,28 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing12
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Protect storage for new accounts")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: qsTr("Protect storage for new accounts")
+                                            color: AppTheme.stormText
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                            wrapMode: Text.WordWrap
+                                            lineHeight: AppTheme.lineHeightBody
+                                            lineHeightMode: Text.ProportionalHeight
+                                        }
+                                        InfoTip {
+                                            objectName: "labsProtectFreshStoresHelp"
+                                            text: qsTr("When on, a newly created account opens its "
+                                                       + "local stores with per-account keys. "
+                                                       + "This request does not protect, migrate or "
+                                                       + "sign in again any existing account, and "
+                                                       + "turning it off does not unprotect a store "
+                                                       + "that was created protected.")
+                                        }
                                     }
                                     AppSwitch {
                                         objectName: "labsProtectFreshStoresSwitch"
@@ -13083,23 +12969,6 @@ Item {
                                         onToggled: app.settings.labsProtectFreshStores =
                                             !(app.settings.labsProtectFreshStores === true)
                                     }
-                                }
-                                Label {
-                                    objectName: "labsProtectFreshStoresHelp"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("When on, a newly created account opens its "
-                                               + "local stores with per-account keys. "
-                                               + "This request does not protect, migrate or "
-                                               + "sign in again any existing account, and "
-                                               + "turning it off does not unprotect a store "
-                                               + "that was created protected.")
-                                    Accessible.name: text
                                 }
                                 Label {
                                     objectName: "labsProtectFreshStoresStatus"
@@ -13247,22 +13116,21 @@ Item {
                                     color: AppTheme.stormTextMuted
                                     text: qsTr("Connection: %1").arg(app.connectionStatus)
                                 }
-                                AppButton {
-                                    objectName: "labsRefreshRoomButton"
-                                    storm: true
-                                    text: qsTr("Refresh current room")
-                                    enabled: app.currentRoomId !== ""
-                                    onClicked: app.reloadCurrentRoomTimeline(50)
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Rebuilds the open room's timeline from the "
-                                               + "SDK. Safe at any time.")
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    AppButton {
+                                        objectName: "labsRefreshRoomButton"
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        storm: true
+                                        text: qsTr("Refresh current room")
+                                        enabled: app.currentRoomId !== ""
+                                        onClicked: app.reloadCurrentRoomTimeline(50)
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Rebuilds the open room's timeline from the "
+                                                   + "SDK. Safe at any time.")
+                                    }
                                 }
                             }
                         }

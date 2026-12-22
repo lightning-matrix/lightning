@@ -81,13 +81,20 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            CardTitle { text: qsTr("Settings file") }
-            Hint {
-                text: qsTr("Save your preferences to a file, or load them from one. "
-                           + "It holds how Lightning looks and behaves: appearance, "
-                           + "layout, notifications, sounds, shortcuts and your custom "
-                           + "themes. It never holds your sign-in, keys, devices, "
-                           + "accounts or where files are kept on this computer.")
+            RowLayout {
+                spacing: AppTheme.spacing8
+                CardTitle {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("Settings file")
+                }
+                InfoTip {
+                    text: qsTr("Save your preferences to a file, or load them from one. "
+                               + "It holds how Lightning looks and behaves: appearance, "
+                               + "layout, notifications, sounds, shortcuts and your custom "
+                               + "themes. It never holds your sign-in, keys, devices, "
+                               + "accounts or where files are kept on this computer.")
+                }
             }
             RowLayout {
                 spacing: AppTheme.spacing8
@@ -143,12 +150,19 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            CardTitle { text: qsTr("Device profiles") }
-            Hint {
-                text: qsTr("Save how this computer shows and sounds as a named "
-                           + "profile, then try one before applying it. Profiles "
-                           + "stay on this device and never carry your sign-in, "
-                           + "keys, devices or privacy choices.")
+            RowLayout {
+                spacing: AppTheme.spacing8
+                CardTitle {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("Device profiles")
+                }
+                InfoTip {
+                    text: qsTr("Save how this computer shows and sounds as a named "
+                               + "profile, then try one before applying it. Profiles "
+                               + "stay on this device and never carry your sign-in, "
+                               + "keys, devices or privacy choices.")
+                }
             }
             RowLayout {
                 Layout.fillWidth: true

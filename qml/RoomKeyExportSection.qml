@@ -54,26 +54,25 @@ ColumnLayout {
         }
     }
 
-    Label {
-        objectName: "exportRoomKeysHeading"
-        text: qsTr("Export room keys")
-        font.weight: AppTheme.weightStrong
-        color: AppTheme.stormText
-    }
-    Label {
-        objectName: "roomKeyExportExplanation"
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-        text: qsTr("Save the keys that decrypt your encrypted messages to a "
-                   + "file, locked with a passphrase you choose. Another "
-                   + "session, or another Matrix app such as Element, can "
-                   + "import it to read your message history. The file "
-                   + "covers messages received up to now, and importing it "
-                   + "does not verify a session.")
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            objectName: "exportRoomKeysHeading"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Export room keys")
+            font.weight: AppTheme.weightStrong
+            color: AppTheme.stormText
+        }
+        InfoTip {
+            objectName: "roomKeyExportExplanation"
+            text: qsTr("Save the keys that decrypt your encrypted messages to a "
+                       + "file, locked with a passphrase you choose. Another "
+                       + "session, or another Matrix app such as Element, can "
+                       + "import it to read your message history. The file "
+                       + "covers messages received up to now, and importing it "
+                       + "does not verify a session.")
+        }
     }
     Label {
         objectName: "roomKeyExportWarning"
