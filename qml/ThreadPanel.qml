@@ -1996,7 +1996,9 @@ Rectangle {
                     return chosenRow >= 0
                            ? { item: chosen, row: chosenRow } : null
                 }
-                function dragScrollBy(dy) {
+                function dragScrollBy(dy, starting) {
+                    if (starting)
+                        pane.threadScroll.cancel()
                     var lo = originY - topMargin
                     var hi = originY + contentHeight + bottomMargin - height
                     if (hi <= lo)
@@ -2457,6 +2459,22 @@ Rectangle {
                 itemForRow: function(row) { return replyList.itemAtIndex(row) }
                 scrollBy: replyList.dragScrollBy
                 scrollBar: replyList.ScrollBar.vertical
+                onReleased: (modifiers) => {
+                    for (var it = replyList.Window.activeFocusItem; it;
+                         it = it.parent) {
+                        if (it === replyList.Overlay.overlay)
+                            return
+                    }
+                    if (!(modifiers & Qt.ShiftModifier))
+                        replyList.selectedEventId = ""
+                    var focused = replyList.Window.activeFocusItem
+                    if (focused && (focused.objectName === "messageBody"
+                                    || focused.objectName === "messageSegmentText"
+                                    || focused.objectName === "codeBlockText")
+                            && focused.selectedText === "") {
+                        replyList.takeSelectionFocus()
+                    }
+                }
             }
 
             AbstractButton {

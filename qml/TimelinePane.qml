@@ -6447,7 +6447,8 @@ Rectangle {
                         root.leaveKeyboardSelection()
                     var focused = timeline.Window.activeFocusItem
                     if (focused && (focused.objectName === "messageBody"
-                                    || focused.objectName === "messageSegmentText")
+                                    || focused.objectName === "messageSegmentText"
+                                    || focused.objectName === "codeBlockText")
                             && focused.selectedText === "") {
                         messageComposer.cancelPendingFocus()
                         timeline.forceActiveFocus()

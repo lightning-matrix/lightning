@@ -3496,6 +3496,75 @@ Item {
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), code);
     }
 
+    void threadPanelReleaseHandsBackStaleTextFocusAndEscapeKeepsThreadOpen()
+    {
+        const QString room = QStringLiteral("!dev:lightning.example");
+        m_controller->openRoom(room);
+        QTRY_COMPARE(m_controller->currentRoomId(), room);
+        QTRY_VERIFY(m_controller->timeline()->realEventCount() > 2);
+        QString root;
+        for (const TimelineEvent &e : m_controller->timeline()->events()) {
+            if (e.isThreadRoot) {
+                root = e.eventId;
+                break;
+            }
+        }
+        QVERIFY(!root.isEmpty());
+        m_controller->thread()->openThread(room, root);
+        auto *model = m_controller->thread()->model();
+        QTRY_VERIFY(model->rowCount() > 2);
+        QTest::qWait(300);
+        auto *list = item("threadReplyList");
+        QVERIFY(list);
+        QVERIFY(list->setProperty("currentIndex", model->rowCount() - 1));
+        QQuickItem *body = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            body = firstLongBody(threadBodiesOnScreen(list));
+            return body != nullptr;
+        })(), 5000);
+
+        // Plain click on reply text must not leave stale focus on the read-only TextEdit.
+        QTest::mouseClick(m_window, Qt::LeftButton, {},
+                          scenePoint(body, 12, body->height() / 2));
+        QTRY_VERIFY(list->hasActiveFocus());
+        QVERIFY(!body->hasActiveFocus());
+
+        // Escape with a focused reply text selection clears it without closing the thread.
+        body->forceActiveFocus();
+        QTRY_VERIFY(body->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(body, "select",
+                                          Q_ARG(int, 0), Q_ARG(int, 5)));
+        QTRY_VERIFY(!body->property("selectedText").toString().isEmpty());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(body->property("selectedText").toString().isEmpty());
+        QVERIFY2(m_controller->thread()->active(),
+                 "Escape with a focused thread text selection closed the thread");
+        m_controller->thread()->close();
+
+        // Plain click on codeBlockText in the room timeline also hands focus back.
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        TimelineEvent codeMsg;
+        codeMsg.eventId = QStringLiteral("$code-focus-handback:lightning.example");
+        codeMsg.sender = QStringLiteral("@peer:example.org");
+        codeMsg.timestamp = QDateTime::currentDateTimeUtc().addSecs(-1);
+        codeMsg.body = QStringLiteral("```txt\nplain code\n```");
+        codeMsg.formattedBody = QStringLiteral("<pre><code>plain code</code></pre>");
+        mock->resetTimelineForTest(room, {codeMsg}, 0);
+        auto *timeline = item("timelineListView");
+        QVERIFY(timeline);
+        QTRY_VERIFY(timeline->property("presentationReady").toBool());
+        QQuickItem *codeText = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            codeText = item("codeBlockText");
+            return codeText && codeText->isVisible() && codeText->height() > 4;
+        })(), 5000);
+        QTest::mouseClick(m_window, Qt::LeftButton, {},
+                          scenePoint(codeText, 12, codeText->height() / 2));
+        QTRY_VERIFY(timeline->hasActiveFocus());
+        QVERIFY(!codeText->hasActiveFocus());
+    }
+
     void escapeClearsAFocusedTextSelectionAndReturnsToTheComposer()
     {
         openJoinedRoom();

@@ -1614,7 +1614,8 @@ Item {
     }
     function isBodyTextItem(item) {
         return !!item && (item.objectName === "messageBody"
-                          || item.objectName === "messageSegmentText")
+                          || item.objectName === "messageSegmentText"
+                          || item.objectName === "codeBlockText")
     }
     // A read-only TextEdit with selectByKeyboard consumes Ctrl+Home/End as
     // document moves; the timeline bindings own them.
@@ -1638,6 +1639,13 @@ Item {
             return false
         focused.deselect()
         return true
+    }
+    Keys.onShortcutOverride: (event) => {
+        if (event.key === Qt.Key_Escape) {
+            const focused = root.Window.activeFocusItem
+            if (root.isBodyTextItem(focused) && focused.selectedText !== "")
+                event.accepted = true
+        }
     }
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Escape && root.clearFocusedTextSelection()) {
