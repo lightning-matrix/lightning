@@ -72,6 +72,11 @@ ColumnLayout {
                        + "import it to read your message history. The file "
                        + "covers messages received up to now, and importing it "
                        + "does not verify a session.")
+                + "\n\n"
+                + qsTr("Anyone with this file and its passphrase can read your "
+                       + "encrypted messages. Keep the file somewhere private, "
+                       + "never send it in a chat, and store the passphrase "
+                       + "separately from it.")
         }
     }
     Label {
@@ -83,9 +88,7 @@ ColumnLayout {
         color: AppTheme.stormText
         font.pixelSize: AppTheme.textMeta
         text: qsTr("Anyone with this file and its passphrase can read your "
-                   + "encrypted messages. Keep the file somewhere private, "
-                   + "never send it in a chat, and store the passphrase "
-                   + "separately from it.")
+                   + "encrypted messages; keep both safe.")
     }
 
     AppTextField {

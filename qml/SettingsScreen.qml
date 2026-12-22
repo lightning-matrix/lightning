@@ -46,6 +46,35 @@ Item {
         var requested = typeof app !== "undefined" && app && app.settings
                         && app.settings.labsProtectFreshStores === true
         if (state === "protected")
+            return qsTr("Local storage is protected; the running app, OS, "
+                        + "backups and snapshots are outside it.")
+        if (state === "partial")
+            return qsTr("Some of this account's local stores are protected "
+                        + "and some are not.")
+        if (state === "protected_with_plaintext_copy")
+            return qsTr("Encrypted copy is in use; remove the old unprotected "
+                        + "copy from Protect storage.")
+        if (state === "locked")
+            return qsTr("Protected storage is locked. Unlock it to use it "
+                        + "again — no sign-in needed.")
+        if (state === "needs_inspection")
+            return qsTr("Could not classify local storage safely; nothing "
+                        + "changed, check after an update.")
+        if (state === "unprotected") {
+            if (requested)
+                return qsTr("Not protected; protection applies to new "
+                            + "accounts, leaving this one unchanged.")
+            return qsTr("Not protected; anyone who can copy the account folder "
+                        + "can read it.")
+        }
+        return qsTr("Local storage protection is not available for this "
+                    + "account in this session.")
+    }
+    function storeProtectionFullDetailText() {
+        var state = root.storeProtectionState
+        var requested = typeof app !== "undefined" && app && app.settings
+                        && app.settings.labsProtectFreshStores === true
+        if (state === "protected")
             return qsTr("This account's local storage is protected. "
                         + "An unlocked running app, the operating system, "
                         + "backups and snapshots remain outside this protection.")
@@ -11937,6 +11966,25 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Recovery key or passphrase")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "sessionsRecoveryInfo"
+                                        text: qsTr("Enter your recovery key or passphrase. It "
+                                                   + "restores your message keys, and if "
+                                                   + "your account's cross-signing keys are "
+                                                   + "stored with it, this session becomes "
+                                                   + "verified without another device.")
+                                    }
+                                }
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
@@ -11944,11 +11992,9 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Enter your recovery key or passphrase. It "
-                                               + "restores your message keys, and if "
-                                               + "your account's cross-signing keys are "
-                                               + "stored with it, this session becomes "
-                                               + "verified without another device.")
+                                    text: qsTr("Restores message keys and "
+                                               + "verifies this session if "
+                                               + "cross-signing keys are stored.")
                                 }
                                 RecoveryKeyEntry {
                                     id: sessionsRecoveryEntry
@@ -12363,6 +12409,16 @@ Item {
                                         objectName: "currentSessionHeading"
                                         text: qsTr("Current session")
                                     }
+                                    InfoTip {
+                                        objectName: "currentSessionVerifyInfo"
+                                        visible: app.sessionTrustState !== "Verified"
+                                        text: qsTr(
+                                            "Verify this session using another session already " +
+                                            "signed in to this Matrix account, or with your " +
+                                            "recovery key. Verifying with another session does " +
+                                            "not import room keys — key import is a separate " +
+                                            "action below.")
+                                    }
                                     Item { Layout.fillWidth: true }
                                     StatusChip {
                                         storm: true
@@ -12398,12 +12454,9 @@ Item {
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
                                     visible: app.sessionTrustState !== "Verified"
-                                    text: qsTr(
-                                        "Verify this session using another session already " +
-                                        "signed in to this Matrix account, or with your " +
-                                        "recovery key. Verifying with another session does " +
-                                        "not import room keys — key import is a separate " +
-                                        "action below.")
+                                    text: qsTr("Verify with another signed-in "
+                                               + "session or your recovery key; "
+                                               + "key import is separate.")
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -12498,9 +12551,8 @@ Item {
                                             Accessible.role: Accessible.StaticText
                                             Accessible.name: text
                                             text: app.sessionVerificationNeeded
-                                                ? qsTr("This session is not verified. Verify it "
-                                                       + "to prove it is yours, so your other "
-                                                       + "sessions share encryption keys with it.")
+                                                ? qsTr("Not verified yet. Verify this session so "
+                                                       + "your other sessions share encryption keys.")
                                                 : app.sessionTrustState === "Verified"
                                                   ? qsTr("This session is verified through Matrix "
                                                          + "cross-signing.")
@@ -12607,11 +12659,24 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Local storage passphrase")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Local storage passphrase")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "storeUnlockInfo"
+                                        text: qsTr("If your system has a secure credential store "
+                                                   + "(keyring), using it is recommended; a "
+                                                   + "passphrase vault is the alternative for "
+                                                   + "systems without one.")
+                                            + "\n\n" + root.storeProtectionFullDetailText()
+                                    }
                                 }
                                 Label {
                                     objectName: "storeUnlockStatus"
@@ -12627,11 +12692,8 @@ Item {
                                         if (unlock === null || !unlock.available)
                                             return qsTr("Passphrase storage is not available in this build.")
                                         if (!unlock.vaultExists)
-                                            return qsTr("No passphrase vault for this account yet. "
-                                                        + "If your system has a secure credential store "
-                                                        + "(keyring), using it is recommended; a "
-                                                        + "passphrase vault is the alternative for "
-                                                        + "systems without one.")
+                                            return qsTr("No passphrase vault yet; use a system "
+                                                        + "keyring if available, or set a passphrase.")
                                         return unlock.unlocked
                                                ? qsTr("A passphrase vault exists for this account "
                                                       + "and is unlocked.")
@@ -12759,11 +12821,21 @@ Item {
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    spacing: AppTheme.spacing8
                                     Label {
                                         font.pixelSize: AppTheme.textBody
                                         text: qsTr("Danger Zone")
                                         color: AppTheme.stormDanger
                                         font.weight: AppTheme.weightStrong
+                                    }
+                                    InfoTip {
+                                        objectName: "dangerZoneInfo"
+                                        text: qsTr(
+                                            "Reset deletes only Lightning's local Rust SDK store " +
+                                            "for this account (also available from a terminal: " +
+                                            "lightning-matrix --reset-crypto-store). It does not touch " +
+                                            "server messages or Element data. You will need to sign " +
+                                            "in again afterwards.")
                                     }
                                     Item { Layout.fillWidth: true }
                                     AppButton {
@@ -12784,12 +12856,8 @@ Item {
                                         lineHeightMode: Text.ProportionalHeight
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
-                                        text: qsTr(
-                                            "Reset deletes only Lightning's local Rust SDK store " +
-                                            "for this account (also available from a terminal: " +
-                                            "lightning-matrix --reset-crypto-store). It does not touch " +
-                                            "server messages or Element data. You will need to sign " +
-                                            "in again afterwards.")
+                                        text: qsTr("Deletes only Lightning's local store for "
+                                                   + "this account; you will need to sign in again.")
                                     }
                                     AppButton {
                                         storm: true
@@ -13023,6 +13091,7 @@ Item {
                                                        + "sign in again any existing account, and "
                                                        + "turning it off does not unprotect a store "
                                                        + "that was created protected.")
+                                                + "\n\n" + root.storeProtectionFullDetailText()
                                         }
                                     }
                                     AppSwitch {

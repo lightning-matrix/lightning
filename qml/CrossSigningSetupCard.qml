@@ -51,7 +51,35 @@ Rectangle {
         anchors.margins: AppTheme.spacing16
         spacing: AppTheme.spacing8
 
-        MenuSectionLabel { text: qsTr("Cross-signing") }
+        RowLayout {
+            spacing: AppTheme.spacing8
+            MenuSectionLabel {
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                text: qsTr("Cross-signing")
+            }
+            InfoTip {
+                objectName: "crossSigningInfo"
+                visible: root.setupState === "not_set_up"
+                         || root.setupState === "unconfirmed"
+                         || root.setupState === "keys_missing"
+                text: root.setupState === "not_set_up"
+                      ? qsTr("This account has no cross-signing identity, so none of its "
+                             + "sessions can be verified, including this one. Setting it up "
+                             + "creates the identity and stores its keys in your secret "
+                             + "storage, so your recovery key can verify new sessions.")
+                      : root.setupState === "unconfirmed"
+                        ? qsTr("This session holds cross-signing keys that your server has "
+                               + "not confirmed, so setting up did not finish. Finishing it "
+                               + "uploads these keys. If the account has meanwhile got an "
+                               + "identity from another session, Lightning tells you and "
+                               + "changes nothing.")
+                        : qsTr("This account already has a cross-signing identity, but this "
+                               + "session does not hold its keys. Verify this session with "
+                               + "another session, or enter your recovery key. Lightning will "
+                               + "not replace the identity on its own.")
+            }
+        }
 
         Label {
             objectName: "crossSigningExplanation"
@@ -64,20 +92,13 @@ Rectangle {
             visible: root.setupState === "not_set_up" || root.setupState === "unconfirmed"
                      || root.setupState === "keys_missing"
             text: root.setupState === "not_set_up"
-                  ? qsTr("This account has no cross-signing identity, so none of its "
-                         + "sessions can be verified, including this one. Setting it up "
-                         + "creates the identity and stores its keys in your secret "
-                         + "storage, so your recovery key can verify new sessions.")
+                  ? qsTr("No cross-signing identity yet; set it up so your "
+                         + "sessions can be verified.")
                   : root.setupState === "unconfirmed"
-                    ? qsTr("This session holds cross-signing keys that your server has "
-                           + "not confirmed, so setting up did not finish. Finishing it "
-                           + "uploads these keys. If the account has meanwhile got an "
-                           + "identity from another session, Lightning tells you and "
-                           + "changes nothing.")
-                    : qsTr("This account already has a cross-signing identity, but this "
-                           + "session does not hold its keys. Verify this session with "
-                           + "another session, or enter your recovery key. Lightning will "
-                           + "not replace the identity on its own.")
+                    ? qsTr("Cross-signing setup did not finish; finish it to "
+                           + "upload your keys to the server.")
+                    : qsTr("Verify this session with another device or your "
+                           + "recovery key to use cross-signing.")
         }
 
         ColumnLayout {

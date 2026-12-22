@@ -6872,28 +6872,37 @@ private slots:
         openSection(QStringLiteral("labs"));
         auto *labsStatus = item("labsProtectFreshStoresStatus");
         auto *labsDetail = item("labsProtectFreshStoresDetail");
+        auto *labsHelp = item("labsProtectFreshStoresHelp");
         auto *privacyStatus = item("storeProtectionStatus");
-        QVERIFY(labsStatus && labsDetail && privacyStatus);
+        QVERIFY(labsStatus && labsDetail && labsHelp && privacyStatus);
 
         struct Case {
             const char *actual;
             const char *token;
             const char *status;
+            const char *shortPart;
             const char *detailPart;
         };
         const Case cases[] = {
             { "unprotected", "unprotected", "Not protected",
+              "leaving this one unchanged",
               "existing account is unchanged" },
             { "protected_with_plaintext_copy", "protected_with_plaintext_copy",
               "Protected, old copy remains",
+              "remove the old unprotected copy",
               "old unprotected copy is still on this device" },
-            { "partial", "partial", "Partly protected", "some are not" },
-            { "locked", "locked", "Locked", "you do not need to sign in again" },
+            { "partial", "partial", "Partly protected", "some are not",
+              "some are not" },
+            { "locked", "locked", "Locked", "no sign-in needed",
+              "you do not need to sign in again" },
             { "needs_inspection", "needs_inspection", "Storage needs inspection",
+              "Could not classify",
               "could not classify" },
             { "", "unsupported", "Not available",
+              "is not available for this account in this session",
               "is not available for this account in this session" },
-            { "protected", "protected", "Protected", "outside this protection" },
+            { "protected", "protected", "Protected", "outside it",
+              "outside this protection" },
         };
         for (const Case &c : cases) {
             m_controller->setStoreProtectionActualForTest(QString::fromLatin1(c.actual));
@@ -6908,6 +6917,10 @@ private slots:
                                       want, 3000);
             QTRY_VERIFY_WITH_TIMEOUT(
                 labsDetail->property("text").toString().contains(
+                    QLatin1String(c.shortPart)),
+                3000);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                labsHelp->property("text").toString().contains(
                     QLatin1String(c.detailPart)),
                 3000);
             if (QString::fromLatin1(c.token) == QLatin1String("unprotected")) {
