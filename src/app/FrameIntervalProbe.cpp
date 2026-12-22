@@ -3,6 +3,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QSet>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -56,13 +57,44 @@ bool FrameIntervalStats::continuousMotion(double refreshHz) const
     return count() > 0 && percentile(50) <= 3.0 * 1000.0 / hz;
 }
 
+namespace {
+
+// Delegates created by views and repeaters are often reachable only through
+// the visual tree, not through QObject parents.
+QList<QObject *> objectsUnder(const QQuickWindow *window)
+{
+    QList<QObject *> found{window->contentItem()};
+    QSet<QObject *> seen{window->contentItem()};
+    const auto add = [&found, &seen](QObject *object) {
+        if (seen.contains(object))
+            return;
+        seen.insert(object);
+        found.append(object);
+    };
+    for (QObject *child : window->children())
+        add(child);
+    for (qsizetype i = 0; i < found.size(); ++i) {
+        QObject *object = found.at(i);
+        for (QObject *child : object->children())
+            add(child);
+        if (auto *item = qobject_cast<QQuickItem *>(object)) {
+            const auto visualChildren = item->childItems();
+            for (QQuickItem *child : visualChildren)
+                add(child);
+        }
+    }
+    return found;
+}
+
+} // namespace
+
 QString renderUpdateCandidates(const QQuickWindow *window)
 {
     if (!window)
         return QStringLiteral("none");
     QStringList parts;
     int dropped = 0;
-    const auto objects = window->findChildren<QObject *>();
+    const auto objects = objectsUnder(window);
     for (QObject *object : objects) {
         const QVariant playing = object->property("playing");
         const QVariant running = object->property("running");
