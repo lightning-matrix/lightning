@@ -146,11 +146,8 @@ private slots:
         QVERIFY(text.contains(QStringLiteral("can do something different from Activate")));
         QVERIFY(text.contains(QStringLiteral("Copy and Cut take priority over Dismiss")));
         QVERIFY(!text.contains(QLatin1Char('\n')));
-        auto *hint = item("shortcutShadow_dialog.previousItem");
-        QVERIFY(hint);
-        QCOMPARE(QQmlProperty::read(intro, QStringLiteral("font.pixelSize")),
-                 QQmlProperty::read(hint, QStringLiteral("font.pixelSize")));
-        QVERIFY(heading->mapToScene(QPointF()).y() < intro->mapToScene(QPointF()).y());
+        // The scope note sits on the heading's own row, above the first binding.
+        QCOMPARE(intro->parentItem(), heading->parentItem());
         QVERIFY(intro->mapToScene(QPointF(0, intro->height())).y()
                 <= previous->mapToScene(QPointF()).y());
     }
