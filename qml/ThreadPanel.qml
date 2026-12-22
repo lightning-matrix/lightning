@@ -2421,13 +2421,7 @@ Rectangle {
                 ToolTip.text: Accessible.name
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
-                onClicked: {
-                    pane.threadScroll.cancel()
-                    replyList.followLatest = true
-                    replyList.positionViewAtEnd()
-                    pane.thread.markRead()
-                    panel.saveThreadScrollPosition()
-                }
+                onClicked: panel.jumpToNewestReply()
                 Rectangle {
                     anchors.fill: parent
                     radius: height / 2
@@ -4589,6 +4583,18 @@ Rectangle {
         replyList.selectedEventId = ""
         panel.activeThreadEditor().forceActiveFocus()
         return true
+    }
+    function jumpToNewestReply() {
+        pane.threadScroll.cancel()
+        replyList.followLatest = true
+        replyList.positionViewAtEnd()
+        pane.thread.markRead()
+        panel.saveThreadScrollPosition()
+    }
+    function jumpToNewestReplyAndCompose() {
+        if (panel.selectionFocusable)
+            panel.jumpToNewestReply()
+        return panel.focusComposer()
     }
     function focusMessageSelection(latest) {
         if (!panel.selectionFocusable)
