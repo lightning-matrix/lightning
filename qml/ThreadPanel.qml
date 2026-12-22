@@ -1759,7 +1759,7 @@ Rectangle {
                 // never appears here.
                 property string hoveredActionsKey: ""
                 readonly property bool rowHoverSuspended:
-                    threadDragSelection.dragging
+                    threadDragSelection.dragging && threadDragSelection.active
                 onRowHoverSuspendedChanged: {
                     if (rowHoverSuspended)
                         hoveredActionsKey = ""

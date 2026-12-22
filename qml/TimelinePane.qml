@@ -4430,7 +4430,7 @@ Rectangle {
                 property string hoveredActionsKey: ""
                 readonly property bool rowHoverSuspended:
                     viewportMotionActive || middleClickScroller.active
-                    || messageDragSelection.dragging
+                    || (messageDragSelection.dragging && messageDragSelection.active)
                 onRowHoverSuspendedChanged: {
                     if (rowHoverSuspended)
                         hoveredActionsKey = ""

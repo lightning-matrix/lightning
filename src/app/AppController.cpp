@@ -11678,6 +11678,15 @@ void AppController::noteClipboardCopy()
         m_appLock->rememberClipboardHash(clipboardContentHash());
 }
 
+void AppController::setPrimarySelection(const QString &text)
+{
+    if (text.isEmpty())
+        return;
+    if (auto *clipboard = QGuiApplication::clipboard();
+        clipboard && clipboard->supportsSelection())
+        clipboard->setText(text, QClipboard::Selection);
+}
+
 void AppController::closeTransientPopupsForLock(QObject *window)
 {
     m_lockHiddenPopups.clear();
