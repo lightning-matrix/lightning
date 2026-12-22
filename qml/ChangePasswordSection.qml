@@ -194,7 +194,7 @@ ColumnLayout {
                 id: signOutOthers
                 objectName: "signOutOtherDevicesCheck"
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 palette.windowText: AppTheme.stormText
                 enabled: !root.busy
                 text: qsTr("Sign out of all other devices")

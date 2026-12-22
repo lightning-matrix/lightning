@@ -54,7 +54,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Deactivate account")
             color: AppTheme.stormDanger
             font.pixelSize: AppTheme.textBody

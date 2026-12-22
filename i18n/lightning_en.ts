@@ -8015,7 +8015,7 @@ EXIF orientation: %4</source>
     <message numerus="yes">
         <location line="+5"/>
         <source>%n reply(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n reply</numerusform>
             <numerusform>%n replies</numerusform>
         </translation>

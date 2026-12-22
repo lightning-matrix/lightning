@@ -58,7 +58,7 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 - Exported declarations: **425** (376 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
 - Kinds: accepted 178, send 69, auth 37, sub 36, sync 60, control 31, job 14.
-- Asynchronous rows without a usable correlation key: **134** (recorded per row in the residual block below).
+- Asynchronous rows without a usable correlation key: **137** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **57**
   (32 legacy-contract, 25 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test. Runtime evidence per family is
@@ -817,6 +817,9 @@ mx_rust_store_maintenance_settle	control	none	control
 mx_rust_store_maintenance_abort	control	none	control
 mx_rust_store_maintenance_quiesce	control	none	control
 mx_rust_store_maintenance_release	control	none	control
+mx_rust_send_place_reserve	control	place id	control
+mx_rust_send_place_begin	control	place id	control
+mx_rust_send_place_end	control	place id	control
 ```
 <!-- ffi-residuals:end -->
 
@@ -900,7 +903,7 @@ Race and limit notes for consumer authors (full contract in `backend-contract.md
   `mx_rust_media_history_page`, `mx_rust_event_at_timestamp` and `mx_rust_request_event_source`
   carry no admission guarantee (IGNORED legacy wrappers; the last two always return the op id).
 - Of the 39 `blocking-follow-up` rows, all need additive operation-aware entry points. The
-  residual guard rejects omission of any of them; the other 83 rows retain their declared
+  residual guard rejects omission of any of them; the other 98 rows retain their declared
   lifecycle, subscription, SDK or control disposition. Inventory classification does not
   close these implementation follow-ups: until a
   row leaves the residual block, its consumers get no admission/completion guarantee, and a

@@ -63,7 +63,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Quality")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -149,7 +149,7 @@ ColumnLayout {
         SettingsCheckBox {
             objectName: "autoGainControlCheck"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             palette.windowText: AppTheme.stormText
             text: qsTr("Automatic gain control")
             checked: app.settings.autoGainControl
@@ -165,7 +165,7 @@ ColumnLayout {
         SettingsCheckBox {
             objectName: "echoCancellationCheck"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             palette.windowText: AppTheme.stormText
             text: qsTr("Echo cancellation")
             checked: app.settings.echoCancellation

@@ -1192,7 +1192,7 @@ Dialog {
                     storm: true
                     visible: root.filters.length > 0 && !root.pickingFolder
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     implicitWidth: {
                         void filterMetrics.font
                         void filterMenuMetrics.font
