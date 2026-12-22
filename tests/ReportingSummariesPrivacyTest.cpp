@@ -1013,7 +1013,7 @@ private Q_SLOTS:
                                   "summarizeFromHereMenuItem" }) {
             QObject *item = objectByName(menu, QString::fromLatin1(name));
             QVERIFY2(item, name);
-            QVERIFY2(!item->property("visible").toBool(), name);
+            QVERIFY2(!item->property("offered").toBool(), name);
         }
 
         m_window.reset();

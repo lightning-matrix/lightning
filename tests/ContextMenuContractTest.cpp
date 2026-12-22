@@ -495,7 +495,7 @@ private Q_SLOTS:
                      QStringLiteral("enabled: root.copyableText")),
                  "Copy text is not gated on root.copyableText");
         QVERIFY2(block.contains(QStringLiteral("runItem(copyTextMenuItem)"))
-                     && block.contains(QStringLiteral("if (item.visible && item.enabled) {")),
+                     && block.contains(QStringLiteral("if (itemAvailable(item)) {")),
                  "the Ctrl+C shortcut does not share Copy text's gate");
 
         const int gate = delegate.indexOf(

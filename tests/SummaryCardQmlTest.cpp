@@ -442,7 +442,7 @@ private Q_SLOTS:
                                   "summarizeFromHereMenuItem" }) {
             QObject *item = objectByName(menu, QString::fromLatin1(name));
             QVERIFY2(item, name);
-            QVERIFY2(!item->property("visible").toBool(), name);
+            QVERIFY2(!item->property("offered").toBool(), name);
         }
 
         m_window.reset();
@@ -497,13 +497,13 @@ private Q_SLOTS:
             objectByName(menu, QStringLiteral("summarizeFromHereMenuItem"));
         QVERIFY(selection);
         QVERIFY(fromHere);
-        QVERIFY(!selection->property("visible").toBool());
-        QVERIFY(fromHere->property("visible").toBool());
+        QVERIFY(!selection->property("offered").toBool());
+        QVERIFY(fromHere->property("offered").toBool());
 
         view->setProperty("messageRangeIds",
                           QVariantList{ QStringLiteral("$s1"),
                                         QStringLiteral("$s2") });
-        QTRY_VERIFY(selection->property("visible").toBool());
+        QTRY_VERIFY(selection->property("offered").toBool());
         QVERIFY(QMetaObject::invokeMethod(selection, "triggered"));
         QTRY_COMPARE(m_fake.submits, 1);
         QCOMPARE(m_fake.requests.last().source.roomId, room);
@@ -524,7 +524,7 @@ private Q_SLOTS:
         QObject *dragSelection =
             objectByName(reopened, QStringLiteral("summarizeSelectionMenuItem"));
         QVERIFY(dragSelection);
-        QVERIFY(dragSelection->property("visible").toBool());
+        QVERIFY(dragSelection->property("offered").toBool());
         QVERIFY(QMetaObject::invokeMethod(dragSelection, "triggered"));
         QTRY_COMPARE(m_fake.submits, 2);
         QCOMPARE(m_fake.requests.last().source.eventIds,
@@ -535,7 +535,7 @@ private Q_SLOTS:
         QObject *fromHereItem =
             objectByName(reopenedAgain, QStringLiteral("summarizeFromHereMenuItem"));
         QVERIFY(fromHereItem);
-        QVERIFY(fromHereItem->property("visible").toBool());
+        QVERIFY(fromHereItem->property("offered").toBool());
         QVERIFY(QMetaObject::invokeMethod(fromHereItem, "triggered"));
         QTRY_COMPARE(m_fake.submits, 3);
         QCOMPARE(m_fake.requests.last().source.roomId, room);

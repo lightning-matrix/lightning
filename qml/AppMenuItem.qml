@@ -14,6 +14,9 @@ MenuItem {
     property bool radioSelected: false
     property bool checkSlot: false
     property bool wrapText: false
+    // Unlike visible, readable while the row's menu is closed.
+    property bool offered: true
+    visible: offered
 
     readonly property bool _active: root.highlighted
         || (root.hovered && (!root.menu?.dialogShortcuts || root.menu.currentIndex < 0))
