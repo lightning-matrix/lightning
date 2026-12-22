@@ -201,7 +201,7 @@ Rectangle {
     }
     function jumpToLatestAndCompose() {
         if (root.threadPanelHoldsKeys)
-            return threadPanel.focusComposer()
+            return threadPanel.jumpToNewestReplyAndCompose()
         if (!root.composerFocusable)
             return false
         if (root.focusedContextActive)

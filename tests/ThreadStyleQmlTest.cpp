@@ -2082,6 +2082,50 @@ ApplicationWindow {
         QTRY_VERIFY(!pill->isVisible());
     }
 
+    void jumpToLatestAndComposeJumpsToTheNewestReplyOfAnInPlaceThread()
+    {
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("timeline.jumpToLatestAndCompose"),
+                     QStringLiteral("Ctrl+Alt+L")),
+                 QString());
+        QString root;
+        openThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
+        auto *list = item("threadReplyList");
+        QVERIFY(list);
+        QTRY_VERIFY(atBottomEdge(list));
+        QQuickItem *row = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row),
+            Q_ARG(int, list->property("count").toInt() - 2)));
+        QVERIFY(row);
+        row->setProperty("heightSeed", row->implicitHeight() + 2 * list->height());
+        row->setProperty("heightSeedActive", true);
+        QTRY_VERIFY(list->property("contentHeight").toReal() > list->height() * 2);
+        QTRY_VERIFY(atBottomEdge(list));
+        QTest::qWait(100);
+        list->setProperty("followLatest", false);
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
+        QTRY_VERIFY(!atBottomEdge(list));
+
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->setProperty("text", QStringLiteral("half written"));
+        list->forceActiveFocus();
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        const qreal roomAt = view->property("contentY").toReal();
+
+        QTest::keyClick(m_window, Qt::Key_L,
+                        Qt::ControlModifier | Qt::AltModifier);
+        QTRY_VERIFY(atBottomEdge(list));
+        QVERIFY(list->property("followLatest").toBool());
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(editor->property("text").toString(), QStringLiteral("half written"));
+        QCOMPARE(view->property("contentY").toReal(), roomAt);
+    }
+
     void threadPanelOffersShortcodeCompletion()
     {
         QString root;
