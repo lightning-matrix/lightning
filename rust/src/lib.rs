@@ -16983,7 +16983,102 @@ async fn restore_client(
 
 const RESTORE_BUILD_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// How long a restore that already knows its homeserver URL waits for
+/// discovery before it shows the stored rooms.
+const RESTORE_DISCOVERY_HEAD_START: std::time::Duration =
+    std::time::Duration::from_millis(750);
+
 async fn build_client_for_restore(
+    homeserver: &str,
+    store_path: &Path,
+    events: &Arc<Mutex<VecDeque<String>>>,
+) -> Result<Client, String> {
+    match read_resolved_homeserver(store_path) {
+        Some(recorded) => {
+            build_client_from_record(
+                homeserver, recorded, store_path, events, RESTORE_DISCOVERY_HEAD_START,
+            )
+            .await
+        }
+        None => build_client_without_record(homeserver, store_path, events).await,
+    }
+}
+
+/// Discovery alone, over the account's own route. It never opens the account's
+/// store, so it may outlive the client build it runs beside.
+async fn discover_homeserver_url(homeserver: &str, store_path: &Path) -> Result<String, String> {
+    let mut builder = Client::builder()
+        .server_name_or_homeserver_url(homeserver)
+        .user_agent(USER_AGENT);
+    if let Some(http) = route::client_for(store_path).map_err(str::to_owned)? {
+        builder = builder.http_client(http);
+    }
+    let client = builder
+        .build()
+        .await
+        .map_err(|err| format_matrix_error("homeserver discovery failed", err))?;
+    parse_http_homeserver_url(client.homeserver().as_str())
+        .ok_or_else(|| "homeserver discovery returned an unusable address".to_owned())
+}
+
+/// Discovery gets a short head start, so a moved delegation is followed at
+/// once when the server answers. Otherwise the client is built from the
+/// recorded URL and discovery finishes in the background: a different answer
+/// replaces the record and is used by the next restore. The live client is
+/// never repointed.
+async fn build_client_from_record(
+    homeserver: &str,
+    recorded: String,
+    store_path: &Path,
+    events: &Arc<Mutex<VecDeque<String>>>,
+    head_start: std::time::Duration,
+) -> Result<Client, String> {
+    route::client_for(store_path).map_err(str::to_owned)?;
+    let mut discovery = {
+        let homeserver = homeserver.to_owned();
+        let store_path = store_path.to_path_buf();
+        tokio::spawn(async move { discover_homeserver_url(&homeserver, &store_path).await })
+    };
+    let abort_discovery = AbortOnDrop(discovery.abort_handle());
+    let answer = switchtrace::timed(
+        Some(switchtrace::RestoreStep::Discovery),
+        tokio::time::timeout(head_start, &mut discovery),
+    )
+    .await;
+    let still_running = answer.is_err();
+    let discovered = match answer {
+        Ok(Ok(Ok(url))) => Some(url),
+        _ => None,
+    };
+    let online = discovered.is_some();
+    let url = discovered.unwrap_or_else(|| recorded.clone());
+    let client = switchtrace::timed(
+        (!online).then_some(switchtrace::RestoreStep::FallbackBuild),
+        build_client_with(HomeserverInput::Url(&url), store_path),
+    )
+    .await?;
+    if online {
+        return Ok(client);
+    }
+    enqueue(events, json!({ "type": "session_restored_offline" }));
+    switchtrace::note_offline_fallback();
+    if still_running {
+        let store_path = store_path.to_path_buf();
+        // On the handle's runtime, which is shut down before its store is
+        // released, so this cannot write into a store being deleted.
+        tokio::spawn(async move {
+            let _abort_discovery = abort_discovery;
+            let Ok(Ok(url)) = discovery.await else { return };
+            // A sign-in since then may have recorded its own answer.
+            if read_resolved_homeserver(&store_path).as_deref() == Some(recorded.as_str()) {
+                record_resolved_homeserver(&store_path, &url);
+            }
+        });
+    }
+    Ok(client)
+}
+
+async fn build_client_without_record(
     homeserver: &str,
     store_path: &Path,
     events: &Arc<Mutex<VecDeque<String>>>,
@@ -17004,19 +17099,17 @@ async fn build_client_for_restore(
     if reason == route::ROUTE_UNAVAILABLE {
         return Err(reason);
     }
-    let (url, source) = match read_resolved_homeserver(store_path) {
-        Some(url) => (url, "the recorded homeserver URL"),
-        None => match parse_http_homeserver_url(homeserver) {
-            Some(url) => (url, "the typed homeserver URL"),
-            None => return Err(reason),
-        },
+    let Some(url) = parse_http_homeserver_url(homeserver) else {
+        return Err(reason);
     };
     let client = switchtrace::timed(
         Some(switchtrace::RestoreStep::FallbackBuild),
         build_client_with(HomeserverInput::Url(&url), store_path),
     )
         .await
-        .map_err(|fallback| format!("{reason}; restoring from {source} failed too: {fallback}"))?;
+        .map_err(|fallback| format!(
+            "{reason}; restoring from the typed homeserver URL failed too: {fallback}"
+        ))?;
     enqueue(events, json!({ "type": "session_restored_offline" }));
     switchtrace::note_offline_fallback();
     Ok(client)
@@ -32083,7 +32176,10 @@ mod group3_outcome_tests {
 
 #[cfg(test)]
 mod delegation_tests {
-    use super::{build_client, build_client_for_restore, read_resolved_homeserver};
+    use super::{
+        build_client, build_client_for_restore, build_client_from_record,
+        read_resolved_homeserver,
+    };
     use std::collections::VecDeque;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
@@ -32421,7 +32517,7 @@ mod delegation_tests {
 
         stop_serving(&homeserver, &stop);
         let trace = traced(false);
-        assert_eq!(trace["store_opens"], 2, "{trace}");
+        assert_eq!(trace["store_opens"], 1, "{trace}");
         assert_eq!(trace["offline_fallback"], true, "{trace}");
     }
 
@@ -32450,14 +32546,21 @@ mod delegation_tests {
                 first.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()));
             drop(client);
 
-            let client = build_client_for_restore(
-                &format!("http://{delegating_second}"), store.path(), &events)
+            let recorded = read_resolved_homeserver(store.path()).expect("a record");
+            let client = build_client_from_record(
+                &format!("http://{delegating_second}"), recorded, store.path(), &events,
+                AMPLE)
                 .await
                 .expect("build against the moved homeserver");
             assert_eq!(
                 client.homeserver().port(),
                 second.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()),
                 "the restore used the recorded URL instead of following discovery"
+            );
+            assert_eq!(
+                read_resolved_homeserver(store.path()),
+                Some(client.homeserver().to_string()),
+                "the moved homeserver was not recorded"
             );
             let said: Vec<String> =
                 events.lock().expect("events").iter().cloned().collect();
@@ -32466,6 +32569,154 @@ mod delegation_tests {
                 "a reachable homeserver was reported as an offline restore: {said:?}"
             );
         });
+    }
+
+    /// Accepts connections and answers none of them until released.
+    fn serve_held(body: String) -> (String, mpsc::Sender<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let addr = listener.local_addr().expect("addr");
+        let (release, held) = mpsc::channel::<()>();
+        let (streams_tx, streams) = mpsc::channel::<TcpStream>();
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                if streams_tx.send(stream).is_err() {
+                    break;
+                }
+            }
+        });
+        thread::spawn(move || {
+            let _ = held.recv();
+            for stream in streams {
+                let body = body.clone();
+                thread::spawn(move || respond(stream, &body));
+            }
+        });
+        (addr.to_string(), release)
+    }
+
+    fn write_record(store: &StoreDir, url: &str) {
+        std::fs::write(store.path().join(super::RESOLVED_HOMESERVER_FILE), url)
+            .expect("write record");
+    }
+
+    fn restored_offline(events: &Arc<Mutex<VecDeque<String>>>) -> bool {
+        events.lock().expect("events").iter().any(|e| e.contains("session_restored_offline"))
+    }
+
+    const AMPLE: std::time::Duration = std::time::Duration::from_secs(30);
+
+    #[test]
+    fn a_hanging_homeserver_does_not_hold_up_a_recorded_restore() {
+        let (hanging, _release) = serve_held(versions_body());
+        let store = StoreDir::new("hanging-restore");
+        let recorded = format!("http://{hanging}/");
+        write_record(&store, &recorded);
+        let events: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
+
+        runtime().block_on(async {
+            let started = std::time::Instant::now();
+            let client = build_client_for_restore(
+                &format!("http://{hanging}"), store.path(), &events)
+                .await
+                .expect("a recorded restore needs no server");
+            let took = started.elapsed();
+            assert!(
+                took < super::RESTORE_BUILD_BUDGET - std::time::Duration::from_secs(2),
+                "the restore waited for the homeserver: {took:?}"
+            );
+            assert_eq!(client.homeserver().as_str(), recorded);
+        });
+        assert!(restored_offline(&events), "the app was not told the server is unreached");
+    }
+
+    #[test]
+    fn a_delegation_found_late_is_used_by_the_next_restore() {
+        let old = serve(versions_body());
+        let new = serve(versions_body());
+        let (delegating, release) = serve_held(format!(
+            r#"{{"m.homeserver":{{"base_url":"http://{new}"}}}}"#
+        ));
+        let typed = format!("http://{delegating}");
+        let old_url = format!("http://{old}/");
+        let new_url = format!("http://{new}/");
+        let store = StoreDir::new("late-delegation");
+        write_record(&store, &old_url);
+        let events: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
+
+        runtime().block_on(async {
+            let client = build_client_from_record(
+                &typed, old_url.clone(), store.path(), &events,
+                std::time::Duration::from_millis(100))
+                .await
+                .expect("restore from the record");
+            assert_eq!(client.homeserver().as_str(), old_url);
+            assert_eq!(read_resolved_homeserver(store.path()).as_ref(), Some(&old_url));
+
+            release.send(()).expect("release the delegating server");
+            let deadline = std::time::Instant::now() + AMPLE;
+            while read_resolved_homeserver(store.path()).as_ref() != Some(&new_url) {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the late discovery answer was never recorded"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            assert_eq!(client.homeserver().as_str(), old_url, "the live client was repointed");
+        });
+
+        let (silent, _release) = serve_held(String::new());
+        runtime().block_on(async {
+            let client = build_client_for_restore(
+                &format!("http://{silent}"), store.path(), &events)
+                .await
+                .expect("next restore");
+            assert_eq!(client.homeserver().as_str(), new_url);
+        });
+    }
+
+    #[test]
+    fn a_late_discovery_never_replaces_a_newer_record() {
+        let old = serve(versions_body());
+        let late = serve(versions_body());
+        let (delegating, release) = serve_held(format!(
+            r#"{{"m.homeserver":{{"base_url":"http://{late}"}}}}"#
+        ));
+        let old_url = format!("http://{old}/");
+        let newer = "https://newer.example.org/";
+        let store = StoreDir::new("late-delegation-superseded");
+        write_record(&store, &old_url);
+        let events: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
+
+        runtime().block_on(async {
+            let _client = build_client_from_record(
+                &format!("http://{delegating}"), old_url.clone(), store.path(), &events,
+                std::time::Duration::from_millis(100))
+                .await
+                .expect("restore from the record");
+            write_record(&store, newer);
+            release.send(()).expect("release the delegating server");
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            assert_eq!(read_resolved_homeserver(store.path()).as_deref(), Some(newer));
+        });
+    }
+
+    #[test]
+    fn a_recorded_restore_still_refuses_an_unusable_route() {
+        use crate::route;
+        let store = StoreDir::new("recorded-restore-route");
+        write_record(&store, "http://127.0.0.1:9/");
+        let events: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
+        let owner = 0xde1e_6a7e_usize;
+        route::set(owner, store.path(), Some(route::RouteState::Unavailable));
+        let result = runtime().block_on(build_client_for_restore(
+            "http://127.0.0.1:9", store.path(), &events));
+        route::set(owner, store.path(), None);
+        assert_eq!(result.err().as_deref(), Some(route::ROUTE_UNAVAILABLE));
+        assert!(!restored_offline(&events));
+        assert_eq!(
+            std::fs::read_dir(store.path()).expect("store dir").count(), 1,
+            "a refused restore opened the store"
+        );
     }
 
     #[test]

@@ -814,6 +814,19 @@ Ownership and staleness rules that fall out of this:
 - `detachSession()` is local-only. Server sign-out belongs to `logout()`
   and account removal; neither is implied by a switch.
 
+### Restoring without the server
+
+`build_client_for_restore()` (`rust/src/lib.rs`) opens an account whose
+homeserver URL is recorded beside its store without waiting for that server.
+Discovery runs without opening the store and gets a 750 ms head start; an
+answer in that time is used, so a moved delegation is followed at once.
+Otherwise the client is built from the recorded URL,
+`session_restored_offline` is reported, and discovery finishes in the
+background. A different answer replaces the record for the next restore; the
+live client is never repointed. An account without a record still waits up to
+10 s for discovery, and an unavailable network route refuses both paths before
+any store opens.
+
 ### Memory admission
 
 `SessionScheduler` (`src/accounts/SessionScheduler.{h,cpp}`) admits new
