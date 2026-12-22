@@ -110,39 +110,46 @@ ColumnLayout {
         }
     }
 
-    SettingsCheckBox {
-        objectName: "gameActivityCheck"
-        palette.windowText: AppTheme.stormText
-        text: qsTr("Show the game I'm playing")
-        checked: root.featureOn
-        onToggled: app.settings.gameActivityEnabled = checked
-        Rectangle {
-            objectName: "activityCheckFocusRing"
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: AppTheme.radiusSm
-            color: "transparent"
-            border.width: 2
-            border.color: AppTheme.storm ? AppTheme.bolt : AppTheme.focusRing
-            visible: parent.visualFocus
+    RowLayout {
+        spacing: AppTheme.spacing8
+        SettingsCheckBox {
+            objectName: "gameActivityCheck"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            palette.windowText: AppTheme.stormText
+            text: qsTr("Show the game I'm playing")
+            checked: root.featureOn
+            onToggled: app.settings.gameActivityEnabled = checked
+            Rectangle {
+                objectName: "activityCheckFocusRing"
+                anchors.fill: parent
+                anchors.margins: -2
+                radius: AppTheme.radiusSm
+                color: "transparent"
+                border.width: 2
+                border.color: AppTheme.storm ? AppTheme.bolt : AppTheme.focusRing
+                visible: parent.visualFocus
+            }
+        }
+        InfoTip {
+            text: qsTr("An experiment. While a game is running, your status "
+                       + "reads “Playing <game>” for the people who can "
+                       + "see your online status. A status you set yourself is "
+                       + "always shown instead while you have one. Only the game's name is "
+                       + "sent, never your list of programs. Lightning looks at "
+                       + "the programs running on this computer every 15 seconds "
+                       + "while this is on, and does nothing when it is off.")
         }
     }
     Label {
+        objectName: "gameActivityDisclosure"
         Layout.fillWidth: true
         Layout.leftMargin: AppTheme.spacing4
         wrapMode: Text.WordWrap
         textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormTextSecondary
         font.pixelSize: AppTheme.textMeta
-        text: qsTr("An experiment. While a game is running, your status "
-                   + "reads “Playing <game>” for the people who can "
-                   + "see your online status. A status you set yourself is "
-                   + "always shown instead while you have one. Only the game's name is "
-                   + "sent, never your list of programs. Lightning looks at "
-                   + "the programs running on this computer every 15 seconds "
-                   + "while this is on, and does nothing when it is off.")
+        text: qsTr("Shares the game's name with people who can see your online status.")
     }
     Label {
         objectName: "gameActivitySharingNote"

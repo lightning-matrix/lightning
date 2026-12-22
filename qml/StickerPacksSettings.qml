@@ -35,25 +35,22 @@ ColumnLayout {
     onVisibleChanged: if (visible && available) stickers.refreshIfStale()
     Component.onCompleted: if (visible && available) stickers.refreshIfStale()
 
-    Label {
-        text: qsTr("Emoji and sticker packs")
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
-    }
-    Label {
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-        text: qsTr("A room's packs work inside that room. Turn on Use "
-                   + "everywhere to use a pack in every room. Packs from "
-                   + "the room you have open, its Spaces and the ones you "
-                   + "turned on are listed here.")
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Emoji and sticker packs")
+            color: AppTheme.stormTextSecondary
+            font.pixelSize: AppTheme.textBody
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("A room's packs work inside that room. Turn on Use "
+                       + "everywhere to use a pack in every room. Packs from "
+                       + "the room you have open, its Spaces and the ones you "
+                       + "turned on are listed here.")
+        }
     }
     Label {
         objectName: "stickerPacksPrivacyNote"
