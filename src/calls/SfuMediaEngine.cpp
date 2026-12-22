@@ -1567,7 +1567,8 @@ void SfuMediaEngine::teardown(bool endOfCall)
     m_shareEncoderCid.clear();
     m_shareEncoderInUse.clear();
     m_shareGlEncode = false;
-    m_pendingTrackVolume.clear();
+    m_streamVolume.clear();
+    m_trackVolume.clear();
     m_volumeMissWarned.clear();
     m_volumeAppliedLog.clear();
     for (auto it = m_publishedFds.cbegin(); it != m_publishedFds.cend(); ++it) {
@@ -8495,7 +8496,13 @@ void SfuMediaEngine::setParticipantVolume(const QString &streamId,
 void SfuMediaEngine::setTrackVolume(const QString &streamId,
                                     const QString &trackKey, int percent)
 {
-    if (!m_subscriber.pipeline || streamId.isEmpty())
+    if (streamId.isEmpty())
+        return;
+    if (trackKey.isEmpty())
+        m_streamVolume.insert(streamId, percent);
+    else
+        m_trackVolume.insert(volumeKeyFor(streamId, trackKey), percent);
+    if (!m_subscriber.pipeline)
         return;
     const double volume = audioFactorPercent(percent) / 100.0;
     const QString target =
@@ -8534,6 +8541,11 @@ void SfuMediaEngine::setTrackVolume(const QString &streamId,
         int applied = 0;
         const QString prefix =
             outputVolumeElementName(streamId);
+        QSet<QString> ownLevel;
+        for (auto own = m_trackVolume.cbegin(); own != m_trackVolume.cend();
+             ++own) {
+            ownLevel.insert(outputVolumeElementName(own.key()));
+        }
         GstIterator *it = gst_bin_iterate_recurse(GST_BIN(m_subscriber.pipeline));
         GValue item = G_VALUE_INIT;
         bool done = false;
@@ -8545,7 +8557,9 @@ void SfuMediaEngine::setTrackVolume(const QString &streamId,
                 gchar *raw = element ? gst_element_get_name(element) : nullptr;
                 const QString name = QString::fromUtf8(raw ? raw : "");
                 g_free(raw);
-                if (name.startsWith(prefix)) {
+                if ((name == prefix
+                     || name.startsWith(prefix + QLatin1Char('_')))
+                    && !ownLevel.contains(name)) {
                     g_object_set(element, "volume", volume, nullptr);
                     any = true;
                     ++applied;
@@ -8578,7 +8592,6 @@ void SfuMediaEngine::setTrackVolume(const QString &streamId,
 
     const QString pendingKey =
         trackKey.isEmpty() ? streamId : volumeKeyFor(streamId, trackKey);
-    m_pendingTrackVolume.insert(pendingKey, percent);
     if (m_volumeMissWarned.contains(pendingKey))
         return;
     m_volumeMissWarned.insert(pendingKey);
@@ -8634,16 +8647,15 @@ void SfuMediaEngine::applyPendingTrackVolume(const QString &streamId,
 {
     if (generation != m_generation.load() || !m_subscriber.pipeline)
         return;
-    if (m_pendingTrackVolume.contains(streamId)) {
-        m_volumeMissWarned.remove(streamId);
-        m_volumeAppliedLog.remove(streamId);
-        setTrackVolume(streamId, QString(), m_pendingTrackVolume.value(streamId));
-    }
     const QString key = volumeKeyFor(streamId, trackKey);
-    if (m_pendingTrackVolume.contains(key)) {
+    if (m_trackVolume.contains(key)) {
         m_volumeMissWarned.remove(key);
         m_volumeAppliedLog.remove(key);
-        setTrackVolume(streamId, trackKey, m_pendingTrackVolume.value(key));
+        setTrackVolume(streamId, trackKey, m_trackVolume.value(key));
+    } else if (m_streamVolume.contains(streamId)) {
+        m_volumeMissWarned.remove(streamId);
+        m_volumeAppliedLog.remove(streamId);
+        setTrackVolume(streamId, QString(), m_streamVolume.value(streamId));
     }
 }
 

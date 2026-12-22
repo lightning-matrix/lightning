@@ -446,6 +446,12 @@ public:
 
     int publisherTrackSlotsForTest() const;
     double receiveVolumeForTest(const QString &streamId) const;
+    int chosenVolumeForTest(const QString &streamId,
+                            const QString &trackKey) const
+    {
+        return m_trackVolume.value(volumeKeyFor(streamId, trackKey),
+                                   m_streamVolume.value(streamId, -1));
+    }
     int receiveMutedForTest(const QString &streamId) const;
 
     bool hasPublishedBinForTest(const QString &cid) const
@@ -1124,7 +1130,10 @@ private:
         std::shared_ptr<std::atomic<bool>> pending;
     };
     QHash<QString, AsyncStart> m_asyncStarts;
-    QHash<QString, int> m_pendingTrackVolume;
+    // Chosen levels, kept for chains built later. A track's own level wins
+    // over its stream's.
+    QHash<QString, int> m_streamVolume;
+    QHash<QString, int> m_trackVolume;
     QSet<QString> m_volumeMissWarned;
     QHash<QString, int> m_volumeAppliedLog;
     void applyPendingTrackVolume(const QString &streamId,
