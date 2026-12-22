@@ -82,7 +82,8 @@ EOF
     export MOCK_SOURCE_SHA="$SHA" MOCK_RELEASE_VERSION="$VER" MOCK_JQ="$JQ"
     unset CI MOCK_TAG_EXISTS MOCK_RELEASE_EXISTS MOCK_TAG_SHA MOCK_CONFLICT_FILE \
           MOCK_FAIL_UPLOAD MOCK_PRESEED_LINKS MOCK_CREATE_LINKS MOCK_COMMIT_REACHABLE \
-          RELEASE_NOTES_B64 SOURCE_REF PUBLISH_API_BASE RELEASE_WITHOUT_MACOS
+          RELEASE_NOTES_B64 SOURCE_REF PUBLISH_API_BASE RELEASE_WITHOUT_MACOS \
+          MACOS_BUILD_SITE PACKAGE_BUILD_SITE BUILD_MACOS_PACKAGES
 }
 no_leak() { grep -q 'mock-secret-value' "$1" && bad "credential leaked in $1" || true; }
 run() { "$@" >"$TR/out.log" 2>&1; local rc=$?; no_leak "$TR/out.log"; return $rc; }
@@ -98,6 +99,35 @@ setup; export RELEASE_ACTION=create
 if run env SOURCE_REF=main "$ROOT/scripts/validate-release-request.sh"; then bad "create with branch ref accepted"; else note "create requires full SHA"; fi
 setup; export RELEASE_ACTION=create SOURCE_REF=$SHA
 if run "$ROOT/scripts/validate-release-request.sh"; then note "create with SHA accepted"; else bad "create with SHA rejected"; fi
+
+# rc 0 when $1 is empty, else a refusal that says $1.
+macos_gate() {
+    local want="$1"; shift
+    if run env "$@" "$ROOT/scripts/validate-release-request.sh"; then
+        [[ -z "$want" ]]
+    else
+        [[ -n "$want" ]] && grep -q "$want" "$TR/out.log"
+    fi
+}
+setup; export RELEASE_ACTION=create SOURCE_REF=$SHA
+macos_gate 'needs PACKAGE_BUILD_SITE=gitlab.com' PACKAGE_BUILD_SITE=home MACOS_BUILD_SITE=gitlab.com \
+    && note "a home release with gitlab.com macOS is refused" || bad "home + gitlab.com macOS release not refused"
+macos_gate 'needs PACKAGE_BUILD_SITE=gitlab.com' PUBLISH_PACKAGES=false BUILD_MACOS_PACKAGES=true \
+    PACKAGE_BUILD_SITE=home MACOS_BUILD_SITE=gitlab.com \
+    && note "a home build-only request for gitlab.com macOS is refused" || bad "home + gitlab.com macOS build not refused"
+macos_gate '' PACKAGE_BUILD_SITE=home MACOS_BUILD_SITE=gitlab.com RELEASE_WITHOUT_MACOS=true \
+    && note "without macOS the site pair does not matter" || bad "opt-out refused for the macOS site"
+for pair in gitlab.com:home gitlab.com:gitlab.com home:home; do
+    macos_gate '' PACKAGE_BUILD_SITE="${pair%:*}" MACOS_BUILD_SITE="${pair#*:}" \
+        && note "packages=${pair%:*} macOS=${pair#*:} is accepted" || bad "$pair refused"
+done
+macos_gate "MACOS_BUILD_SITE must be" MACOS_BUILD_SITE=mini \
+    && note "an unknown MACOS_BUILD_SITE is refused" || bad "unknown MACOS_BUILD_SITE accepted"
+macos_gate 'full 40-character commit SHA' PUBLISH_PACKAGES=false BUILD_MACOS_PACKAGES=true \
+    MACOS_BUILD_SITE=home SOURCE_REF=main \
+    && note "a Mac mini build of a branch name is refused, not skipped" || bad "unpinned Mac mini build accepted"
+macos_gate '' PUBLISH_PACKAGES=false BUILD_MACOS_PACKAGES=true MACOS_BUILD_SITE=home \
+    && note "a pinned Mac mini build is accepted" || bad "pinned Mac mini build refused"
 
 printf '== manifest ==\n'
 setup; export RELEASE_ACTION=attach-existing SOURCE_REF=v$VER

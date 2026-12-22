@@ -36,7 +36,7 @@ QT_LINKED_MODULES="QtCore QtGui QtQml QtQuick QtQuickControls2 QtNetwork QtSql Q
 require_var EXPECTED_SOURCE_SHA
 [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || die "macOS packaging requires a full source commit SHA"
 
-# A release requires this bundle, from whichever site PACKAGE_BUILD_SITE chose
+# A release requires this bundle, from whichever site MACOS_BUILD_SITE chose
 # (the Mac mini or gitlab.com's hosted Mac), and it never enters the signed
 # update manifest; both are asserted by tests/test-pipeline-config.py.
 # Publication happens on Linux from this job's artifact.

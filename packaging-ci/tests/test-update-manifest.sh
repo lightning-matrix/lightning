@@ -451,7 +451,7 @@ else
     note "validate-release-request refuses to publish with no public key set"
 fi
 # A build-only pipeline needs none of this and must not be blocked by it.
-run env CI_PROJECT_DIR="$TR" PUBLISH_PACKAGES=false \
+run env CI_PROJECT_DIR="$TR" PUBLISH_PACKAGES=false BUILD_MACOS_PACKAGES=false \
     "$ROOT/scripts/validate-release-request.sh" \
     && note "a build-only pipeline is unaffected by the signing gate" \
     || bad "the signing gate blocked a build-only pipeline"
