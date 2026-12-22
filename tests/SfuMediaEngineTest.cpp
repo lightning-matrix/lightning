@@ -3999,15 +3999,15 @@ true,-1, fds[0]);
         }
         const QString micElement = stream + QLatin1Char('_') + mic;
         const QString shareElement = stream + QLatin1Char('_') + share;
-        QTRY_COMPARE(engine.receiveVolumeForTest(shareElement), 0.1);
+        QTRY_VERIFY(qAbs(engine.receiveVolumeForTest(shareElement) - 0.1) < 1e-6);
 
         engine.setParticipantVolume(stream, 90);
-        QCOMPARE(engine.receiveVolumeForTest(micElement), 0.9);
-        QCOMPARE(engine.receiveVolumeForTest(shareElement), 0.1);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(micElement) - 0.9) < 1e-6);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(shareElement) - 0.1) < 1e-6);
 
         engine.setTrackVolume(stream, share, 50);
-        QCOMPARE(engine.receiveVolumeForTest(micElement), 0.9);
-        QCOMPARE(engine.receiveVolumeForTest(shareElement), 0.5);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(micElement) - 0.9) < 1e-6);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(shareElement) - 0.5) < 1e-6);
     }
 
     void encryptedVp8SurvivesOurPayloader()

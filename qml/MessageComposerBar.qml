@@ -4329,6 +4329,7 @@ Item {
                         onPressAndHold: openSendOptions()
                         TapHandler {
                             acceptedButtons: Qt.RightButton
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             gesturePolicy: TapHandler.WithinBounds
                             onTapped: sendButton.openSendOptions()
                         }

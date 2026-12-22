@@ -97,7 +97,7 @@ PLUGINS=(
     rtp rtpmanager sctp srtp videoconvertscale videorate videotestsrc
     volume vpx webrtc webrtcdsp
     # Custom sound file import: demuxers, decoders and the WAV writer.
-    aiff audioparsers faad flac id3demux isomp4 mpg123 ogg playback
+    aiff audioparsers flac id3demux isomp4 mpg123 ogg playback
     typefindfunctions vorbis wavenc wavparse
 )
 

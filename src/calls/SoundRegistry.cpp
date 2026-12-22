@@ -363,6 +363,8 @@ QStringList SoundRegistry::decoderElements()
         QStringLiteral("opusdec"),        QStringLiteral("qtdemux"),
 #ifdef Q_OS_WIN
         QStringLiteral("avdec_aac"),      QStringLiteral("aiffparse"),
+#elif defined(Q_OS_MACOS)
+        QStringLiteral("atdec"),          QStringLiteral("aiffparse"),
 #else
         QStringLiteral("faad"),           QStringLiteral("aiffparse"),
 #endif
