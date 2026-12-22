@@ -165,7 +165,7 @@ ColumnLayout {
                         text: qsTr("Run several accounts at once")
                         color: AppTheme.stormText
                         font.weight: AppTheme.weightStrong
-                        wrapMode: Text.WordWrap
+                        elide: Text.ElideRight
                     }
                     InfoTip {
                         objectName: "labsConcurrentAccountsHelp"

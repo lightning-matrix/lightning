@@ -472,8 +472,9 @@ private Q_SLOTS:
         QObject *hint = findIn(root, QStringLiteral("recoveryBundleHint"));
         QVERIFY(hint);
         const QString shortCopy = hint->property("text").toString();
-        QVERIFY2(shortCopy.contains(QStringLiteral("encrypted room keys"))
-                     && shortCopy.contains(QStringLiteral("messages and media")),
+        QVERIFY2(shortCopy.contains(QStringLiteral("room keys are encrypted"))
+                     && shortCopy.contains(QStringLiteral("settings are readable"))
+                     && shortCopy.contains(QStringLiteral("No messages or media")),
                  qPrintable(shortCopy));
         QObject *info = findIn(root, QStringLiteral("recoveryBundleInfo"));
         QVERIFY(info);

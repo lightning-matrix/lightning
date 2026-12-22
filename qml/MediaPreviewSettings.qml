@@ -151,8 +151,7 @@ ColumnLayout {
                 text: {
                     var st = allowInvitesCheck.policyState
                     if (st === "unsupported")
-                        return qsTr("Your homeserver cannot block invitations; "
-                                    + "you can still mute or ignore them.")
+                        return qsTr("Your homeserver can't block invites; you can still mute them or ignore a person.")
                     if (st === "offline")
                         return qsTr("Could not check if your homeserver blocks "
                                     + "invitations. Try again when connected.")

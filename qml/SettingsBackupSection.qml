@@ -305,8 +305,7 @@ ColumnLayout {
             }
             Hint {
                 objectName: "settingsSyncHint"
-                text: qsTr("Stores preferences (no keys or passwords) in your "
-                           + "homeserver account data to sync.")
+                text: qsTr("Your homeserver's administrator can read synced preferences; no keys or passwords.")
             }
             Label {
                 objectName: "settingsSyncStatus"

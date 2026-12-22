@@ -7023,9 +7023,7 @@ Item {
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
                                     font.weight: AppTheme.weightStrong
-                                    text: qsTr("Saved. Restart Lightning or "
-                                               + "reconnect this account to "
-                                               + "apply it.")
+                                    text: qsTr("Saved. Restart Lightning or reconnect this account to apply it. Until then, this session keeps the policy it started with.")
                                 }
                                 Label {
                                     objectName: "strictDeviceTrustVerificationNotice"
@@ -7744,9 +7742,7 @@ Item {
                                 }
                                 SettingsHint {
                                     objectName: "autoPreviewHint"
-                                    text: qsTr("Falls back to fetching the "
-                                               + "link directly, showing the "
-                                               + "site your IP address.")
+                                    text: qsTr("If your homeserver can't preview a link, the site sees your IP address.")
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -8315,9 +8311,7 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Removes downloaded media to "
-                                               + "free space; unsent "
-                                               + "attachments are always kept.")
+                                    text: qsTr("Removes downloaded media; attachments not uploaded yet are kept.")
                                 }
                                 Label {
                                     objectName: "storedMediaStatusLabel"
@@ -8957,9 +8951,7 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Sends read receipts for other unread "
-                                               + "rooms using your receipt setting "
-                                               + "(5\u20131440 min).")
+                                    text: qsTr("Marks other unread rooms read on a timer, sending receipts as your settings allow.")
                                 }
                             }
                         }
@@ -10219,8 +10211,7 @@ Item {
                                         wrapMode: Text.WordWrap
                                         lineHeight: AppTheme.lineHeightBody
                                         lineHeightMode: Text.ProportionalHeight
-                                        text: qsTr("Shows your local time on your profile; "
-                                                   + "time zone and pronouns are public.")
+                                        text: qsTr("Time zone and pronouns are public: anyone can read them.")
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
@@ -10538,8 +10529,7 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Your homeserver does not support profile "
-                                               + "banners yet (requires MSC4133).")
+                                    text: qsTr("Your homeserver does not support profile banners yet; your image is fine.")
                                 }
                                 NativeFileDialog {
                                     id: bannerFileDialog
@@ -13070,9 +13060,7 @@ Item {
                                             text: qsTr("Room tabs")
                                             color: AppTheme.stormText
                                             font.weight: AppTheme.weightStrong
-                                            wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
+                                            elide: Text.ElideRight
                                         }
                                         InfoTip {
                                             text: qsTr("Keep open rooms as tabs above "
@@ -13131,9 +13119,7 @@ Item {
                                             color: AppTheme.stormText
                                             font.pixelSize: AppTheme.settingsOptionSize
                                             font.weight: AppTheme.weightStrong
-                                            wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
+                                            elide: Text.ElideRight
                                         }
                                         InfoTip {
                                             objectName: "labsProtectFreshStoresHelp"

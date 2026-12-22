@@ -147,8 +147,7 @@ ColumnLayout {
     Hint {
         objectName: "backgroundSyncPrivacyHint"
         visible: section.syncAvailable
-        text: qsTr("Syncs your backgrounds across devices; your homeserver's "
-                   + "administrator can read the key.")
+        text: qsTr("Your homeserver's administrator can read backgrounds you sync.")
     }
     RowLayout {
         Layout.fillWidth: true

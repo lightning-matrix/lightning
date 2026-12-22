@@ -30,8 +30,7 @@ ColumnLayout {
             return qsTr("Standard WebRTC suppression, as browsers use. The "
                         + "lightest on CPU, but it removes little.")
         if (key === "rnnoise")
-            return qsTr("Recommended. Neural suppression for fans, keyboards "
-                        + "and traffic; moderate CPU use.")
+            return qsTr("Recommended. Removes fans, keyboards and traffic, keeps speech clear; moderate CPU.")
         if (key === "deepfilternet")
             return qsTr("Advanced neural suppression. Potentially the "
                         + "strongest, and the most demanding on CPU.")

@@ -226,9 +226,7 @@ ColumnLayout {
         color: AppTheme.stormTextSecondary
         font.pixelSize: AppTheme.textMeta
         text: section.pendingMode
-              ? qsTr("Routes sign-in and first sync through the proxy; never "
-                     + "falls back to direct.")
-              : qsTr("Routes this account's homeserver traffic through the "
-                     + "proxy; never falls back to direct.")
+              ? qsTr("With a proxy, sign-in never connects directly; a browser sign-in page does not use it.")
+              : qsTr("With a proxy, this account never connects directly, and calls are unavailable.")
     }
 }

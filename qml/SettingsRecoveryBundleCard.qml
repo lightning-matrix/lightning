@@ -49,8 +49,7 @@ Pane {
         }
         Hint {
             objectName: "recoveryBundleHint"
-            text: qsTr("Backs up encrypted room keys and optional settings; "
-                       + "messages and media stay on the server.")
+            text: qsTr("Only the room keys are encrypted; settings are readable. No messages or media.")
         }
         RowLayout {
             spacing: AppTheme.spacing8
