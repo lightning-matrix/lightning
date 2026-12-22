@@ -4,10 +4,16 @@ Covers `macos-package-test`, the native macOS arm64 build path added
 2026-08-13. Read this before changing anything under `scripts/build-macos.sh`,
 `scripts/validate-macos-artifacts.sh`, or `scripts/prepare-pinned-source-macos.sh`.
 
-Since 2026-11-13 a `PACKAGE_BUILD_SITE=gitlab.com` pipeline builds the bundle
-on gitlab.com's hosted Mac instead (`build-macos` in `.gitlab/packages.yml`,
-collected by `gitlab-com-macos`); see `docs/release-operations.md`. The Mac
-mini job below runs only with `PACKAGE_BUILD_SITE=home`.
+`MACOS_BUILD_SITE` chooses where the bundle is built, independently of
+`PACKAGE_BUILD_SITE`:
+
+- `home` (default): the Mac mini job below, `macos-package-test`.
+- `gitlab.com`: gitlab.com's hosted Mac (`build-macos` in
+  `.gitlab/packages.yml`, collected by `gitlab-com-macos`); needs
+  `PACKAGE_BUILD_SITE=gitlab.com`. Use it when the Mac mini is offline.
+
+`RELEASE_WITHOUT_MACOS=true` releases without macOS. See
+`docs/release-operations.md`.
 
 ## Why this target is different
 
@@ -934,7 +940,8 @@ proven to fail against an injected defect before it was committed.
 
 In a build-only pipeline the gate constrains only the default branch, a web/api
 pipeline, a pinned 40-character SHA, and `BUILD_MACOS_PACKAGES=true`. A
-publishing pipeline always includes the job (2026-10-07). It is deliberately
+publishing pipeline always includes the job (2026-10-07), in both cases only with
+`MACOS_BUILD_SITE=home`. It is deliberately
 **not** constrained on `BUILD_FORMATS` or `BUILD_WINDOWS_PACKAGES`, because the
 Mac shares no capacity with the Linux or Windows pools:
 

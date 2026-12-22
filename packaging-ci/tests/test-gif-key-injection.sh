@@ -42,7 +42,7 @@ SIGN_PUB_B64="$(openssl pkey -in "$SIGN_KEY" -pubout -outform DER 2>/dev/null \
 
 # --- 1. Presence gate in validate-release-request.sh -----------------------
 gate_env() {
-    env CI_PROJECT_DIR="$WORK" TARGET_PROJECT_ID=6 LIGHTNING_PROJECT_ID=6 \
+    env -u MACOS_BUILD_SITE -u PACKAGE_BUILD_SITE CI_PROJECT_DIR="$WORK" TARGET_PROJECT_ID=6 LIGHTNING_PROJECT_ID=6 \
         PUBLISH_PACKAGES=true RELEASE_ACTION=attach-existing \
         RELEASE_VERSION=0.6.2 SOURCE_REF=v0.6.2 \
         UPDATE_SIGNING_KEY_ID=lightning-release-2026a \

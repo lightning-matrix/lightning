@@ -610,8 +610,8 @@ check(not evaluate(bw_gate, dict(_bw, PUBLISH_PACKAGES="true", PACKAGE_BUILD_SIT
       "build-windows is excluded when gitlab.com builds the packages")
 
 # --- macOS: native shell-executor test path on the physical Mac mini ---------
-# Same restrictive gate shape as the Windows test job. Home site only:
-# PACKAGE_BUILD_SITE=gitlab.com builds macOS in the lane (gitlab-com-macos).
+# Same restrictive gate shape as the Windows test job. MACOS_BUILD_SITE=home
+# only; gitlab.com builds macOS in the lane (gitlab-com-macos).
 macos = resolve_extends("macos-package-test")
 check(set(macos.get("tags", [])) == {"macos", "arm64"},
       "macOS job selects only the Apple Silicon runner tags")
@@ -637,7 +637,7 @@ check(macos.get("artifacts", {}).get("access") == "developer",
 
 macos_gate = macos["rules"]
 macos_vars = {
-    "PACKAGE_BUILD_SITE": "home",
+    "PACKAGE_BUILD_SITE": "home", "MACOS_BUILD_SITE": "home",
     "CI_COMMIT_BRANCH": "main", "CI_DEFAULT_BRANCH": "main",
     "CI_PIPELINE_SOURCE": "web", "BUILD_MACOS_PACKAGES": "true",
     "BUILD_WINDOWS_PACKAGES": "false",
@@ -650,11 +650,14 @@ for key, value in (("CI_COMMIT_BRANCH", "feature"),
                    ("CI_PIPELINE_SOURCE", "merge_request_event"),
                    ("BUILD_MACOS_PACKAGES", "false"),
                    ("SOURCE_REF", "main"),
-                   ("PACKAGE_BUILD_SITE", "gitlab.com")):
+                   ("RELEASE_WITHOUT_MACOS", "true"),
+                   ("MACOS_BUILD_SITE", "gitlab.com")):
     rejected = dict(macos_vars)
     rejected[key] = value
     check(not evaluate(macos_gate, rejected),
           f"macOS gate rejects unsafe {key}={value}")
+check(evaluate(macos_gate, dict(macos_vars, PACKAGE_BUILD_SITE="gitlab.com")),
+      "the Mac mini builds macOS whatever PACKAGE_BUILD_SITE is")
 # A release builds macOS without the opt-in and from a tag ref (the commit is
 # pinned through resolve-source), but never off the default branch.
 _release_mac = dict(macos_vars, PUBLISH_PACKAGES="true", BUILD_MACOS_PACKAGES="false",
@@ -2450,8 +2453,8 @@ def _stage(job):
     return stages.index(resolve_extends(job).get("stage", "test"))
 
 
-# The two package sources PACKAGE_BUILD_SITE chooses between. Exactly one set
-# is in any pipeline, so needs on them are the only `optional` needs allowed.
+# The two package sources PACKAGE_BUILD_SITE chooses between, and the macOS job
+# MACOS_BUILD_SITE chooses. Needs on them are the only `optional` needs allowed.
 GITLAB_COM_JOBS = {"gitlab-com-lane", "gitlab-com-packages",
                    "gitlab-com-packages-arm64", "gitlab-com-windows", "gitlab-com-macos"}
 HOME_PACKAGE_JOBS = {
@@ -2459,10 +2462,18 @@ HOME_PACKAGE_JOBS = {
     "build-appimage", "build-snap", "build-windows", "copr-srpm",
     "build-rpm-opensuse", "validate-deb", "validate-deb-ubuntu", "validate-rpm",
     "validate-rpm-opensuse", "validate-rpm-leap", "validate-flatpak",
-    "validate-appimage", "validate-snap", "macos-package-test",
+    "validate-appimage", "validate-snap",
 }
-SITE_JOBS = {"gitlab.com": GITLAB_COM_JOBS, "home": HOME_PACKAGE_JOBS}
 MACOS_JOBS = {"gitlab-com-macos", "macos-package-test"}
+SITE_JOBS = {"gitlab.com": GITLAB_COM_JOBS - MACOS_JOBS, "home": HOME_PACKAGE_JOBS}
+MACOS_SITE_JOB = {"gitlab.com": "gitlab-com-macos", "home": "macos-package-test"}
+# home packages with gitlab.com macOS has no lane; resolve-source refuses it.
+_SITE_PAIRS = (("gitlab.com", "home"), ("gitlab.com", "gitlab.com"), ("home", "home"))
+_macos_site = doc["variables"].get("MACOS_BUILD_SITE") or {}
+check(_macos_site.get("value") == "home"
+      and _macos_site.get("options") == ["home", "gitlab.com"]
+      and bool(_macos_site.get("description")),
+      "MACOS_BUILD_SITE defaults to home and offers exactly home and gitlab.com")
 # The optional arm64 assets (Rokas, 2026-11-04): the one job a release
 # tolerates failing.
 OPTIONAL_ASSET_JOBS = {"gitlab-com-packages-arm64"}
@@ -2478,7 +2489,7 @@ check(_without_macos.get("value") == "false"
       "RELEASE_WITHOUT_MACOS is an explicit opt-in")
 
 _release_configs = []
-for _site in ("gitlab.com", "home"):
+for _site, _mac_site in _SITE_PAIRS:
     for _action in ("create", "attach-existing"):
         for _ref in (("a" * 40,) if _action == "create" else ("v0.10.1", "b" * 40)):
             for _formats in ("all", "deb", "none"):
@@ -2486,7 +2497,7 @@ for _site in ("gitlab.com", "home"):
                     for _win in ("true", "false"):
                         for _source in ("api", "web"):
                             _release_configs.append({
-                                "PACKAGE_BUILD_SITE": _site,
+                                "PACKAGE_BUILD_SITE": _site, "MACOS_BUILD_SITE": _mac_site,
                                 "CI_COMMIT_BRANCH": "main", "CI_DEFAULT_BRANCH": "main",
                                 "CI_PIPELINE_SOURCE": _source, "PUBLISH_PACKAGES": "true",
                                 "RELEASE_ACTION": _action, "SOURCE_REF": _ref,
@@ -2494,17 +2505,17 @@ for _site in ("gitlab.com", "home"):
                                 "BUILD_FORMATS": _formats, "BUILD_MACOS_PACKAGES": _mac,
                                 "BUILD_WINDOWS_PACKAGES": _win,
                             })
-check(len(_release_configs) == 144,
-      f"the release matrix covers 144 trigger shapes ({len(_release_configs)})")
+check(len(_release_configs) == 216,
+      f"the release matrix covers 216 trigger shapes ({len(_release_configs)})")
 _explicit_default_configs = [dict(v, RELEASE_WITHOUT_MACOS="false") for v in _release_configs]
 _no_macos_configs = [dict(v, RELEASE_WITHOUT_MACOS="true") for v in _release_configs]
 check(all(_pipeline(default) == _pipeline(unset)
           for default, unset in zip(_explicit_default_configs, _release_configs)),
-      "explicit false and unset select identical release jobs and rules in all 144 shapes")
+      "explicit false and unset select identical release jobs and rules in all 216 shapes")
 check(all(_pipeline(opt_out) == {j: rule for j, rule in _pipeline(unset).items()
                                  if j not in MACOS_JOBS}
           for opt_out, unset in zip(_no_macos_configs, _release_configs)),
-      "opt-out removes only the macOS jobs in all 144 release shapes")
+      "opt-out removes only the macOS jobs in all 216 release shapes")
 
 _tolerant, _manual, _ungated, _untagged, _dangling, _sizes = set(), set(), set(), set(), set(), set()
 _site_wrong = set()
@@ -2513,10 +2524,11 @@ for _vars in _release_configs + _explicit_default_configs + _no_macos_configs:
     _inc = _pipeline(_vars)
     _omitted = MACOS_JOBS if _vars.get("RELEASE_WITHOUT_MACOS") == "true" else set()
     _site = _vars["PACKAGE_BUILD_SITE"]
-    _sizes.add(len(_inc) + len(_omitted & SITE_JOBS[_site]))
-    _expected = SITE_JOBS[_site] - _omitted
+    _mac_job = MACOS_SITE_JOB[_vars["MACOS_BUILD_SITE"]]
+    _sizes.add(len(_inc) + (1 if _omitted else 0))
+    _expected = SITE_JOBS[_site] | ({_mac_job} - _omitted)
     _other = SITE_JOBS["home" if _site == "gitlab.com" else "gitlab.com"]
-    _excluded = _other | _omitted
+    _excluded = _other | (MACOS_JOBS - {_mac_job}) | _omitted
     if not _expected <= set(_inc) or _excluded & set(_inc):
         _site_wrong.add((_site, tuple(sorted(_expected - set(_inc))),
                          tuple(sorted(_excluded & set(_inc)))))
@@ -2563,11 +2575,14 @@ check(not _untagged,
 check(not _dangling,
       f"excluded site and macOS jobs have only optional needs (invalid needs: {sorted(_dangling)})")
 for _name in ("copr-srpm", "build-rpm-opensuse", "validate-rpm-leap", "build-windows",
-              "validate-rpm-opensuse", "macos-package-test"):
+              "validate-rpm-opensuse"):
     check(all(_name in _pipeline(v) for v in _release_configs
               if v["PACKAGE_BUILD_SITE"] == "home"),
           f"{_name} is in every home-site release pipeline")
-for _name in sorted(GITLAB_COM_JOBS):
+check(all(set(_pipeline(v)) & MACOS_JOBS == {MACOS_SITE_JOB[v["MACOS_BUILD_SITE"]]}
+          for v in _release_configs),
+      "every release that requires macOS holds exactly one macOS job, its MACOS_BUILD_SITE's")
+for _name in sorted(GITLAB_COM_JOBS - MACOS_JOBS):
     check(all(_name in _pipeline(v) for v in _release_configs
               if v["PACKAGE_BUILD_SITE"] == "gitlab.com"),
           f"{_name} is in every gitlab.com release pipeline")
@@ -2579,11 +2594,11 @@ for _job in _JOBS:
     _opt = [n["job"] for n in doc[_job].get("needs", [])
             if isinstance(n, dict) and n.get("optional")]
     if _job in _SITE_CONSUMERS:
-        check(set(_opt) <= GITLAB_COM_JOBS | HOME_PACKAGE_JOBS,
+        check(set(_opt) <= GITLAB_COM_JOBS | HOME_PACKAGE_JOBS | MACOS_JOBS,
               f"{_job}'s optional needs are site alternatives only (found {sorted(set(_opt) - GITLAB_COM_JOBS - HOME_PACKAGE_JOBS)})")
         _mandatory = [n["job"] for n in doc[_job].get("needs", [])
                       if isinstance(n, dict) and not n.get("optional")]
-        check(not (set(_mandatory) & (GITLAB_COM_JOBS | HOME_PACKAGE_JOBS)),
+        check(not (set(_mandatory) & (GITLAB_COM_JOBS | HOME_PACKAGE_JOBS | MACOS_JOBS)),
               f"{_job} needs no site's package job unconditionally")
     elif resolve_extends(_job).get("extends") == ".publish-rules":
         check(not _opt, f"{_job} has no optional needs (found {_opt})")
@@ -2613,7 +2628,7 @@ _SNAPSHOT_FLEET = {
     "validate-rpm-leap", "validate-flatpak", "validate-appimage", "validate-snap",
 }
 _SNAPSHOT_CANARIES = {"copr-srpm", "build-rpm-opensuse", "validate-rpm-leap"}
-_snap_base = {"PACKAGE_BUILD_SITE": "home",
+_snap_base = {"PACKAGE_BUILD_SITE": "home", "MACOS_BUILD_SITE": "home",
               "CI_COMMIT_BRANCH": "main", "CI_DEFAULT_BRANCH": "main",
               "CI_PIPELINE_SOURCE": "api", "PUBLISH_PACKAGES": "false",
               "RELEASE_ACTION": "attach-existing", "RELEASE_VERSION": "",
@@ -2637,28 +2652,68 @@ _snapshot_cases = [
 # PACKAGE_BUILD_SITE=gitlab.com: any Linux or Windows request runs the whole
 # lane, and only the arm64 collector may fail.
 _LANE = {"config-tests", "resolve-source"} | GITLAB_COM_JOBS
+_LANE_NO_MAC = _LANE - {"gitlab-com-macos"}
+_LANE_MINI = _LANE_NO_MAC | {"macos-package-test"}
+_NOTHING = {"config-tests", "resolve-source"}
 _lane_base = dict(_snap_base, PACKAGE_BUILD_SITE="gitlab.com")
+_lane_com = dict(_lane_base, MACOS_BUILD_SITE="gitlab.com")
+_mac_only = dict(BUILD_FORMATS="none", BUILD_MACOS_PACKAGES="true", SOURCE_REF="d" * 40)
 _snapshot_cases += [
-    (dict(_lane_base, BUILD_FORMATS="all", BUILD_MACOS_PACKAGES="true", SOURCE_REF="c" * 40),
+    (dict(_lane_com, BUILD_FORMATS="all", BUILD_MACOS_PACKAGES="true", SOURCE_REF="c" * 40),
      _LANE, OPTIONAL_ASSET_JOBS),
-    (dict(_lane_base, BUILD_FORMATS="all", BUILD_MACOS_PACKAGES="false", SOURCE_REF="main"),
+    (dict(_lane_com, BUILD_FORMATS="all", BUILD_MACOS_PACKAGES="false", SOURCE_REF="main"),
      _LANE, OPTIONAL_ASSET_JOBS),
-    (dict(_lane_base, BUILD_FORMATS="rpm", BUILD_MACOS_PACKAGES="false", SOURCE_REF="main"),
+    (dict(_lane_com, BUILD_FORMATS="rpm", BUILD_MACOS_PACKAGES="false", SOURCE_REF="main"),
      _LANE, OPTIONAL_ASSET_JOBS),
     # macOS comes from the lane too, which cannot be narrowed.
-    (dict(_lane_base, BUILD_FORMATS="none", BUILD_MACOS_PACKAGES="true", SOURCE_REF="main"),
+    (dict(_lane_com, BUILD_FORMATS="none", BUILD_MACOS_PACKAGES="true", SOURCE_REF="main"),
      _LANE, OPTIONAL_ASSET_JOBS),
-    (dict(_lane_base, BUILD_FORMATS="none", BUILD_MACOS_PACKAGES="false",
+    (dict(_lane_com, BUILD_FORMATS="none", BUILD_MACOS_PACKAGES="false",
           BUILD_WINDOWS_PACKAGES="true", SOURCE_REF="e" * 40),
      _LANE, OPTIONAL_ASSET_JOBS),
+    (dict(_lane_base, BUILD_FORMATS="all", BUILD_MACOS_PACKAGES="true", SOURCE_REF="c" * 40),
+     _LANE_MINI, OPTIONAL_ASSET_JOBS),
+    (dict(_lane_base, BUILD_FORMATS="all", BUILD_MACOS_PACKAGES="false", SOURCE_REF="main"),
+     _LANE_NO_MAC, OPTIONAL_ASSET_JOBS),
+    (dict(_lane_base, BUILD_FORMATS="none", BUILD_MACOS_PACKAGES="false",
+          BUILD_WINDOWS_PACKAGES="true", SOURCE_REF="e" * 40),
+     _LANE_NO_MAC, OPTIONAL_ASSET_JOBS),
+    # The Mac mini alone: no lane, so no gitlab.com minutes.
+    (dict(_lane_base, **_mac_only), _NOTHING | {"macos-package-test"}, set()),
+    (dict(_lane_base, RELEASE_WITHOUT_MACOS="true", **_mac_only), _NOTHING, set()),
+    (dict(_lane_com, RELEASE_WITHOUT_MACOS="true", **_mac_only), _NOTHING, set()),
+    (dict(_snap_base, RELEASE_WITHOUT_MACOS="true", **_mac_only), _NOTHING, set()),
     # The trigger and read tokens are protected: nothing runs off main.
     (dict(_lane_base, BUILD_FORMATS="all", BUILD_MACOS_PACKAGES="false", SOURCE_REF="main",
           CI_COMMIT_BRANCH="feature"),
-     {"config-tests", "resolve-source"}, set()),
+     _NOTHING, set()),
 ]
+# Every build-only shape that asks for macOS gets exactly one macOS job.
+_mac_wrong = []
+for _site, _mac_site in _SITE_PAIRS:
+    for _formats in ("all", "deb", "none"):
+        for _win in ("true", "false"):
+            for _mac in ("true", "false"):
+                for _without in ("true", "false"):
+                    _v = dict(_snap_base, PACKAGE_BUILD_SITE=_site, MACOS_BUILD_SITE=_mac_site,
+                              BUILD_FORMATS=_formats, BUILD_WINDOWS_PACKAGES=_win,
+                              BUILD_MACOS_PACKAGES=_mac, RELEASE_WITHOUT_MACOS=_without,
+                              SOURCE_REF="f" * 40)
+                    _got = set(_pipeline(_v)) & MACOS_JOBS
+                    if _without == "true":
+                        _ok = not _got
+                    elif _mac == "true":
+                        _ok = _got == {MACOS_SITE_JOB[_mac_site]}
+                    else:
+                        # The lane's collector still adopts a macOS-less lane.
+                        _ok = _got <= ({"gitlab-com-macos"} if _mac_site == "gitlab.com" else set())
+                    if not _ok:
+                        _mac_wrong.append((_site, _mac_site, _formats, _win, _mac, _without, sorted(_got)))
+check(not _mac_wrong, f"build-only pipelines select exactly the asked-for macOS job (wrong: {_mac_wrong[:4]})")
 for _vars, _want_jobs, _want_tolerant in _snapshot_cases:
     _inc = _pipeline(_vars)
-    _label = f"build-only {_vars['PACKAGE_BUILD_SITE']}/{_vars['BUILD_FORMATS']}/" \
+    _label = f"build-only {_vars['PACKAGE_BUILD_SITE']}/mac-site={_vars['MACOS_BUILD_SITE']}/" \
+             f"without={_vars.get('RELEASE_WITHOUT_MACOS', '')}/{_vars['BUILD_FORMATS']}/" \
              f"mac={_vars['BUILD_MACOS_PACKAGES']}/" \
              f"win={_vars['BUILD_WINDOWS_PACKAGES']}/ref={_vars['SOURCE_REF'][:4]}/" \
              f"{_vars['CI_COMMIT_BRANCH']}"
@@ -2842,7 +2897,7 @@ check('test -z "${GITLAB_COM_TRIGGER_TOKEN:-}${GITLAB_COM_READ_TOKEN:-}"' in _rs
 check(str((doc["variables"].get("BUILD_FORMATS") or {}).get("value")) == "none",
       "BUILD_FORMATS defaults to none")
 for _site in ("gitlab.com", "home"):
-    _bare = {"PACKAGE_BUILD_SITE": _site, "CI_COMMIT_BRANCH": "main", "CI_DEFAULT_BRANCH": "main",
+    _bare = {"PACKAGE_BUILD_SITE": _site, "MACOS_BUILD_SITE": "home", "CI_COMMIT_BRANCH": "main", "CI_DEFAULT_BRANCH": "main",
              "CI_PIPELINE_SOURCE": "web", "PUBLISH_PACKAGES": "false",
              "RELEASE_ACTION": "attach-existing", "BUILD_FORMATS": "none",
              "BUILD_MACOS_PACKAGES": "false", "BUILD_WINDOWS_PACKAGES": "false",

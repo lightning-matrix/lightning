@@ -210,13 +210,15 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     if (target.isValid() && natural.isValid() && target != natural)
         reader.setScaledSize(target);
 
-    // Held until read() has returned the scaled copy and freed the full-size buffer.
     static QMutex largeDecode;
-    QMutexLocker largeLock(imagemeta::decodeAllocationBytes(reader, target)
-                                   > imagemeta::kMediaPreviewDecodeBudgetBytes
-                               ? &largeDecode : nullptr);
-    QImage image = reader.read();
-    largeLock.unlock();
+    QImage image;
+    {
+        // Held until read() has returned the scaled copy and freed the full-size buffer.
+        const QMutexLocker largeLock(imagemeta::decodeAllocationBytes(reader, target)
+                                             > imagemeta::kMediaPreviewDecodeBudgetBytes
+                                         ? &largeDecode : nullptr);
+        image = reader.read();
+    }
     if (image.isNull()) {
         QString reason = reader.errorString();
         reason.replace(QLatin1Char('\n'), QLatin1Char(' '));
