@@ -32,10 +32,10 @@ public:
 
     bool isEmpty() const { return m_pastes.isEmpty(); }
     QList<Paste> &all() { return m_pastes; }
-    bool awaitsSend(const QString &roomId) const
+    bool awaitsSend(const QString &trayKey) const
     {
         for (const Paste &paste : m_pastes) {
-            if (!paste.sendRequested && paste.roomId == roomId)
+            if (!paste.sendRequested && paste.trayKey == trayKey)
                 return true;
         }
         return false;

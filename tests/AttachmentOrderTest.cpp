@@ -258,6 +258,25 @@ public:
         lastOpId = nextOp++;
         return lastOpId;
     }
+    quint64 sendThreadAttachmentBytes(const QString &room,
+                                      const QString &rootEventId,
+                                      const QByteArray &bytes,
+                                      const QString &filename,
+                                      const QString &mime,
+                                      int, int,
+                                      const QString &replyTo) override
+    {
+        if (rejectSends)
+            return 0;
+        ++byteSends;
+        put(room, filename, rootEventId);
+        lastBytes = bytes;
+        lastReplyTo = replyTo;
+        lastFilename = filename;
+        lastMime = mime;
+        lastOpId = nextOp++;
+        return lastOpId;
+    }
     bool spoilerSupport = true;
     int spoilerSends = 0;
     QString lastSpoilerThread;
@@ -1088,6 +1107,56 @@ private Q_SLOTS:
         client.sendTextMessage(roomB, QStringLiteral("after-b"));
         QCOMPARE(client.wire(roomA), QStringList{QStringLiteral("after-a")});
         QCOMPARE(client.wire(roomB), QStringList{QStringLiteral("after-b")});
+    }
+
+    void anInlineThreadPasteNeverCrossesIntoTheMainRoomOrAnotherThread()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        const QString threadA = QStringLiteral("$threadA");
+        const QString threadB = QStringLiteral("$threadB");
+        composer.setRoomId(room);
+        composer.setThreadTargetRootId(threadA);
+
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            QVERIFY(pasteLargePicture(composer));
+            QVERIFY(composer.canSend());
+
+            // Switching to the main room must not claim or show threadA's unsent paste.
+            composer.setThreadTargetRootId(QString());
+            QVERIFY(!composer.canSend());
+            composer.setText(QStringLiteral("main-only"));
+            composer.send();
+            composer.setThreadTargetRootId(threadB);
+            QVERIFY(!composer.canSend());
+
+            hold.release();
+            QThreadPool::globalInstance()->waitForDone();
+            QCoreApplication::processEvents();
+            QCOMPARE(client.byteSends, 0);
+            QCOMPARE(composer.attachments()->rowCount(), 0);
+            QCOMPARE(client.wire(room), QStringList{QStringLiteral("main-only")});
+            QCOMPARE(client.openPlaces(), 0);
+        }
+
+        // A sent paste from threadA must stay parked with threadA after leaving it.
+        composer.setThreadTargetRootId(threadA);
+        PoolHold hold;
+        QVERIFY(hold.held());
+        QVERIFY(pasteLargePicture(composer));
+        composer.send();
+        composer.setThreadTargetRootId(QString());
+
+        hold.release();
+        QTRY_COMPARE(client.byteSends, 1);
+        QCOMPARE(client.wire(room, threadA), QStringList{client.lastFilename});
+        QCOMPARE(client.wire(room), QStringList{QStringLiteral("main-only")});
+        QCOMPARE(composer.attachments()->rowCount(), 0);
+        QCOMPARE(client.openPlaces(), 0);
     }
 };
 

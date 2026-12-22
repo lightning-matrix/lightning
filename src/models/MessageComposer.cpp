@@ -590,8 +590,9 @@ bool MessageComposer::pasteFromClipboard()
 void MessageComposer::requestPendingPastes()
 {
     const auto target = sendTarget();
+    const QString key = draftKey();
     for (PendingPastes::Paste &paste : m_pastes.all()) {
-        if (paste.sendRequested || paste.roomId != m_roomId)
+        if (paste.sendRequested || paste.trayKey != key)
             continue;
         // Taken through an entry, so a paste and a row share one order.
         AttachmentQueueModel::Entry turn;
@@ -622,7 +623,7 @@ void MessageComposer::deliverPaste(const PendingPastes::Paste &paste)
     });
     if (!m_client || m_client->currentUserId() != paste.userId)
         return;
-    const bool elsewhere = paste.roomId != m_roomId;
+    const bool elsewhere = paste.trayKey != draftKey();
     if (elsewhere && !paste.sendRequested)
         return;
     if (paste.bytes.isEmpty()) {
@@ -955,7 +956,7 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
     // The dialog snapshot names the room; the composer may have moved since.
     if (!m_client || m_roomId.isEmpty() || roomId != m_roomId)
         return incomplete();
-    if (!m_pastes.isEmpty())
+    if (m_pastes.awaitsSend(draftKey()))
         return incomplete();
     // Decide before uploading anything: a row still preparing, a failed row,
     // or a changed source keeps the whole tray and draft for the user.
@@ -1626,7 +1627,8 @@ void MessageComposer::sendInternal(bool allowCommands)
     } else {
         const bool captioned = takeTextAsCaption(body, mentionIds);
         const bool hold = m_undoSendSeconds > 0 && !captioned
-            && !body.isEmpty() && !hasAttachments() && m_pastes.isEmpty();
+            && !body.isEmpty() && !hasAttachments()
+            && !m_pastes.awaitsSend(draftKey());
         if (!hold) {
             dispatchHeldSend();
             dispatchAttachments();
@@ -1670,7 +1672,8 @@ void MessageComposer::sendPrepared(const QString &body, const QString &html,
         m_client->editMessage(editTargetTimelineId(), m_editingEventId, body,
                               mentionUserIds, spec);
     } else {
-        if (m_undoSendSeconds > 0 && !hasAttachments() && m_pastes.isEmpty()) {
+        if (m_undoSendSeconds > 0 && !hasAttachments()
+            && !m_pastes.awaitsSend(draftKey())) {
             beginHeldSend(body, mentionUserIds, spec, true);
             finishSuccessfulSend();
             return;
@@ -2887,7 +2890,7 @@ bool MessageComposer::createPollWithIds(const QString &question,
 void MessageComposer::updateCanSend()
 {
     const bool hasQueuedAttachment =
-        (hasAttachments() || m_pastes.awaitsSend(m_roomId))
+        (hasAttachments() || m_pastes.awaitsSend(draftKey()))
         && m_editingEventId.isEmpty();
     const bool next = m_client
                       && !m_roomId.isEmpty()
