@@ -125,12 +125,12 @@ succeeded. Build-only pipelines (`PUBLISH_PACKAGES=false`) are unchanged.
   `build-rpm-opensuse`, `validate-rpm-leap` and `macos-package-test` set it
   per RULE: `false` on the publishing rule, `true` on the build-only ones.
 - `publish-packages` needs every build and validate job, COPR, openSUSE and
-  Leap included. The two macOS needs are `optional` site alternatives; macOS
+  Leap included. The two macOS needs are `optional` alternatives; macOS
   is enforced by `write-manifest.sh` refusing a missing zip unless
   `RELEASE_WITHOUT_MACOS=true`. A failure anywhere stops the pipeline before
   the registry is written or the tag exists.
 - Set `RELEASE_WITHOUT_MACOS=true` on the release trigger to skip macOS on
-  either build site and publish without the macOS zip. The default (`false`
+  either Mac and publish without the macOS zip. The default (`false`
   or unset) requires the macOS build and zip regardless of
   `BUILD_MACOS_PACKAGES`. All other release checks still apply.
 - The jobs after the tag (`flathub-update-pr`, `mirror-update-manifest-to-github`,
@@ -140,7 +140,7 @@ succeeded. Build-only pipelines (`PUBLISH_PACKAGES=false`) are unchanged.
   pipeline (`assert_queue_selftest` in `packaging-ci/scripts/lib.sh`) and still
   only warns in a build-only one.
 - `packaging-ci/tests/test-pipeline-config.py` evaluates the rules for both
-  build sites and both macOS modes, and
+  build sites, both Macs and both macOS modes, and
   pins the build-only shapes to their jobs and canaries.
 
 Anything below (or in `packaging-ci/docs/`) that calls a job `allow_failure`,
@@ -160,7 +160,7 @@ validated there by the same validators. `home` keeps the local
 `build-windows`/`windows-package-test` as the fallback. Whatever the site, the
 home project keeps `config-tests`, `resolve-source` (the only holder of the
 signing key besides the signing job), `github-mirror-preflight` and
-everything from `publish-packages` on. macOS follows the site too (below).
+everything from `publish-packages` on. macOS has its own switch (below).
 
 How a gitlab.com pipeline gets its packages:
 
@@ -213,22 +213,24 @@ release, the only such job, and collects whichever arm64 packages validated;
 them. A release with all five has 16 package links, not 11 — the verification
 bar's expected count must follow.
 
-**macOS follows `PACKAGE_BUILD_SITE` (2026-11-13, Mac mini away).** With
-`gitlab.com` the lane's `build-macos` builds the bundle on gitlab.com's hosted
-Mac (`saas-macos-medium-m1`, image `macos-26-xcode-26`, so the macOS 26 floor
-is unchanged), running the same `build-macos.sh` after installing Homebrew Qt
-and openssl@3, the pinned GStreamer framework and the lane's Rust toolchain on
-the fresh VM; `build-info.json` records the versions. `gitlab-com-macos`
-collects the zip, its `.sha256` and `build-info.json` into `dist/macos/`, and
-is blocking when present, as is `macos-package-test`. A red `build-macos`
-fails the collection. `macos-package-test` now runs only
-with `PACKAGE_BUILD_SITE=home`; the release consumers need both with
-`optional: true` to support the build site and macOS selections.
-With gitlab.com, `BUILD_MACOS_PACKAGES=true` in a build-only
-pipeline runs the whole lane (it cannot be narrowed); for macOS alone trigger
-the mirror directly with `PACKAGE_ARCH=arm64 PACKAGE_FORMATS=macos`. Hosted
-macOS minutes cost 6x (medium M1). To use the Mac mini again, run the release
-with `PACKAGE_BUILD_SITE=home`, which also moves Linux and Windows home.
+**macOS has its own switch, `MACOS_BUILD_SITE`.** The Linux and Windows
+packages stay wherever `PACKAGE_BUILD_SITE` says.
+
+- `home` (default): `macos-package-test` builds on the Mac mini. The gitlab.com
+  lane is run with `RELEASE_WITHOUT_MACOS=true` so it spends no macOS minutes;
+  the release itself still requires the bundle. Release with no extra variable.
+- `gitlab.com`, if the Mac mini is offline: the lane's `build-macos` builds it
+  on gitlab.com's hosted Mac (6x minutes) and `gitlab-com-macos` collects it.
+  Needs `PACKAGE_BUILD_SITE=gitlab.com`; `resolve-source` refuses it with
+  `home`.
+- `RELEASE_WITHOUT_MACOS=true`: no macOS build and no macOS asset.
+
+A release waits for the chosen Mac and fails with it. To switch, start a new
+pipeline: a lane adopted with `GITLAB_COM_PIPELINE_ID` must have been run for
+the same choice. A build-only pipeline with `BUILD_FORMATS=none`,
+`BUILD_MACOS_PACKAGES=true` and a full-SHA `SOURCE_REF` runs only the Mac mini;
+with `MACOS_BUILD_SITE=gitlab.com` it runs the whole lane (for the hosted Mac
+alone, trigger the mirror with `PACKAGE_ARCH=arm64 PACKAGE_FORMATS=macos`).
 
 Constraints, all consequences of the lane building its own checkout:
 

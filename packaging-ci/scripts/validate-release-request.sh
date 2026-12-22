@@ -30,6 +30,23 @@ if [[ -n "${SOURCE_REF:-}" ]]; then
         die "SOURCE_REF must be 1-255 characters of [A-Za-z0-9._/-] and start alphanumeric"
 fi
 
+# Unset in the gitlab.com lane's own pipeline, which has no site choice.
+case "${MACOS_BUILD_SITE:-}" in
+    ''|home|gitlab.com) ;;
+    *) die "MACOS_BUILD_SITE must be 'home' or 'gitlab.com'" ;;
+esac
+# The job rules would leave macOS out of these silently.
+if [[ "${RELEASE_WITHOUT_MACOS:-false}" != true ]] &&
+   [[ "$PUBLISH_PACKAGES" == true || "${BUILD_MACOS_PACKAGES:-false}" == true ]]; then
+    if [[ "${MACOS_BUILD_SITE:-}" == gitlab.com && "${PACKAGE_BUILD_SITE:-}" == home ]]; then
+        die "MACOS_BUILD_SITE=gitlab.com needs PACKAGE_BUILD_SITE=gitlab.com (there is no gitlab.com lane to build macOS): use MACOS_BUILD_SITE=home, or RELEASE_WITHOUT_MACOS=true"
+    fi
+    if [[ "${MACOS_BUILD_SITE:-}" == home && "$PUBLISH_PACKAGES" != true &&
+          ! "${SOURCE_REF:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        die "a build-only macOS build on the Mac mini requires SOURCE_REF to be a full 40-character commit SHA"
+    fi
+fi
+
 if [[ "$PUBLISH_PACKAGES" != true ]]; then
     printf 'Build-only pipeline: publication and release stages are disabled\n'
     exit 0

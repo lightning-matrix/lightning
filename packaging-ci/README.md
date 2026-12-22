@@ -266,7 +266,7 @@ every output path is explicitly removed rather than assumed clean. The `runner`
 account is non-admin and cannot `brew install`, so a CI job cannot alter the
 toolchain it builds against.
 
-For a **macOS-only** pipeline, start one from project 7's protected default
+For a **macOS-only** pipeline, start one from project 6's protected default
 branch with:
 
 ```text
@@ -278,6 +278,12 @@ SOURCE_REF=<full 40-character project-6 commit SHA>
 
 `BUILD_FORMATS=none` excludes every Linux package build, so the pipeline is
 exactly `config-tests` → `resolve-source` → `macos-package-test`.
+
+`MACOS_BUILD_SITE` chooses the Mac, whatever `PACKAGE_BUILD_SITE` is. The
+default, `home`, is this Mac mini job: release as usual. If the Mac mini is
+offline, set `MACOS_BUILD_SITE=gitlab.com` (hosted Mac, 6x minutes, needs
+`PACKAGE_BUILD_SITE=gitlab.com`) or `RELEASE_WITHOUT_MACOS=true` (no macOS
+asset).
 
 The build-only gate is deliberately **not** constrained on `BUILD_FORMATS` or
 `BUILD_WINDOWS_PACKAGES` — only on the default branch, a web/api pipeline, a
@@ -352,12 +358,9 @@ seven days. Validation records that the keys were embedded on purpose; the check
 it *does* enforce is the inverse, that a build reporting itself keyless contains
 no key.
 
-There is deliberately **no publishing macOS job**. The bundle always reports
-`build_kind: unsigned-test` regardless of pipeline, and
-`tests/test-pipeline-config.py` asserts that no publishing macOS job exists,
-that `publish-packages` does not consume the bundle, and that no macOS-tagged
-job carries a release action: publishing an artifact Gatekeeper blocks would be
-worse than shipping nothing.
+A release publishes the bundle as a download-only asset. It is ad-hoc signed,
+un-notarized, and never in the signed update manifest.
+
 See [`docs/macos-packaging.md`](docs/macos-packaging.md) for the architecture
 decision, the bundle layout, and the ordered path to a releasable signed +
 notarized build.
@@ -479,7 +482,9 @@ exists with a matching version.
 | `PUBLISH_PACKAGES` | `false` by default (safe, non-publishing). `true` enables publish/verify/release. |
 | `BUILD_FORMATS` | Build-only format selection: `all`, `none`, or a comma list from `deb,rpm,flatpak,appimage,snap`. `none` is required for a Windows- or macOS-only test pipeline. |
 | `BUILD_WINDOWS_PACKAGES` | `false` by default. `true` enables the unsigned Windows cross-package test job. |
-| `BUILD_MACOS_PACKAGES` | `false` by default. `true` enables the unsigned macOS arm64 `.app` test job on the Mac mini runner in a build-only pipeline. A publishing pipeline always builds macOS and requires it. |
+| `BUILD_MACOS_PACKAGES` | `false` by default. `true` builds the unsigned macOS arm64 `.app` in a build-only pipeline. A publishing pipeline always builds macOS and requires it, unless `RELEASE_WITHOUT_MACOS=true`. |
+| `MACOS_BUILD_SITE` | `home` (default, the Mac mini) or `gitlab.com` (hosted Mac; only with `PACKAGE_BUILD_SITE=gitlab.com`). |
+| `RELEASE_WITHOUT_MACOS` | `false` by default. `true` builds and publishes no macOS. |
 | `RELEASE_NOTES_B64` | `create` only: base64-encoded Markdown release notes. |
 | `TARGET_PROJECT_ID` / `LIGHTNING_PROJECT_ID` | Fixed to `6`; scripts reject any other value so publication cannot be redirected. |
 | `PACKAGE_NAME` | `lightning`. |

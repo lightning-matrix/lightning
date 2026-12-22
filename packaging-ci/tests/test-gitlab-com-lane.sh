@@ -136,7 +136,7 @@ add_variable() {
 lane() {
     rm -rf "$FAKE_DIR/project"; mkdir -p "$FAKE_DIR/project"
     env -u GITLAB_COM_PIPELINE_ID -u GITLAB_COM_COLLECT -u GITLAB_COM_REF \
-        -u BUILD_MACOS_PACKAGES -u RELEASE_WITHOUT_MACOS \
+        -u BUILD_MACOS_PACKAGES -u RELEASE_WITHOUT_MACOS -u MACOS_BUILD_SITE \
         PATH="$WORK/bin:$PATH" CI_PROJECT_DIR="$FAKE_DIR/project" \
         GITLAB_COM_API=https://gitlab.example/api/v4 GITLAB_COM_PROJECT_ID=88402223 \
         GITLAB_COM_FAKE_API_FOR_TESTS=1 \
@@ -279,6 +279,39 @@ else
     grep -q 'has build-macos despite RELEASE_WITHOUT_MACOS=true' "$FAKE_DIR/out.log" \
         && note "opt-out refuses a lane that created build-macos" || bad "unexpected macOS job rejected for the wrong reason"
 fi
+printf '== macOS on the Mac mini ==\n'
+# The lane builds no macOS; the release itself is not opted out.
+setup
+jq 'map(select(.name != "build-macos"))' "$FAKE_DIR/jobs.json" >"$FAKE_DIR/jobs.tmp" && mv "$FAKE_DIR/jobs.tmp" "$FAKE_DIR/jobs.json"
+add_variable RELEASE_WITHOUT_MACOS true
+if lane MACOS_BUILD_SITE=home; then
+    grep -qxF 'variables[RELEASE_WITHOUT_MACOS]=true' "$FAKE_DIR/post.log" && [[ ! -e "$(dist)/macos" ]] \
+        && note "MACOS_BUILD_SITE=home asks the lane for no macOS" || bad "the lane was not told to skip macOS"
+else
+    bad "a Mac mini build-only run refused its own lane: $(tail -1 "$FAKE_DIR/out.log")"
+fi
+jq 'map(if .key == "PUBLISH_PACKAGES" then .value = "true" else . end) + [{key: "RELEASE_VERSION", value: "'$VER'"}, {key: "RELEASE_ACTION", value: "create"}]' \
+    "$FAKE_DIR/variables.json" >"$FAKE_DIR/v.tmp" && mv "$FAKE_DIR/v.tmp" "$FAKE_DIR/variables.json"
+if lane GITLAB_COM_PIPELINE_ID=777 MACOS_BUILD_SITE=home PUBLISH_PACKAGES=true RELEASE_ACTION=create RELEASE_VERSION=$VER; then
+    [[ ! -e "$(dist)/macos" && ! -e "$(dist)/gitlab-com-lane-macos.json" && -f "$(dist)/gitlab-com-lane-windows.json" ]] \
+        && note "a Mac mini release accepts a lane without build-macos and collects no macOS" || bad "Mac mini release artifacts"
+else
+    bad "a Mac mini release refused a macOS-less lane: $(tail -1 "$FAKE_DIR/out.log")"
+fi
+if lane GITLAB_COM_PIPELINE_ID=777 MACOS_BUILD_SITE=gitlab.com PUBLISH_PACKAGES=true RELEASE_ACTION=create RELEASE_VERSION=$VER; then
+    bad "a hosted-Mac release adopted a lane without macOS"
+else
+    grep -q 'ran with RELEASE_WITHOUT_MACOS=true' "$FAKE_DIR/out.log" \
+        && note "a hosted-Mac release refuses a macOS-less lane" || bad "lane mismatch rejected for the wrong reason"
+fi
+setup
+if lane GITLAB_COM_PIPELINE_ID=777 MACOS_BUILD_SITE=home; then
+    bad "a Mac mini run adopted a lane that built macOS"
+else
+    grep -q 'ran with RELEASE_WITHOUT_MACOS=false' "$FAKE_DIR/out.log" \
+        && note "a Mac mini run refuses a lane that was not told to skip macOS" || bad "lane mismatch rejected for the wrong reason"
+fi
+
 setup; add_variable BUILD_MACOS_PACKAGES true
 if lane GITLAB_COM_PIPELINE_ID=777; then bad "a lane asked for macOS was adopted by a run that did not ask"; else note "BUILD_MACOS_PACKAGES must match the adopted lane"; fi
 lane GITLAB_COM_PIPELINE_ID=777 BUILD_MACOS_PACKAGES=true && note "a run that asked for macOS adopts that lane" || bad "matching BUILD_MACOS_PACKAGES refused"

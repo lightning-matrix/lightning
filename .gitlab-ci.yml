@@ -44,7 +44,7 @@ variables:
   BUILD_MACOS_PACKAGES:
     value: "false"
     options: ["false", "true"]
-    description: "Safe default false. Enables the unsigned macOS arm64 .app bundle in a build-only pipeline on the protected default branch. PACKAGE_BUILD_SITE=gitlab.com builds it on gitlab.com's hosted Mac inside the package lane (runs the whole lane; with it a red or missing macOS build fails the pipeline; without it the lane builds no macOS); home builds it on the Mac mini and needs a pinned 40-char SOURCE_REF. Publishing pipelines require macOS unless RELEASE_WITHOUT_MACOS=true."
+    description: "Safe default false. Enables the unsigned macOS arm64 .app bundle in a build-only pipeline on the protected default branch. MACOS_BUILD_SITE chooses the Mac. home (the Mac mini) needs a pinned 40-char SOURCE_REF here. gitlab.com runs the whole package lane, where a red or missing macOS build then fails the pipeline. Publishing pipelines require macOS unless RELEASE_WITHOUT_MACOS=true."
   RELEASE_WITHOUT_MACOS:
     value: "false"
     options: ["false", "true"]
@@ -52,7 +52,11 @@ variables:
   PACKAGE_BUILD_SITE:
     value: "gitlab.com"
     options: ["gitlab.com", "home"]
-    description: "Where the Linux and Windows packages are built. gitlab.com: the package lane of the gitlab.com mirror (.gitlab/packages.yml), triggered and collected by the gitlab-com-* jobs; it can only build the commit gitlab.com main points at. home: the local build-*/validate-* jobs and build-windows (the fallback, and the only way to attach-existing an older commit). macOS follows it: gitlab.com's hosted Mac (build-macos in the lane, collected by gitlab-com-macos) or the Mac mini (macos-package-test)."
+    description: "Where the Linux and Windows packages are built. gitlab.com: the package lane of the gitlab.com mirror (.gitlab/packages.yml), triggered and collected by the gitlab-com-* jobs; it can only build the commit gitlab.com main points at. home: the local build-*/validate-* jobs and build-windows (the fallback, and the only way to attach-existing an older commit)."
+  MACOS_BUILD_SITE:
+    value: "home"
+    options: ["home", "gitlab.com"]
+    description: "Where the macOS bundle is built. home: the Mac mini (macos-package-test), whatever PACKAGE_BUILD_SITE is. gitlab.com: gitlab.com's hosted Mac (build-macos in the package lane, collected by gitlab-com-macos; 6x minutes); only with PACKAGE_BUILD_SITE=gitlab.com."
   RELEASE_NOTES_B64:
     value: ""
     description: "create only: base64-encoded Markdown notes. Otherwise a tracked docs/releases/vX.Y.Z.md is used."
@@ -94,9 +98,9 @@ variables:
       when: on_success
     - when: never
 
-# Native macOS gate, home site only (gitlab.com builds macOS in its lane):
-# protected default branch, manually created pipeline, and
-# either a release or a fully pinned project-6 commit with an explicit opt-in.
+# Native macOS gate, MACOS_BUILD_SITE=home only: protected default branch,
+# manually created pipeline, and either a release or a fully pinned project-6
+# commit with an explicit opt-in.
 #
 # macOS blocks publication unless RELEASE_WITHOUT_MACOS=true.
 # EXPECTED_SOURCE_SHA comes from resolve-source for publishing builds.
@@ -111,7 +115,7 @@ variables:
   rules:
     - if: '$RELEASE_WITHOUT_MACOS == "true"'
       when: never
-    - if: '$PACKAGE_BUILD_SITE != "home"'
+    - if: '$MACOS_BUILD_SITE != "home"'
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $PUBLISH_PACKAGES == "true"'
       when: on_success
@@ -883,7 +887,9 @@ macos-package-test:
 # because together they exceed this instance's 1 GiB artifact cap. Every
 # script call names GITLAB_COM_REF and SOURCE_REF on its command line, where no
 # trigger variable can override them. A build-only pipeline runs the whole lane
-# whatever BUILD_FORMATS selects; the lane cannot be narrowed.
+# whatever BUILD_FORMATS selects; the lane cannot be narrowed. With
+# MACOS_BUILD_SITE=home the lane builds no macOS, and a macOS-only request does
+# not start it.
 .gitlab-com-rules:
   rules:
     - if: '$PACKAGE_BUILD_SITE == "home"'
@@ -894,7 +900,7 @@ macos-package-test:
       when: on_success
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $BUILD_WINDOWS_PACKAGES == "true"'
       when: on_success
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $BUILD_MACOS_PACKAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $BUILD_MACOS_PACKAGES == "true" && $MACOS_BUILD_SITE == "gitlab.com" && $RELEASE_WITHOUT_MACOS != "true"'
       when: on_success
     - when: never
 
@@ -988,7 +994,7 @@ gitlab-com-packages-arm64:
       allow_failure: true
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $BUILD_WINDOWS_PACKAGES == "true"'
       allow_failure: true
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $BUILD_MACOS_PACKAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $BUILD_MACOS_PACKAGES == "true" && $MACOS_BUILD_SITE == "gitlab.com" && $RELEASE_WITHOUT_MACOS != "true"'
       allow_failure: true
     - when: never
   script:
@@ -1030,6 +1036,8 @@ gitlab-com-macos:
   extends: .gitlab-com-collector
   rules:
     - if: '$RELEASE_WITHOUT_MACOS == "true"'
+      when: never
+    - if: '$MACOS_BUILD_SITE != "gitlab.com"'
       when: never
     - !reference [.gitlab-com-rules, rules]
   script:
@@ -1467,7 +1475,7 @@ publish-packages:
     - job: validate-rpm-leap
       artifacts: false
       optional: true
-    # The rules select one macOS job by site, or omit both with the opt-out.
+    # MACOS_BUILD_SITE selects one macOS job; the opt-out omits both.
     - job: macos-package-test
       artifacts: true
       optional: true
