@@ -100,6 +100,82 @@ class MessageSelectionQmlTest : public QObject
         return nullptr;
     }
 
+    static QByteArray dragStubQml()
+    {
+        return R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    id: top
+    property int applyCalls: 0
+    property int idQueries: 0
+    property int idChanges: 0
+    property int hitRow: 0
+    property var rows: []
+    property bool heldAtPress: false
+    property int idCount: 0
+    property string originMode: ""
+    QtObject {
+        id: stub
+        signal modelReset()
+        function stableIdAt(row) { return "s" + row }
+        function rowForStableId(id) { return Number(id.slice(1)) }
+        function eventIdAt(row) { return "e" + row }
+        function messageIdsInRows(lo, hi) {
+            ++top.idQueries
+            var out = []
+            for (var i = lo; i <= hi; ++i)
+                out.push("e" + i)
+            return out
+        }
+    }
+    Component {
+        id: rowComponent
+        Item {
+            property string dragMode: ""
+            function applyDragSelection(mode, point, keep) {
+                ++top.applyCalls
+                dragMode = mode === "none" ? "" : mode
+            }
+            function dragMediaAt(point) { return true }
+        }
+    }
+    MessageDragSelection {
+        id: selection
+        width: 400
+        height: 4000
+        model: stub
+        rowAt: function(point) {
+            return { item: top.rows[top.hitRow], row: top.hitRow }
+        }
+        itemForRow: function(row) { return top.rows[row] }
+        onIdsChanged: ++top.idChanges
+    }
+    Component.onCompleted: {
+        var made = []
+        for (var i = 0; i < 40; ++i)
+            made.push(rowComponent.createObject(top))
+        rows = made
+    }
+    function dragManyMoves() {
+        selection.originStable = "s0"
+        hitRow = 39
+        for (var i = 0; i < 30; ++i)
+            selection.update(Qt.point(10, 100 + i))
+    }
+    function dragFromPicture() {
+        hitRow = 0
+        selection.begin(Qt.point(10, 100))
+        heldAtPress = selection.holdsView
+        hitRow = 2
+        selection.pointerMoved(Qt.point(10, 300))
+        idCount = selection.ids.length
+        originMode = rows[0].dragMode
+    }
+}
+)QML";
+    }
+
     void openSwitcher()
     {
         QTest::keyClick(m_window, Qt::Key_K, Qt::ControlModifier);
@@ -2402,6 +2478,35 @@ Item {
         if (touched.userType() == qMetaTypeId<QJSValue>())
             touched = touched.value<QJSValue>().toVariant();
         QVERIFY(touched.toList().isEmpty());
+    }
+
+    void manyDragMovesInOneFrameAreAppliedOnce()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(dragStubQml(), QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "dragManyMoves"));
+        QCOMPARE(root->property("applyCalls").toInt(), 40);
+        // The trailing frame touches the two ends only, and the unchanged id
+        // list is not assigned again.
+        QTRY_COMPARE(root->property("applyCalls").toInt(), 42);
+        QCOMPARE(root->property("idQueries").toInt(), 2);
+        QCOMPARE(root->property("idChanges").toInt(), 1);
+    }
+
+    void aDragFromAPictureSelectsWholeMessages()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(dragStubQml(), QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "dragFromPicture"));
+        QCOMPARE(root->property("heldAtPress").toBool(), true);
+        QCOMPARE(root->property("idCount").toInt(), 3);
+        QCOMPARE(root->property("originMode").toString(), QStringLiteral("tail"));
     }
 
     void aDragThatAutoScrollsKeepsItsStartMessage_data()
