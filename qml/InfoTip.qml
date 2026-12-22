@@ -21,6 +21,9 @@ IconButton {
     Accessible.description: tip.text
 
     onClicked: {
+        // Focus first, so that Escape reaches this button and not the screen.
+        if (!activeFocus)
+            forceActiveFocus(Qt.MouseFocusReason)
         if (dismissed) {
             dismissed = false
             pinned = true
@@ -28,9 +31,6 @@ IconButton {
             pinned = !pinned
             dismissed = !pinned
         }
-        // So that Escape reaches this button and not the screen behind it.
-        if (!activeFocus)
-            forceActiveFocus(Qt.MouseFocusReason)
     }
     onHoveredChanged: {
         dismissed = false
