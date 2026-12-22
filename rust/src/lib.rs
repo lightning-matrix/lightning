@@ -8762,6 +8762,40 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
     })
 }
 
+/// 0 when no place could be reserved.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_send_place_reserve(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    thread_root_id: *const c_char,
+) -> u64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        let Ok(room_id) = (unsafe { cstr_arg(room_id) }) else { return 0 };
+        let Ok(root) = (unsafe { cstr_arg(thread_root_id) }) else { return 0 };
+        bridge.timelines.reserve_send_place(&bridge.runtime, &room_id, &root)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_send_place_begin(ptr: *mut c_void, place: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Ok(bridge) = unsafe { bridge(ptr) } {
+            bridge.timelines.begin_send_place(place);
+        }
+    }));
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_send_place_end(ptr: *mut c_void, place: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Ok(bridge) = unsafe { bridge(ptr) } {
+            bridge.timelines.end_send_place(place);
+        }
+    }));
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_context_open(
     ptr: *mut c_void,

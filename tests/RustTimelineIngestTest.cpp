@@ -184,6 +184,7 @@ private Q_SLOTS:
     void syncAtTailDuplicateIsNoOp();
     void echoReplaceExemptFromTailGuard();
     void insertRelocatesMirroredRowToSdkIndex();
+    void waitingRowsAreDroppedWhateverTheMirrorLength();
 };
 
 namespace {
@@ -2671,6 +2672,38 @@ void RustTimelineIngestTest::insertRelocatesMirroredRowToSdkIndex()
     QCOMPARE(mirror.at(1).eventId, QStringLiteral("$peer"));
     QVERIFY(mirror.at(2).isLocalEcho);
     QCOMPARE(countEventId(mirror, QStringLiteral("$peer")), 1);
+}
+
+void RustTimelineIngestTest::waitingRowsAreDroppedWhateverTheMirrorLength()
+{
+    QList<TimelineEvent> mirror;
+    const auto push = [&](const QString &itemId, const QString &eventId) {
+        QJsonObject diff = diffJson(QStringLiteral("push_back"));
+        QJsonObject item = itemJson(itemId, eventId, QStringLiteral("body"));
+        if (eventId.isEmpty()) {
+            item.insert(QStringLiteral("is_local_echo"), true);
+            item.insert(QStringLiteral("send_state"), QStringLiteral("sending"));
+        }
+        diff.insert(QStringLiteral("item"), item);
+        return applyTimelineDiff(mirror, diff, kRoom);
+    };
+    push(QStringLiteral("0"), QStringLiteral("$one"));
+    push(QStringLiteral("waiting:7"), QString());
+    push(QStringLiteral("waiting:8"), QString());
+    QCOMPARE(mirror.size(), 3);
+    QCOMPARE(mirror.last().status, TimelineEvent::Sending);
+
+    const auto dropped =
+        applyTimelineDiff(mirror, diffJson(QStringLiteral("drop_waiting")), kRoom);
+    QCOMPARE(dropped.kind, DiffOutcome::Truncated);
+    QCOMPARE(dropped.length, 1);
+    QCOMPARE(mirror.size(), 1);
+    QCOMPARE(mirror.first().eventId, QStringLiteral("$one"));
+
+    const auto nothing =
+        applyTimelineDiff(mirror, diffJson(QStringLiteral("drop_waiting")), kRoom);
+    QCOMPARE(nothing.kind, DiffOutcome::Truncated);
+    QCOMPARE(nothing.length, 1);
 }
 
 QTEST_GUILESS_MAIN(RustTimelineIngestTest)

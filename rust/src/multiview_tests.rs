@@ -954,3 +954,183 @@ fn a_decrypted_thread_reply_missing_from_the_open_thread_enters_it() {
     });
     registry.shutdown(&runtime);
 }
+
+const ORDER_ROOM: &str = "!places:localhost";
+
+struct OrderFixture {
+    registry: Arc<TimelineRegistry>,
+    room: matrix_sdk::Room,
+    server: MatrixMockServer,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl OrderFixture {
+    fn new() -> Self {
+        use matrix_sdk::ruma::{event_id, mxc_uri};
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let (server, client, room) = runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            server.mock_room_state_encryption().plain().mount().await;
+            server.mock_authenticated_media_config().ok_default().mount().await;
+            server.mock_upload().ok(mxc_uri!("mxc://localhost/place")).mount().await;
+            server.mock_room_send().ok(event_id!("$first")).up_to_n_times(1).mount().await;
+            server.mock_room_send().ok(event_id!("$second")).mount().await;
+            let room = server
+                .sync_joined_room(&client, room_id!("!places:localhost"))
+                .await;
+            room.latest_encryption_state().await.expect("encryption state");
+            (server, client, room)
+        });
+        let registry = registry();
+        registry
+            .open_room_view(&runtime, client, ORDER_ROOM.to_owned())
+            .expect("the view opens");
+        runtime.block_on(async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while registry.timeline_for(ORDER_ROOM).is_none() {
+                assert!(Instant::now() < deadline, "the view must build");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+        Self { registry, room, server, runtime }
+    }
+
+    fn send_text(&self, body: &str) {
+        self.registry
+            .send_text(
+                &self.runtime,
+                ORDER_ROOM.to_owned(),
+                body.to_owned(),
+                Vec::new(),
+                SendBodySpec::default(),
+            )
+            .expect("the text is accepted");
+    }
+
+    fn next_diff(&self, wanted: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+        self.runtime.block_on(async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let raw = self.registry.events.lock().unwrap().pop_front();
+                if let Some(raw) = raw {
+                    let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                    if value["type"] == "timeline_diff" && wanted(&value) {
+                        return value;
+                    }
+                    continue;
+                }
+                assert!(Instant::now() < deadline, "the expected diff never came");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+    }
+
+    fn queued(&self) -> usize {
+        self.runtime
+            .block_on(self.room.send_queue().subscribe())
+            .expect("queue snapshot")
+            .0
+            .len()
+    }
+
+    fn sent_bodies(&self) -> Vec<String> {
+        self.runtime
+            .block_on(self.server.server().received_requests())
+            .expect("requests")
+            .iter()
+            .filter(|request| request.url.path().contains("/send/m.room.message/"))
+            .map(|request| {
+                let content: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+                content["body"].as_str().unwrap_or_default().to_owned()
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_text_waits_on_screen_behind_a_reserved_place_and_leaves_after_it() {
+    let fixture = OrderFixture::new();
+    let place = fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
+    fixture.send_text("second");
+
+    let is_waiting = |value: &serde_json::Value| {
+        value["item"]["item_id"].as_str().is_some_and(|id| id.starts_with("waiting:"))
+    };
+    let shown = fixture.next_diff(is_waiting);
+    assert_eq!(shown["op"], "push_back");
+    assert_eq!(shown["item"]["body"], "second");
+    assert_eq!(shown["item"]["send_state"], "sending");
+    assert_eq!(shown["item"]["is_own"], true);
+    assert_eq!(fixture.queued(), 0, "the text took the reserved place");
+
+    fixture.registry.begin_send_place(place);
+    fixture
+        .registry
+        .send_attachment(
+            &fixture.runtime,
+            ORDER_ROOM.to_owned(),
+            AttachmentSource::Data {
+                bytes: b"prepared late".to_vec(),
+                filename: "picture.txt".to_owned(),
+            },
+            "text/plain".to_owned(),
+            None,
+            None,
+            None,
+            None,
+            9,
+        )
+        .expect("the attachment is accepted");
+    fixture.registry.end_send_place(place);
+
+    fixture.next_diff(|value| value["op"] == "drop_waiting");
+    fixture.next_diff(|value| value["item"]["body"] == "second" && !is_waiting(value));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while fixture.sent_bodies().len() < 2 {
+        assert!(Instant::now() < deadline, "both messages must be sent");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(fixture.sent_bodies(), ["picture.txt", "second"]);
+    fixture.registry.shutdown(&fixture.runtime);
+}
+
+#[test]
+fn shutting_down_hands_waiting_texts_to_the_stored_queue() {
+    let fixture = OrderFixture::new();
+    fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
+    fixture.send_text("typed before quitting");
+    assert_eq!(fixture.queued(), 0);
+    fixture.registry.shutdown(&fixture.runtime);
+    assert!(
+        fixture.queued() == 1 || fixture.sent_bodies() == ["typed before quitting"],
+        "the waiting text was lost with its lane"
+    );
+}
+
+#[test]
+fn a_cancelled_waiting_text_is_never_queued() {
+    let fixture = OrderFixture::new();
+    let place = fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
+    fixture.send_text("never mind");
+    fixture.send_text("kept");
+    let shown = fixture.next_diff(|value| value["item"]["body"] == "never mind");
+    let transaction = shown["item"]["transaction_id"].as_str().unwrap().to_owned();
+    fixture
+        .registry
+        .cancel_send(&fixture.runtime, ORDER_ROOM.to_owned(), transaction)
+        .expect("a waiting row can be cancelled");
+    fixture.registry.end_send_place(place);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while fixture.sent_bodies().is_empty() {
+        assert!(Instant::now() < deadline, "the text behind it must be sent");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(fixture.sent_bodies(), ["kept"]);
+    fixture.registry.shutdown(&fixture.runtime);
+}
