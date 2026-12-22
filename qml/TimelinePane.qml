@@ -3705,6 +3705,8 @@ Rectangle {
                 property bool selectionDetached: false
 
                 property Item dragSelection: messageDragSelection
+                // Where each reader's receipt was last drawn, so it can glide on.
+                readonly property var receiptPositions: ({})
                 interactive: !messageDragSelection.holdsView
                 function dragRowAt(scenePoint) {
                     if (count <= 0)

@@ -209,6 +209,30 @@ Item {
         }
         return null
     }
+    function dragMediaAt(scenePoint) {
+        function walk(item) {
+            for (var i = 0; i < item.children.length; ++i) {
+                var child = item.children[i]
+                if (!child.visible)
+                    continue
+                var name = child.objectName
+                if (name === "imageMedia" || name === "stickerMedia"
+                        || name === "videoMedia" || name === "imageGrid"
+                        || name === "messageGallery") {
+                    if (child.contains(child.mapFromItem(null, scenePoint.x,
+                                                         scenePoint.y)))
+                        return true
+                } else if (walk(child)) {
+                    return true
+                }
+            }
+            return false
+        }
+        return walk(root)
+    }
+    // A picture has no text to highlight, so the row itself shows the drag.
+    readonly property bool dragMediaSelected: root.dragMode !== ""
+        && (root.mediaRowBody || root.imageGridLeader)
     function nearestDragText(scenePoint) {
         var items = dragTextItems()
         var nearest = null
@@ -2133,9 +2157,11 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        visible: root.rowSelected || root.inMessageRange
-        color: root.inMessageRange ? AppTheme.accent : AppTheme.messageHighlight
-        opacity: root.inMessageRange ? 0.16 : 0.55
+        objectName: "messageRowHighlight"
+        visible: root.rowSelected || root.inMessageRange || root.dragMediaSelected
+        color: root.inMessageRange || root.dragMediaSelected
+               ? AppTheme.accent : AppTheme.messageHighlight
+        opacity: root.inMessageRange || root.dragMediaSelected ? 0.16 : 0.55
         z: -1
     }
     Loader {
@@ -4533,7 +4559,9 @@ Item {
                    ? String(root.timelineModel.roomId) : ""
         var here = marker.mapToItem(null, 0, 0)
         var last = places[move.markerId]
+        // A destroyed row is still an object here; only its functions are gone.
         var moved = !!last && last.room === room && !!last.row
+                    && typeof last.row.eventIdForActions === "function"
                     && last.row !== root
         if (!AppTheme.reducedMotion && !root.scrollHoldsParts
                 && root.rowOnScreen) {
@@ -8661,7 +8689,11 @@ Item {
                     radius: AppTheme.radiusSm
                     visible: thumbImg.status !== Image.Ready
                             && !videoBox.showPlaceholder
+                    // A covered spoiler has no poster source, and a failed
+                    // decode never becomes Ready: neither may shimmer for ever.
                     active: root.rowOnScreen && !videoBox.showPlaceholder
+                            && !root.spoilerHidden
+                            && thumbImg.status !== Image.Error
                 }
             }
             Image {

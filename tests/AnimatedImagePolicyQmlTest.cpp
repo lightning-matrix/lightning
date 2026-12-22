@@ -1144,6 +1144,37 @@ QtObject {
         QCOMPARE(d.warnings, QStringList{});
     }
 
+    // A covered spoiler never loads its poster, so its placeholder must rest.
+    void aCoveredSpoilerVideoDoesNotShimmer()
+    {
+        FakeClient bridgeClient;
+        AppController controller(AppController::MockBackend);
+        controller.mediaBridge()->setClient(&bridgeClient);
+        controller.settings()->setVideoPrefetchEnabled(false);
+        const QString key = QStringLiteral("$spoilered-clip");
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("eventId"), key);
+        fixture.insert(QStringLiteral("isVideo"), true);
+        fixture.insert(QStringLiteral("body"), QStringLiteral("clip.mp4"));
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("video/mp4"));
+        fixture.insert(QStringLiteral("mediaWidth"), 320);
+        fixture.insert(QStringLiteral("mediaHeight"), 200);
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        fixture.insert(QStringLiteral("mediaThumbAvailable"), true);
+        fixture.insert(QStringLiteral("mediaKey"), key);
+        fixture.insert(QStringLiteral("mediaSpoiler"), true);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        d.root->setProperty("rowOnScreen", true);
+        QQuickItem *skeleton = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (skeleton = childNamed(d.root, "videoPosterSkeleton")), kTimeoutMs);
+        QCOMPARE(skeleton->property("active").toBool(), false);
+        QVERIFY(QMetaObject::invokeMethod(d.root, "revealSpoiler"));
+        QTRY_VERIFY_WITH_TIMEOUT(skeleton->property("active").toBool(),
+                                 kTimeoutMs);
+    }
+
     // The bridge's 32 MiB byte cache evicts pictures that are still drawn.
     // Neither a later re-cache of the same key nor a return to the retained
     // band may leave a loading placeholder where the picture was.
