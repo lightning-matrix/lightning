@@ -1779,8 +1779,18 @@ Item {
         !model.isImage ? ""
         : (model.mediaFilename || "").trim()
           || (imageBodyIsFileName ? model.body.trim() : "")
+    // The same for a file, for any extension.
+    readonly property bool fileBodyIsFileName:
+        model.isFile === true
+        && (model.mediaFilename || "").trim().length === 0
+        && (model.formattedBody || "").length === 0
+        && /^[^\n]{1,250}\.[A-Za-z0-9]{1,10}$/.test((model.body || "").trim())
+    readonly property string attachedFileName:
+        (model.mediaFilename || "").trim()
+        || (fileBodyIsFileName ? model.body.trim() : "")
     readonly property bool mediaCaptionBody: {
-        if (!mediaRowBody || model.isSticker === true || imageBodyIsFileName)
+        if (!mediaRowBody || model.isSticker === true || imageBodyIsFileName
+                || fileBodyIsFileName)
             return false
         var body = (model.body || "").trim()
         var name = (model.mediaFilename || "").trim()
@@ -9178,7 +9188,7 @@ Item {
                     spacing: 1
                     Label {
                         objectName: "fileCardTitle"
-                        text: model.mediaFilename || qsTr("File")
+                        text: root.attachedFileName || qsTr("File")
                         textFormat: Text.PlainText
                         color: AppTheme.text
                         font.pixelSize: AppTheme.textMeta
@@ -9254,7 +9264,7 @@ Item {
                     iconSize: 18
                     implicitWidth: 30; implicitHeight: 30
                     Accessible.name: qsTr("Download %1")
-                        .arg(model.mediaFilename || qsTr("file"))
+                        .arg(root.attachedFileName || qsTr("file"))
                     ToolTip.text: fileCard.savedCancelled
                                   ? qsTr("Download again")
                                   : fileCard.savedFlash && !fileCard.savedOk
@@ -9264,7 +9274,7 @@ Item {
                     onClicked: {
                         if (root.timelineView && root.timelineView.saveMedia)
                             root.timelineView.saveMedia(model.mediaKey || "",
-                                                         model.mediaFilename || "",
+                                                         root.attachedFileName,
                                                          model.mediaMimetype || "",
                                                          false, root.mediaMsgtype)
                     }

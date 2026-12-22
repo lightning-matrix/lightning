@@ -494,6 +494,14 @@ bool looksLikeImageFileName(const QString &text)
         QRegularExpression::CaseInsensitiveOption);
     return name.match(text).hasMatch();
 }
+
+// Same rule as fileBodyIsFileName in MessageDelegate.qml.
+bool looksLikeFileName(const QString &text)
+{
+    static const QRegularExpression name(
+        QStringLiteral("^[^\\n]{1,250}\\.[A-Za-z0-9]{1,10}$"));
+    return name.match(text).hasMatch();
+}
 }
 
 bool TimelineModel::imageGridEligible(const TimelineEvent &e) const
@@ -3713,8 +3721,9 @@ QVariantMap TimelineModel::layoutMetadataAt(int row) const
     const bool hasCaption = !e.redacted && isMediaRow
         && e.type != TimelineEvent::Sticker && !body.isEmpty()
         && (filename.isEmpty()
-            ? !(e.type == TimelineEvent::Image && e.formattedBody.isEmpty()
-                && looksLikeImageFileName(body))
+            ? !(e.formattedBody.isEmpty()
+                && ((e.type == TimelineEvent::Image && looksLikeImageFileName(body))
+                    || (e.type == TimelineEvent::File && looksLikeFileName(body))))
             : body.compare(filename, Qt::CaseInsensitive) != 0);
 
     QVariantMap metadata;

@@ -205,6 +205,7 @@ ColumnLayout {
                     }
                     InfoTip {
                         id: headingTip
+                        objectName: "recoveryCenterInfo"
                         x: headingLabel.width + AppTheme.spacing8
                         y: Math.max(0, (headingMetrics.height - height) / 2)
                         text: qsTr("What this session can check and use for "

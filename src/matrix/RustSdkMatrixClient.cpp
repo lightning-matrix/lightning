@@ -9177,6 +9177,14 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         handleOutboxUpdate(event, eventGeneration);
         return;
     }
+    if (type == QLatin1String("send_queue_stopped")) {
+        qCInfo(lcRust).noquote()
+            << (event.value(QStringLiteral("refused")).toBool()
+                    ? "send queue: item refused for good category="
+                    : "send queue: room paused after an error category=")
+            << event.value(QStringLiteral("category")).toString();
+        return;
+    }
 
     if (type == QLatin1String("timeline_reset")) {
         handleTimelineReset(guardRedactedTimelineReplay(event));
@@ -12395,6 +12403,15 @@ void RustSdkMatrixClient::requestActivitySeedPage(const QString &from, int limit
         token.constData()));
     if (!result.isEmpty())
         Q_EMIT activitySeedPageFailed(result.left(48));
+}
+
+QJsonObject RustSdkMatrixClient::sendQueueStats() const
+{
+    if (!m_loggedIn || !m_rustHandle)
+        return {};
+    return QJsonDocument::fromJson(
+               takeRustString(mx_rust_send_queue_stats(m_rustHandle)).toUtf8())
+        .object();
 }
 
 quint64 RustSdkMatrixClient::requestOutboxSnapshot()

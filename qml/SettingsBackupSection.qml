@@ -85,7 +85,7 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 CardTitle {
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Settings file")
                 }
                 InfoTip {
@@ -154,7 +154,7 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 CardTitle {
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Device profiles")
                 }
                 InfoTip {
@@ -260,7 +260,7 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 CardTitle {
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Sync across your devices")
                 }
                 InfoTip {

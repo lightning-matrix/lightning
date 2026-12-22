@@ -380,7 +380,7 @@ ColumnLayout {
             spacing: AppTheme.spacing8
             Label {
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 text: qsTr("Microphone test")
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
@@ -668,7 +668,7 @@ ColumnLayout {
             spacing: AppTheme.spacing8
             Label {
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 text: qsTr("Camera preview")
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
@@ -756,7 +756,7 @@ ColumnLayout {
         SettingsCheckBox {
             objectName: "callPictureInPictureCheck"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             palette.windowText: AppTheme.stormText
             text: qsTr("Float the call when Lightning is minimised")
             checked: app.settings.callPictureInPicture

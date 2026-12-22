@@ -8020,7 +8020,7 @@ Orientação EXIF: %4</translation>
     <message numerus="yes">
         <location line="+5"/>
         <source>%n reply(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n resposta</numerusform>
             <numerusform>%n respostas</numerusform>
         </translation>
