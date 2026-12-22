@@ -1,10 +1,12 @@
 
-use std::time::Duration;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
-use matrix_sdk::Client;
+use matrix_sdk::{
+    ruma::{OwnedRoomId, RoomId},
+    Client,
+};
 use tokio::sync::broadcast::error::RecvError;
-
-const MAX_AUTO_ATTEMPTS: u32 = 8;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecoveryPolicy {
@@ -26,6 +28,11 @@ impl RecoveryPolicy {
         let factor = 1u32 << attempt.min(10);
         self.base.saturating_mul(factor).min(self.ceiling)
     }
+
+    /// Never earlier than the server asked for.
+    fn wait(&self, attempt: u32, retry_after: Option<Duration>) -> Duration {
+        self.delay(attempt).max(retry_after.unwrap_or_default())
+    }
 }
 
 fn redact(id: &str) -> String {
@@ -39,15 +46,89 @@ fn category(error: &matrix_sdk::Error) -> &'static str {
     crate::rooms::classify_send_error(error)
 }
 
+fn retry_after(error: &matrix_sdk::Error) -> Option<Duration> {
+    crate::bgsession::rate_limit_facts(
+        error.client_api_error_kind(),
+        error.as_client_api_error().map(|answer| answer.status_code.as_u16()),
+    )
+    .1
+    .map(Duration::from_millis)
+}
+
+struct Pause {
+    attempts: u32,
+    last_error: Instant,
+    retry: Option<tokio::task::JoinHandle<()>>,
+}
+
+/// Re-enables rooms the SDK paused after a temporary failure.
+struct Backoff {
+    client: Client,
+    policy: RecoveryPolicy,
+    rooms: HashMap<OwnedRoomId, Pause>,
+}
+
+impl Backoff {
+    fn schedule(&mut self, room_id: &RoomId, retry_after: Option<Duration>) -> (Duration, u32) {
+        let now = Instant::now();
+        let pause = self.rooms.entry(room_id.to_owned()).or_insert(Pause {
+            attempts: 0,
+            last_error: now,
+            retry: None,
+        });
+        if now.duration_since(pause.last_error) > self.policy.forget_after {
+            pause.attempts = 0;
+        }
+        pause.last_error = now;
+        let delay = self.policy.wait(pause.attempts, retry_after);
+        pause.attempts = pause.attempts.saturating_add(1);
+        if let Some(earlier) = pause.retry.take() {
+            earlier.abort();
+        }
+        let client = self.client.clone();
+        let room_id = room_id.to_owned();
+        pause.retry = Some(tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            // A client-wide pause is lifted by whoever set it.
+            if !client.send_queue().is_enabled() {
+                return;
+            }
+            if let Some(room) = client.get_room(&room_id) {
+                room.send_queue().set_enabled(true);
+            }
+        }));
+        (delay, pause.attempts)
+    }
+
+    /// Covers a pause whose error was never seen here.
+    async fn schedule_missed(&mut self) {
+        if !self.client.send_queue().is_enabled() {
+            return;
+        }
+        let Ok(rooms) = self.client.state_store().load_rooms_with_unsent_requests().await else {
+            return;
+        };
+        for room_id in rooms {
+            let waiting = self
+                .rooms
+                .get(&room_id)
+                .and_then(|pause| pause.retry.as_ref())
+                .is_some_and(|retry| !retry.is_finished());
+            let paused = self
+                .client
+                .get_room(&room_id)
+                .is_some_and(|room| !room.send_queue().is_enabled());
+            if paused && !waiting {
+                self.schedule(&room_id, None);
+            }
+        }
+    }
+}
+
 pub(crate) fn spawn(client: Client, policy: RecoveryPolicy) {
     let mut errors = client.send_queue().subscribe_errors();
     tokio::spawn(async move {
-        let mut state: std::collections::HashMap<
-            matrix_sdk::ruma::OwnedRoomId,
-            (u32, std::time::Instant),
-        > = std::collections::HashMap::new();
-        // A request wedged in an earlier run emits no error now.
-        discard_wedged_reactions(&client).await;
+        let mut backoff = Backoff { client: client.clone(), policy, rooms: HashMap::new() };
         loop {
             let error = match tokio::time::timeout(Duration::from_secs(60), errors.recv()).await {
                 Err(_) => {
@@ -55,104 +136,47 @@ pub(crate) fn spawn(client: Client, policy: RecoveryPolicy) {
                         return;
                     }
                     discard_wedged_reactions(&client).await;
+                    backoff.schedule_missed().await;
                     continue;
                 }
                 Ok(Ok(error)) => error,
-                Ok(Err(RecvError::Lagged(_))) => continue,
+                Ok(Err(RecvError::Lagged(_))) => {
+                    discard_wedged_reactions(&client).await;
+                    backoff.schedule_missed().await;
+                    continue;
+                }
                 Ok(Err(RecvError::Closed)) => return,
             };
             let room = redact(error.room_id.as_str());
             if !error.is_recoverable {
-                // 0.20 wedges this request and keeps the room queue behind it;
-                // re-enabling cannot advance later sends. Retry unwedges this
-                // item, Cancel removes it, and only then do queued sends move.
                 eprintln!(
-                    "lightning.send_queue: room={room} unrecoverable category={} \
-(request wedged); later sends wait for Retry/Cancel unless it is a reaction, which is discarded",
+                    "lightning.send_queue: room={room} unrecoverable category={}; \
+the request is skipped until Retry or Cancel, a refused reaction is discarded",
                     category(&error.error)
                 );
                 discard_wedged_reactions(&client).await;
                 continue;
             }
-            let now = std::time::Instant::now();
-            let entry = state.entry(error.room_id.clone()).or_insert((0, now));
-            if now.duration_since(entry.1) > policy.forget_after {
-                entry.0 = 0;
-            }
-            entry.1 = now;
-            let attempt = entry.0;
-            if attempt >= MAX_AUTO_ATTEMPTS {
-                eprintln!(
-                    "lightning.send_queue: room={room} recoverable category={} \
-giving up automatic re-enable after {attempt} attempts; Retry is offered",
-                    category(&error.error)
-                );
-                continue;
-            }
-            entry.0 += 1;
-            let delay = policy.delay(attempt);
+            let (delay, attempt) = backoff.schedule(&error.room_id, retry_after(&error.error));
             eprintln!(
                 "lightning.send_queue: room={room} recoverable category={} \
-queue disabled; re-enabling in {} ms (attempt {})",
+queue disabled; re-enabling in {} ms (attempt {attempt})",
                 category(&error.error),
                 delay.as_millis(),
-                attempt + 1
             );
-            let client = client.clone();
-            let room_id = error.room_id.clone();
-            tokio::spawn(async move {
-                tokio::time::sleep(delay).await;
-                if let Some(room) = client.get_room(&room_id) {
-                    room.send_queue().set_enabled(true);
-                }
-            });
         }
     });
 }
 
-/// A reaction the room refuses can never succeed, and while wedged it blocks
-/// every later request in its room; text and attachments are never dropped here.
 pub(crate) async fn discard_wedged_reactions(client: &Client) -> usize {
-    use matrix_sdk::send_queue::{LocalEchoContent, SendAbortOutcome};
-    let Ok(rooms) = client.state_store().load_rooms_with_unsent_requests().await else {
-        return 0;
-    };
-    let mut discarded = 0;
-    for room_id in rooms {
-        let Some(room) = client.get_room(&room_id) else { continue };
-        let Ok((echoes, _updates)) = room.send_queue().subscribe().await else { continue };
-        for echo in echoes {
-            let LocalEchoContent::Event { serialized_event, send_handle, send_error, .. } =
-                echo.content
-            else {
-                continue;
-            };
-            if !is_refused(send_error.as_ref()) {
-                continue;
-            }
-            let (_raw, event_type) = serialized_event.into_raw();
-            if event_type != "m.reaction" {
-                continue;
-            }
-            if matches!(send_handle.abort_if_unsent().await, Ok(SendAbortOutcome::RemovedQueued))
-            {
-                discarded += 1;
-                eprintln!(
-                    "lightning.send_queue: room={} discarded a refused reaction that \
-blocked the room's queue",
-                    redact(room_id.as_str())
-                );
-            }
-        }
+    let dropped = crate::wedgedsends::drop_refused_reactions(client).await;
+    for (room_id, refused) in &dropped {
+        eprintln!(
+            "lightning.send_queue: room={} discarded a refused reaction ({refused:?})",
+            redact(room_id.as_str())
+        );
     }
-    discarded
-}
-
-/// Only a server refusal is permanent: an expired token is retried after the
-/// refresh, and the E2EE wedges succeed once the user resolves them.
-fn is_refused(error: Option<&matrix_sdk::QueueWedgeError>) -> bool {
-    matches!(error, Some(matrix_sdk::QueueWedgeError::GenericApiError { msg })
-        if msg.contains("M_FORBIDDEN"))
+    dropped.len()
 }
 
 pub(crate) enum QueuedSend {
@@ -477,6 +501,56 @@ mod tests {
         assert_eq!(p.delay(0), Duration::from_secs(2));
         assert_eq!(p.delay(2), Duration::from_secs(8));
         assert_eq!(p.delay(20), Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_retry_waits_at_least_as_long_as_the_server_asked() {
+        let p = RecoveryPolicy::production();
+        assert_eq!(p.wait(0, Some(Duration::from_secs(90))), Duration::from_secs(90));
+        assert_eq!(p.wait(2, Some(Duration::from_secs(1))), Duration::from_secs(8));
+        assert_eq!(p.wait(0, None), Duration::from_secs(2));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_long_temporary_failure_still_recovers_by_itself() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = server.sync_joined_room(&client, room_id!("!long:localhost")).await;
+        spawn(
+            client.clone(),
+            RecoveryPolicy {
+                base: Duration::from_millis(10),
+                ceiling: Duration::from_millis(20),
+                forget_after: Duration::from_secs(60),
+            },
+        );
+        server.mock_room_state_encryption().plain().mount().await;
+        // Each attempt makes at most four requests, so this outlasts eight.
+        const FAILURES: u64 = 60;
+        server
+            .mock_room_send()
+            .respond_with_code_and_json(
+                429,
+                serde_json::json!({
+                    "errcode": "M_LIMIT_EXCEEDED", "error": "slow", "retry_after_ms": 1
+                }),
+            )
+            .up_to_n_times(FAILURES)
+            .mount()
+            .await;
+        server.mock_room_send().ok(event_id!("$sent")).mount().await;
+
+        let queue = room.send_queue();
+        let (_, mut updates) = queue.subscribe().await.unwrap();
+        queue.send(RoomMessageEventContent::text_plain("late").into()).await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            match tokio::time::timeout_at(deadline, updates.recv()).await {
+                Ok(Ok(RoomSendQueueUpdate::SentEvent { .. })) => return,
+                Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => {}
+                _ => panic!("the queue stayed disabled after repeated temporary failures"),
+            }
+        }
     }
 
     #[derive(Clone, Copy, PartialEq)]
@@ -970,10 +1044,8 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_message_queued_behind_a_wedged_one_waits_for_the_user() {
-        // 0.20 keeps the room's queue blocked by the wedged request, preserving
-        // order; only Retry/Cancel releases the messages behind it.
-        assert!(!delivered_without_user_action(Failure::Wedged, true).await);
+    async fn a_message_queued_behind_a_wedged_one_is_sent() {
+        assert!(delivered_without_user_action(Failure::Wedged, true).await);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1144,7 +1216,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn without_the_listener_a_wedged_message_parks_the_queue() {
-        assert!(!delivered_without_user_action(Failure::Wedged, false).await);
+    async fn a_wedged_message_does_not_need_the_listener_to_be_passed() {
+        assert!(delivered_without_user_action(Failure::Wedged, false).await);
     }
 }

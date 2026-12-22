@@ -131,6 +131,7 @@ mod storelocking;
 mod storecrypt;
 mod storemigrate;
 mod sendrecovery;
+mod wedgedsends;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
 mod secretenvelope;
@@ -16701,6 +16702,7 @@ pub unsafe extern "C" fn mx_rust_outbox_cancel(
 
 pub(crate) async fn resume_unsent_requests(client: &Client) {
     client.send_queue().respawn_tasks_for_rooms_with_unsent_requests().await;
+    wedgedsends::release_expired_token_sends(client).await;
 }
 
 enum HomeserverInput<'a> {

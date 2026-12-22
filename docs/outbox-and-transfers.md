@@ -52,7 +52,11 @@ output. A handle is obtained from the echo:
 `SendError { is_recoverable: true }`; the request stays in the store and the
 room's queue disables itself until re-enabled. A terminal failure (`4xx` and
 other permanent errors) persists a `QueueWedgeError` on the request, surfaced
-as `LocalEchoContent::Event { send_error: Some(..) }`; the queue skips it.
+as `LocalEchoContent::Event { send_error: Some(..) }`; the queue skips it
+(a local patch; upstream 0.20 holds the room behind it), except when the access
+token was rejected, which resumes in order after the refresh. A reaction the
+server refused has no row to act on, so `wedgedsends.rs` removes it: quietly
+for `M_DUPLICATE_ANNOTATION`, otherwise with a notice.
 `SendHandle::unwedge()` clears the wedge and wakes the queue, but the room
 queue must also be re-enabled or the wake is lost.
 

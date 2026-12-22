@@ -4447,6 +4447,11 @@ impl TimelineRegistry {
                 };
                 match timeline {
                     Some(timeline) => {
+                        if crate::wedgedsends::reaction_is_catching_up(&timeline, &event_id, &key)
+                            .await
+                        {
+                            return true;
+                        }
                         unwedge_send_queue(&timeline);
                         match timeline.toggle_reaction(&item_id, &key).await {
                             Ok(_) => true,
@@ -16178,8 +16183,6 @@ mod send_release_tests {
             assert_eq!(row["send_error"], "rejected");
             assert_eq!(row["transaction_id"], first.transaction_id().as_str());
             assert_eq!(row["is_local_echo"], true);
-            assert_eq!(queue.subscribe().await.unwrap().0.len(), 2);
-
             match action {
                 Release::Retry => registry.retry_send(
                     &runtime, room_id.to_string(), first.transaction_id().to_string(),
@@ -16190,8 +16193,8 @@ mod send_release_tests {
             }
             let expected = match action {
                 Release::Retry => vec![
-                    (first.transaction_id().to_string(), "$a".to_owned()),
                     (second.transaction_id().to_string(), "$b".to_owned()),
+                    (first.transaction_id().to_string(), "$a".to_owned()),
                 ],
                 Release::Cancel => vec![(second.transaction_id().to_string(), "$b".to_owned())],
             };
@@ -16207,20 +16210,24 @@ mod send_release_tests {
                     _ => panic!("the production action did not release the held send"),
                 }
             }
+            // The wedged first send does not hold back the second one.
             assert_eq!(delivered, expected);
-            assert!(queue.subscribe().await.unwrap().0.is_empty());
+            while !queue.subscribe().await.unwrap().0.is_empty() {
+                assert!(tokio::time::Instant::now() < deadline, "the first send is still queued");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
             server.server().verify().await;
         });
         registry.shutdown(&runtime);
     }
 
     #[test]
-    fn retry_releases_the_valid_send_held_behind_a_wedged_one() {
+    fn retry_resends_a_wedged_send_the_next_one_passed() {
         released_by_action(Release::Retry);
     }
 
     #[test]
-    fn cancel_releases_the_valid_send_held_behind_a_wedged_one() {
+    fn cancel_removes_a_wedged_send_the_next_one_passed() {
         released_by_action(Release::Cancel);
     }
 

@@ -339,6 +339,10 @@ impl Outbox {
             if !active {
                 continue;
             }
+            if state.rows.get(&key).is_some_and(|row| row.kind == REACTION_KIND) {
+                state.rows.remove(&key);
+                continue;
+            }
             if let Some(row) = state.rows.get_mut(&key) {
                 // The request left the queue without a terminal update. That
                 // is an unknown outcome, not "sent" and not a row to drop.
@@ -468,6 +472,13 @@ impl Outbox {
             }
             RoomSendQueueUpdate::CancelledLocalEvent { transaction_id } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
+                if state.rows.get(&key).is_some_and(|row| {
+                    row.kind == REACTION_KIND && row.state != State::Cancelling
+                }) {
+                    state.rows.remove(&key);
+                    state.forget_terminal(&key);
+                    changed = true;
+                }
                 match state.rows.get_mut(&key) {
                     // abort() also emits this when it queues a dependent redaction.
                     // Only the cancel action's outcome can settle our cancellation.
@@ -541,6 +552,18 @@ impl Outbox {
             state.revision = state.revision.saturating_add(1);
         }
         changed
+    }
+
+    fn rejects_reaction(&self, update: &SendQueueUpdate) -> bool {
+        let RoomSendQueueUpdate::SendError { transaction_id, error, is_recoverable: false } =
+            &update.update
+        else {
+            return false;
+        };
+        let key = (update.room_id.clone(), transaction_id.clone());
+        self.lock().rows.get(&key).is_some_and(|row| row.kind == REACTION_KIND)
+            && crate::wedgedsends::refused_reaction(&QueueWedgeError::from(&**error))
+                == Some(crate::wedgedsends::RefusedReaction::Rejected)
     }
 
     fn drain_buffered(
@@ -872,6 +895,9 @@ async fn read_rows(client: &Client) -> Option<ReadResult> {
     })
 }
 
+/// A reaction has nothing to show in the outbox once it left the queue.
+const REACTION_KIND: &str = "reaction";
+
 fn row_from_echo(room_id: &RoomId, echo: LocalEcho) -> Option<(RowKey, Row)> {
     let LocalEchoContent::Event {
         serialized_event,
@@ -896,6 +922,7 @@ fn row_from_echo(room_id: &RoomId, echo: LocalEcho) -> Option<(RowKey, Row)> {
 fn row_from_value(room_id: &RoomId, transaction_id: OwnedTransactionId, value: &Value) -> Row {
     let msgtype = value.get("msgtype").and_then(Value::as_str);
     let kind = match msgtype {
+        _ if value["m.relates_to"]["rel_type"] == "m.annotation" => REACTION_KIND,
         Some("m.text" | "m.emote" | "m.notice") => "text",
         Some("m.image" | "m.file" | "m.video" | "m.audio") => "attachment",
         _ => "other",
@@ -1193,8 +1220,25 @@ pub(crate) fn start(
             crate::enqueue(&events, outbox.event(action, op_id, lifecycle, outcome));
             true
         };
+        let notice = |room_id: &RoomId| {
+            crate::enqueue(
+                &events,
+                crate::wedgedsends::reaction_notice(room_id.as_str(), lifecycle),
+            );
+        };
+        // Left behind by an earlier run, which reported no error to this one.
+        let dropped = crate::wedgedsends::drop_refused_reactions(&client).await;
         let listeners =
             initial_projection(&outbox, &client, &mut updates, || async {}).await;
+        if !is_current() {
+            return;
+        }
+        if let Some((room_id, _)) = dropped
+            .iter()
+            .find(|(_, refused)| *refused == crate::wedgedsends::RefusedReaction::Rejected)
+        {
+            notice(room_id);
+        }
         if !is_current() || !publish("snapshot", 0, None) {
             return;
         }
@@ -1258,6 +1302,9 @@ pub(crate) fn start(
                 received = updates.recv() => {
                     match received {
                         Ok(update) => {
+                            if is_current() && outbox.rejects_reaction(&update) {
+                                notice(&update.room_id);
+                            }
                             if !outbox.apply_if_current(&update, lifecycle, &timelines) {
                                 continue;
                             }
@@ -1524,6 +1571,47 @@ mod tests {
         let snapshot = outbox.snapshot();
         assert_eq!(snapshot.rows.len(), 1);
         assert_eq!(snapshot.rows[0].state, State::Sent);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refused_reaction_leaves_the_outbox_without_an_unknown_row() {
+        use matrix_sdk::ruma::events::{reaction::ReactionEventContent, relation::Annotation};
+        let server = MatrixMockServer::new().await;
+        let rid = room_id!("!outbox-reaction:localhost");
+        let (client, room) = joined(&server, rid).await;
+        server
+            .mock_room_send()
+            .respond_with_code_and_json(
+                403,
+                serde_json::json!({ "errcode": "M_FORBIDDEN", "error": "no" }),
+            )
+            .mount()
+            .await;
+        let mut updates = client.send_queue().subscribe();
+        let outbox = Outbox::new();
+        let reaction = ReactionEventContent::new(Annotation::new(
+            event_id!("$target").to_owned(),
+            "+".to_owned(),
+        ));
+        room.send_queue().send(reaction.into()).await.unwrap();
+        loop {
+            let update = tokio::time::timeout(Duration::from_secs(15), updates.recv())
+                .await
+                .expect("the reaction was not refused")
+                .unwrap();
+            let rejected = outbox.rejects_reaction(&update);
+            outbox.apply(&update);
+            if matches!(update.update, RoomSendQueueUpdate::SendError { .. }) {
+                assert!(rejected, "the refusal would pass without a notice");
+                break;
+            }
+            assert!(!rejected);
+        }
+        assert_eq!(outbox.snapshot().rows[0].kind, "reaction");
+
+        assert_eq!(crate::wedgedsends::drop_refused_reactions(&client).await.len(), 1);
+        assert!(!outbox.drain_buffered(&mut updates));
+        assert!(outbox.snapshot().rows.is_empty(), "a dropped reaction left a row behind");
     }
 
     #[tokio::test(flavor = "multi_thread")]
