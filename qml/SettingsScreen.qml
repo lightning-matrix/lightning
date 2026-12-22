@@ -3283,19 +3283,29 @@ Item {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
 
-                        Label {
-                            text: qsTr("Appearance")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: qsTr("Appearance")
+                                color: AppTheme.settingsHeading
+                                font.pixelSize: AppTheme.textTitle
+                                font.weight: AppTheme.weightBold
+                            }
+                            InfoTip {
+                                objectName: "appearanceOverviewInfo"
+                                text: qsTr("Theme, colours and gradients, chat background, "
+                                           + "text and fonts — per account. How the window "
+                                           + "is arranged is under Layout; the timeline and "
+                                           + "the message box are under Chat.")
+                            }
                         }
                         Label {
                             Layout.fillWidth: true
                             Layout.topMargin: -AppTheme.spacing8
-                            text: qsTr("Theme, colours and gradients, chat background, "
-                                       + "text and fonts — per account. How the window "
-                                       + "is arranged is under Layout; the timeline and "
-                                       + "the message box are under Chat.")
+                            text: qsTr("Theme, colours, chat background and fonts — per "
+                                       + "account; see Layout and Chat for more.")
                             color: AppTheme.settingsText
                             font.pixelSize: AppTheme.settingsOptionSize
                             wrapMode: Text.WordWrap
@@ -3629,16 +3639,27 @@ Item {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
-                                    Label {
-                                        text: !app.customTheme.exists
-                                              ? qsTr("Build your own theme")
-                                              : app.customTheme.name.length > 0
-                                                ? app.customTheme.name
-                                                : qsTr("Your theme")
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
+                                    RowLayout {
+                                        spacing: AppTheme.spacing8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: implicitWidth
+                                            text: !app.customTheme.exists
+                                                  ? qsTr("Build your own theme")
+                                                  : app.customTheme.name.length > 0
+                                                    ? app.customTheme.name
+                                                    : qsTr("Your theme")
+                                            textFormat: Text.PlainText
+                                            color: AppTheme.stormText
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            font.weight: AppTheme.weightStrong
+                                        }
+                                        InfoTip {
+                                            objectName: "customThemeInfo"
+                                            text: qsTr("Pick a colour for any part of the window, "
+                                                       + "or a gradient for its large areas, and "
+                                                       + "watch a sample room repaint.")
+                                        }
                                     }
                                     Label {
                                         Layout.fillWidth: true
@@ -3646,7 +3667,7 @@ Item {
                                         lineHeight: AppTheme.lineHeightBody
                                         lineHeightMode: Text.ProportionalHeight
                                         text: !app.customTheme.exists
-                                              ? qsTr("Pick a colour for any part of the window, or a gradient for its large areas, and watch a sample room repaint.")
+                                              ? qsTr("Pick colours or gradients for any part of the window with a live preview.")
                                               : app.customTheme.themes.length > 1
                                                 ? qsTr("%n colour(s) changed. %1 themes saved.",
                                                        "custom theme summary",
@@ -4496,10 +4517,21 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Language")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: implicitWidth
+                                        text: qsTr("Language")
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                    }
+                                    InfoTip {
+                                        objectName: "languageInfo"
+                                        text: qsTr("The interface changes immediately. A few "
+                                                   + "strings already on screen update when you "
+                                                   + "next open their panel.")
+                                    }
                                 }
                                 AppComboBox {
                                     id: languageCombo
@@ -4542,7 +4574,7 @@ Item {
                                             return qsTr("Following your desktop: %1.")
                                                 .arg(app.localization.endonymOf(
                                                     app.localization.effectiveLanguage))
-                                        return qsTr("The interface changes immediately. A few strings already on screen update when you next open their panel.")
+                                        return qsTr("Changes take effect now; a few open panels update next time you open them.")
                                     }
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
@@ -5591,7 +5623,6 @@ Item {
                                         "Leave a Message deleted row where a message was removed")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
@@ -5620,7 +5651,6 @@ Item {
                                 }
                                 SettingsCheckBox {
                                     objectName: "showImageFileNamesCheck"
-                                    Layout.topMargin: AppTheme.spacing8
                                     palette.windowText: AppTheme.stormText
                                     text: qsTr("Show image file names")
                                     checked: app.settings.showImageFileNames
@@ -6014,7 +6044,6 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
@@ -6034,7 +6063,6 @@ Item {
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
                                     objectName: "showAccountCueCheck"
-                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Show which account you're sending from")
                                     checked: app.settings.showAccountCue
                                     onToggled: app.settings.showAccountCue = checked
@@ -6042,7 +6070,6 @@ Item {
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
                                     objectName: "spellCheckEnabledCheck"
-                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Check spelling as you type")
                                     checked: app.settings.spellCheckEnabled
                                     enabled: !app.spell || app.spell.available
@@ -6365,7 +6392,6 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
@@ -6757,9 +6783,9 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             objectName: shortcutCategoryCard.isDialogCategory
+                                                ? "shortcutDialogsHeading" : ""
                                             Layout.fillWidth: true
                                             Layout.maximumWidth: implicitWidth
-                                                ? "shortcutDialogsHeading" : ""
                                             text: shortcutCategoryCard.modelData.label
                                             textFormat: Text.PlainText
                                             color: AppTheme.stormTextSecondary
