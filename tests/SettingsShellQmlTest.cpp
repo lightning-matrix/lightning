@@ -14,7 +14,6 @@
 #include <QFontMetricsF>
 #include <QHash>
 #include <QRegularExpression>
-#include <QScopeGuard>
 #include <QSet>
 #include <QStringList>
 #include <QTranslator>
@@ -6751,6 +6750,44 @@ private slots:
         auto *classic = item("navLayoutClassicCard");
         QVERIFY(classic && classic->property("compact").toBool());
         QVERIFY2(classic->height() <= 80, qPrintable(QString::number(classic->height())));
+        openSection(QStringLiteral("appearance"));
+    }
+
+    void everySectionLaysOutWithoutLoopsWideAndNarrow()
+    {
+        static QStringList loops;
+        static QtMessageHandler previous = nullptr;
+        loops.clear();
+        previous = qInstallMessageHandler(
+            [](QtMsgType type, const QMessageLogContext &context,
+               const QString &message) {
+                if (message.contains(QLatin1String("polish() loop"))
+                    || message.contains(QLatin1String("Binding loop")))
+                    loops.append(message);
+                if (previous)
+                    previous(type, context, message);
+            });
+        const auto restore = qScopeGuard(
+            [] { qInstallMessageHandler(previous); });
+
+        const QSize original = m_window->size();
+        const char *sections[] = { "appearance", "privacy", "account",
+                                   "sessions", "layout", "chat",
+                                   "notifications", "sound", "shortcuts",
+                                   "labs", "about", "updates" };
+        for (const QSize size : { original, QSize(640, 700) }) {
+            m_window->resize(size);
+            for (const char *section : sections) {
+                openSection(QLatin1String(section));
+                QTest::qWait(150);
+                QVERIFY2(loops.isEmpty(),
+                         qPrintable(QStringLiteral("%1 at width %2: %3")
+                                        .arg(QLatin1String(section))
+                                        .arg(size.width())
+                                        .arg(loops.join(QLatin1Char('\n')))));
+            }
+        }
+        m_window->resize(original);
         openSection(QStringLiteral("appearance"));
     }
 
