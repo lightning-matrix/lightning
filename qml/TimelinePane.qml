@@ -5263,22 +5263,24 @@ Rectangle {
                     nearTopRequestDistance = Infinity
                     nearTopRowsThisApproach = 0
                     nearTopRequestsThisApproach = 0
-                    explicitTopStartRows = count
+                    explicitTopStartRows = rowsReached
                     explicitTopCeilingLogged = false
                 }
                 readonly property int explicitTopRowCeiling: 600
+                // count alone falls when the window drops rows mid-gesture.
+                readonly property int rowsReached: count + rowWindowSkip
                 property int explicitTopStartRows: 0
                 property bool wheelPinnedAtTop: false
                 property bool explicitTopCeilingLogged: false
                 function renewPinnedTopBudget() {
                     if (pane.pagination && pane.pagination.busy)
                         return
-                    if (count - explicitTopStartRows >= explicitTopRowCeiling) {
+                    if (rowsReached - explicitTopStartRows >= explicitTopRowCeiling) {
                         if (!explicitTopCeilingLogged) {
                             explicitTopCeilingLogged = true
                             console.info("scroll-top-ceiling rows=" + count
                                 + " addedThisGesture="
-                                + (count - explicitTopStartRows)
+                                + (rowsReached - explicitTopStartRows)
                                 + " ceiling=" + explicitTopRowCeiling
                                 + " srcRows="
                                 + (pane.timeline ? pane.timeline.count : -1))

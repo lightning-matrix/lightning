@@ -2872,6 +2872,17 @@ private Q_SLOTS:
                                     .arg(r.at(1).toDouble())));
             QVERIFY2(r.at(2).toDouble() < 0.5, "distance to the oldest row moved");
         }
+
+        QQmlExpression ceiling(qmlContext(timeline), timeline, QStringLiteral(
+            "(function() {"
+            " beginExplicitTopApproach();"
+            " explicitTopStartRows -= explicitTopRowCeiling;"
+            " nearTopRowsThisApproach = 100000;"
+            " if (!trimRowWindowDuringMotion()) return -1;"
+            " renewPinnedTopBudget();"
+            " return nearTopRowsThisApproach;"
+            "})()"));
+        QCOMPARE(ceiling.evaluate().toInt(), 100000);
     }
 
     void rowWindowTrimStartsWhileAPageIsInFlight()
