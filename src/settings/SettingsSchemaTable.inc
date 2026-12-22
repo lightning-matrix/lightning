@@ -69,6 +69,7 @@
     { QStringLiteral("animateGifPreviews"), Kind::Bool, 0, 0, 3, QStringLiteral("Media"), 0, {  }, QVariant(true) },
     { QStringLiteral("showLinkMediaInline"), Kind::Bool, 0, 0, 3, QStringLiteral("Media"), 0, {  }, QVariant(true) },
     { QStringLiteral("collapseEmbeds"), Kind::Bool, 0, 0, 3, QStringLiteral("Media"), 0, {  }, QVariant(false) },
+    { QStringLiteral("showImageFileNames"), Kind::Bool, 0, 0, 3, QStringLiteral("Media"), 0, {  }, QVariant(false) },
     { QStringLiteral("gifAutoplay"), Kind::Int, 0, 2, 3, QStringLiteral("Media"), 0, {  }, QVariant(int(0)) },
     { QStringLiteral("gifSafeSearch"), Kind::Int, 0, 3, 3, QStringLiteral("Media"), 0, {  }, QVariant(int(2)) },
     { QStringLiteral("storeRecentGifs"), Kind::Bool, 0, 0, 1, QStringLiteral("Media"), 0, {  }, QVariant(true) },

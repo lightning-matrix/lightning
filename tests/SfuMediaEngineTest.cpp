@@ -3974,6 +3974,42 @@ true,-1, fds[0]);
         QCOMPARE(receiver.receiveVolumeForTest(arrivedStream), -1.0);
     }
 
+    void aShareLevelChosenEarlyLandsAndSurvivesTheParticipantLevel()
+    {
+        if (!gst_init_check(nullptr, nullptr, nullptr)
+            || !SfuMediaEngine::firstMissingElement(
+                    {QByteArrayLiteral("rtpopusdepay"),
+                     QByteArrayLiteral("opusdec")}).isEmpty())
+            QSKIP("Opus receive elements not available");
+        SfuMediaEngine engine;
+        engine.setTestSourceMode(true);
+        const QString stream = QStringLiteral("PA_her");
+        const QString mic = QStringLiteral("TR_mic");
+        const QString share = QStringLiteral("TR_share_audio");
+        engine.setTrackVolume(stream, share, 10);
+        engine.m_subscriber.pipeline = gst_pipeline_new(nullptr);
+
+        QString why;
+        for (const QString &track : {mic, share}) {
+            GstElement *bin = nullptr;
+            QVERIFY2(engine.prepareReceiveChain(
+                         engine.m_subscriber.pipeline, stream, track,
+                         QStringLiteral("audio"), &bin, &why),
+                     qPrintable(why));
+        }
+        const QString micElement = stream + QLatin1Char('_') + mic;
+        const QString shareElement = stream + QLatin1Char('_') + share;
+        QTRY_VERIFY(qAbs(engine.receiveVolumeForTest(shareElement) - 0.1) < 1e-6);
+
+        engine.setParticipantVolume(stream, 90);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(micElement) - 0.9) < 1e-6);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(shareElement) - 0.1) < 1e-6);
+
+        engine.setTrackVolume(stream, share, 50);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(micElement) - 0.9) < 1e-6);
+        QVERIFY(qAbs(engine.receiveVolumeForTest(shareElement) - 0.5) < 1e-6);
+    }
+
     void encryptedVp8SurvivesOurPayloader()
     {
         lightning::rtp::registerVp8Payloader();

@@ -661,6 +661,36 @@ private slots:
         input->setProperty("text", QString());
     }
 
+    void theRichCaretReturnsToTheStartWhenTheComposerEmpties()
+    {
+        const QString originalRoom = m_controller->currentRoomId();
+        const auto restoreRoom = qScopeGuard([&] {
+            m_controller->setCurrentRoomId(originalRoom);
+        });
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *settings = m_controller->settings();
+        auto *composer = m_controller->composer();
+        ModeScope scope{ settings, settings->composerMode(), composer };
+        QQuickItem *rich = editorFor(QStringLiteral("rich"));
+        QVERIFY(rich);
+        QTRY_VERIFY(rich->hasActiveFocus());
+        QQuickItem *cursor = nullptr;
+        QTRY_VERIFY((cursor = findItem(rich, QStringLiteral("idleCaretCursor"))));
+        const auto caretX = [&] {
+            return rich->property("cursorRectangle").toRectF().x();
+        };
+        const qreal start = caretX();
+        for (const char c : QByteArray("hello"))
+            QTest::keyClick(m_window, c);
+        QTRY_VERIFY(composer->text().contains(QStringLiteral("hello")));
+        QTRY_VERIFY(cursor->x() > start + 5);
+
+        composer->clear();
+        QTRY_COMPARE(rich->property("length").toInt(), 0);
+        QCOMPARE(cursor->x(), caretX());
+        QCOMPARE(cursor->x(), start);
+    }
+
     void loadsWithoutQmlWarnings()
     {
         QCOMPARE(m_warnings, QStringList{});

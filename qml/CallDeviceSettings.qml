@@ -56,6 +56,7 @@ ColumnLayout {
     component DevicePicker: ColumnLayout {
         id: picker
         property string label: ""
+        property string info: ""
         property string kind: "microphone"
         property var entries: []
         property string activeId: ""
@@ -65,13 +66,20 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 4
 
-        Label {
-            // Remote or externally chosen text: never markup.
-            textFormat: Text.PlainText
-            text: picker.label
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightMedium
+        RowLayout {
+            spacing: AppTheme.spacing8
+            Label {
+                // Remote or externally chosen text: never markup.
+                textFormat: Text.PlainText
+                text: picker.label
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textBody
+                font.weight: AppTheme.weightMedium
+            }
+            InfoTip {
+                visible: picker.info.length > 0
+                text: picker.info
+            }
         }
 
         AppComboBox {
@@ -130,6 +138,11 @@ ColumnLayout {
     }
 
     DevicePicker {
+        info: !root.settingsOnly ? "" : qsTr("Devices belong to this computer, not to your account. "
+                   + "The microphone level belongs to your account. "
+                   + "A change applies to your next call; during a call you "
+                   + "can switch from the controls at the top of the "
+                   + "conversation.")
         label: qsTr("Microphone")
         kind: "microphone"
         missing: app.callDevices.microphonePinned && app.callDevices.preferredMicrophoneMissing
@@ -641,20 +654,20 @@ ColumnLayout {
             return "";
         }
 
-        Label {
-            text: qsTr("Camera preview")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightMedium
-        }
-        Label {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
-            text: qsTr("Check what others will see. Nothing is sent before "
-                       + "you join a call.")
+        RowLayout {
+            spacing: AppTheme.spacing8
+            Label {
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                text: qsTr("Camera preview")
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textBody
+                font.weight: AppTheme.weightMedium
+            }
+            InfoTip {
+                text: qsTr("Check what others will see. Nothing is sent before "
+                           + "you join a call.")
+            }
         }
 
         Rectangle {
@@ -727,41 +740,25 @@ ColumnLayout {
         }
     }
 
-    SettingsCheckBox {
-        objectName: "callPictureInPictureCheck"
+    RowLayout {
         visible: root.settingsOnly
-        palette.windowText: AppTheme.stormText
-        text: qsTr("Float the call when Lightning is minimised")
-        checked: app.settings.callPictureInPicture
-        onToggled: app.settings.callPictureInPicture = checked
-    }
-    Label {
-        visible: root.settingsOnly
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-        text: qsTr("A small always-on-top window with the call's video and "
-                   + "its controls. It appears only while Lightning is "
-                   + "minimised or in the tray, and goes away when the window "
-                   + "comes back. You can also pop it out at any time from "
-                   + "the call controls.")
-    }
-
-    Label {
-        visible: root.settingsOnly
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-        text: qsTr("Devices belong to this computer, not to your account. "
-                   + "The microphone level belongs to your account. "
-                   + "A change applies to your next call; during a call you "
-                   + "can switch from the controls at the top of the "
-                   + "conversation.")
+        spacing: AppTheme.spacing8
+        SettingsCheckBox {
+            objectName: "callPictureInPictureCheck"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            palette.windowText: AppTheme.stormText
+            text: qsTr("Float the call when Lightning is minimised")
+            checked: app.settings.callPictureInPicture
+            onToggled: app.settings.callPictureInPicture = checked
+        }
+        InfoTip {
+            visible: root.settingsOnly
+            text: qsTr("A small always-on-top window with the call's video and "
+                       + "its controls. It appears only while Lightning is "
+                       + "minimised or in the tray, and goes away when the window "
+                       + "comes back. You can also pop it out at any time from "
+                       + "the call controls.")
+        }
     }
 }

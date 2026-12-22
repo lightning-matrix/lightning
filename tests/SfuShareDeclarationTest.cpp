@@ -3,11 +3,13 @@
 #include "calls/ScreenCastPortal.h"
 #include "calls/SfuCallController.h"
 #include "calls/SfuMediaEngine.h"
+#include "app/SettingsManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "matrix/RtcSession.h"
 
 #include <QLoggingCategory>
 #include <QScopeGuard>
+#include <QTemporaryDir>
 #include <atomic>
 #include <utility>
 #include <QSignalSpy>
@@ -494,15 +496,66 @@ private:
         }
     }
 
+    QTemporaryDir m_configHome;
+
 private slots:
     void initTestCase()
     {
+        // No test may write the user's own settings.
+        QVERIFY(m_configHome.isValid());
+        qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+        QCoreApplication::setOrganizationName(
+            QStringLiteral("MatrixClientTests"));
+        QCoreApplication::setApplicationName(
+            QStringLiteral("sfu-share-declaration-test"));
         qputenv("LIGHTNING_SHARE_GPU", "0");
         QString whyNot;
         if (!SfuMediaEngine::runtimeAvailable(&whyNot))
             QSKIP(qPrintable(whyNot));
     }
     void cleanup() { useHardware(false); }
+
+    void storedLevelsSurviveTheEngineStartingOnJoin()
+    {
+        const QString user = QStringLiteral("@her:x");
+        const QString identity = user + QStringLiteral(":HERDEV");
+
+        SettingsManager settings;
+        settings.saveSession(QStringLiteral("https://example.org"),
+                             QStringLiteral("@me:x"), QStringLiteral("DEV"),
+                             QStringLiteral("token-fixture"));
+        settings.setCallParticipantVolume(user, 90);
+        settings.setCallShareVolume(user, 10);
+
+        KeyedCall f;
+        f.engine.setTestSourceMode(true);
+        f.call.setSettings(&settings);
+        f.members({{user, QStringLiteral("HERDEV")}});
+
+        const auto track = [](const char *source, const char *sid) {
+            return QVariant(QVariantMap{
+                {QStringLiteral("source"), QLatin1String(source)},
+                {QStringLiteral("sid"), QLatin1String(sid)},
+                {QStringLiteral("muted"), false}});
+        };
+        QVariantMap row = sfuRow(identity, QStringLiteral("PA_her"));
+        row.insert(QStringLiteral("tracks"),
+                   QVariantList{track("microphone", "TR_mic"),
+                                track("screen_share", "TR_share"),
+                                track("screen_share_audio", "TR_share_audio")});
+        Q_EMIT f.client.sfuJoined(QStringLiteral("@me:x:DEV"), {row}, {},
+                                  QByteArray());
+
+        QCOMPARE(f.engine.chosenVolumeForTest(QStringLiteral("PA_her"),
+                                              QStringLiteral("TR_share_audio")),
+                 10);
+        QCOMPARE(f.engine.chosenVolumeForTest(QStringLiteral("PA_her"),
+                                              QStringLiteral("TR_mic")),
+                 90);
+        settings.setCallParticipantVolume(user, 100);
+        settings.setCallShareVolume(user, 100);
+        f.engine.stop();
+    }
 
     void aStableKeyReachesItsProtocolScopedEngineRing()
     {

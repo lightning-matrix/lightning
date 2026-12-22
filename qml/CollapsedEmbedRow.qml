@@ -8,6 +8,7 @@ Item {
 
     property string kindLabel: ""
     property string detailText: ""
+    property string spokenDetail: detailText
     property string iconName: "attach_file"
     property bool expanded: false
     property real maximumWidth: 0
@@ -20,6 +21,10 @@ Item {
     readonly property string summaryText:
         root.detailText.length > 0
             ? root.kindLabel + " · " + root.detailText
+            : root.kindLabel
+    readonly property string spokenSummary:
+        root.spokenDetail.length > 0
+            ? root.kindLabel + " · " + root.spokenDetail
             : root.kindLabel
 
     readonly property real naturalWidth:
@@ -101,8 +106,8 @@ Item {
     activeFocusOnTab: root.interactive
     Accessible.role: Accessible.Button
     Accessible.name: root.expanded
-        ? qsTr("Hide %1").arg(root.summaryText)
-        : qsTr("Show %1").arg(root.summaryText)
+        ? qsTr("Hide %1").arg(root.spokenSummary)
+        : qsTr("Show %1").arg(root.spokenSummary)
     Accessible.description: root.expanded
         ? qsTr("This attachment is expanded. Activate to collapse it back to one line.")
         : qsTr("This attachment is collapsed to one line. Activate to show it.")

@@ -13,21 +13,20 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: AppTheme.spacing12
 
-    Label {
-        objectName: "localAiHeading"
-        text: qsTr("Local AI")
-        color: AppTheme.settingsHeading
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightBold
-    }
-    Label {
-        Layout.fillWidth: true
-        text: qsTr("Experimental. Runs only on this device, works offline once a model is installed, and sends nothing anywhere. Results are kept in memory until you close them or Lightning.")
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.settingsHintSize
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            objectName: "localAiHeading"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Local AI")
+            color: AppTheme.settingsHeading
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightBold
+        }
+        InfoTip {
+            text: qsTr("Experimental. Runs only on this device, works offline once a model is installed, and sends nothing anywhere. Results are kept in memory until you close them or Lightning.")
+        }
     }
     SettingsCheckBox {
         objectName: "localAiMasterSwitch"

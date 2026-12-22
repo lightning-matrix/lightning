@@ -15,43 +15,53 @@ ColumnLayout {
     readonly property bool listening: !!activity && activity.listening
     readonly property bool presenceWorks: !!app.presence && app.presence.active
 
-    SettingsCheckBox {
-        objectName: "musicActivityCheck"
-        palette.windowText: AppTheme.stormText
-        text: qsTr("Show what I'm listening to on Spotify")
-        checked: root.featureOn
-        onToggled: app.settings.musicActivityEnabled = checked
-        // Keyboard focus ring: the stock CheckBox draws none that is visible.
-        Rectangle {
-            objectName: "activityCheckFocusRing"
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: AppTheme.radiusSm
-            color: "transparent"
-            border.width: 2
-            border.color: AppTheme.storm ? AppTheme.bolt : AppTheme.focusRing
-            visible: parent.visualFocus
+    RowLayout {
+        spacing: AppTheme.spacing8
+        SettingsCheckBox {
+            objectName: "musicActivityCheck"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            palette.windowText: AppTheme.stormText
+            text: qsTr("Show what I'm listening to on Spotify")
+            checked: root.featureOn
+            onToggled: app.settings.musicActivityEnabled = checked
+            // Keyboard focus ring: the stock CheckBox draws none that is visible.
+            Rectangle {
+                objectName: "activityCheckFocusRing"
+                anchors.fill: parent
+                anchors.margins: -2
+                radius: AppTheme.radiusSm
+                color: "transparent"
+                border.width: 2
+                border.color: AppTheme.storm ? AppTheme.bolt : AppTheme.focusRing
+                visible: parent.visualFocus
+            }
+        }
+        InfoTip {
+            objectName: "musicActivityPriorityNote"
+            text: qsTr("An experiment. While Spotify is playing on this computer, "
+                       + "your status reads “Listening to <song> by <artist>” for "
+                       + "the people who can see your online status. Only the song "
+                       + "and the artist are sent. A new song shows, and a paused "
+                       + "one goes away, within about half a minute. Music played "
+                       + "on your phone or another device is not seen. The last "
+                       + "song can stay in your status until this account is next "
+                       + "used in Lightning if Lightning crashes, is closed by force, "
+                       + "is quit just after your status changed, or switches to "
+                       + "another account at a busy moment.")
+                + "\n\n" + qsTr("A game you are playing, or a status you set yourself, is "
+                           + "shown instead while there is one.")
         }
     }
     Label {
+        objectName: "musicActivityDisclosure"
         Layout.fillWidth: true
         Layout.leftMargin: AppTheme.spacing4
         wrapMode: Text.WordWrap
         textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormTextSecondary
         font.pixelSize: AppTheme.textMeta
-        text: qsTr("An experiment. While Spotify is playing on this computer, "
-                   + "your status reads “Listening to <song> by <artist>” for "
-                   + "the people who can see your online status. Only the song "
-                   + "and the artist are sent. A new song shows, and a paused "
-                   + "one goes away, within about half a minute. Music played "
-                   + "on your phone or another device is not seen. The last "
-                   + "song can stay in your status until this account is next "
-                   + "used in Lightning if Lightning crashes, is closed by force, "
-                   + "is quit just after your status changed, or switches to "
-                   + "another account at a busy moment.")
+        text: qsTr("Shares the song and artist with people who can see your online status.")
     }
     Label {
         objectName: "musicActivityPrivateSessionNote"
@@ -64,18 +74,6 @@ ColumnLayout {
         font.pixelSize: AppTheme.textMeta
         text: qsTr("Spotify's Private Session is not detected: songs are "
                    + "still shown. Turn this off to keep a song to yourself.")
-    }
-    Label {
-        objectName: "musicActivityPriorityNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        visible: root.featureOn
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-        text: qsTr("A game you are playing, or a status you set yourself, is "
-                   + "shown instead while there is one.")
     }
     Label {
         objectName: "musicActivitySharingNote"

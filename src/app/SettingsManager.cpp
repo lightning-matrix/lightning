@@ -143,6 +143,7 @@ constexpr auto kShowHiddenEvents    = "timeline/showHiddenEvents";
 constexpr auto kShowRedactions      = "timeline/showRedactions";
 constexpr auto kCollapseEmbeds      = "timeline/collapseEmbeds";
 constexpr auto kTimelineAvatars     = "timeline/avatars";
+constexpr auto kShowImageFileNames  = "ui/showImageFileNames";
 constexpr auto kBubbleScope         = "ui/bubbleScope";
 constexpr auto kTimelineReactions   = "timeline/reactions";
 constexpr auto kTimelineReadReceipts = "timeline/readReceipts";
@@ -1365,6 +1366,7 @@ void SettingsManager::setActiveAccountUserId(const QString &userId)
     Q_EMIT selectReplyJumpTargetChanged();
     Q_EMIT skipSingleReplyPickerChanged();
     Q_EMIT collapseEmbedsChanged();
+    Q_EMIT showImageFileNamesChanged();
     Q_EMIT bubbleScopeChanged();
     Q_EMIT timelineAvatarsChanged();
     Q_EMIT timelineReactionsChanged();
@@ -5859,6 +5861,19 @@ void SettingsManager::setCollapseEmbeds(bool v)
         return;
     setAppearanceValue(kCollapseEmbeds, v);
     Q_EMIT collapseEmbedsChanged();
+}
+
+bool SettingsManager::showImageFileNames() const
+{
+    return appearanceValue(kShowImageFileNames, false).toBool();
+}
+
+void SettingsManager::setShowImageFileNames(bool v)
+{
+    if (showImageFileNames() == v)
+        return;
+    setAppearanceValue(kShowImageFileNames, v);
+    Q_EMIT showImageFileNamesChanged();
 }
 
 namespace {

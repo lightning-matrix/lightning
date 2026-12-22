@@ -665,6 +665,43 @@ ApplicationWindow {
                  "the fixture must be long enough to need wrapping");
     }
 
+    void aReactionTooltipHeadsWithTheEmojiAndItsName()
+    {
+        AppController controller(AppController::MockBackend);
+        auto reaction = [](const QString &key) {
+            QVariantMap r;
+            r.insert(QStringLiteral("key"), key);
+            r.insert(QStringLiteral("count"), 1);
+            r.insert(QStringLiteral("byMe"), false);
+            r.insert(QStringLiteral("reactorNames"),
+                     QVariantList{ QStringLiteral("Ada") });
+            r.insert(QStringLiteral("reactorTotal"), 1);
+            return QVariant(r);
+        };
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("reactions"),
+                 QVariantList{ reaction(QStringLiteral("\U0001F44D")),
+                               reaction(QString(500, QLatin1Char('w'))) });
+        Delegate d;
+        QVERIFY(buildDelegate(controller, f, d));
+        QList<QQuickItem *> chips;
+        collect(d.root, QStringLiteral("reactionChip"), chips);
+        QCOMPARE(chips.size(), 2);
+        const QStringList names{ QStringLiteral("thumbs up"),
+                                 QString(32, QLatin1Char('w')) + QChar(0x2026) };
+        for (int i = 0; i < 2; ++i) {
+            QObject *tip = chips.at(i)->findChild<QObject *>(
+                QStringLiteral("reactionTooltip"));
+            QVERIFY(tip);
+            QVERIFY(!tip->findChild<QObject *>(QStringLiteral("reactionTipName")));
+            tip->setProperty("visible", true);
+            QTRY_VERIFY(tip->findChild<QObject *>(QStringLiteral("reactionTipName")));
+            QCOMPARE(tip->findChild<QObject *>(QStringLiteral("reactionTipName"))
+                         ->property("text").toString(), names.at(i));
+            tip->setProperty("visible", false);
+        }
+    }
+
     void aTallEmojiFontDoesNotPushTheReactionDown()
     {
         AppController controller(AppController::MockBackend);

@@ -300,6 +300,8 @@ class SettingsManager : public QObject
                    WRITE setShowRedactions NOTIFY showRedactionsChanged)
     Q_PROPERTY(bool collapseEmbeds READ collapseEmbeds WRITE setCollapseEmbeds
                    NOTIFY collapseEmbedsChanged)
+    Q_PROPERTY(bool showImageFileNames READ showImageFileNames
+                   WRITE setShowImageFileNames NOTIFY showImageFileNamesChanged)
     Q_PROPERTY(int bubbleScope READ bubbleScope WRITE setBubbleScope
                    NOTIFY bubbleScopeChanged)
     Q_PROPERTY(int timelineAvatars READ timelineAvatars
@@ -893,6 +895,8 @@ public:
     void setShowRedactions(bool v);
     bool collapseEmbeds() const;
     void setCollapseEmbeds(bool v);
+    bool showImageFileNames() const;
+    void setShowImageFileNames(bool v);
     static constexpr int kTimelineShow = 0;
     static constexpr int kTimelineOnHover = 1;
     static constexpr int kTimelineHide = 2;
@@ -1391,6 +1395,7 @@ Q_SIGNALS:
     void showHiddenEventsChanged();
     void showRedactionsChanged();
     void collapseEmbedsChanged();
+    void showImageFileNamesChanged();
     void bubbleScopeChanged();
     void timelineAvatarsChanged();
     void timelineReactionsChanged();

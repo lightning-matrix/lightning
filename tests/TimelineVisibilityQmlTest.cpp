@@ -135,6 +135,7 @@ class TimelineVisibilityQmlTest : public QObject
         component.setData(R"QML(
 import QtQuick
 QtObject {
+    property var receiptPositions: ({})
     property bool roomEncrypted: false
     property bool isDirectRoom: false
     property real contentY: 0
@@ -780,6 +781,132 @@ private Q_SLOTS:
                                 .arg(smallSize).arg(bigSize)));
         QVERIFY2(small.root->implicitHeight() < bigHeight,
                  qPrintable(QStringLiteral("off: %1\non: %2").arg(diag(small), bigDiag)));
+    }
+
+    static QVariantMap imageRow(const QString &body, const QString &filename)
+    {
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("isImage"), true);
+        f.insert(QStringLiteral("body"), body);
+        f.insert(QStringLiteral("mediaFilename"), filename);
+        f.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/png"));
+        f.insert(QStringLiteral("formattedBody"), QString{});
+        f.insert(QStringLiteral("mediaKey"), QString{});
+        f.insert(QStringLiteral("mediaThumbAvailable"), false);
+        return f;
+    }
+
+    void imageFileNamesAreHiddenButCaptionsStay()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        QCOMPARE(app.settings()->property("showImageFileNames").toBool(), false);
+
+        const QString name = QStringLiteral("image.png");
+        for (const QString &filename : { QString{}, name }) {
+            Delegate d;
+            QVERIFY(build(app, imageRow(name, filename), d));
+            auto *body = find(d, "messageBodyLoader");
+            QVERIFY(body);
+            QVERIFY2(!body->property("active").toBool(), qPrintable(filename));
+            QVERIFY(!find(d, "imageFileName"));
+            auto *image = find(d, "imageMedia");
+            QVERIFY(image);
+            QQmlProperty accessibleName(image, QStringLiteral("Accessible.name"),
+                                        qmlContext(image));
+            QCOMPARE(accessibleName.read().toString(), name);
+        }
+        const std::pair<QString, QString> captions[] = {
+            { QStringLiteral("a cat"), name },
+            { QStringLiteral("sent without a filename field"), QString{} },
+        };
+        for (const auto &[body, filename] : captions) {
+            Delegate d;
+            QVERIFY(build(app, imageRow(body, filename), d));
+            auto *loader = find(d, "messageBodyLoader");
+            QVERIFY(loader);
+            QVERIFY2(loader->property("active").toBool(), qPrintable(body));
+        }
+
+        set(app, "showImageFileNames", true);
+        Delegate shown;
+        QVERIFY(build(app, imageRow(name, QString{}), shown));
+        auto *label = find(shown, "imageFileName");
+        QVERIFY(label);
+        QCOMPARE(label->property("text").toString(), name);
+        QVERIFY(SettingsManager().property("showImageFileNames").toBool());
+    }
+
+    void aReplyQuoteNamesAnImageByItsKind()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("replyToEventId"), QStringLiteral("$target"));
+        f.insert(QStringLiteral("replyToSender"), QStringLiteral("Ada"));
+        f.insert(QStringLiteral("replyToKind"), QStringLiteral("image"));
+        f.insert(QStringLiteral("replyToPreview"), QStringLiteral("pasted-image.png"));
+        Delegate d;
+        QVERIFY(build(app, f, d));
+        auto *quote = find(d, "replyQuoteBody");
+        QVERIFY(quote);
+        QCOMPARE(quote->property("text").toString(), QStringLiteral("Image"));
+    }
+
+    static QQuickItem *visualChild(QQuickItem *from, QLatin1String name)
+    {
+        if (from->objectName() == name)
+            return from;
+        for (QQuickItem *child : from->childItems()) {
+            if (QQuickItem *found = visualChild(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+
+    // Two rows share one view: the second takes over the first one's reader.
+    qreal glideOfAMovedReceipt(AppController &app, bool reduced)
+    {
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("readReceipts"), receipts(1));
+        f.insert(QStringLiteral("readReceiptsTotal"), 1);
+        Delegate older;
+        if (!build(app, f, older))
+            return 1;
+        QObject *theme = older.engine->singletonInstance<QObject *>("MatrixClient",
+                                                                    "AppTheme");
+        theme->setProperty("reducedMotion", reduced);
+        QSignalSpy created(older.engine.get(), &QQmlApplicationEngine::objectCreated);
+        older.engine->loadFromModule(QStringLiteral("MatrixClient"),
+                                     QStringLiteral("MessageDelegate"));
+        if (created.isEmpty() && !created.wait(kSignalTimeoutMs))
+            return 1;
+        auto *second = qobject_cast<QQuickItem *>(created.at(0).at(0).value<QObject *>());
+        second->setY(300);
+        second->setWidth(kRowWidth);
+        second->setProperty("timelineView", QVariant::fromValue(older.view));
+        second->setParentItem(older.window->contentItem());
+        QObject *chip = visualChild(second, QLatin1String("readReceiptChip"));
+        if (!chip || !chip->property("glideY").isValid())
+            return 1;
+        qreal lowest = 0;
+        for (int i = 0; i < 20; ++i) {
+            QTest::qWait(10);
+            lowest = qMin(lowest, chip->property("glideY").toReal());
+        }
+        QTest::qWait(400);
+        const qreal rest = chip->property("glideY").toReal();
+        theme->setProperty("reducedMotion", false);
+        return qFuzzyIsNull(rest) ? lowest : 1;
+    }
+
+    void aMovedReadReceiptGlidesDown()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        const qreal moved = glideOfAMovedReceipt(app, false);
+        QVERIFY2(moved < 0, qPrintable(QString::number(moved)));
+        QCOMPARE(glideOfAMovedReceipt(app, true), 0.0);
     }
 
     void anIgnoredCallRowIsHidden()

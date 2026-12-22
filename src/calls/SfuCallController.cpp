@@ -3345,6 +3345,9 @@ void SfuCallController::onSfuJoined(const QString &identity,
         m_engine->setServerInjectedTrailer(sifTrailer);
         m_engine->setIceServers(iceServers);
         applyAudioState();
+        // start() forgets the levels rebuildModels() handed over above.
+        applyStoredVolumes();
+        applyStoredShareVolumes();
         if (m_handoffFence == HandoffFence::Target) {
             // Receive only: a pending ready release applies below, once.
         } else if (handoffPauseActive()) {
@@ -9366,6 +9369,20 @@ bool SfuCallController::applyEngineParticipantVolume(const QString &identity,
     if (streamId.isEmpty())
         return false;
     m_engineParticipantVolume.insert(identity, percent);
+    // Share sound keeps its own level: give its track one first, so the
+    // participant's level does not reach it.
+    const QString shareId =
+        trackKeyForSource(identity, QStringLiteral("screen_share"));
+    int shareLevel = 100;
+    const auto live = m_shareVolumes.constFind(shareId);
+    if (live != m_shareVolumes.constEnd()) {
+        shareLevel = live.value();
+    } else if (m_settings) {
+        const QString userId = userIdForIdentity(identity);
+        if (!userId.isEmpty())
+            shareLevel = m_settings->callShareVolume(userId);
+    }
+    applyEngineShareVolume(shareId, identity, shareLevel);
 #ifdef HAVE_LIGHTNING_WEBRTC
     for (auto it = m_subscriberEngines.cbegin();
          it != m_subscriberEngines.cend(); ++it) {

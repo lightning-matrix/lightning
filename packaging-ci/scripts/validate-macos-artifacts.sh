@@ -165,7 +165,7 @@ for plugin in app applemedia audioconvert audiomixer audioresample audiotestsrc 
               autodetect compositor coreelements dtls level nice opus osxaudio \
               rtp rtpmanager sctp srtp videoconvertscale videorate videotestsrc \
               volume vpx webrtc webrtcdsp \
-              aiff audioparsers faad flac id3demux isomp4 mpg123 ogg playback \
+              aiff audioparsers flac id3demux isomp4 mpg123 ogg playback \
               typefindfunctions vorbis wavenc wavparse; do
     check "GStreamer plugin bundled: $plugin" \
         test -f "$GST_PLUGIN_DIR/libgst${plugin}.dylib"
@@ -361,7 +361,7 @@ else
             autovideosrc avfvideosrc osxaudiosrc osxaudiosink \
             sctpenc sctpdec \
             decodebin wavparse wavenc mpg123audiodec flacdec \
-            oggdemux vorbisdec opusdec qtdemux faad aiffparse
+            oggdemux vorbisdec opusdec qtdemux atdec aiffparse
         do
             if ! run_bounded 60 "${gst_probe_env[@]}" "$probe" "$element" >/dev/null 2>&1; then
                 printf '  missing element in the bundled plugins: %s\n' "$element" >&2

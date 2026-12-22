@@ -1480,6 +1480,7 @@ set(APP_QML_FILES
     qml/SettingsPercentBox.qml
     qml/SettingsNeedsBadge.qml
     qml/SettingsHint.qml
+    qml/InfoTip.qml
     qml/SettingsChoiceRow.qml
     qml/SettingsCheckBox.qml
     qml/AccountWheelSwitch.qml
@@ -2471,6 +2472,16 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-job-manager COMMAND ai-job-manager-test)
         set_tests_properties(ai-job-manager PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-resource-integration-test
+            tests/AiResourceIntegrationTest.cpp)
+        target_include_directories(ai-resource-integration-test PRIVATE src)
+        target_link_libraries(ai-resource-integration-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-resource-integration
+            COMMAND ai-resource-integration-test)
+        set_tests_properties(ai-resource-integration PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-result-store-test tests/AiResultStoreTest.cpp)

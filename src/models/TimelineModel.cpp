@@ -484,6 +484,18 @@ bool TimelineModel::continuesSenderGroup(int row) const
     return gap >= 0 && gap < m_senderGroupWindowSeconds;
 }
 
+namespace {
+// MSC2530: with no separate filename the body is the file name. Same rule as
+// looksLikeImageFileName() in MessageDelegate.qml.
+bool looksLikeImageFileName(const QString &text)
+{
+    static const QRegularExpression name(
+        QStringLiteral("^[^\\n]{1,250}\\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg|tiff?|jxl)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    return name.match(text).hasMatch();
+}
+}
+
 bool TimelineModel::imageGridEligible(const TimelineEvent &e) const
 {
     if (e.type != TimelineEvent::Image || e.isVirtual() || e.redacted
@@ -504,8 +516,8 @@ bool TimelineModel::imageGridEligible(const TimelineEvent &e) const
     const QString body = e.body.trimmed();
     const QString name = e.mediaFilename.trimmed();
     return body.isEmpty()
-        || (!name.isEmpty()
-            && body.compare(name, Qt::CaseInsensitive) == 0);
+        || (name.isEmpty() ? looksLikeImageFileName(body)
+                           : body.compare(name, Qt::CaseInsensitive) == 0);
 }
 
 bool TimelineModel::imageGridJoins(const TimelineEvent &previous,
@@ -3701,7 +3713,9 @@ QVariantMap TimelineModel::layoutMetadataAt(int row) const
     const bool hasCaption = !e.redacted && isMediaRow
         && e.type != TimelineEvent::Sticker && !body.isEmpty()
         && (filename.isEmpty()
-            || body.compare(filename, Qt::CaseInsensitive) != 0);
+            ? !(e.type == TimelineEvent::Image && e.formattedBody.isEmpty()
+                && looksLikeImageFileName(body))
+            : body.compare(filename, Qt::CaseInsensitive) != 0);
 
     QVariantMap metadata;
     metadata.insert(QStringLiteral("rowKind"), rowKind);

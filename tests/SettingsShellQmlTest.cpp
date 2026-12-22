@@ -3694,12 +3694,35 @@ private slots:
                          .arg(qAbs(segInk - labelInk), 0, 'f', 1)));
     }
 
+    void anExplanationBehindAnInfoTipOpensFromTheKeyboardAndAClick()
+    {
+        openSection(QStringLiteral("notifications"));
+        auto *tip = item("notificationPreviewHelp");
+        QVERIFY(tip);
+        auto *bubble = tip->findChild<QObject *>(QStringLiteral("infoTipBubble"));
+        QVERIFY2(bubble, "the explanation is not behind an info button");
+        ensureVisible(tip);
+        QVERIFY(!bubble->property("visible").toBool());
+
+        tip->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(bubble->property("visible").toBool());
+        // Escape closes the explanation and leaves Settings open.
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!bubble->property("visible").toBool());
+        QCOMPARE(m_controller->currentScreen(), AppController::SettingsScreen);
+
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(bubble->property("visible").toBool());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(!bubble->property("visible").toBool());
+    }
+
     void theSearchIndexHelpParagraphLeadsLikeItsNeighbours()
     {
         m_controller->showSettingsSection(QStringLiteral("privacy"));
         QCoreApplication::processEvents();
         auto *odd = item("searchIndexHelpText");
-        auto *neighbour = item("collapseEmbedsHint");
+        auto *neighbour = item("autoPreviewHint");
         QVERIFY2(odd, "the message-search-index help text is not live");
         if (!neighbour)
             neighbour = item("nameColorHelpText");

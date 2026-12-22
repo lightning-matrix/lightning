@@ -209,6 +209,30 @@ Item {
         }
         return null
     }
+    function dragMediaAt(scenePoint) {
+        function walk(item) {
+            for (var i = 0; i < item.children.length; ++i) {
+                var child = item.children[i]
+                if (!child.visible)
+                    continue
+                var name = child.objectName
+                if (name === "imageMedia" || name === "stickerMedia"
+                        || name === "videoMedia" || name === "imageGrid"
+                        || name === "messageGallery") {
+                    if (child.contains(child.mapFromItem(null, scenePoint.x,
+                                                         scenePoint.y)))
+                        return true
+                } else if (walk(child)) {
+                    return true
+                }
+            }
+            return false
+        }
+        return walk(root)
+    }
+    // A picture has no text to highlight, so the row itself shows the drag.
+    readonly property bool dragMediaSelected: root.dragMode !== ""
+        && (root.mediaRowBody || root.imageGridLeader)
     function nearestDragText(scenePoint) {
         var items = dragTextItems()
         var nearest = null
@@ -900,10 +924,13 @@ Item {
         if (model.isFile === true) return qsTr("File")
         return qsTr("Attachment")
     }
-    function mediaEmbedDetail() {
+    function mediaEmbedDetail(spoken) {
         if (root.isGallery) return ""
         var parts = []
         var name = (model.mediaFilename || "").trim()
+        if ((model.isImage === true || model.isSticker === true)
+            && !root.showImageFileNames && spoken !== true)
+            name = ""
         if (name.length > 0 && model.mediaIsVoice !== true)
             parts.push(name)
         if (model.isVideo === true || model.isAudio === true) {
@@ -1646,8 +1673,27 @@ Item {
         || model.isFile === true
     readonly property real uploadProgress:
         model.uploadProgress === undefined ? -1 : model.uploadProgress
+    readonly property bool showImageFileNames:
+        app.settings.showImageFileNames === true
+    function looksLikeImageFileName(text) {
+        var t = (text || "").trim()
+        return t.length <= 255 && t.indexOf("\n") < 0
+            && /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg|tiff?|jxl)$/i.test(t)
+    }
+    // MSC2530: without a separate filename the body is the file name. Bridges
+    // also send captions that way, so only a body shaped like one counts.
+    readonly property bool imageBodyIsFileName:
+        model.isImage === true
+        && (model.mediaFilename || "").trim().length === 0
+        && (model.formattedBody || "").length === 0
+        && looksLikeImageFileName(model.body)
+    readonly property string imageFileName:
+        !model.isImage ? ""
+        : (model.mediaFilename || "").trim()
+          || (imageBodyIsFileName ? model.body.trim() : "")
     readonly property bool mediaCaptionBody: {
-        if (!mediaRowBody || model.isSticker === true) return false
+        if (!mediaRowBody || model.isSticker === true || imageBodyIsFileName)
+            return false
         var body = (model.body || "").trim()
         var name = (model.mediaFilename || "").trim()
         return body.length > 0
@@ -2111,9 +2157,11 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        visible: root.rowSelected || root.inMessageRange
-        color: root.inMessageRange ? AppTheme.accent : AppTheme.messageHighlight
-        opacity: root.inMessageRange ? 0.16 : 0.55
+        objectName: "messageRowHighlight"
+        visible: root.rowSelected || root.inMessageRange || root.dragMediaSelected
+        color: root.inMessageRange || root.dragMediaSelected
+               ? AppTheme.accent : AppTheme.messageHighlight
+        opacity: root.inMessageRange || root.dragMediaSelected ? 0.16 : 0.55
         z: -1
     }
     Loader {
@@ -2693,7 +2741,14 @@ Item {
                                 }
                                 Label {
                                     objectName: "replyQuoteBody"
-                                    text: model.replyToPreview
+                                    readonly property string shownPreview:
+                                        !root.showImageFileNames
+                                        && ["image", "gif", "sticker"].indexOf(
+                                               model.replyToKind || "") >= 0
+                                        && root.looksLikeImageFileName(
+                                               model.replyToPreview)
+                                        ? "" : (model.replyToPreview || "")
+                                    text: shownPreview
                                           || (model.replyToRedacted === true
                                               ? qsTr("Original message removed") : "")
                                           || root.replyKindLabel()
@@ -2727,6 +2782,7 @@ Item {
                             iconName: root.mediaEmbedIcon()
                             kindLabel: root.mediaEmbedKind()
                             detailText: root.mediaEmbedDetail()
+                            spokenDetail: root.mediaEmbedDetail(true)
                             onToggleRequested: root.toggleEmbedExpanded()
                         }
                     }
@@ -2764,6 +2820,34 @@ Item {
                                               ? audioComponent
                                             : model.isFile  ? fileComponent
                                             : null
+                        }
+                    }
+
+                    // Under the picture when asked for, and whenever the
+                    // picture cannot be drawn.
+                    Loader {
+                        id: imageFileNameLoader
+                        active: root.imageFileName.length > 0
+                                && !model.redacted && !root.mediaEmbedCollapsed
+                                && !root.imageGridLeader && !root.isGallery
+                                && !root.svgWithoutThumbnail
+                                && !root.mediaHidden && !root.spoilerHidden
+                                && (root.showImageFileNames
+                                    || (!!mediaLoader.item
+                                        && mediaLoader.item.cannotShow === true))
+                        visible: active
+                        Layout.alignment: Qt.AlignLeft
+                        Layout.maximumWidth: root.contentInnerCap
+                        sourceComponent: Label {
+                            objectName: "imageFileName"
+                            text: root.imageFileName
+                            textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
+                            maximumLineCount: 1
+                            font.pixelSize: AppTheme.textMeta
+                            color: root.drawsOnOwnBubble
+                                   ? root.ownBubbleSecondaryInk
+                                   : AppTheme.textMuted
                         }
                     }
 
@@ -4027,13 +4111,96 @@ Item {
                                 .arg(names.slice(0, -1).join(", "))
                                 .arg(names[names.length - 1])
                         }
+                        function boundedKey(value) {
+                            var chars = Array.from(String(value || "")
+                                                   .substring(0, 66))
+                            return chars.length > 32
+                                   ? chars.slice(0, 32).join("") + "…"
+                                   : chars.join("")
+                        }
                         PlainToolTip {
+                            id: reactionTip
                             objectName: "reactionTooltip"
                             text: reactionChip.reactorSummary
                             visible: reactionHover.hovered
                                      && reactionChip.reactorSummary.length > 0
                             delay: 300
                             width: Math.min(implicitWidth, AppTheme.scaled(320))
+                            contentItem: ColumnLayout {
+                                spacing: AppTheme.spacingXS
+                                Loader {
+                                    Layout.fillWidth: true
+                                    active: reactionTip.visible
+                                    visible: active
+                                    sourceComponent: reactionTipHeader
+                                }
+                                Text {
+                                    objectName: "plainToolTipText"
+                                    Layout.fillWidth: true
+                                    text: reactionTip.text
+                                    textFormat: Text.PlainText
+                                    font: reactionTip.font
+                                    wrapMode: Text.Wrap
+                                    color: reactionTip.palette.toolTipText
+                                }
+                            }
+                        }
+                        Component {
+                            id: reactionTipHeader
+                            ColumnLayout {
+                                spacing: AppTheme.spacingXS
+                                readonly property string emojiName:
+                                    reactionChip.customEmojiReaction
+                                    ? reactionChip.boundedKey(
+                                          reactionChip.customEmojiName)
+                                    : app.emojiCatalog.nameFor(modelData.key)
+                                Item {
+                                    visible: !reactionChip.customEmojiReaction
+                                             && parent.emojiName.length > 0
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: tipGlyph.implicitWidth
+                                    implicitHeight: AppTheme.scaled(40)
+                                    Text {
+                                        id: tipGlyph
+                                        objectName: "reactionTipEmoji"
+                                        y: Math.round(parent.height / 2
+                                                      + 0.36 * font.pixelSize
+                                                      - baselineOffset)
+                                        text: parent.visible ? modelData.key : ""
+                                        textFormat: Text.PlainText
+                                        font.family: app.emojiFontFamily || ""
+                                        font.pixelSize: AppTheme.scaled(32)
+                                    }
+                                }
+                                Loader {
+                                    active: reactionChip.customEmojiReaction
+                                    visible: active
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.preferredWidth: AppTheme.scaled(48)
+                                    Layout.preferredHeight: AppTheme.scaled(48)
+                                    sourceComponent: CustomEmojiImage {
+                                        objectName: "reactionTipCustomEmoji"
+                                        mxc: modelData.key
+                                        edge: 96
+                                        prominent: true
+                                        retained: root.mediaPixmapRetained
+                                        stillCache: root.mediaPixmapCacheAllowed
+                                    }
+                                }
+                                Text {
+                                    objectName: "reactionTipName"
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    // A key that names no emoji is shown itself.
+                                    text: parent.emojiName
+                                          || reactionChip.boundedKey(modelData.key)
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: AppTheme.textMeta
+                                    font.weight: AppTheme.weightBold
+                                    color: reactionTip.palette.toolTipText
+                                }
+                            }
                         }
                         readonly property bool customEmojiReaction:
                             typeof modelData.key === "string"
@@ -4373,6 +4540,95 @@ Item {
         }
     }
 
+    // A read marker (avatar or sent tick) glides from where it was last drawn.
+    // The view keeps one entry per marker in receiptPositions.
+    function trackReceiptMarker(marker, markerId) {
+        receiptMoveComponent.createObject(marker, { marker: marker,
+                                                        markerId: markerId })
+    }
+    function placeReceiptMarker(move) {
+        var marker = move.marker
+        var view = root.timelineView
+        var places = view ? view.receiptPositions : undefined
+        if (!marker || !places) {
+            move.destroy()
+            return
+        }
+        var animating = false
+        var room = root.timelineModel && root.timelineModel.roomId
+                   ? String(root.timelineModel.roomId) : ""
+        var here = marker.mapToItem(null, 0, 0)
+        var last = places[move.markerId]
+        // A destroyed row is still an object here; only its functions are gone.
+        var moved = !!last && last.room === room && !!last.row
+                    && typeof last.row.eventIdForActions === "function"
+                    && last.row !== root
+        if (!AppTheme.reducedMotion && !root.scrollHoldsParts
+                && root.rowOnScreen) {
+            var from = moved && last.row.eventIdForActions() === last.eventId
+                       ? last.row.mapToItem(null, last.x,
+                                            last.row.height - last.up) : null
+            var tick = places["*"]
+            // Only downwards, to a newer message, and never across screens.
+            if (from && from.y < here.y && here.y - from.y <= view.height) {
+                var start = marker.parent.mapFromItem(null, from.x, from.y)
+                move.glide(start.x - marker.x, start.y - marker.y)
+                animating = true
+            } else if (move.markerId === "*" ? moved
+                       : !!tick && tick.room === room && tick.row === root
+                         && (!last || last.row !== root)) {
+                move.fade()
+                animating = true
+            }
+        }
+        var at = marker.mapToItem(root, 0, 0)
+        places[move.markerId] = { row: root, room: room,
+                                  eventId: root.eventIdForActions(),
+                                  x: at.x, up: root.height - at.y }
+        if (!animating)
+            move.destroy()
+    }
+    Component {
+        id: receiptMoveComponent
+        Item {
+            id: move
+            property Item marker
+            property string markerId
+            function glide(dx, dy) {
+                slideX.from = dx
+                slideY.from = dy
+                slide.start()
+            }
+            function fade() { fadeIn.start() }
+            // One frame or two, so the row's layout has settled.
+            Timer {
+                interval: 32
+                running: true
+                onTriggered: root.placeReceiptMarker(move)
+            }
+            ParallelAnimation {
+                id: slide
+                onFinished: move.destroy()
+                NumberAnimation {
+                    id: slideX
+                    target: move.marker; property: "glideX"; to: 0
+                    duration: 250; easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    id: slideY
+                    target: move.marker; property: "glideY"; to: 0
+                    duration: 250; easing.type: Easing.OutCubic
+                }
+            }
+            NumberAnimation {
+                id: fadeIn
+                target: move.marker; property: "opacity"; from: 0; to: 1
+                duration: 200
+                onFinished: move.destroy()
+            }
+        }
+    }
+
     Loader {
         id: receiptStripLoader
         readonly property Item row: item ? item.row : null
@@ -4601,7 +4857,14 @@ Item {
                                 easing.bezierCurve: [0.22, 1, 0.36, 1, 1, 1]
                             }
                         }
-                        transform: Translate { y: -chip.liftNow }
+                        property real glideX: 0
+                        property real glideY: 0
+                        transform: Translate {
+                            x: chip.glideX
+                            y: chip.glideY - chip.liftNow
+                        }
+                        Component.onCompleted:
+                            root.trackReceiptMarker(chip, modelData.userId)
                         Rectangle {
                             anchors.fill: parent
                             radius: chip.radius
@@ -4643,10 +4906,21 @@ Item {
                     }
                 }
                 Item {
+                    id: sentCheck
                     objectName: "sentReceiptCheck"
                     visible: readReceiptStrip.sentOnly
                     width: 18
                     height: 18
+                    property real glideX: 0
+                    property real glideY: 0
+                    transform: Translate { x: sentCheck.glideX; y: sentCheck.glideY }
+                    readonly property bool drawn: readReceiptStrip.sentOnly
+                    function track() {
+                        if (drawn)
+                            root.trackReceiptMarker(sentCheck, "*")
+                    }
+                    onDrawnChanged: track()
+                    Component.onCompleted: track()
                     Rectangle {
                         anchors.centerIn: parent
                         width: 16
@@ -7494,6 +7768,12 @@ Item {
             implicitWidth: dispW
             implicitHeight: dispH
 
+            readonly property bool cannotShow:
+                !root.mediaHidden
+                && (img.status === Image.Error || bridgeFailed)
+            Accessible.role: Accessible.Graphic
+            Accessible.name: root.imageFileName || qsTr("Image")
+
             readonly property bool isGif:
                 (model.mediaMimetype || "").toLowerCase() === "image/gif"
             readonly property bool isRasterImage: {
@@ -7933,9 +8213,7 @@ Item {
                         : qsTr("Image unavailable")
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
-                visible: !root.mediaHidden
-                         && (img.status === Image.Error
-                             || imageBox.bridgeFailed)
+                visible: imageBox.cannotShow
             }
         }
     }
@@ -8088,7 +8366,9 @@ Item {
                 delay: 400
                 text: stickerBox.loadFailed
                       ? qsTr("Sticker failed to load — click to retry")
-                      : (model.body || "")
+                      : !root.showImageFileNames
+                        && root.looksLikeImageFileName(model.body)
+                        ? "" : (model.body || "")
                 x: Math.max(0, (parent.width - width) / 2)
                 y: Math.max(0, parent.height - height - AppTheme.spacing4)
             }
@@ -8409,7 +8689,11 @@ Item {
                     radius: AppTheme.radiusSm
                     visible: thumbImg.status !== Image.Ready
                             && !videoBox.showPlaceholder
+                    // A covered spoiler has no poster source, and a failed
+                    // decode never becomes Ready: neither may shimmer for ever.
                     active: root.rowOnScreen && !videoBox.showPlaceholder
+                            && !root.spoilerHidden
+                            && thumbImg.status !== Image.Error
                 }
             }
             Image {

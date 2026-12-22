@@ -56,11 +56,20 @@ ColumnLayout {
         }
     }
 
-    Label {
-        text: qsTr("Email addresses")
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Email addresses")
+            color: AppTheme.stormTextSecondary
+            font.pixelSize: AppTheme.textBody
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("To change your email address, add the new one "
+                       + "here, then remove the old one.")
+        }
     }
 
     ColumnLayout {
@@ -123,16 +132,6 @@ ColumnLayout {
                 enabled: !root.busy
                 onTextEdited: if (root.ctl) root.ctl.clearResults()
                 onAccepted: root.submitRequest()
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                text: qsTr("To change your email address, add the new one "
-                           + "here, then remove the old one.")
             }
             AppButton {
                 id: addButton

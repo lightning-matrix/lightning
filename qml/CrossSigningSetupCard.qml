@@ -343,7 +343,6 @@ Rectangle {
                     }
                 }
                 RowLayout {
-                    Item { Layout.fillWidth: true }
                     AppButton {
                         storm: true
                         kind: "primary"
@@ -351,6 +350,7 @@ Rectangle {
                         text: qsTr("I have saved it")
                         onClicked: app.backup.acknowledgeSavedRecoveryKey()
                     }
+                    Item { Layout.fillWidth: true }
                 }
             }
         }

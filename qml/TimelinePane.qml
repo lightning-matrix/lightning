@@ -201,7 +201,7 @@ Rectangle {
     }
     function jumpToLatestAndCompose() {
         if (root.threadPanelHoldsKeys)
-            return threadPanel.focusComposer()
+            return threadPanel.jumpToNewestReplyAndCompose()
         if (!root.composerFocusable)
             return false
         if (root.focusedContextActive)
@@ -3705,7 +3705,9 @@ Rectangle {
                 property bool selectionDetached: false
 
                 property Item dragSelection: messageDragSelection
-                interactive: !messageDragSelection.holdArmed
+                // Where each reader's receipt was last drawn, so it can glide on.
+                readonly property var receiptPositions: ({})
+                interactive: !messageDragSelection.holdsView
                 function dragRowAt(scenePoint) {
                     if (count <= 0)
                         return null

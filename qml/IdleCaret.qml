@@ -38,6 +38,19 @@ Item {
             color: root.accent ? AppTheme.accent : root.field.color
             opacity: root.block ? 0.45 : 1
             property bool blinkOn: true
+            // QTextDocument::clear() (under setMarkdown, so a rich composer
+            // emptied by a send) resets the cursor without any cursor signal,
+            // and Qt never moves the delegate.
+            function place() {
+                var r = root.field.cursorRectangle
+                caret.x = r.x
+                caret.y = r.y
+                caret.height = r.height
+            }
+            Connections {
+                target: root.field
+                function onTextChanged() { caret.place() }
+            }
             visible: root.field.activeFocus
                      && (root.block || root._solid
                          || (root.field.cursorVisible && blinkOn))

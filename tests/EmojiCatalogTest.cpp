@@ -174,6 +174,21 @@ private Q_SLOTS:
         QCOMPARE(catalog.emojiOnlySequenceCount(text), expected);
     }
 
+    void namesAreFoundAcrossSelectorsAndSkinTones()
+    {
+        EmojiCatalog catalog(nullptr);
+        QCOMPARE(catalog.nameFor(QString::fromUtf8("👍")), QStringLiteral("thumbs up"));
+        QCOMPARE(catalog.nameFor(QString::fromUtf8("👍🏽")),
+                 QStringLiteral("thumbs up: medium skin tone"));
+        QCOMPARE(catalog.nameFor(QString::fromUtf8("👍\ufe0f")),
+                 QStringLiteral("thumbs up"));
+        QVERIFY(!catalog.nameFor(QString::fromUtf8("❤")).isEmpty());
+        QCOMPARE(catalog.nameFor(QString::fromUtf8("❤")),
+                 catalog.nameFor(QString::fromUtf8("❤\ufe0f")));
+        QVERIFY(catalog.nameFor(QStringLiteral("lgtm")).isEmpty());
+        QVERIFY(catalog.nameFor(QString(5000, QLatin1Char('a'))).isEmpty());
+    }
+
     void completionsRankThumbsUpFirst()
     {
         SettingsManager settings;

@@ -33,6 +33,10 @@ Item {
     property bool holdArmed: false
     property string pendingStable: ""
     property point pressPoint
+    // A press on a picture or video: a drag from it starts at the whole message.
+    property string mediaStable: ""
+    // The view must not take the press over as a pan.
+    readonly property bool holdsView: holdArmed || mediaStable !== ""
 
     // touched can hold rows the view has since destroyed; calling one throws.
     function live(item) {
@@ -52,17 +56,55 @@ Item {
         for (var i = 0; i < rows.length; ++i)
             if (live(rows[i]))
                 rows[i].applyDragSelection("none", null, null)
-        ids = []
+        frameTimer.stop()
+        refreshPending = false
+        setIds([])
         currentStable = ""
+    }
+
+    // Assigning an equal list would still re-run every delegate's binding on it.
+    function setIds(value) {
+        var n = value.length
+        if (n === ids.length) {
+            var i = 0
+            while (i < n && value[i] === ids[i])
+                ++i
+            if (i === n)
+                return
+        }
+        ids = value
+    }
+
+    // A fast mouse sends many moves per frame and each refresh walks the rows,
+    // so moves are applied at most once per frame.
+    property bool refreshPending: false
+    function requestRefresh() {
+        if (frameTimer.running) {
+            refreshPending = true
+            return
+        }
+        frameTimer.start()
+        refresh()
+    }
+    function flushRefresh() {
+        if (!refreshPending)
+            return
+        refreshPending = false
+        refresh()
     }
 
     function begin(sp) {
         clear()
         originStable = ""
+        originText = null
+        originPos = 0
+        mediaStable = ""
         if (scrollBar && scrollBar.visible
                 && scrollBar.contains(scrollBar.mapFromItem(null, sp.x, sp.y)))
             return
         var hit = rowAt ? rowAt(sp) : null
+        var device = pointer.point.device
+        var touch = !!device && device.type === PointerDevice.TouchScreen
         var text = hit && hit.item.dragTextItemAt ? hit.item.dragTextItemAt(sp) : null
         if (text) {
             originText = text
@@ -72,7 +114,13 @@ Item {
             originStable = model.stableIdAt(hit.row)
             return
         }
-        if (!hit || !hit.item.nearestDragText || pressModifiers !== Qt.NoModifier)
+        if (!hit || pressModifiers !== Qt.NoModifier)
+            return
+        if (!touch && hit.item.dragMediaAt && hit.item.dragMediaAt(sp)) {
+            mediaStable = model.stableIdAt(hit.row)
+            pressPoint = sp
+        }
+        if (!hit.item.nearestDragText)
             return
         var localPress = hit.item.mapFromItem(null, sp.x, sp.y)
         if (localPress.y < 0 || localPress.y >= hit.item.height)
@@ -101,12 +149,20 @@ Item {
         originText.select(originPos, originPos)
     }
 
+    function pastDragDistance(sp) {
+        var dx = sp.x - pressPoint.x
+        var dy = sp.y - pressPoint.y
+        var threshold = Qt.styleHints.startDragDistance
+        return dx * dx + dy * dy >= threshold * threshold
+    }
+
     function pointerMoved(sp) {
-        if (holdTimer.running) {
-            var dx = sp.x - pressPoint.x
-            var dy = sp.y - pressPoint.y
-            var threshold = Qt.styleHints.startDragDistance
-            if (dx * dx + dy * dy >= threshold * threshold)
+        if (mediaStable !== "" && originStable === "" && pastDragDistance(sp)) {
+            cancelHold()
+            originStable = mediaStable
+            lastPoint = sp
+        } else if (holdTimer.running) {
+            if (pastDragDistance(sp))
                 cancelHold()
             return
         }
@@ -121,7 +177,7 @@ Item {
         lastPoint = mapToItem(null, local.x, y)
         autoScroll.depth = local.y < edge ? local.y - edge
                          : local.y > height - edge ? local.y - (height - edge) : 0
-        refresh()
+        requestRefresh()
     }
 
     // Over a block's header or scrollbar no text item contains the point; the
@@ -201,21 +257,21 @@ Item {
             for (var k = 0; k < touched.length; ++k)
                 if (live(touched[k]) && touched[k] !== originItem)
                     touched[k].applyDragSelection("none", null, null)
-            if (target && originItem
+            if (target && originText && originItem
                     && (target !== originText || holdArmed)
                     && typeof originItem.applyDragTextRange === "function") {
                 originItem.applyDragTextRange(originText, originPos, target,
                                               targetPos)
                 touched = [originItem]
-                ids = target === originText && targetPos === originPos
-                        ? [] : [model.eventIdAt(origin)]
+                setIds(target === originText && targetPos === originPos
+                       ? [] : [model.eventIdAt(origin)])
                 currentStable = model.stableIdAt(hit.row)
             } else {
                 for (var j = 0; j < touched.length; ++j)
                     if (live(touched[j]))
                         touched[j].applyDragSelection("none", null, originText)
                 touched = originItem ? [originItem] : []
-                ids = []
+                setIds([])
                 currentStable = ""
             }
             return
@@ -223,27 +279,36 @@ Item {
         var lo = Math.min(origin, hit.row)
         var hi = Math.max(origin, hit.row)
         var next = []
+        var kept = new Set()
         for (var r = lo; r <= hi; ++r) {
             var item = r === hit.row ? hit.item : itemForRow(r)
             if (!live(item))
                 continue
-            item.applyDragSelection(r === lo ? "tail" : r === hi ? "head" : "all",
-                                    r === origin ? originScene
-                                    : r === hit.row ? lastPoint : null,
-                                    null)
+            var mode = r === lo ? "tail" : r === hi ? "head" : "all"
+            if (mode !== "all" || item.dragMode !== "all")
+                item.applyDragSelection(mode,
+                                        r === origin ? originScene
+                                        : r === hit.row ? lastPoint : null,
+                                        null)
             next.push(item)
+            kept.add(item)
         }
         for (var i = 0; i < touched.length; ++i)
-            if (live(touched[i]) && next.indexOf(touched[i]) < 0)
+            if (live(touched[i]) && !kept.has(touched[i]))
                 touched[i].applyDragSelection("none", null, null)
         touched = next
         currentStable = model.stableIdAt(hit.row)
-        ids = model.messageIdsInRows(lo, hi)
+        setIds(model.messageIdsInRows(lo, hi))
     }
 
     function finish() {
         autoScroll.depth = 0
+        flushRefresh()
         if (!active) {
+            // A drag from a picture that reached nothing copyable leaves no
+            // highlight behind, since Escape only clears an active selection.
+            if (originStable !== "" && originStable === mediaStable)
+                clear()
             originStable = ""
             return
         }
@@ -314,6 +379,18 @@ Item {
     }
 
     Timer {
+        id: frameTimer
+        interval: 16
+        onTriggered: {
+            if (!root.refreshPending)
+                return
+            root.refreshPending = false
+            start()
+            root.refresh()
+        }
+    }
+
+    Timer {
         id: autoScroll
         property real depth: 0
         property bool started: false
@@ -326,6 +403,7 @@ Item {
                 return
             root.scrollBy(Math.max(-1, Math.min(1, depth / root.edge)) * 24, !started)
             started = true
+            root.refreshPending = false
             root.refresh()
         }
     }
@@ -346,6 +424,7 @@ Item {
             } else {
                 root.finish()
                 root.cancelHold()
+                root.mediaStable = ""
                 root.released(root.pressModifiers)
             }
         }

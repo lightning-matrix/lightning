@@ -15,6 +15,8 @@
 #include <QStyleHints>
 #include <QAction>
 #include <QMenu>
+#include <QStyle>
+#include <QStyleFactory>
 #include <QApplication>
 #include <QCursor>
 #include <QSystemTrayIcon>
@@ -250,6 +252,14 @@ QMenu *TrayIcon::contextMenu()
     if (m_menu)
         return m_menu.get();
     m_menu = std::make_unique<QMenu>();
+#ifdef Q_OS_WIN
+    // The native Windows 11 style takes the panel from the application palette
+    // and the text from the menu's, which can be dark on dark.
+    if (QStyle *style = QStyleFactory::create(QStringLiteral("Fusion"))) {
+        style->setParent(m_menu.get());
+        m_menu->setStyle(style);
+    }
+#endif
     applyMenuPalette();
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
             this, &TrayIcon::applyMenuPalette);

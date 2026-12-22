@@ -32,12 +32,21 @@ ColumnLayout {
         font.pixelSize: AppTheme.textMeta
     }
 
-    GroupLabel {
-        objectName: "chatBackgroundHeading"
-        text: qsTr("Chat background")
-    }
-    Hint {
-        text: qsTr("A picture behind every conversation. Only you see it.")
+    RowLayout {
+        spacing: AppTheme.spacing8
+        GroupLabel {
+            objectName: "chatBackgroundHeading"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Chat background")
+        }
+        InfoTip {
+            objectName: "chatBackgroundPerRoomHint"
+            text: qsTr("A picture behind every conversation. Only you see it.")
+                + "\n\n" + qsTr("For one room only, or a picture everyone in a room or space "
+                           + "sees: choose Chat background… from the room's ⋮ menu or "
+                           + "right-click the room in the list.")
+        }
     }
     ChatBackgroundEditor {
         objectName: "chatBackgroundDefaultEditor"
@@ -47,12 +56,6 @@ ColumnLayout {
         showTitle: false
         storm: true
         visible: section.available
-    }
-    Hint {
-        objectName: "chatBackgroundPerRoomHint"
-        text: qsTr("For one room only, or a picture everyone in a room or space "
-                   + "sees: choose Chat background… from the room's ⋮ menu or "
-                   + "right-click the room in the list.")
     }
 
     readonly property bool syncAvailable: available && app.backdrops.syncAvailable
@@ -298,6 +301,7 @@ ColumnLayout {
         }
         Label {
             id: showSharedLabel
+            Layout.maximumWidth: implicitWidth
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
@@ -311,15 +315,26 @@ ColumnLayout {
                 }
             }
         }
-    }
-    Hint {
-        text: qsTr("Rooms and spaces can share a picture with everyone in them. "
-                   + "Turn this off to see only your own.")
+        InfoTip {
+            text: qsTr("Rooms and spaces can share a picture with everyone in them. "
+                       + "Turn this off to see only your own.")
+        }
+        Item { Layout.fillWidth: true }
     }
 
-    GroupLabel {
-        objectName: "surfaceDepthHeading"
-        text: qsTr("Depth")
+    RowLayout {
+        spacing: AppTheme.spacing8
+        GroupLabel {
+            objectName: "surfaceDepthHeading"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Depth")
+        }
+        InfoTip {
+            text: qsTr("Depth gives the conversation, the room list and the spaces "
+                       + "rail a soft light-from-above shading. Text never gets "
+                       + "harder to read: the shading always moves away from it.")
+        }
     }
     SegmentedControl {
         objectName: "surfaceDepthControl"
@@ -332,27 +347,26 @@ ColumnLayout {
         current: section.available ? app.backdrops.surfaceDepth : 0
         onActivated: (value) => app.backdrops.surfaceDepth = value
     }
-    Hint {
-        text: qsTr("Depth gives the conversation, the room list and the spaces "
-                   + "rail a soft light-from-above shading. Text never gets "
-                   + "harder to read: the shading always moves away from it.")
-    }
     ColumnLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing6
-        Hint {
-            objectName: "surfaceDepthGradientHint"
-            Layout.fillWidth: true
-            text: qsTr("Want your own colours? A custom theme can give each of "
-                       + "these areas a gradient.")
-        }
-        AppButton {
-            objectName: "surfaceDepthMakeGradientButton"
+        RowLayout {
             Layout.leftMargin: AppTheme.spacing4
-            storm: true
-            size: "sm"
-            text: qsTr("Make a gradient…")
-            onClicked: section.makeGradientRequested()
+            spacing: AppTheme.spacing8
+            AppButton {
+                objectName: "surfaceDepthMakeGradientButton"
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                storm: true
+                size: "sm"
+                text: qsTr("Make a gradient…")
+                onClicked: section.makeGradientRequested()
+            }
+            InfoTip {
+                objectName: "surfaceDepthGradientHint"
+                text: qsTr("Want your own colours? A custom theme can give each of "
+                           + "these areas a gradient.")
+            }
         }
     }
 }

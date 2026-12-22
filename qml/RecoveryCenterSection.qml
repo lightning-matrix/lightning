@@ -178,18 +178,31 @@ ColumnLayout {
                               + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
                 columnSpacing: AppTheme.spacing8
                 rowSpacing: AppTheme.spacing4
-                Label {
-                    objectName: "recoveryCenterHeading"
+                RowLayout {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 0
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Recovery center")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.settingsOptionSize
-                    font.weight: AppTheme.weightStrong
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
+                    Layout.maximumWidth: Number.POSITIVE_INFINITY
+                    spacing: AppTheme.spacing8
+                    Label {
+                        objectName: "recoveryCenterHeading"
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: implicitWidth
+                        Layout.minimumWidth: 0
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Recovery center")
+                        color: AppTheme.stormTextSecondary
+                        font.pixelSize: AppTheme.settingsOptionSize
+                        font.weight: AppTheme.weightStrong
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
+                    InfoTip {
+                        text: qsTr("What this session can check and use for "
+                                   + "encrypted history. Checking changes nothing; "
+                                   + "each action opens the existing control.")
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 AppButton {
                     id: refreshButton
@@ -209,19 +222,6 @@ ColumnLayout {
                     Accessible.name: qsTr("Check the recovery state again")
                     onClicked: root.refresh()
                 }
-            }
-
-            Label {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.settingsHintSize
-                text: qsTr("What this session can check and use for "
-                           + "encrypted history. Checking changes nothing; "
-                           + "each action opens the existing control.")
             }
 
             Repeater {

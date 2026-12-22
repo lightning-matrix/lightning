@@ -129,7 +129,7 @@ bool oggAudioUsable(QFile &file)
                      && payload.left(7) == QByteArrayLiteral("\x01vorbis"))
                 codecHeader = true;
             else if (body >= 5
-                     && payload.left(5) == QByteArrayLiteral("\x7fFLAC"))
+                     && payload.left(5) == QByteArrayLiteral("\x7f" "FLAC"))
                 codecHeader = true;
         } else if (body > 0
                    && !(body >= 8

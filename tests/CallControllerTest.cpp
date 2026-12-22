@@ -10900,13 +10900,9 @@ true);
         });
         QCOMPARE(call.shareModel()->rowCount(), 1);
         QCOMPARE(call.engineShareVolumeForTest(QStringLiteral("TR_share_a")),
-                 -1);
+                 100);
 
         settings.setCallShareVolume(userId, 60);
-        QVERIFY2(call.engineShareVolumeForTest(QStringLiteral("TR_share_a"))
-                     != -1,
-                 "callShareVolumeChanged has no consumer, so a share level "
-                 "changed elsewhere never reaches a live call");
         QCOMPARE(call.engineShareVolumeForTest(QStringLiteral("TR_share_a")),
                  60);
     }
@@ -10957,6 +10953,44 @@ true);
                  "audio track appeared; shareVolume() would still say 35");
         QCOMPARE(call.engineShareVolumeForTest(QStringLiteral("TR_share_a")),
                  35);
+    }
+
+    void aParticipantVolumeLeavesTheirShareSoundAtItsOwnLevel()
+    {
+        const QString room = QStringLiteral("!shind:example.org");
+        const QString identity = QStringLiteral("@her:example.org:HERDEV");
+        const QString userId = QStringLiteral("@her:example.org");
+        const QString share = QStringLiteral("TR_share_a");
+
+        SettingsManager settings;
+        settings.saveSession(QStringLiteral("https://example.org"),
+                             QStringLiteral("@me:example.org"),
+                             QStringLiteral("MEDEV"),
+                             QStringLiteral("token-fixture"));
+
+        RecordingCallClient client;
+        RtcController rtc;
+        SfuCallController call;
+        call.setSettings(&settings);
+        QVERIFY(stageOneRemoteParticipant(client, rtc, call, room, identity,
+                                          userId, QStringLiteral("HERDEV"),
+                                          QStringLiteral("$m1")) != nullptr);
+        call.ingestParticipantsForTest({
+            sfuParticipant(identity, QStringLiteral("PA_ONE"),
+                           { sfuTrack(QStringLiteral("screen_share"), share,
+                                      false),
+                             sfuTrack(QStringLiteral("screen_share_audio"),
+                                      QStringLiteral("TR_share_audio"),
+                                      false) }),
+        });
+        call.setParticipantVolume(identity, 90);
+        QCOMPARE(call.engineShareVolumeForTest(share), 100);
+
+        call.setShareVolume(share, 10);
+        call.setParticipantVolume(identity, 80);
+        QCOMPARE(call.engineShareVolumeForTest(share), 10);
+        QCOMPARE(call.shareVolume(share), 10);
+        QCOMPARE(call.participantVolume(identity), 80);
     }
 
     void aShareVolumeIsRememberedUnderItsOwner()
