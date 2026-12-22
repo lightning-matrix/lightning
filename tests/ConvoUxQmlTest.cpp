@@ -665,6 +665,35 @@ ApplicationWindow {
                  "the fixture must be long enough to need wrapping");
     }
 
+    void aTallEmojiFontDoesNotPushTheReactionDown()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap reaction;
+        reaction.insert(QStringLiteral("key"), QStringLiteral("\U0001F64F"));
+        reaction.insert(QStringLiteral("count"), 2);
+        reaction.insert(QStringLiteral("byMe"), true);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("reactions"), QVariantList{ QVariant(reaction) });
+        Delegate d;
+        QVERIFY(buildDelegate(controller, f, d));
+        QQuickItem *chip = findItem(d.root, QStringLiteral("reactionChip"));
+        QQuickItem *emoji = findItem(d.root, QStringLiteral("reactionEmoji"));
+        QVERIFY(chip && emoji);
+        const auto baseline = [&] {
+            return emoji->mapToItem(chip, QPointF(0, emoji->baselineOffset())).y();
+        };
+        const qreal em = emoji->property("font").value<QFont>().pixelSize();
+        const auto placed = [&] {
+            return std::abs(baseline() - (chip->height() / 2 + 0.36 * em)) <= 1.0;
+        };
+        QTRY_VERIFY2(placed(), qPrintable(QString::number(baseline())));
+        // Stands in for a face with a taller ascent, such as Segoe UI Emoji.
+        const qreal before = emoji->baselineOffset();
+        QVERIFY(emoji->setProperty("topPadding", 6));
+        QTRY_VERIFY(emoji->baselineOffset() >= before + 5);
+        QTRY_VERIFY2(placed(), qPrintable(QString::number(baseline())));
+    }
+
     void theMicrophoneLeadsTheCallBar()
     {
         AppController controller(AppController::MockBackend);
