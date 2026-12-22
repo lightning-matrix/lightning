@@ -186,6 +186,25 @@ private:
     QTemporaryDir m_configHome;
 
 private Q_SLOTS:
+    void aRoomTheTabHidesStillTellsTheHeaderItWasNamed()
+    {
+        FakeClient client;
+        client.mirror = { room(kR1, QString(), 1) };
+        RoomListModel model;
+        model.setFilterMode(3);
+        model.setClient(&client);
+        client.announce();
+        QTRY_VERIFY(model.findRoom(kR1).contains(QStringLiteral("id")));
+        QCOMPARE(model.rowCount(), 0);
+
+        QSignalSpy refreshed(&model, &RoomListModel::unlistedRoomsRefreshed);
+        client.mirror = { room(kR1, QStringLiteral("Dev"), 1) };
+        client.announce();
+        QTRY_VERIFY(refreshed.count() > 0);
+        QCOMPARE(model.findRoom(kR1).value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Dev"));
+    }
+
     void initTestCase()
     {
         QVERIFY(m_configHome.isValid());

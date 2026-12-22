@@ -398,6 +398,7 @@ Rectangle {
         target: app.roomList
         function onDataChanged() { panel.refreshPanelRoom() }
         function onModelReset() { panel.refreshPanelRoom() }
+        function onUnlistedRoomsRefreshed() { panel.refreshPanelRoom() }
     }
     readonly property string panelRoomName:
         panelRoom && panelRoom.name ? panelRoom.name : ""

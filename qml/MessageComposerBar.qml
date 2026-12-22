@@ -4438,6 +4438,7 @@ Item {
         function onDataChanged() { root.roomListRevision++ }
         function onModelReset() { root.roomListRevision++ }
         function onRowsInserted() { root.roomListRevision++ }
+        function onUnlistedRoomsRefreshed() { root.roomListRevision++ }
     }
     // Room name for the "Message #room" placeholder; people keep their plain
     // name.
