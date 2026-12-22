@@ -134,6 +134,18 @@ private Q_SLOTS:
                  qPrintable(candidates));
     }
 
+    void candidatesIncludeItemsParentedOnlyVisually()
+    {
+        QQuickWindow window;
+        QQuickItem item;
+        item.setParentItem(window.contentItem());
+        auto *animation = new ProbeAnimation(&item);
+        animation->setObjectName(QStringLiteral("delegateShimmer"));
+        const QString candidates = renderUpdateCandidates(&window);
+        QVERIFY2(candidates.contains(QStringLiteral("Animation:delegateShimmer")),
+                 qPrintable(candidates));
+    }
+
     void onlyAnimatedImageClassesAreLabelledAnimatedImage()
     {
         QQuickWindow window;
