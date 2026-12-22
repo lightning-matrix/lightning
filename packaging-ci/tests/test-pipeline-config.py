@@ -862,18 +862,17 @@ check(not any("org.mpris.MediaPlayer2" in arg for arg in _flatpak_args),
       "the packaging Flatpak manifest has no MPRIS bus finish-arg")
 check(not any("org.mpris.MediaPlayer2" in arg for arg in _root_flatpak_args),
       "the root (Flathub) manifest has no MPRIS bus finish-arg")
-# Qt registers its tray item as org.kde.StatusNotifierItem-<pid>-<n>: talking
-# to the watcher is not enough, the sandbox must also grant owning that name.
+# Qt registers its tray item under the connection's unique bus name, so talking
+# to the watcher is enough. Any new finish-arg blocks the Flathub PR on a
+# moderator's review.
 check("--talk-name=org.kde.StatusNotifierWatcher" in _flatpak_args,
       "the packaging Flatpak manifest talks to the StatusNotifierWatcher")
-check("--own-name=org.kde.StatusNotifierItem-2-1" in _flatpak_args
-      and not any(a.startswith("--own-name=") and a.endswith("-*") for a in _flatpak_args),
-      "the packaging Flatpak manifest owns the StatusNotifierItem name")
+check(not any(a.startswith("--own-name=") for a in _flatpak_args),
+      "the packaging Flatpak manifest owns no extra bus name")
 check("--talk-name=org.kde.StatusNotifierWatcher" in _root_flatpak_args,
       "the root (Flathub) manifest talks to the StatusNotifierWatcher")
-check("--own-name=org.kde.StatusNotifierItem-2-1" in _root_flatpak_args
-      and not any(a.startswith("--own-name=") and a.endswith("-*") for a in _root_flatpak_args),
-      "the root (Flathub) manifest owns the StatusNotifierItem name")
+check(not any(a.startswith("--own-name=") for a in _root_flatpak_args),
+      "the root (Flathub) manifest owns no extra bus name")
 check(len(_flatpak_args) >= 5 and len(_root_flatpak_args) >= 5,
       "both Flatpak manifests still list their other finish-args")
 
