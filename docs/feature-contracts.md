@@ -731,6 +731,8 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   a newer or damaged file loads the default and is not overwritten until the
   user edits. Workspaces belong to one account: switching flushes and closes
   the outgoing panes before loading the incoming account's.
+  An interactive sign-in never seeds a pane from the remembered last room, so
+  with no saved layout it lands on Home; a saved layout loads as saved.
 - **Unavailable targets.** Decided after initial sync: Loading before. A room
   the account has not joined (left, banned, invited, unknown) or a thread that
   failed shows a placeholder with the reason, "Choose another conversation"
