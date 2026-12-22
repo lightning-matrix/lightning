@@ -134,6 +134,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
 #endif
 
 namespace {
@@ -2917,6 +2919,46 @@ int main(int argc, char *argv[])
                 return;
             if (FrameIntervalProbe::enabledByEnvironment())
                 new FrameIntervalProbe(win, win);
+#ifdef Q_OS_WIN
+            // D3D11 reports backend=d3d11 even when Windows is rasterising on
+            // the CPU (WARP); only the adapter name shows it.
+            QObject::connect(
+                win, &QQuickWindow::sceneGraphInitialized, win,
+                [win, &controller] {
+                    auto *ri = win->rendererInterface();
+                    if (!ri
+                        || ri->graphicsApi() != QSGRendererInterface::Direct3D11)
+                        return;
+                    auto *device = static_cast<ID3D11Device *>(ri->getResource(
+                        win, QSGRendererInterface::DeviceResource));
+                    IDXGIDevice *dxgiDevice = nullptr;
+                    if (!device
+                        || FAILED(device->QueryInterface(
+                            __uuidof(IDXGIDevice),
+                            reinterpret_cast<void **>(&dxgiDevice))))
+                        return;
+                    IDXGIAdapter *adapter = nullptr;
+                    DXGI_ADAPTER_DESC desc = {};
+                    const bool ok = SUCCEEDED(dxgiDevice->GetAdapter(&adapter))
+                        && SUCCEEDED(adapter->GetDesc(&desc));
+                    if (adapter)
+                        adapter->Release();
+                    dxgiDevice->Release();
+                    if (!ok)
+                        return;
+                    const QString name =
+                        QString::fromWCharArray(desc.Description);
+                    qInfo("lightning: d3d11 adapter=\"%s\" vendor=0x%04x "
+                          "device=0x%04x",
+                          qUtf8Printable(name), unsigned(desc.VendorId),
+                          unsigned(desc.DeviceId));
+                    QMetaObject::invokeMethod(
+                        &controller,
+                        [&controller, name] { controller.setGlRenderer(name); },
+                        Qt::QueuedConnection);
+                },
+                Qt::DirectConnection);
+#endif
             QObject::connect(
                 win, &QQuickWindow::sceneGraphInitialized, win,
                 [&controller] {
