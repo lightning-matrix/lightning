@@ -256,6 +256,18 @@ private:
     Capability m_capability;
 };
 
+std::optional<lightning::ai::JobResult> delivered(const QSignalSpy &spy,
+                                                  quint64 id)
+{
+    for (const auto &arguments : spy) {
+        const auto result =
+            arguments.first().value<lightning::ai::JobResult>();
+        if (result.jobId == id)
+            return result;
+    }
+    return std::nullopt;
+}
+
 class DelayedPreparer final : public lightning::ai::SourcePreparer
 {
 public:
@@ -1145,6 +1157,7 @@ private Q_SLOTS:
         caption.source.sessionGeneration = 0;
         caption.payload.clear();
         QSignalSpy admitted(m_controller.get(), &AiController::submissionAdmitted);
+        QSignalSpy results(m_controller.get(), &AiController::jobResult);
         const quint64 id = m_controller->submitCallCaptions(
             std::move(caption), kMiB,
             [](QByteArray &pcm) {
@@ -1153,13 +1166,14 @@ private Q_SLOTS:
             },
             [] { return true; });
         QVERIFY(id != 0);
-        QVERIFY(!m_controller->submitResult(id));
+        QCoreApplication::processEvents();
+        QVERIFY(!delivered(results, id));
         QCOMPARE(m_controller->preparedBytesHeldForTest(),
                  ResourcePolicy::kAiPreparedByteBudget);
         QCOMPARE(admitted.count(), 0);
-        QTRY_VERIFY_WITH_TIMEOUT(m_controller->submitResult(id).has_value(), 5000);
-        QCOMPARE(m_controller->submitResult(id)->error, ErrorCode::Busy);
-        QVERIFY(m_controller->submitResult(id)->extra.value(QStringLiteral("requiresRetry")).toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(delivered(results, id).has_value(), 5000);
+        QCOMPARE(delivered(results, id)->error, ErrorCode::Busy);
+        QVERIFY(delivered(results, id)->extra.value(QStringLiteral("requiresRetry")).toBool());
         QCOMPARE(admitted.count(), 0);
         QVERIFY(m_policy->aiHeavySlotBusy());
         QCOMPARE(m_factory.runtime.runs.size(), 0);
@@ -1225,6 +1239,7 @@ private Q_SLOTS:
         int fills = 0;
         qint64 chargeAtFill = -1;
         QSignalSpy admitted(m_controller.get(), &AiController::submissionAdmitted);
+        QSignalSpy results(m_controller.get(), &AiController::jobResult);
         const quint64 id = m_controller->submitCallCaptions(
             std::move(metadata), kMiB,
             [&](QByteArray &pcm) {
@@ -1240,13 +1255,14 @@ private Q_SLOTS:
         QCOMPARE(m_factory.runtime.runs.size(), oldRuns);
         QCOMPARE(admitted.count(), 0);
         QVERIFY(!m_controller->isSubmissionAdmitted(id));
-        QVERIFY(!m_controller->submitResult(id));
+        QCoreApplication::processEvents();
+        QVERIFY(!delivered(results, id));
         QCOMPARE(m_policy->aiPreparedBytesUsed() + m_controller->preparedBytesHeldForTest(), budget);
 
         if (outcome == QLatin1String("busy")) {
-            QTRY_VERIFY_WITH_TIMEOUT(m_controller->submitResult(id).has_value(), 5000);
-            QCOMPARE(m_controller->submitResult(id)->error, ErrorCode::Busy);
-            QVERIFY(m_controller->submitResult(id)->extra.value(QStringLiteral("requiresRetry")).toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(delivered(results, id).has_value(), 5000);
+            QCOMPARE(delivered(results, id)->error, ErrorCode::Busy);
+            QVERIFY(delivered(results, id)->extra.value(QStringLiteral("requiresRetry")).toBool());
             QCOMPARE(m_factory.runtime.shutdowns, oldShutdowns + (preparing ? 0 : 1));
             QVERIFY(m_policy->aiHeavySlotBusy());
             QCOMPARE(m_policy->aiPreparedBytesUsed() + m_controller->preparedBytesHeldForTest(), budget);
@@ -1272,7 +1288,7 @@ private Q_SLOTS:
             QCOMPARE(admitted.count(), 0);
             QCOMPARE(m_factory.runtime.runs.size(), oldRuns);
             if (outcome != QLatin1String("busy"))
-                QVERIFY(!m_controller->submitResult(id));
+                QVERIFY(!delivered(results, id));
             else if (!preparing) {
                 auto retry = request(Capability::Transcription, WorkOrigin::CallCaptions,
                                      QStringLiteral("!r:example.org"), QStringLiteral("$retry"), 0);
@@ -1316,7 +1332,8 @@ private Q_SLOTS:
         QVERIFY(!m_controller->isSubmissionAdmitted(id));
         m_factory.runtime.runs.last().second.payload.clear();
         m_factory.runtime.finish(m_factory.runtime.runs.last().first);
-        QVERIFY(!m_controller->submitResult(id));
+        QCoreApplication::processEvents();
+        QVERIFY(!delivered(results, id));
         QVERIFY(!m_policy->aiHeavySlotBusy());
         QCOMPARE(m_policy->aiPreparedBytesUsed(), qint64(0));
     }
