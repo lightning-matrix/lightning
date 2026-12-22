@@ -11903,7 +11903,7 @@ void AppController::onLoginSucceeded()
     ConversationPane *focusBeforeLoad = focusedPane();
     m_workspaceLoading = true;
     if (m_workspaces)
-        m_workspaces->loadForAccount(uid);
+        m_workspaces->loadForAccount(uid, !m_auth->lastSignInWasInteractive());
     m_workspaceLoading = false;
     m_lastFocusedPane = focusedPane();
     if (focusedPane() != focusBeforeLoad)

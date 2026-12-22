@@ -34,7 +34,7 @@ public:
                                  QObject *parent = nullptr);
 
     void setLifecycleGenerationProvider(std::function<quint64()> provider);
-    void loadForAccount(const QString &userId);
+    void loadForAccount(const QString &userId, bool seedLastRoom = true);
     void collapseActiveToFocused();
     void clearForAccountSwitch();
     void flushNow();
