@@ -152,6 +152,7 @@ Rectangle {
         target: app.roomList
         function onDataChanged() { root.refreshRoomData() }
         function onModelReset() { root.refreshRoomData() }
+        function onUnlistedRoomsRefreshed() { root.refreshRoomData() }
     }
 
     InvitePeopleDialog {

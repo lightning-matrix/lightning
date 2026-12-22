@@ -1023,6 +1023,8 @@ void RoomListModel::reconcileRooms()
     // nothing moved.
     updateUnreadTotals(all);
     updateOpenRoomHiddenReason();
+    if (desired.size() < all.size())
+        Q_EMIT unlistedRoomsRefreshed();
 }
 
 void RoomListModel::resetRooms(const QList<RoomInfo> &rooms)

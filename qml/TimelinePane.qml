@@ -1000,6 +1000,7 @@ Rectangle {
         function onDataChanged() { refreshCurrentRoom() }
         function onModelReset() { refreshCurrentRoom() }
         function onRowsInserted() { refreshCurrentRoom() }
+        function onUnlistedRoomsRefreshed() { refreshCurrentRoom() }
     }
     Component.onCompleted: {
         if (root.selectionRoomId === "" && pane.roomId !== "") {
