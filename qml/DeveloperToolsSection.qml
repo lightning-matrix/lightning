@@ -44,24 +44,23 @@ ColumnLayout {
                 font.pixelSize: AppTheme.textBody
                 font.weight: AppTheme.weightStrong
             }
-            SettingsCheckBox {
-                objectName: "developerToolsSwitch"
-                palette.windowText: AppTheme.stormText
-                text: qsTr("Developer tools")
-                checked: root.enabledTools
-                onToggled: app.settings.developerTools = checked
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                text: qsTr("Shows read-only views of what the homeserver reports "
-                           + "and what your account stores, and adds each person's "
-                           + "sessions to their profile card. Nothing here "
-                           + "changes your account.")
+            RowLayout {
+                spacing: AppTheme.spacing8
+                SettingsCheckBox {
+                    objectName: "developerToolsSwitch"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    palette.windowText: AppTheme.stormText
+                    text: qsTr("Developer tools")
+                    checked: root.enabledTools
+                    onToggled: app.settings.developerTools = checked
+                }
+                InfoTip {
+                    text: qsTr("Shows read-only views of what the homeserver reports "
+                               + "and what your account stores, and adds each person's "
+                               + "sessions to their profile card. Nothing here "
+                               + "changes your account.")
+                }
             }
         }
     }
@@ -71,11 +70,21 @@ ColumnLayout {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing4
-            Label {
-                text: qsTr("This session")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
+            RowLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("This session")
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightStrong
+                }
+                InfoTip {
+                    text: qsTr("Room ID, room version and each event's source are on the "
+                               + "room's info panel and a message's menu. Logs are under "
+                               + "Troubleshooting below.")
+                }
             }
             Label {
                 objectName: "developerDeviceId"
@@ -100,15 +109,6 @@ ColumnLayout {
                 text: root.about && root.about.gstreamerVersion.length > 0
                       ? qsTr("Call media: %1").arg(root.about.gstreamerVersion)
                       : qsTr("Call media: not built into this package")
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                text: qsTr("Room ID, room version and each event's source are on the "
-                           + "room's info panel and a message's menu. Logs are under "
-                           + "Troubleshooting below.")
             }
         }
     }

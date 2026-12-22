@@ -139,21 +139,20 @@ ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            Label {
-                text: qsTr("Export logs")
-                font.weight: AppTheme.weightStrong
-                color: AppTheme.stormText
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                text: qsTr("Save Lightning's recent log, with basic facts about "
-                           + "this build and computer, as a .zip you can attach "
-                           + "to a bug report. Nothing is uploaded.")
+            RowLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    text: qsTr("Export logs")
+                    font.weight: AppTheme.weightStrong
+                    color: AppTheme.stormText
+                }
+                InfoTip {
+                    text: qsTr("Save Lightning's recent log, with basic facts about "
+                               + "this build and computer, as a .zip you can attach "
+                               + "to a bug report. Nothing is uploaded.")
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -161,10 +160,20 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    Label {
-                        text: qsTr("Keep a diagnostic log")
-                        color: AppTheme.stormText
-                        font.weight: AppTheme.weightStrong
+                    RowLayout {
+                        spacing: AppTheme.spacing8
+                        Label {
+                            text: qsTr("Keep a diagnostic log")
+                            color: AppTheme.stormText
+                            font.weight: AppTheme.weightStrong
+                        }
+                        InfoTip {
+                            visible: !root.forcedOff
+                            text: qsTr("Keeps up to about 8 MB of recent log on this "
+                                       + "computer, so there is something to export "
+                                       + "after a problem. Nothing is uploaded. "
+                                       + "Not synced to your other devices.")
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
@@ -173,12 +182,8 @@ ColumnLayout {
                         lineHeightMode: Text.ProportionalHeight
                         color: AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.textMeta
-                        text: root.forcedOff
-                              ? qsTr("Disabled by the LIGHTNING_NO_ROLLING_LOG environment variable.")
-                              : qsTr("Keeps up to about 8 MB of recent log on this "
-                                     + "computer, so there is something to export "
-                                     + "after a problem. Nothing is uploaded. "
-                                     + "Not synced to your other devices.")
+                        visible: root.forcedOff
+                        text: qsTr("Disabled by the LIGHTNING_NO_ROLLING_LOG environment variable.")
                     }
                 }
                 AppSwitch {

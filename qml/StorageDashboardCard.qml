@@ -60,17 +60,22 @@ ColumnLayout {
         return ""
     }
 
-    Label {
-        text: qsTr("Storage on this device")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
+    RowLayout {
         Layout.topMargin: AppTheme.spacing8
-    }
-    Hint {
-        text: qsTr("Where Lightning keeps data on this computer, and what "
-                   + "cleaning each category is allowed to remove. The account "
-                   + "data and your download folder are never touched here.")
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            text: qsTr("Storage on this device")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightStrong
+        }
+        InfoTip {
+            text: qsTr("Where Lightning keeps data on this computer, and what "
+                       + "cleaning each category is allowed to remove. The account "
+                       + "data and your download folder are never touched here.")
+        }
     }
     Pane {
         objectName: "storageDashboardPane"

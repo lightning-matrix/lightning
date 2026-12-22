@@ -21,24 +21,23 @@ ColumnLayout {
         importPassphraseField.text = ""
     }
 
-    Label {
-        font.pixelSize: AppTheme.textBody
-        objectName: "importRoomKeysHeading"
-        text: qsTr("Import room keys")
-        font.weight: AppTheme.weightStrong
-        color: AppTheme.stormText
-    }
-    Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.settingsHintSize
-        text: qsTr(
-            "Import an encrypted Matrix room-key export from another " +
-            "session. Imported keys may unlock older encrypted messages, " +
-            "but they do not verify this session.")
+    RowLayout {
+        spacing: AppTheme.spacing8
+        Label {
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            font.pixelSize: AppTheme.textBody
+            objectName: "importRoomKeysHeading"
+            text: qsTr("Import room keys")
+            font.weight: AppTheme.weightStrong
+            color: AppTheme.stormText
+        }
+        InfoTip {
+            text: qsTr(
+                "Import an encrypted Matrix room-key export from another " +
+                "session. Imported keys may unlock older encrypted messages, " +
+                "but they do not verify this session.")
+        }
     }
     RowLayout {
         Layout.fillWidth: true
