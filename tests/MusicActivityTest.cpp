@@ -488,8 +488,8 @@ void MusicActivityTest::qmlCopyIsPlainTextAndSendsNoArt()
 {
     const QString qml = readSource(QStringLiteral("qml/MusicActivitySettings.qml"));
     QVERIFY2(!qml.isEmpty(), "run from the source directory");
-    // Song titles are other people's text, and the copy contains a literal
-    // "<song>": every Label is PlainText.
+    // Song titles are other people's text: every Label is PlainText. The copy
+    // with a literal "<song>" is in the InfoTip, whose bubble is plain text.
     const QStringList blocks = qml.split(QStringLiteral("Label {"));
     int labels = 0;
     for (int i = 1; i < blocks.size(); ++i) {
@@ -500,7 +500,15 @@ void MusicActivityTest::qmlCopyIsPlainTextAndSendsNoArt()
         QVERIFY2(b.contains(QLatin1String("textFormat: Text.PlainText")),
                  qPrintable(QStringLiteral("Label #%1 is not PlainText").arg(i)));
     }
-    QCOMPARE(labels, 11);
+    QCOMPARE(labels, 10);
+    const int tip = qml.indexOf(QLatin1String("InfoTip {"));
+    QVERIFY(tip >= 0);
+    QVERIFY(qml.mid(tip, 300).contains(QLatin1String("musicActivityPriorityNote")));
+    QVERIFY(qml.indexOf(QLatin1String("<song>")) > tip);
+    QVERIFY(readSource(QStringLiteral("qml/InfoTip.qml"))
+                .contains(QLatin1String("PlainToolTip {")));
+    QVERIFY(readSource(QStringLiteral("qml/PlainToolTip.qml"))
+                .contains(QLatin1String("textFormat: Text.PlainText")));
     QVERIFY(qml.contains(QLatin1String("musicActivityPrivateSessionNote")));
     QVERIFY(qml.contains(QLatin1String("Private Session is not detected")));
     QVERIFY(qml.contains(QLatin1String("closed by force")));
