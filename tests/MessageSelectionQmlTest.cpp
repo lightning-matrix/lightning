@@ -2531,6 +2531,25 @@ Item {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
+    void aHoldOnTheScrollBarSelectsNothing()
+    {
+        openJoinedRoom();
+        QQuickItem *body = firstLongBody(bodiesOnScreen());
+        auto *bar = item("timelineScrollBar");
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(body && bar && selection);
+        QTRY_VERIFY(bar->isVisible());
+        const QPoint press(qRound(bar->mapToScene(QPointF(bar->width() / 2, 0)).x()),
+                           scenePoint(body, 0, body->height() / 2).y());
+        QTest::mousePress(m_window, Qt::LeftButton, {}, press);
+        QTest::qWait(600);
+        const bool armed = selection->property("holdArmed").toBool();
+        const bool pressed = bar->property("pressed").toBool();
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, press);
+        QVERIFY(pressed);
+        QVERIFY(!armed);
+    }
+
     void aHoldInThePaddingDragsAcrossMessages()
     {
         openJoinedRoom();

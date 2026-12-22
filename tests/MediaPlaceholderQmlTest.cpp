@@ -22,7 +22,9 @@
 #include <QSignalSpy>
 
 #include "app/AppController.h"
+#include "app/FollowUpController.h"
 #include "app/ForwardController.h"
+#include "app/RemindersController.h"
 #include "app/SettingsManager.h"
 #include "app/ShortcutRegistry.h"
 #include "auth/AuthManager.h"
@@ -442,7 +444,7 @@ private Q_SLOTS:
             auto *item = menu->findChild<QObject *>(name);
             if (!item)
                 return QStringLiteral("no item");
-            return item->property("visible").toBool() ? QStringLiteral("visible")
+            return item->property("offered").toBool() ? QStringLiteral("visible")
                                                       : QStringLiteral("hidden");
         };
         for (const QString &name : { QStringLiteral("forwardMessageMenuItem"),
@@ -2023,6 +2025,114 @@ QtObject {
                                   id, kSignalTimeoutMs);
     }
 
+    void messageMenuSubmenusFollowTheirRowsAndKeepKeys()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(loginToGeneral(controller));
+        const QString id = repliableMockEvent(controller);
+        QVERIFY(!id.isEmpty());
+        QVariantMap image = baseFixture(controller);
+        image.insert(QStringLiteral("eventId"), id);
+        image.insert(QStringLiteral("isImage"), true);
+        image.insert(QStringLiteral("mediaSourceAvailable"), true);
+        image.insert(QStringLiteral("mediaKey"), QStringLiteral("$fixture"));
+        Delegate d;
+        QVERIFY(createDelegate(controller, image, d));
+        QVERIFY(QMetaObject::invokeMethod(d.root, "openContextMenu", Q_ARG(QVariant, 10),
+                                          Q_ARG(QVariant, 10), Q_ARG(QVariant, false)));
+        auto *menu = d.root->findChild<QObject *>(QStringLiteral("messageContextMenu"));
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        for (const char *name : { "sharedPlaybackStartMenuItem",
+                                  "sharedPlaybackUnavailableMenuItem" }) {
+            auto *item = menu->findChild<QObject *>(QLatin1String(name));
+            QVERIFY2(item, name);
+            QVERIFY2(item->property("offered").isValid(), name);
+            QVERIFY2(!item->property("offered").toBool(), name);
+        }
+
+        int rows = 0;
+        int detailsAt = -1;
+        const int count = menu->property("count").toInt();
+        for (int i = 0; i < count; ++i) {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, row),
+                                      Q_ARG(int, i));
+            QVERIFY(row);
+            auto *sub = row->property("subMenu").value<QObject *>();
+            if (!sub)
+                continue;
+            ++rows;
+            const bool offered = sub->property("offered").toBool();
+            QCOMPARE(row->isVisible(), offered);
+            QCOMPARE(row->height() > 0, offered);
+            if (sub->objectName() == QLatin1String("messageSmartMenu"))
+                QVERIFY2(!offered, "an empty submenu is offered");
+            if (sub->objectName() == QLatin1String("messageDetailsMenu"))
+                detailsAt = i;
+        }
+        QCOMPARE(rows, 5);
+        QVERIFY(detailsAt >= 0);
+
+        auto *details = menu->findChild<QObject *>(QStringLiteral("messageDetailsMenu"));
+        QVERIFY(details);
+        const auto openDetails = [&] {
+            menu->setProperty("currentIndex", detailsAt);
+            QTest::keyClick(d.window.get(), Qt::Key_Right);
+            QTRY_VERIFY(details->property("opened").toBool());
+        };
+        openDetails();
+        QTest::keyClick(d.window.get(), Qt::Key_Left);
+        QTRY_VERIFY(!details->property("visible").toBool());
+        QVERIFY(menu->property("opened").toBool());
+        openDetails();
+        QTest::keyClick(d.window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(!details->property("visible").toBool());
+        QVERIFY(menu->property("opened").toBool());
+
+        openDetails();
+        QGuiApplication::clipboard()->setText(QStringLiteral("before"));
+        QTest::keyClick(d.window.get(), Qt::Key_U);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(),
+                     QStringLiteral("@fixture:mock.local"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+    }
+
+    void remindAndNeedsReplyConfirmWithANotice()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(loginToGeneral(controller));
+        const QString id = repliableMockEvent(controller);
+        QVERIFY(!id.isEmpty());
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        controller.followUps()->openFor(store.filePath(QStringLiteral("followups.json")));
+        controller.reminders()->openFor(store.filePath(QStringLiteral("reminders.json")));
+        QVariantMap text = baseFixture(controller);
+        text.insert(QStringLiteral("eventId"), id);
+        text.insert(QStringLiteral("body"), QStringLiteral("words"));
+        QSignalSpy notices(&controller, &AppController::noticeReported);
+        Delegate d;
+        QVERIFY(createDelegate(controller, text, d));
+        for (const char *name : { "needsReplyMenuItem", "remindMessageMenuItem" }) {
+            QVERIFY(QMetaObject::invokeMethod(d.root, "openContextMenu", Q_ARG(QVariant, 10),
+                                              Q_ARG(QVariant, 10), Q_ARG(QVariant, false)));
+            auto *menu = d.root->findChild<QObject *>(QStringLiteral("messageContextMenu"));
+            QVERIFY(menu);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            auto *item = menu->findChild<QObject *>(QLatin1String(name));
+            QVERIFY2(item && item->property("offered").toBool(), name);
+            QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+        QCOMPARE(notices.count(), 2);
+        QCOMPARE(notices.at(0).at(0).toString(),
+                 QStringLiteral("Added to To do in Activity"));
+        QVERIFY(notices.at(1).at(0).toString().startsWith(
+            QStringLiteral("Reminder set for ")));
+    }
+
     void messageMenuLetterKeysRunTheirItems()
     {
         AppController controller(AppController::MockBackend);
@@ -2121,7 +2231,7 @@ QtObject {
         QGuiApplication::clipboard()->setText(QStringLiteral("before"));
         auto *userId = menu->findChild<QObject *>(QStringLiteral("copyUserIdMenuItem"));
         QVERIFY(userId != nullptr);
-        QVERIFY(userId->property("visible").toBool());
+        QVERIFY(userId->property("offered").toBool());
         QCOMPARE(userId->property("accel").toString(), QStringLiteral("U"));
         QTest::keyClick(t.window.get(), Qt::Key_U);
         QTRY_COMPARE(QGuiApplication::clipboard()->text(),
@@ -2136,9 +2246,9 @@ QtObject {
         menu = openMenu(o);
         QVERIFY(menu != nullptr);
         QVERIFY(!menu->findChild<QObject *>(QStringLiteral("copyUserIdMenuItem"))
-                     ->property("visible").toBool());
+                     ->property("offered").toBool());
         QVERIFY(!menu->findChild<QObject *>(QStringLiteral("viewProfileMenuItem"))
-                     ->property("visible").toBool());
+                     ->property("offered").toBool());
         QMetaObject::invokeMethod(menu, "close");
         QTRY_VERIFY(!menu->property("opened").toBool());
 

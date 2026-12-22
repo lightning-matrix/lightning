@@ -465,7 +465,7 @@ private:
         openMenu(row);
         auto *transcribe = transcribeItem(row);
         QVERIFY(transcribe);
-        QTRY_VERIFY(transcribe->isVisible());
+        QTRY_VERIFY(transcribe->property("offered").toBool());
         QVERIFY(QMetaObject::invokeMethod(transcribe, "triggered"));
         QTRY_COMPARE_WITH_TIMEOUT(
             m_ai->result(kVoiceEvent, QStringLiteral("transcription"))
@@ -578,11 +578,11 @@ private Q_SLOTS:
         openMenu(row);
         auto *transcribe = transcribeItem(row);
         QVERIFY(transcribe);
-        QTRY_VERIFY(transcribe->isVisible());
+        QTRY_VERIFY(transcribe->property("offered").toBool());
         auto *extract = row->findChild<QQuickItem *>(
             QStringLiteral("localAiExtractTextMenuItem"));
         QVERIFY(extract);
-        QVERIFY(!extract->isVisible());
+        QVERIFY(!extract->property("offered").toBool());
     }
 
     void aTextRowDoesNotOfferTranscription()
@@ -595,7 +595,7 @@ private Q_SLOTS:
         openMenu(row);
         auto *transcribe = transcribeItem(row);
         QVERIFY(transcribe);
-        QTRY_VERIFY(!transcribe->isVisible());
+        QTRY_VERIFY(!transcribe->property("offered").toBool());
     }
 
     void anImageRowDoesNotOfferTranscription()
@@ -608,7 +608,7 @@ private Q_SLOTS:
         openMenu(row);
         auto *transcribe = transcribeItem(row);
         QVERIFY(transcribe);
-        QTRY_VERIFY(!transcribe->isVisible());
+        QTRY_VERIFY(!transcribe->property("offered").toBool());
     }
 
     void transcribingAVoiceRowKeepsTheOriginalAndShowsTheTranscript()

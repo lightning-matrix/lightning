@@ -218,7 +218,7 @@ QObject *openExpiryDialogFromMenu(Delegate &d)
         return nullptr;
     QObject *item = menu->findChild<QObject *>(
         QStringLiteral("removeLaterMenuItem"));
-    if (!item || !item->property("visible").toBool())
+    if (!item || !item->property("offered").toBool())
         return nullptr;
     QMetaObject::invokeMethod(item, "triggered");
     QObject *dialog = d.root->findChild<QObject *>(
@@ -424,7 +424,7 @@ private Q_SLOTS:
         QObject *item = menu->findChild<QObject *>(
             QStringLiteral("removeLaterMenuItem"));
         QVERIFY(item);
-        QVERIFY(!item->property("visible").toBool());
+        QVERIFY(!item->property("offered").toBool());
 
         enableExpiry(controller, mock);
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
@@ -433,7 +433,7 @@ private Q_SLOTS:
         QObject *visibleItem = reopened->findChild<QObject *>(
             QStringLiteral("removeLaterMenuItem"));
         QVERIFY(visibleItem);
-        QTRY_VERIFY(visibleItem->property("visible").toBool());
+        QTRY_VERIFY(visibleItem->property("offered").toBool());
     }
 
     void menuItemIsHiddenForPeerEchoAndStateRows()
@@ -470,7 +470,7 @@ private Q_SLOTS:
                 QStringLiteral("removeLaterMenuItem"));
             if (!item)
                 return QStringLiteral("no item");
-            return item->property("visible").toBool() ? QStringLiteral("visible")
+            return item->property("offered").toBool() ? QStringLiteral("visible")
                                                       : QStringLiteral("hidden");
         };
 

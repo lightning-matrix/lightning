@@ -12,6 +12,9 @@ Menu {
     property bool contextBolt: true
     property var dialogShortcuts: null
     property var ownsLocalShortcut: null
+    // Submenus only: whether the parent menu shows this submenu's row.
+    property bool offered: true
+    property bool flyout: false
 
     readonly property int _headerHeight:
         contextLabel.length > 0 ? AppTheme.menuContextHeaderHeight : 0
@@ -20,6 +23,13 @@ Menu {
 
     readonly property int _fitPadding: leftPadding + rightPadding
     property int fittedWidth: menuWidth
+    function skipHiddenHighlight() {
+        if (root.opened && root.currentIndex >= 0
+                && !root.selectableItem(root.currentIndex)) {
+            root.currentIndex = -1
+            root.moveHighlight(1)
+        }
+    }
     function refitWidth() {
         var widest = 0
         for (var i = 0; i < root.count; ++i) {
@@ -40,6 +50,9 @@ Menu {
             root.refitWidth()
             if (root.dialogShortcuts && root.currentIndex < 0)
                 root.contentItem.forceActiveFocus(Qt.PopupFocusReason)
+            // Right arrow highlights row 0 even when that row is hidden.
+            if (root.flyout)
+                Qt.callLater(root.skipHiddenHighlight)
         }
         function onCountChanged() { root.refitWidth() }
     }
@@ -111,6 +124,21 @@ Menu {
         }
     }
 
+    // Qt blocks shortcuts outside the topmost CloseOnEscape popup, which would
+    // kill the parent menu's accelerators while a flyout is open. A flyout
+    // therefore handles Escape itself.
+    Component.onCompleted: {
+        if (root.flyout)
+            root.closePolicy = root.closePolicy & ~Popup.CloseOnEscape
+    }
+    Connections {
+        target: root.flyout && root.contentItem ? root.contentItem.Keys : null
+        function onEscapePressed(event) {
+            event.accepted = true
+            root.close()
+        }
+    }
+
     width: fittedWidth
     padding: AppTheme.menuPadding
     topPadding: AppTheme.menuPadding + _headerHeight
@@ -125,6 +153,8 @@ Menu {
     delegate: AppMenuItem {
         iconName: subMenu && subMenu.submenuIconName !== undefined
                   ? subMenu.submenuIconName : ""
+        offered: !subMenu || subMenu.offered !== false
+        enabled: offered
     }
 
     background: Item {

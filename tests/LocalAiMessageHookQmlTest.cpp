@@ -413,7 +413,7 @@ private Q_SLOTS:
         QQuickItem *item = m_row->findChild<QQuickItem *>(
             QStringLiteral("localAiTranscribeMenuItem"));
         QVERIFY(item);
-        QTRY_VERIFY_WITH_TIMEOUT(item->isVisible(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(item->property("offered").toBool(), 3000);
 
         const QString paneId = m_controller->focusedPane()->paneId();
         QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
@@ -441,7 +441,7 @@ private Q_SLOTS:
             QStringLiteral("localAiTranscribeMenuItem"));
         QVERIFY(item);
         QTest::qWait(100);
-        QVERIFY(!item->isVisible());
+        QVERIFY(!item->property("offered").toBool());
     }
 
     void threadReplyMenuUsesTheCapturedView()
@@ -453,7 +453,7 @@ private Q_SLOTS:
         QQuickItem *item = m_row->findChild<QQuickItem *>(
             QStringLiteral("localAiTranscribeMenuItem"));
         QVERIFY(item);
-        QTRY_VERIFY_WITH_TIMEOUT(item->isVisible(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(item->property("offered").toBool(), 3000);
 
         QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
         QTRY_COMPARE_WITH_TIMEOUT(
@@ -477,11 +477,11 @@ private Q_SLOTS:
         ai()->setEnabled(false);
         openMenu();
         QVERIFY(!m_row->findChild<QQuickItem *>(
-                     QStringLiteral("localAiTranscribeMenuItem"))->isVisible());
+                     QStringLiteral("localAiTranscribeMenuItem"))->property("offered").toBool());
         QVERIFY(!m_row->findChild<QQuickItem *>(
-                     QStringLiteral("localAiExtractTextMenuItem"))->isVisible());
+                     QStringLiteral("localAiExtractTextMenuItem"))->property("offered").toBool());
         QVERIFY(!m_row->findChild<QQuickItem *>(
-                     QStringLiteral("localAiTranslateMenuItem"))->isVisible());
+                     QStringLiteral("localAiTranslateMenuItem"))->property("offered").toBool());
     }
 
     void onlyTheRegisteredPreparerIsOffered()
@@ -489,11 +489,11 @@ private Q_SLOTS:
         loadRow(true, false);
         openMenu();
         QTRY_VERIFY(m_row->findChild<QQuickItem *>(
-                        QStringLiteral("localAiTranslateMenuItem"))->isVisible());
+                        QStringLiteral("localAiTranslateMenuItem"))->property("offered").toBool());
         QVERIFY(!m_row->findChild<QQuickItem *>(
-                     QStringLiteral("localAiTranscribeMenuItem"))->isVisible());
+                     QStringLiteral("localAiTranscribeMenuItem"))->property("offered").toBool());
         QVERIFY(!m_row->findChild<QQuickItem *>(
-                     QStringLiteral("localAiExtractTextMenuItem"))->isVisible());
+                     QStringLiteral("localAiExtractTextMenuItem"))->property("offered").toBool());
     }
 
     void hiddenOrCollapsedMediaHidesTranscription()
@@ -503,20 +503,20 @@ private Q_SLOTS:
         auto *transcribe = m_row->findChild<QQuickItem *>(
             QStringLiteral("localAiTranscribeMenuItem"));
         QVERIFY(transcribe);
-        QTRY_VERIFY(transcribe->isVisible());
+        QTRY_VERIFY(transcribe->property("offered").toBool());
 
         const QString key = m_row->property("mediaVisibilityKey").toString();
         QVERIFY(!key.isEmpty());
         m_controller->mediaVisibility()->setHidden(key, true);
         QTRY_VERIFY(m_row->property("mediaHidden").toBool());
-        QTRY_VERIFY(!transcribe->isVisible());
+        QTRY_VERIFY(!transcribe->property("offered").toBool());
 
         m_controller->mediaVisibility()->setHidden(key, false);
-        QTRY_VERIFY(transcribe->isVisible());
+        QTRY_VERIFY(transcribe->property("offered").toBool());
 
         m_controller->settings()->setCollapseEmbeds(true);
         QTRY_VERIFY(m_row->property("collapseEmbedsSetting").toBool());
-        QTRY_VERIFY(!transcribe->isVisible());
+        QTRY_VERIFY(!transcribe->property("offered").toBool());
         m_controller->settings()->setCollapseEmbeds(false);
     }
 
@@ -531,7 +531,7 @@ private Q_SLOTS:
         auto *action = m_row->findChild<QQuickItem *>(
             QStringLiteral("localAiTranslateMenuItem"));
         QVERIFY(action);
-        QTRY_VERIFY(action->isVisible());
+        QTRY_VERIFY(action->property("offered").toBool());
         QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
         QQuickItem *loader = nullptr;
         QTRY_VERIFY((loader = findItem(m_row,

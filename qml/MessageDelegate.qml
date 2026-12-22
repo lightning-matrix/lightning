@@ -4793,6 +4793,15 @@ Item {
     }
     readonly property var sharedPlaybackMenuEntry:
         sharedPlaybackMenuHelper.menuEntry(root.sharedPlaybackMenuSource)
+    // Absent for anything that cannot be played; a playable source that is
+    // only unavailable for now keeps its row and reason.
+    readonly property bool sharedPlaybackOffered:
+        sharedPlaybackMenuEntry.visible === true
+        && (model.isAudio === true || model.isVideo === true
+            || model.isFile === true)
+        && ["unknown_file", "not_media", "redacted", "undecryptable",
+            "identity", "unknown_event"]
+            .indexOf(sharedPlaybackMenuSource.reason || "") < 0
     function requestSharedPlayback() {
         if (!root.sharedPlaybackMenuEntry.enabled || root.menuEventId === "")
             return
@@ -5299,11 +5308,12 @@ Item {
                 copyTextShortcut, copyMessagesShortcut, copyImageShortcut, copyUserIdShortcut,
                 viewDetailsShortcut, viewSourceShortcut, forwardShortcut
             ]
+            // A row in a closed submenu reads visible: false, so ask offered.
             function itemAvailable(item) {
-                return item.visible && item.enabled
+                return item.offered && item.enabled
             }
             function runItem(item) {
-                if (item.visible && item.enabled) {
+                if (itemAvailable(item)) {
                     item.triggered()
                     moreMenu.close()
                 }
@@ -5346,10 +5356,10 @@ Item {
                 id: copyTextShortcut
                 sequence: moreMenu.menuKeys.copyText
                 enabled: moreMenu.opened && !app.appLock.locked
-                         && moreMenu.itemAvailable(copySelectionMenuItem.visible
+                         && moreMenu.itemAvailable(copySelectionMenuItem.offered
                                                    ? copySelectionMenuItem : copyTextMenuItem)
                 context: Qt.ApplicationShortcut
-                onActivated: copySelectionMenuItem.visible
+                onActivated: copySelectionMenuItem.offered
                              ? moreMenu.runItem(copySelectionMenuItem)
                              : moreMenu.runItem(copyTextMenuItem)
             }
@@ -5419,31 +5429,13 @@ Item {
                 }
             }
             AppMenuItem {
-                id: sharedPlaybackStartMenuItem
-                objectName: "sharedPlaybackStartMenuItem"
-                iconName: sharedPlaybackMenuEntry.video ? "videocam"
-                                                        : "graphic_eq"
-                text: sharedPlaybackMenuEntry.action || ""
-                visible: sharedPlaybackMenuEntry.visible
-                enabled: sharedPlaybackMenuEntry.enabled
-                onTriggered: root.requestSharedPlayback()
-            }
-            AppMenuItem {
-                objectName: "sharedPlaybackUnavailableMenuItem"
-                iconName: "info"
-                text: sharedPlaybackMenuEntry.reason || ""
-                visible: sharedPlaybackMenuEntry.visible
-                         && !sharedPlaybackMenuEntry.enabled
-                enabled: false
-            }
-            AppMenuItem {
                 id: copySelectionMenuItem
                 objectName: "copySelectionMenuItem"
                 iconName: "content_copy"
                 text: qsTr("Copy selection")
                 accel: moreMenu.menuKeys.copyText
-                visible: root.menuSelection !== ""
-                enabled: visible
+                offered: root.menuSelection !== ""
+                enabled: offered
                 onTriggered: {
                     if (!root.copyDragSelection())
                         root.copyToClipboard(root.menuSelection)
@@ -5452,7 +5444,7 @@ Item {
             AppMenuItem {
                 id: replyMenuItem
                 objectName: "replyMenuItem"
-                visible: !root.postForbidden
+                offered: !root.postForbidden
                 iconName: "reply"
                 text: qsTr("Reply")
                 accel: moreMenu.menuKeys.reply
@@ -5465,7 +5457,7 @@ Item {
             AppMenuItem {
                 id: replyInThreadMenuItem
                 objectName: "replyInThreadMenuItem"
-                visible: !root.postForbidden
+                offered: !root.postForbidden
                 iconName: "forum"
                 text: qsTr("Reply in thread")
                 accel: moreMenu.menuKeys.replyInThread
@@ -5480,61 +5472,9 @@ Item {
                 objectName: "viewRepliesMenuItem"
                 iconName: "forum"
                 text: qsTr("View replies")
-                visible: root.replyCount > 0 && model.redacted !== true
-                enabled: visible
+                offered: root.replyCount > 0 && model.redacted !== true
+                enabled: offered
                 onTriggered: root.openReplies()
-            }
-            AppMenuItem {
-                id: localAiTranscribeMenuItem
-                objectName: "localAiTranscribeMenuItem"
-                iconName: "graphic_eq"
-                text: qsTr("Transcribe")
-                visible: app.ai && app.ai.revision >= 0
-                         && !root.spoilerHidden && !root.mediaHidden
-                         && !root.collapseEmbedsSetting
-                         && app.canRunLocalAiForModel("transcription",
-                                                root.timelineModel,
-                                                root.menuEventId)
-                onTriggered: app.runLocalAiForModel(
-                    "transcription", root.timelineModel,
-                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
-            }
-            AppMenuItem {
-                id: localAiExtractTextMenuItem
-                objectName: "localAiExtractTextMenuItem"
-                iconName: "description"
-                text: qsTr("Extract text")
-                visible: app.ai && app.ai.revision >= 0
-                         && !root.spoilerHidden && !root.mediaHidden
-                         && !root.collapseEmbedsSetting
-                         && app.canRunLocalAiForModel("ocr",
-                                                root.timelineModel,
-                                                root.menuEventId)
-                onTriggered: app.runLocalAiForModel(
-                    "ocr", root.timelineModel,
-                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
-            }
-            AppMenuItem {
-                id: localAiTranslateMenuItem
-                objectName: "localAiTranslateMenuItem"
-                iconName: "chat_bubble"
-                text: qsTr("Translate")
-                visible: app.ai && app.ai.revision >= 0
-                         && !root.spoilerHidden
-                         && app.canRunLocalAiForModel("translation",
-                                                root.timelineModel,
-                                                root.menuEventId)
-                onTriggered: app.runLocalAiForModel(
-                    "translation", root.timelineModel,
-                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
-            }
-            AppMenuItem {
-                iconName: "arrow_forward"
-                text: qsTr("Open in room")
-                visible: root.inThreadPanel
-                enabled: root.menuEventId !== ""
-                onTriggered: pane.pagination.jumpToEvent(
-                    root.menuEventId)
             }
             AppMenuItem {
                 id: editMenuItem
@@ -5543,498 +5483,16 @@ Item {
                 text: qsTr("Edit")
                 accel: moreMenu.menuKeys.edit
                 enabled: root.timelineModel.canEditEvent(root.menuEventId)
-                visible: enabled
+                offered: enabled
                 onTriggered: root.beginEditOf(root.menuEventId)
             }
-            AppMenuSeparator {}
             AppMenuItem {
-                iconName: "push_pin"
-                text: qsTr("Pin message")
-                visible: !root.inThreadPanel && pane.pinned
-                         && model.redacted !== true
-                         && pane.pinned.revision >= 0
-                         && pane.pinned.canTogglePin(root.menuEventId, true)
-                onTriggered: pane.pinned.pin(root.menuEventId)
-            }
-            AppMenuItem {
-                iconName: "close"
-                text: qsTr("Unpin message")
-                visible: !root.inThreadPanel && pane.pinned
-                         && pane.pinned.revision >= 0
-                         && pane.pinned.canTogglePin(root.menuEventId, false)
-                onTriggered: pane.pinned.unpin(root.menuEventId)
-            }
-            AppMenuItem {
-                id: saveMenuItem
-                objectName: "saveMessageMenuItem"
-                iconName: "bookmark"
-                readonly property string targetRoom:
-                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
-                readonly property bool alreadySaved:
-                    app.savedMessages && app.savedMessages.revision >= 0
-                    && app.savedMessages.isSaved(targetRoom, root.menuEventId)
-                text: alreadySaved ? qsTr("Remove from saved messages")
-                                   : qsTr("Save message")
-                accel: moreMenu.menuKeys.save
-                visible: !!app.savedMessages && app.savedMessages.loaded
-                         && model.redacted !== true && model.undecryptable !== true
-                         && model.isLocalEcho !== true && model.isVirtual !== true
-                         && model.isPoll !== true
-                         && targetRoom !== "" && root.menuEventId !== ""
-                enabled: visible && !app.savedMessages.busy
-                onTriggered: root.toggleSavedMessage()
-            }
-            AppMenuItem {
-                id: remindMenuItem
-                objectName: "remindMessageMenuItem"
-                iconName: "schedule"
-                readonly property string targetRoom:
-                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
-                readonly property real due:
-                    app.reminders && app.reminders.revision >= 0
-                    ? app.reminders.reminderDue(targetRoom, root.menuEventId) : 0
-                readonly property bool remindable: !!app.reminders
-                    && model.redacted !== true && model.isLocalEcho !== true
-                    && model.isVirtual !== true && targetRoom !== ""
-                    && root.menuEventId.startsWith("$")
-                function remindAt(preset) {
-                    const details = root.timelineModel.messageDetails(root.menuEventId)
-                    const threadRootId = root.inThreadPanel
-                          ? pane.thread.rootEventId : (details.threadRootId || "")
-                    app.reminders.remind(targetRoom, root.menuEventId, threadRootId,
-                                         app.reminders.presetTime(preset))
-                }
-                text: qsTr("Remind me in 1 hour")
-                visible: remindable && due <= 0
-                enabled: visible
-                onTriggered: remindAt("1h")
-            }
-            AppMenuItem {
-                objectName: "remindTomorrowMenuItem"
-                iconName: "schedule"
-                text: qsTr("Remind me tomorrow")
-                visible: remindMenuItem.visible
-                enabled: visible
-                onTriggered: remindMenuItem.remindAt("tomorrow")
-            }
-            AppMenuItem {
-                objectName: "cancelReminderMenuItem"
-                iconName: "close"
-                text: qsTr("Cancel reminder (%1)")
-                      .arg(Qt.formatDateTime(new Date(remindMenuItem.due),
-                                             app.settings.clockTimeFormat))
-                visible: remindMenuItem.remindable && remindMenuItem.due > 0
-                enabled: visible
-                onTriggered: app.reminders.cancelReminder(remindMenuItem.targetRoom,
-                                                          root.menuEventId)
-            }
-            AppMenuItem {
-                id: removeLaterMenuItem
-                objectName: "removeLaterMenuItem"
-                iconName: "schedule"
-                readonly property string targetRoom:
-                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
-                readonly property string threadRootId:
-                    root.inThreadPanel
-                    ? (pane.thread.rootEventId || "")
-                    : (root.timelineModel.messageDetails(
-                           root.menuEventId).threadRootId || "")
-                readonly property bool eligible:
-                    !!app.messageExpiry && !!app.settings
-                    && app.settings.labsMessageExpiry === true
-                    && app.messageExpiry.revision >= 0
-                    && root.menuEventId.length > 0
-                    && app.messageExpiry.canSchedule(targetRoom,
-                                                     root.menuEventId,
-                                                     threadRootId)
-                text: qsTr("Remove later…")
-                visible: eligible
-                enabled: visible
-                onTriggered: root.openExpiryDialog([root.menuEventId],
-                                                  threadRootId)
-            }
-            AppMenuItem {
-                id: needsReplyMenuItem
-                objectName: "needsReplyMenuItem"
-                iconName: "flag"
-                readonly property string mark:
-                    app.followUps && app.followUps.revision >= 0
-                    ? app.followUps.stateOf(remindMenuItem.targetRoom, root.menuEventId) : ""
-                function markAs(state) {
-                    const details = root.timelineModel.messageDetails(root.menuEventId)
-                    const threadRootId = root.inThreadPanel
-                          ? pane.thread.rootEventId : (details.threadRootId || "")
-                    app.followUps.setState(remindMenuItem.targetRoom, root.menuEventId,
-                                           threadRootId, state)
-                }
-                text: qsTr("Needs reply")
-                visible: !!app.followUps && remindMenuItem.remindable && mark !== "reply"
-                enabled: visible
-                onTriggered: markAs("reply")
-            }
-            AppMenuItem {
-                objectName: "waitingMenuItem"
-                iconName: "schedule"
-                text: qsTr("Waiting for reply")
-                visible: !!app.followUps && remindMenuItem.remindable
-                         && needsReplyMenuItem.mark !== "waiting"
-                enabled: visible
-                onTriggered: needsReplyMenuItem.markAs("waiting")
-            }
-            AppMenuItem {
-                objectName: "markDoneMenuItem"
-                iconName: "check"
-                text: qsTr("Mark done")
-                visible: !!app.followUps && needsReplyMenuItem.mark !== ""
-                enabled: visible
-                onTriggered: app.followUps.markDone(remindMenuItem.targetRoom,
-                                                    root.menuEventId)
-            }
-            AppMenuItem {
-                id: copyTextMenuItem
-                objectName: "copyTextMenuItem"
-                iconName: "content_copy"
-                text: qsTr("Copy text")
-                accel: copySelectionMenuItem.visible ? "" : moreMenu.menuKeys.copyText
-                enabled: root.copyableText
-                onTriggered: root.copyMessageText()
-            }
-            AppMenuItem {
-                id: copyMessagesMenuItem
-                objectName: "copyMessagesMenuItem"
-                iconName: "content_copy"
-                text: qsTr("Copy messages")
-                accel: moreMenu.menuKeys.copyMessages
-                visible: root.inMessageRange || root.inDragSelection
-                enabled: visible
-                onTriggered: root.copyMessages()
-            }
-            AppMenuItem {
-                id: summarizeSelectionMenuItem
-                objectName: "summarizeSelectionMenuItem"
-                iconName: "description"
-                text: qsTr("Summarize selected messages… (experimental)")
-                visible: !!app.summaries && app.summaries.available
-                         && (root.inMessageRange || root.inDragSelection)
-                enabled: visible
-                onTriggered: root.summarizeSelection()
-            }
-            AppMenuItem {
-                id: summarizeFromHereMenuItem
-                objectName: "summarizeFromHereMenuItem"
-                iconName: "description"
-                text: qsTr("Summarize from here… (experimental)")
-                visible: !!app.summaries && app.summaries.available
-                         && root.menuEventId !== ""
-                         && model.redacted !== true && model.isVirtual !== true
-                enabled: visible
-                onTriggered: root.summarizeFromHere()
-            }
-            AppMenuItem {
-                id: quoteSelectionMenuItem
-                objectName: "quoteSelectionMenuItem"
-                iconName: "format_quote"
-                text: qsTr("Quote selection")
-                visible: root.menuSelection !== "" || root.inDragSelection
-                         || root.inMessageRange
-                enabled: visible && root.quoteTargetAccepts
-                onTriggered: root.quoteSelection()
-            }
-            AppMenuItem {
-                id: quoteMenuItem
-                objectName: "quoteMenuItem"
-                iconName: "format_quote"
-                text: qsTr("Quote")
-                accel: moreMenu.menuKeys.quote
-                enabled: root.menuEventId !== "" && root.quoteTargetAccepts
-                         && root.timelineModel.canQuoteEvent(root.menuEventId)
-                onTriggered: root.quoteMessage()
-            }
-            AppMenuItem {
-                iconName: "link"
-                text: qsTr("Copy message link")
-                enabled: root.timelineModel.messagePermalink(
-                             root.menuEventId).length > 0
-                onTriggered: root.copyMessageLink()
-            }
-            AppMenuItem {
-                objectName: "messageBacklinksMenuItem"
-                iconName: "forum"
-                text: qsTr("References to this message")
-                visible: root.menuEventId !== ""
-                         && !root.timelineModel.messageDetails(
-                             root.menuEventId).redacted
-                onTriggered: root.openBacklinks()
-            }
-            AppMenuItem {
-                objectName: "exportMessageMenuItem"
-                iconName: "schedule"
-                text: qsTr("Export as task or event…")
-                visible: root.copyableText
-                enabled: visible
-                onTriggered: root.openHandoff()
-            }
-            AppMenuItem {
-                objectName: "openMediaMenuItem"
-                iconName: "open_in_full"
-                text: qsTr("Open image")
-                // Images and stickers only; video has its own player and
-                // fullscreen overlay. Not an SVG: the viewer would ask for the
-                // payload, which is never decoded; Save covers it.
-                visible: (model.isImage === true || model.isSticker === true)
-                         && !root.isSvgImage
-                         && model.mediaSourceAvailable === true
-                enabled: visible && root.timelineView
-                         && !!root.timelineView.openImage
-                onTriggered: root.timelineView.openImage(
-                    model.mediaKey || "", model.mediaUrl)
-            }
-            AppMenuItem {
-                objectName: "saveStickerMenuItem"
-                iconName: "star"
-                text: qsTr("Add to my stickers")
-                visible: model.isSticker === true
-                         && (model.mediaMxc || "").length > 0
-                         && app.stickers.available
-                enabled: visible && app.stickers.canSave(model.mediaMxc || "")
-                onTriggered: app.stickers.saveSticker(
-                    model.mediaMxc || "", model.body || "",
-                    model.mediaMimetype || "",
-                    model.mediaWidth || 0, model.mediaHeight || 0,
-                    model.mediaSize || 0)
-            }
-            AppMenuItem {
-                objectName: "republishPrivateImageMenuItem"
-                iconName: "star"
-                text: qsTr("Add to my stickers…")
-                visible: model.isEncrypted === true
-                         && (model.isSticker === true || model.isImage === true)
-                         && (model.mediaKey || "").length > 0
-                         && app.stickers.available
-                enabled: visible && !app.stickers.saving
-                onTriggered: {
-                    republishLoader.active = true
-                    // Only the media key: the private caption or file name
-                    // must never name the public copy.
-                    republishLoader.item.ask(model.mediaKey || "")
-                }
-            }
-            AppMenuItem {
-                objectName: "saveStickerToRoomMenuItem"
-                iconName: "workspaces"
-                text: qsTr("Add to this room's stickers")
-                visible: model.isSticker === true
-                         && (model.mediaMxc || "").length > 0
-                         && app.stickers.available
-                         && (app.stickers.revision >= 0)
-                         && app.stickers.canSaveToRoom(
-                                pane.roomId, model.mediaMxc || "")
-                enabled: visible
-                onTriggered: app.stickers.saveStickerToRoom(
-                    pane.roomId, model.mediaMxc || "",
-                    model.body || "", model.mediaMimetype || "",
-                    model.mediaWidth || 0, model.mediaHeight || 0,
-                    model.mediaSize || 0)
-            }
-            AppMenuItem {
-                id: saveEmoticonsItem
-                objectName: "saveEmoticonsMenuItem"
-                iconName: "add_reaction"
-                readonly property var pending: {
-                    var _r = app.stickers.revision
-                    if (!app.stickers.available)
-                        return []
-                    return app.stickers
-                        .emoticonsInHtml(model.formattedBody || "")
-                        .filter(function (e) { return !e.saved })
-                }
-                text: pending.length === 1
-                      ? qsTr("Add :%1: to my emoji").arg(pending[0].shortcode)
-                      : qsTr("Add %n custom emoji to my pack", "", pending.length)
-                visible: pending.length > 0
-                enabled: visible && !app.stickers.transferring
-                         && app.stickers.canSave(pending[0].url)
-                onTriggered: app.stickers.saveEmoticons(pending)
-            }
-            AppMenuItem {
-                objectName: "saveMediaMenuItem"
-                iconName: "download"
-                text: qsTr("Save as…")
-                visible: (model.isImage === true
-                          || model.isVideo === true
-                          || model.isAudio === true
-                          || model.isSticker === true
-                          || model.isFile === true)
-                         && model.mediaSourceAvailable === true
-                         && app.mediaBridge.supported
-                         && !root.isGallery
-                enabled: visible && root.menuEventId !== ""
-                onTriggered: {
-                    if (root.timelineView
-                        && root.timelineView.saveMedia)
-                        root.timelineView.saveMedia(
-                            model.mediaKey || "",
-                            model.mediaFilename || "",
-                            model.mediaMimetype || "", true,
-                            root.mediaMsgtype)
-                }
-            }
-            AppMenuItem {
-                objectName: "hideMediaMenuItem"
-                iconName: root.mediaHidden ? "visibility" : "visibility_off"
-                readonly property bool full: !!app.mediaVisibility
-                    && app.mediaVisibility.hiddenCount >= app.mediaVisibility.capacity
-                text: root.mediaHidden ? qsTr("Show image")
-                    : full ? qsTr("Hidden image limit reached") : qsTr("Hide image")
-                visible: root.mediaHideable
-                enabled: visible && (root.mediaHidden || !full)
-                onTriggered: root.setMediaHidden(!root.mediaHidden)
-            }
-
-            AppMenuItem {
-                objectName: "restoreLinkPreviewMenuItem"
-                iconName: "link"
-                text: qsTr("Show link preview")
-                visible: root.previewDismissed
-                enabled: visible
-                onTriggered: app.linkPreviews.restorePreviewForEvent(
-                                 root.previewRoomId, root.actionKey)
-            }
-            AppMenuItem {
-                id: copyImageMenuItem
-                objectName: "copyImageMenuItem"
-                iconName: "content_copy"
-                text: qsTr("Copy image")
-                accel: moreMenu.menuKeys.copyImage
-                visible: model.isImage === true
-                         && model.mediaSourceAvailable === true
-                         && app.mediaBridge.supported
-                         && !root.isGallery
-                enabled: visible && root.menuEventId !== ""
-                onTriggered: root.startImageCopy()
-            }
-            AppMenuItem {
-                objectName: "useAsBackgroundMenuItem"
-                iconName: "image"
-                text: qsTr("Use as my background here")
-                // Unencrypted rooms only (the controller re-checks): keeping
-                // an encrypted room's picture as a file would be decrypted
-                // media at rest.
-                visible: model.isImage === true
-                         && model.mediaSourceAvailable === true
-                         && app.mediaBridge.supported
-                         && !root.isGallery
-                         && !root.roomEncrypted
-                         && !!app.backdrops
-                enabled: visible && root.menuEventId !== ""
-                onTriggered: app.backdrops.useMessageImage(pane.roomId,
-                                                           model.mediaKey || "")
-            }
-            AppMenuSeparator { }
-            AppMenuItem {
-                objectName: "viewProfileMenuItem"
-                iconName: "person"
-                text: qsTr("View profile")
-                visible: model.isOwn !== true
-                enabled: visible && root.menuEventId !== ""
-                         && root.timelineView
-                         && !!root.timelineView.openSenderProfile
-                onTriggered: root.openSenderProfileForRow()
-            }
-            AppMenuItem {
-                id: copyUserIdMenuItem
-                objectName: "copyUserIdMenuItem"
-                iconName: "content_copy"
-                text: qsTr("Copy user ID")
-                accel: moreMenu.menuKeys.copyUserId
-                visible: model.isOwn !== true && (model.sender || "").length > 0
-                enabled: visible
-                onTriggered: root.copyToClipboard(model.sender)
-            }
-            AppMenuItem {
-                id: viewDetailsMenuItem
-                objectName: "viewDetailsMenuItem"
-                iconName: "info"
-                text: qsTr("View details")
-                accel: moreMenu.menuKeys.viewDetails
+                iconName: "arrow_forward"
+                text: qsTr("Open in room")
+                offered: root.inThreadPanel
                 enabled: root.menuEventId !== ""
-                onTriggered: root.openMessageDetails(
-                    root.timelineModel.messageDetails(
-                        root.menuEventId))
-            }
-            AppMenuItem {
-                objectName: "editHistoryMenuItem"
-                iconName: "schedule"
-                text: qsTr("Edit history")
-                enabled: model.edited === true && root.menuEventId !== ""
-                visible: model.edited === true
-                onTriggered: root.openEditHistory(root.menuEventId)
-            }
-            AppMenuItem {
-                id: viewSourceMenuItem
-                objectName: "viewSourceMenuItem"
-                iconName: "code"
-                text: qsTr("View source")
-                accel: moreMenu.menuKeys.viewSource
-                enabled: root.menuEventId !== ""
-                         && !!root.timelineModel.requestEventSource
-                onTriggered: root.openEventSource(root.menuEventId)
-            }
-            AppMenuItem {
-                objectName: "removeEditsMenuItem"
-                iconName: "undo"
-                text: qsTr("Remove edits")
-                enabled: model.edited === true
-                         && root.timelineModel.canEditEvent(root.menuEventId)
-                         && pane.composer.canRemoveEdits()
-                visible: enabled
-                onTriggered: {
-                    var id = root.menuEventId
-                    root.confirmDestructive(
-                        qsTr("Remove edits?"),
-                        qsTr("Matrix has no unedit: this redacts the edits, "
-                             + "so the message returns to its original text. "
-                             + "It cannot be undone."),
-                        qsTr("Remove edits"),
-                        function() { pane.composer.removeEdits(id) })
-                }
-            }
-            AppMenuItem {
-                objectName: "endPollMenuItem"
-                iconName: "check_circle"
-                text: qsTr("End poll")
-                visible: model.isPoll === true
-                         && model.canEndPoll === true
-                enabled: visible && root.menuEventId !== ""
-                onTriggered: {
-                    var id = root.menuEventId
-                    var rootId = root.inThreadPanel
-                                 ? (pane.thread.rootEventId || "") : ""
-                    root.confirmDestructive(
-                        qsTr("End poll?"),
-                        qsTr("This closes voting and publishes the result. "
-                             + "A poll cannot be reopened."),
-                        qsTr("End poll"),
-                        function() { pane.composer.endPoll(id, rootId) })
-                }
-            }
-            AppMenuSeparator {
-                visible: root.timelineModel.canRedactEvent(
-                             root.menuEventId, root.canRedactOthers)
-                         || (app.moderation.reportSupported
-                             && model.isOwn !== true)
-            }
-            AppMenuItem {
-                objectName: "selectMessagesMenuItem"
-                iconName: "check"
-                text: qsTr("Select messages")
-                visible: model.isVirtual !== true && root.menuEventId !== ""
-                enabled: visible
-                onTriggered: {
-                    app.forward.beginSelecting(
-                        root.timelineModel.realRoomIdForEvent(root.menuEventId))
-                    root.toggleSelectionForThisRow()
-                }
+                onTriggered: pane.pagination.jumpToEvent(
+                    root.menuEventId)
             }
             AppMenuItem {
                 id: forwardMenuItem
@@ -6054,8 +5512,657 @@ Item {
                                    : (model.body || "").length > 0)
                     && !root.isGallery
                 enabled: eligible && root.menuEventId !== ""
-                visible: eligible
+                offered: eligible
                 onTriggered: root.beginForward()
+            }
+            AppMenuItem {
+                id: copyTextMenuItem
+                objectName: "copyTextMenuItem"
+                iconName: "content_copy"
+                text: qsTr("Copy text")
+                accel: copySelectionMenuItem.offered ? "" : moreMenu.menuKeys.copyText
+                enabled: root.copyableText
+                onTriggered: root.copyMessageText()
+            }
+            AppMenuItem {
+                id: quoteMenuItem
+                objectName: "quoteMenuItem"
+                iconName: "format_quote"
+                text: qsTr("Quote")
+                accel: moreMenu.menuKeys.quote
+                enabled: root.menuEventId !== "" && root.quoteTargetAccepts
+                         && root.timelineModel.canQuoteEvent(root.menuEventId)
+                onTriggered: root.quoteMessage()
+            }
+            AppMenuSeparator {}
+            AppMenu {
+                id: copyShareMenu
+                objectName: "messageCopyShareMenu"
+                title: qsTr("Copy and share")
+                submenuIconName: "content_copy"
+                flyout: true
+                menuWidth: AppTheme.menuWidthFlyout
+                dialogShortcuts: moreMenu.dialogShortcuts
+                ownsLocalShortcut: moreMenu.ownsLocalShortcut
+                AppMenuItem {
+                    id: copyMessagesMenuItem
+                    objectName: "copyMessagesMenuItem"
+                    iconName: "content_copy"
+                    text: qsTr("Copy messages")
+                    accel: moreMenu.menuKeys.copyMessages
+                    offered: root.inMessageRange || root.inDragSelection
+                    enabled: offered
+                    onTriggered: root.copyMessages()
+                }
+                AppMenuItem {
+                    id: quoteSelectionMenuItem
+                    objectName: "quoteSelectionMenuItem"
+                    iconName: "format_quote"
+                    text: qsTr("Quote selection")
+                    offered: root.menuSelection !== "" || root.inDragSelection
+                             || root.inMessageRange
+                    enabled: offered && root.quoteTargetAccepts
+                    onTriggered: root.quoteSelection()
+                }
+                AppMenuItem {
+                    iconName: "link"
+                    text: qsTr("Copy message link")
+                    enabled: root.timelineModel.messagePermalink(
+                                 root.menuEventId).length > 0
+                    onTriggered: root.copyMessageLink()
+                }
+                AppMenuItem {
+                    objectName: "exportMessageMenuItem"
+                    iconName: "schedule"
+                    text: qsTr("Export as task or event…")
+                    offered: root.copyableText
+                    enabled: offered
+                    onTriggered: root.openHandoff()
+                }
+            }
+            AppMenu {
+                id: remindMenu
+                objectName: "messageRemindMenu"
+                title: qsTr("Remind and follow up")
+                submenuIconName: "schedule"
+                flyout: true
+                menuWidth: AppTheme.menuWidthFlyout
+                dialogShortcuts: moreMenu.dialogShortcuts
+                ownsLocalShortcut: moreMenu.ownsLocalShortcut
+                offered: remindMenuItem.offered
+                         || remindTomorrowMenuItem.offered
+                         || cancelReminderMenuItem.offered
+                         || removeLaterMenuItem.offered
+                         || needsReplyMenuItem.offered
+                         || waitingMenuItem.offered
+                         || markDoneMenuItem.offered
+                enabled: offered
+                AppMenuItem {
+                    id: remindMenuItem
+                    objectName: "remindMessageMenuItem"
+                    iconName: "schedule"
+                    readonly property string targetRoom:
+                        root.timelineModel.realRoomIdForEvent(root.menuEventId)
+                    readonly property real due:
+                        app.reminders && app.reminders.revision >= 0
+                        ? app.reminders.reminderDue(targetRoom, root.menuEventId) : 0
+                    readonly property bool remindable: !!app.reminders
+                        && model.redacted !== true && model.isLocalEcho !== true
+                        && model.isVirtual !== true && targetRoom !== ""
+                        && root.menuEventId.startsWith("$")
+                    function remindAt(preset) {
+                        const details = root.timelineModel.messageDetails(root.menuEventId)
+                        const threadRootId = root.inThreadPanel
+                              ? pane.thread.rootEventId : (details.threadRootId || "")
+                        app.reminders.remind(targetRoom, root.menuEventId, threadRootId,
+                                             app.reminders.presetTime(preset))
+                        const at = app.reminders.reminderDue(targetRoom, root.menuEventId)
+                        if (at > 0)
+                            app.noticeReported(qsTr("Reminder set for %1").arg(
+                                Qt.formatDateTime(new Date(at),
+                                    "ddd " + app.settings.clockTimeFormat)))
+                    }
+                    text: qsTr("Remind me in 1 hour")
+                    offered: remindable && due <= 0
+                    enabled: offered
+                    onTriggered: remindAt("1h")
+                }
+                AppMenuItem {
+                    id: remindTomorrowMenuItem
+                    objectName: "remindTomorrowMenuItem"
+                    iconName: "schedule"
+                    text: qsTr("Remind me tomorrow")
+                    offered: remindMenuItem.offered
+                    enabled: offered
+                    onTriggered: remindMenuItem.remindAt("tomorrow")
+                }
+                AppMenuItem {
+                    id: cancelReminderMenuItem
+                    objectName: "cancelReminderMenuItem"
+                    iconName: "close"
+                    text: qsTr("Cancel reminder (%1)")
+                          .arg(Qt.formatDateTime(new Date(remindMenuItem.due),
+                                                 app.settings.clockTimeFormat))
+                    offered: remindMenuItem.remindable && remindMenuItem.due > 0
+                    enabled: offered
+                    onTriggered: app.reminders.cancelReminder(remindMenuItem.targetRoom,
+                                                              root.menuEventId)
+                }
+                AppMenuItem {
+                    id: removeLaterMenuItem
+                    objectName: "removeLaterMenuItem"
+                    iconName: "schedule"
+                    readonly property string targetRoom:
+                        root.timelineModel.realRoomIdForEvent(root.menuEventId)
+                    readonly property string threadRootId:
+                        root.inThreadPanel
+                        ? (pane.thread.rootEventId || "")
+                        : (root.timelineModel.messageDetails(
+                               root.menuEventId).threadRootId || "")
+                    readonly property bool eligible:
+                        !!app.messageExpiry && !!app.settings
+                        && app.settings.labsMessageExpiry === true
+                        && app.messageExpiry.revision >= 0
+                        && root.menuEventId.length > 0
+                        && app.messageExpiry.canSchedule(targetRoom,
+                                                         root.menuEventId,
+                                                         threadRootId)
+                    text: qsTr("Remove later…")
+                    offered: eligible
+                    enabled: offered
+                    onTriggered: root.openExpiryDialog([root.menuEventId],
+                                                      threadRootId)
+                }
+                AppMenuItem {
+                    id: needsReplyMenuItem
+                    objectName: "needsReplyMenuItem"
+                    iconName: "flag"
+                    readonly property string mark:
+                        app.followUps && app.followUps.revision >= 0
+                        ? app.followUps.stateOf(remindMenuItem.targetRoom, root.menuEventId) : ""
+                    function markAs(state) {
+                        const details = root.timelineModel.messageDetails(root.menuEventId)
+                        const threadRootId = root.inThreadPanel
+                              ? pane.thread.rootEventId : (details.threadRootId || "")
+                        app.followUps.setState(remindMenuItem.targetRoom, root.menuEventId,
+                                               threadRootId, state)
+                        if (app.followUps.stateOf(remindMenuItem.targetRoom,
+                                                  root.menuEventId) === state)
+                            app.noticeReported(qsTr("Added to To do in Activity"))
+                    }
+                    text: qsTr("Needs reply")
+                    offered: !!app.followUps && remindMenuItem.remindable && mark !== "reply"
+                    enabled: offered
+                    onTriggered: markAs("reply")
+                }
+                AppMenuItem {
+                    id: waitingMenuItem
+                    objectName: "waitingMenuItem"
+                    iconName: "schedule"
+                    text: qsTr("Waiting for reply")
+                    offered: !!app.followUps && remindMenuItem.remindable
+                             && needsReplyMenuItem.mark !== "waiting"
+                    enabled: offered
+                    onTriggered: needsReplyMenuItem.markAs("waiting")
+                }
+                AppMenuItem {
+                    id: markDoneMenuItem
+                    objectName: "markDoneMenuItem"
+                    iconName: "check"
+                    text: qsTr("Mark done")
+                    offered: !!app.followUps && needsReplyMenuItem.mark !== ""
+                    enabled: offered
+                    onTriggered: app.followUps.markDone(remindMenuItem.targetRoom,
+                                                        root.menuEventId)
+                }
+            }
+            AppMenu {
+                id: mediaMenu
+                objectName: "messageMediaMenu"
+                title: model.isImage === true ? qsTr("Image") : qsTr("Media")
+                submenuIconName: "image"
+                flyout: true
+                menuWidth: AppTheme.menuWidthFlyout
+                dialogShortcuts: moreMenu.dialogShortcuts
+                ownsLocalShortcut: moreMenu.ownsLocalShortcut
+                offered: openMediaMenuItem.offered
+                         || sharedPlaybackStartMenuItem.offered
+                         || saveStickerMenuItem.offered
+                         || republishPrivateImageMenuItem.offered
+                         || saveStickerToRoomMenuItem.offered
+                         || saveEmoticonsItem.offered
+                         || saveMediaMenuItem.offered
+                         || hideMediaMenuItem.offered
+                         || restoreLinkPreviewMenuItem.offered
+                         || copyImageMenuItem.offered
+                         || useAsBackgroundMenuItem.offered
+                enabled: offered
+                AppMenuItem {
+                    id: sharedPlaybackStartMenuItem
+                    objectName: "sharedPlaybackStartMenuItem"
+                    iconName: sharedPlaybackMenuEntry.video ? "videocam"
+                                                            : "graphic_eq"
+                    text: sharedPlaybackMenuEntry.action || ""
+                    offered: root.sharedPlaybackOffered
+                    enabled: sharedPlaybackMenuEntry.enabled
+                    onTriggered: root.requestSharedPlayback()
+                }
+                AppMenuItem {
+                    id: sharedPlaybackUnavailableMenuItem
+                    objectName: "sharedPlaybackUnavailableMenuItem"
+                    iconName: "info"
+                    text: sharedPlaybackMenuEntry.reason || ""
+                    offered: root.sharedPlaybackOffered
+                             && !sharedPlaybackMenuEntry.enabled
+                    enabled: false
+                }
+                AppMenuItem {
+                    id: openMediaMenuItem
+                    objectName: "openMediaMenuItem"
+                    iconName: "open_in_full"
+                    text: qsTr("Open image")
+                    // Images and stickers only; video has its own player and
+                    // fullscreen overlay. Not an SVG: the viewer would ask for the
+                    // payload, which is never decoded; Save covers it.
+                    offered: (model.isImage === true || model.isSticker === true)
+                             && !root.isSvgImage
+                             && model.mediaSourceAvailable === true
+                    enabled: offered && root.timelineView
+                             && !!root.timelineView.openImage
+                    onTriggered: root.timelineView.openImage(
+                        model.mediaKey || "", model.mediaUrl)
+                }
+                AppMenuItem {
+                    id: saveStickerMenuItem
+                    objectName: "saveStickerMenuItem"
+                    iconName: "star"
+                    text: qsTr("Add to my stickers")
+                    offered: model.isSticker === true
+                             && (model.mediaMxc || "").length > 0
+                             && app.stickers.available
+                    enabled: offered && app.stickers.canSave(model.mediaMxc || "")
+                    onTriggered: app.stickers.saveSticker(
+                        model.mediaMxc || "", model.body || "",
+                        model.mediaMimetype || "",
+                        model.mediaWidth || 0, model.mediaHeight || 0,
+                        model.mediaSize || 0)
+                }
+                AppMenuItem {
+                    id: republishPrivateImageMenuItem
+                    objectName: "republishPrivateImageMenuItem"
+                    iconName: "star"
+                    text: qsTr("Add to my stickers…")
+                    offered: model.isEncrypted === true
+                             && (model.isSticker === true || model.isImage === true)
+                             && (model.mediaKey || "").length > 0
+                             && app.stickers.available
+                    enabled: offered && !app.stickers.saving
+                    onTriggered: {
+                        republishLoader.active = true
+                        // Only the media key: the private caption or file name
+                        // must never name the public copy.
+                        republishLoader.item.ask(model.mediaKey || "")
+                    }
+                }
+                AppMenuItem {
+                    id: saveStickerToRoomMenuItem
+                    objectName: "saveStickerToRoomMenuItem"
+                    iconName: "workspaces"
+                    text: qsTr("Add to this room's stickers")
+                    offered: model.isSticker === true
+                             && (model.mediaMxc || "").length > 0
+                             && app.stickers.available
+                             && (app.stickers.revision >= 0)
+                             && app.stickers.canSaveToRoom(
+                                    pane.roomId, model.mediaMxc || "")
+                    enabled: offered
+                    onTriggered: app.stickers.saveStickerToRoom(
+                        pane.roomId, model.mediaMxc || "",
+                        model.body || "", model.mediaMimetype || "",
+                        model.mediaWidth || 0, model.mediaHeight || 0,
+                        model.mediaSize || 0)
+                }
+                AppMenuItem {
+                    id: saveEmoticonsItem
+                    objectName: "saveEmoticonsMenuItem"
+                    iconName: "add_reaction"
+                    readonly property var pending: {
+                        var _r = app.stickers.revision
+                        if (!app.stickers.available)
+                            return []
+                        return app.stickers
+                            .emoticonsInHtml(model.formattedBody || "")
+                            .filter(function (e) { return !e.saved })
+                    }
+                    text: pending.length === 1
+                          ? qsTr("Add :%1: to my emoji").arg(pending[0].shortcode)
+                          : qsTr("Add %n custom emoji to my pack", "", pending.length)
+                    offered: pending.length > 0
+                    enabled: offered && !app.stickers.transferring
+                             && app.stickers.canSave(pending[0].url)
+                    onTriggered: app.stickers.saveEmoticons(pending)
+                }
+                AppMenuItem {
+                    id: saveMediaMenuItem
+                    objectName: "saveMediaMenuItem"
+                    iconName: "download"
+                    text: qsTr("Save as…")
+                    offered: (model.isImage === true
+                              || model.isVideo === true
+                              || model.isAudio === true
+                              || model.isSticker === true
+                              || model.isFile === true)
+                             && model.mediaSourceAvailable === true
+                             && app.mediaBridge.supported
+                             && !root.isGallery
+                    enabled: offered && root.menuEventId !== ""
+                    onTriggered: {
+                        if (root.timelineView
+                            && root.timelineView.saveMedia)
+                            root.timelineView.saveMedia(
+                                model.mediaKey || "",
+                                model.mediaFilename || "",
+                                model.mediaMimetype || "", true,
+                                root.mediaMsgtype)
+                    }
+                }
+                AppMenuItem {
+                    id: hideMediaMenuItem
+                    objectName: "hideMediaMenuItem"
+                    iconName: root.mediaHidden ? "visibility" : "visibility_off"
+                    readonly property bool full: !!app.mediaVisibility
+                        && app.mediaVisibility.hiddenCount >= app.mediaVisibility.capacity
+                    text: root.mediaHidden ? qsTr("Show image")
+                        : full ? qsTr("Hidden image limit reached") : qsTr("Hide image")
+                    offered: root.mediaHideable
+                    enabled: offered && (root.mediaHidden || !full)
+                    onTriggered: root.setMediaHidden(!root.mediaHidden)
+                }
+                AppMenuItem {
+                    id: restoreLinkPreviewMenuItem
+                    objectName: "restoreLinkPreviewMenuItem"
+                    iconName: "link"
+                    text: qsTr("Show link preview")
+                    offered: root.previewDismissed
+                    enabled: offered
+                    onTriggered: app.linkPreviews.restorePreviewForEvent(
+                                     root.previewRoomId, root.actionKey)
+                }
+                AppMenuItem {
+                    id: copyImageMenuItem
+                    objectName: "copyImageMenuItem"
+                    iconName: "content_copy"
+                    text: qsTr("Copy image")
+                    accel: moreMenu.menuKeys.copyImage
+                    offered: model.isImage === true
+                             && model.mediaSourceAvailable === true
+                             && app.mediaBridge.supported
+                             && !root.isGallery
+                    enabled: offered && root.menuEventId !== ""
+                    onTriggered: root.startImageCopy()
+                }
+                AppMenuItem {
+                    id: useAsBackgroundMenuItem
+                    objectName: "useAsBackgroundMenuItem"
+                    iconName: "image"
+                    text: qsTr("Use as my background here")
+                    // Unencrypted rooms only (the controller re-checks): keeping
+                    // an encrypted room's picture as a file would be decrypted
+                    // media at rest.
+                    offered: model.isImage === true
+                             && model.mediaSourceAvailable === true
+                             && app.mediaBridge.supported
+                             && !root.isGallery
+                             && !root.roomEncrypted
+                             && !!app.backdrops
+                    enabled: offered && root.menuEventId !== ""
+                    onTriggered: app.backdrops.useMessageImage(pane.roomId,
+                                                               model.mediaKey || "")
+                }
+            }
+            AppMenu {
+                id: smartMenu
+                objectName: "messageSmartMenu"
+                title: qsTr("Smart tools")
+                submenuIconName: "graphic_eq"
+                flyout: true
+                menuWidth: AppTheme.menuWidthFlyout
+                dialogShortcuts: moreMenu.dialogShortcuts
+                ownsLocalShortcut: moreMenu.ownsLocalShortcut
+                offered: localAiTranscribeMenuItem.offered
+                         || localAiExtractTextMenuItem.offered
+                         || localAiTranslateMenuItem.offered
+                         || summarizeSelectionMenuItem.offered
+                         || summarizeFromHereMenuItem.offered
+                enabled: offered
+                AppMenuItem {
+                    id: localAiTranscribeMenuItem
+                    objectName: "localAiTranscribeMenuItem"
+                    iconName: "graphic_eq"
+                    text: qsTr("Transcribe")
+                    offered: app.ai && app.ai.revision >= 0
+                             && !root.spoilerHidden && !root.mediaHidden
+                             && !root.collapseEmbedsSetting
+                             && app.canRunLocalAiForModel("transcription",
+                                                    root.timelineModel,
+                                                    root.menuEventId)
+                    onTriggered: app.runLocalAiForModel(
+                        "transcription", root.timelineModel,
+                        root.menuEventId, ({ revealed: !root.spoilerHidden }))
+                }
+                AppMenuItem {
+                    id: localAiExtractTextMenuItem
+                    objectName: "localAiExtractTextMenuItem"
+                    iconName: "description"
+                    text: qsTr("Extract text")
+                    offered: app.ai && app.ai.revision >= 0
+                             && !root.spoilerHidden && !root.mediaHidden
+                             && !root.collapseEmbedsSetting
+                             && app.canRunLocalAiForModel("ocr",
+                                                    root.timelineModel,
+                                                    root.menuEventId)
+                    onTriggered: app.runLocalAiForModel(
+                        "ocr", root.timelineModel,
+                        root.menuEventId, ({ revealed: !root.spoilerHidden }))
+                }
+                AppMenuItem {
+                    id: localAiTranslateMenuItem
+                    objectName: "localAiTranslateMenuItem"
+                    iconName: "chat_bubble"
+                    text: qsTr("Translate")
+                    offered: app.ai && app.ai.revision >= 0
+                             && !root.spoilerHidden
+                             && app.canRunLocalAiForModel("translation",
+                                                    root.timelineModel,
+                                                    root.menuEventId)
+                    onTriggered: app.runLocalAiForModel(
+                        "translation", root.timelineModel,
+                        root.menuEventId, ({ revealed: !root.spoilerHidden }))
+                }
+                AppMenuItem {
+                    id: summarizeSelectionMenuItem
+                    objectName: "summarizeSelectionMenuItem"
+                    iconName: "description"
+                    text: qsTr("Summarize selected messages… (experimental)")
+                    offered: !!app.summaries && app.summaries.available
+                             && (root.inMessageRange || root.inDragSelection)
+                    enabled: offered
+                    onTriggered: root.summarizeSelection()
+                }
+                AppMenuItem {
+                    id: summarizeFromHereMenuItem
+                    objectName: "summarizeFromHereMenuItem"
+                    iconName: "description"
+                    text: qsTr("Summarize from here… (experimental)")
+                    offered: !!app.summaries && app.summaries.available
+                             && root.menuEventId !== ""
+                             && model.redacted !== true && model.isVirtual !== true
+                    enabled: offered
+                    onTriggered: root.summarizeFromHere()
+                }
+            }
+            AppMenu {
+                id: detailsMenu
+                objectName: "messageDetailsMenu"
+                title: qsTr("Details")
+                submenuIconName: "info"
+                flyout: true
+                menuWidth: AppTheme.menuWidthFlyout
+                dialogShortcuts: moreMenu.dialogShortcuts
+                ownsLocalShortcut: moreMenu.ownsLocalShortcut
+                AppMenuItem {
+                    id: viewProfileMenuItem
+                    objectName: "viewProfileMenuItem"
+                    iconName: "person"
+                    text: qsTr("View profile")
+                    offered: model.isOwn !== true
+                    enabled: offered && root.menuEventId !== ""
+                             && root.timelineView
+                             && !!root.timelineView.openSenderProfile
+                    onTriggered: root.openSenderProfileForRow()
+                }
+                AppMenuItem {
+                    id: copyUserIdMenuItem
+                    objectName: "copyUserIdMenuItem"
+                    iconName: "content_copy"
+                    text: qsTr("Copy user ID")
+                    accel: moreMenu.menuKeys.copyUserId
+                    offered: model.isOwn !== true && (model.sender || "").length > 0
+                    enabled: offered
+                    onTriggered: root.copyToClipboard(model.sender)
+                }
+                AppMenuItem {
+                    id: viewDetailsMenuItem
+                    objectName: "viewDetailsMenuItem"
+                    iconName: "info"
+                    text: qsTr("View details")
+                    accel: moreMenu.menuKeys.viewDetails
+                    enabled: root.menuEventId !== ""
+                    onTriggered: root.openMessageDetails(
+                        root.timelineModel.messageDetails(
+                            root.menuEventId))
+                }
+                AppMenuItem {
+                    objectName: "editHistoryMenuItem"
+                    iconName: "schedule"
+                    text: qsTr("Edit history")
+                    enabled: model.edited === true && root.menuEventId !== ""
+                    offered: model.edited === true
+                    onTriggered: root.openEditHistory(root.menuEventId)
+                }
+                AppMenuItem {
+                    id: viewSourceMenuItem
+                    objectName: "viewSourceMenuItem"
+                    iconName: "code"
+                    text: qsTr("View source")
+                    accel: moreMenu.menuKeys.viewSource
+                    enabled: root.menuEventId !== ""
+                             && !!root.timelineModel.requestEventSource
+                    onTriggered: root.openEventSource(root.menuEventId)
+                }
+                AppMenuItem {
+                    objectName: "messageBacklinksMenuItem"
+                    iconName: "forum"
+                    text: qsTr("References to this message")
+                    offered: root.menuEventId !== ""
+                             && !root.timelineModel.messageDetails(
+                                 root.menuEventId).redacted
+                    onTriggered: root.openBacklinks()
+                }
+                AppMenuItem {
+                    objectName: "removeEditsMenuItem"
+                    iconName: "undo"
+                    text: qsTr("Remove edits")
+                    offered: model.edited === true
+                             && root.timelineModel.canEditEvent(root.menuEventId)
+                             && pane.composer.canRemoveEdits()
+                    enabled: offered
+                    onTriggered: {
+                        var id = root.menuEventId
+                        root.confirmDestructive(
+                            qsTr("Remove edits?"),
+                            qsTr("Matrix has no unedit: this redacts the edits, "
+                                 + "so the message returns to its original text. "
+                                 + "It cannot be undone."),
+                            qsTr("Remove edits"),
+                            function() { pane.composer.removeEdits(id) })
+                    }
+                }
+            }
+            AppMenuSeparator {}
+            AppMenuItem {
+                iconName: "push_pin"
+                text: qsTr("Pin message")
+                offered: !root.inThreadPanel && pane.pinned
+                         && model.redacted !== true
+                         && pane.pinned.revision >= 0
+                         && pane.pinned.canTogglePin(root.menuEventId, true)
+                onTriggered: pane.pinned.pin(root.menuEventId)
+            }
+            AppMenuItem {
+                iconName: "close"
+                text: qsTr("Unpin message")
+                offered: !root.inThreadPanel && pane.pinned
+                         && pane.pinned.revision >= 0
+                         && pane.pinned.canTogglePin(root.menuEventId, false)
+                onTriggered: pane.pinned.unpin(root.menuEventId)
+            }
+            AppMenuItem {
+                id: saveMenuItem
+                objectName: "saveMessageMenuItem"
+                iconName: "bookmark"
+                readonly property string targetRoom:
+                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
+                readonly property bool alreadySaved:
+                    app.savedMessages && app.savedMessages.revision >= 0
+                    && app.savedMessages.isSaved(targetRoom, root.menuEventId)
+                text: alreadySaved ? qsTr("Remove from saved messages")
+                                   : qsTr("Save message")
+                accel: moreMenu.menuKeys.save
+                offered: !!app.savedMessages && app.savedMessages.loaded
+                         && model.redacted !== true && model.undecryptable !== true
+                         && model.isLocalEcho !== true && model.isVirtual !== true
+                         && model.isPoll !== true
+                         && targetRoom !== "" && root.menuEventId !== ""
+                enabled: offered && !app.savedMessages.busy
+                onTriggered: root.toggleSavedMessage()
+            }
+            AppMenuItem {
+                objectName: "selectMessagesMenuItem"
+                iconName: "check"
+                text: qsTr("Select messages")
+                offered: model.isVirtual !== true && root.menuEventId !== ""
+                enabled: offered
+                onTriggered: {
+                    app.forward.beginSelecting(
+                        root.timelineModel.realRoomIdForEvent(root.menuEventId))
+                    root.toggleSelectionForThisRow()
+                }
+            }
+            AppMenuItem {
+                objectName: "endPollMenuItem"
+                iconName: "check_circle"
+                text: qsTr("End poll")
+                offered: model.isPoll === true
+                         && model.canEndPoll === true
+                enabled: offered && root.menuEventId !== ""
+                onTriggered: {
+                    var id = root.menuEventId
+                    var rootId = root.inThreadPanel
+                                 ? (pane.thread.rootEventId || "") : ""
+                    root.confirmDestructive(
+                        qsTr("End poll?"),
+                        qsTr("This closes voting and publishes the result. "
+                             + "A poll cannot be reopened."),
+                        qsTr("End poll"),
+                        function() { pane.composer.endPoll(id, rootId) })
+                }
+            }
+            AppMenuSeparator {
+                visible: root.timelineModel.canRedactEvent(
+                             root.menuEventId, root.canRedactOthers)
+                         || (app.moderation.reportSupported
+                             && model.isOwn !== true)
             }
             AppMenuItem {
                 iconName: "flag"
@@ -6064,7 +6171,7 @@ Item {
                 enabled: app.moderation.reportSupported
                          && root.menuEventId !== ""
                          && model.isOwn !== true
-                visible: app.moderation.reportSupported
+                offered: app.moderation.reportSupported
                          && model.isOwn !== true
                 onTriggered: app.moderation.beginReport(
                     root.timelineModel.realRoomIdForEvent(root.menuEventId),
@@ -6077,7 +6184,7 @@ Item {
                 danger: true
                 enabled: root.timelineModel.canRedactEvent(
                              root.menuEventId, root.canRedactOthers)
-                visible: enabled
+                offered: enabled
                 onTriggered: root.deleteThisMessage()
             }
         }
@@ -7813,7 +7920,9 @@ Item {
                                .arg(Math.max(1, Math.ceil(imageBox.retrySeconds / 60)))
                          : qsTr("Image failed to load — click to retry"))
                       : imageBox.tooLargeToPreview
-                        ? qsTr("Image too large to preview — open it to view or save")
+                        ? (app.mediaBridge.cachedImageTooLarge(imageBox.bridgeSource, true)
+                           ? qsTr("Image too large to preview — save it to view it")
+                           : qsTr("Image too large to preview — open it to view or save"))
                         : qsTr("Image unavailable")
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta

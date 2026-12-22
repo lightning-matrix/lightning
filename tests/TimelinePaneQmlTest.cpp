@@ -3609,7 +3609,7 @@ false, rows, threshold));
         auto *edit = root->findChild<QQuickItem *>(QStringLiteral("editMessageMenuItem"));
         auto *save = root->findChild<QQuickItem *>(QStringLiteral("saveMessageMenuItem"));
         QVERIFY(profile && edit && save);
-        QVERIFY2(!profile->isVisible(), "an own message offers View profile");
+        QVERIFY2(!profile->property("offered").toBool(), "an own message offers View profile");
         QVERIFY(edit->isVisible());
         int editAt = -1, saveAt = -1;
         const int count = menu->property("count").toInt();

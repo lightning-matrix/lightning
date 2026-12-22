@@ -15,6 +15,8 @@ Item {
     property var scrollBy: null
     // function(): moves keyboard focus to the view.
     property var takeFocus: null
+    // A press on this bar scrolls and never selects.
+    property Item scrollBar: null
 
     property var ids: []
     readonly property bool active: ids.length > 0
@@ -57,6 +59,9 @@ Item {
     function begin(sp) {
         clear()
         originStable = ""
+        if (scrollBar && scrollBar.visible
+                && scrollBar.contains(scrollBar.mapFromItem(null, sp.x, sp.y)))
+            return
         var hit = rowAt ? rowAt(sp) : null
         var text = hit && hit.item.dragTextItemAt ? hit.item.dragTextItemAt(sp) : null
         if (text) {
