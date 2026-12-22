@@ -2395,6 +2395,8 @@ if(BUILD_TESTING)
             src/ai/runtimes/llama/LlamaPure.cpp)
         target_include_directories(ai-llama-pure-test PRIVATE
             tests/llama-stub src)
+        target_compile_definitions(ai-llama-pure-test PRIVATE
+            LIGHTNING_AI_GGML_BACKEND_DIR="")
         target_link_libraries(ai-llama-pure-test PRIVATE Qt6::Core Qt6::Test)
         add_test(NAME ai-llama-pure COMMAND ai-llama-pure-test)
         set_tests_properties(ai-llama-pure PROPERTIES
