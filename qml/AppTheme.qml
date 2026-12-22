@@ -859,6 +859,8 @@ QtObject {
                                               _badgeDotRatio).color
         if (p.channelUnreadMark === undefined)
             out.channelUnreadMark = _lightnessFit(out.accent, dotSurfaces, _badgeDotRatio).color
+        if (id === 12 && customOverrides.reaction !== undefined)
+            out.reactionBackground = p.reaction
         return out
     }
 
