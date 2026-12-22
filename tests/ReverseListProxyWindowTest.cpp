@@ -416,6 +416,66 @@ private Q_SLOTS:
         verifyMappingIsConsistent(proxy, source);
     }
 
+    void trimmingAtTheNewEndIsOneRemovalAtTheHeadAndLeavesTheOldEndAlone()
+    {
+        FakeSource source;
+        source.seed(200);
+        ReverseListProxyModel proxy;
+        proxy.setSourceModel(&source);
+        proxy.releaseAll();
+        QCOMPARE(proxy.rowCount(), 200);
+
+        QSignalSpy inserted(&proxy, &QAbstractItemModel::rowsInserted);
+        QSignalSpy removed(&proxy, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy reset(&proxy, &QAbstractItemModel::modelReset);
+        QVERIFY(proxy.trimWindowAtNewEnd(8));
+
+        QCOMPARE(proxy.windowSkip(), 8);
+        QCOMPARE(proxy.rowCount(), 192);
+        QCOMPARE(proxyText(proxy, 0), QStringLiteral("e191"));
+        QCOMPARE(proxy.oldestExposedSourceRow(), 0);
+        QCOMPARE(inserted.count(), 0);
+        QCOMPARE(reset.count(), 0);
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(removed.at(0).at(1).toInt(), 0);
+        QCOMPARE(removed.at(0).at(2).toInt(), 7);
+        verifyMappingIsConsistent(proxy, source);
+
+        // Uncapped, an older page is still exposed without being asked for.
+        source.prepend(5);
+        QTRY_COMPARE(proxy.rowCount(), 197);
+        QCOMPARE(proxy.windowSkip(), 8);
+        verifyMappingIsConsistent(proxy, source);
+    }
+
+    void trimmingAtTheNewEndKeepsACappedWindowsOldEdge()
+    {
+        FakeSource source;
+        source.seed(200);
+        ReverseListProxyModel proxy;
+        proxy.setSourceModel(&source);
+        proxy.setWindow(20, 100);
+        const int oldest = proxy.oldestExposedSourceRow();
+
+        QVERIFY(proxy.trimWindowAtNewEnd(30));
+        QCOMPARE(proxy.windowSkip(), 50);
+        QCOMPARE(proxy.rowCount(), 70);
+        QCOMPARE(proxy.oldestExposedSourceRow(), oldest);
+        QTest::qWait(60);
+        QCOMPARE(proxy.rowCount(), 70);
+
+        QVERIFY(proxy.extendWindowAtOldEnd(10));
+        QTRY_COMPARE(proxy.rowCount(), 80);
+        QVERIFY(proxy.extendWindowAtNewEnd(50));
+        QCOMPARE(proxy.windowSkip(), 0);
+        QCOMPARE(proxy.rowCount(), 130);
+
+        QCOMPARE(proxy.trimWindowAtNewEnd(0), false);
+        QCOMPARE(proxy.trimWindowAtNewEnd(130), false);
+        QCOMPARE(proxy.rowCount(), 130);
+        verifyMappingIsConsistent(proxy, source);
+    }
+
     void extendingBeyondTheSkipClampsAndRestoresTheLiveEdge()
     {
         FakeSource source;

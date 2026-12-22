@@ -385,6 +385,22 @@ bool ReverseListProxyModel::extendWindowAtNewEnd(int extraRows)
     return true;
 }
 
+bool ReverseListProxyModel::trimWindowAtNewEnd(int dropRows)
+{
+    if (dropRows <= 0 || dropRows >= m_revealedRows || !sourceModel())
+        return false;
+
+    beginRemoveRows({}, 0, dropRows - 1);
+    m_revealedRows -= dropRows;
+    setWindowSkip(m_windowSkip + dropRows);
+    endRemoveRows();
+
+    // The cap counts from the skip, so it moves with it. 0 stays "no cap".
+    if (m_windowCap > 0)
+        m_windowCap -= dropRows;
+    return true;
+}
+
 void ReverseListProxyModel::showLatestWindow(int rows)
 {
     const int cap = std::max(1, rows);

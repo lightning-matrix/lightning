@@ -324,7 +324,7 @@ private Q_SLOTS:
                                  10000);
         timeline->setProperty(
             "explicitTopStartRows",
-            timeline->property("count").toInt()
+            timeline->property("rowsReached").toInt()
                 - timeline->property("explicitTopRowCeiling").toInt());
         timeline->setProperty("nearTopRowsThisApproach", 100000);
         timeline->setProperty("nearTopRequestsThisApproach", 100000);
