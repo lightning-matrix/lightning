@@ -91,6 +91,18 @@ AppMenu {
 
     MenuSectionLabel {
         visible: app.settings.roomNavigationLayout === 1
+        text: qsTr("Home")
+    }
+    AppMenuItem {
+        objectName: "mergeHomeChatsItem"
+        visible: app.settings.roomNavigationLayout === 1
+        radio: true
+        radioSelected: app.spaceChannels.homeChatsMerged
+        text: qsTr("Merge rooms and direct messages")
+        onTriggered: app.spaceChannels.homeChatsMerged = !app.spaceChannels.homeChatsMerged
+    }
+    MenuSectionLabel {
+        visible: app.settings.roomNavigationLayout === 1
         text: qsTr("Collapsed groups")
     }
     AppMenuItem {

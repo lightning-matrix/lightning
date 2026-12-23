@@ -2567,6 +2567,7 @@ void SettingsManager::forgetDeviceGlobalAccountResidue()
     m_store->remove(QLatin1String(kRailLayoutKey));
     m_store->remove(QLatin1String(kChannelCollapsedKey));
     m_store->remove(QStringLiteral("roomList/keepImportantInCollapsed"));
+    m_store->remove(QStringLiteral("roomList/mergeHomeChats"));
     m_store->remove(QStringLiteral("notifications/room-mode"));
     m_store->remove(QStringLiteral("notifications/room-mode-unsynced"));
     m_store->sync();

@@ -44,6 +44,9 @@ class SpaceChannelModel : public QAbstractListModel
     Q_PROPERTY(bool orderHeld READ orderHeld NOTIFY orderHeldChanged)
     Q_PROPERTY(int sortMode READ sortMode WRITE setSortMode
                    NOTIFY sortModeChanged)
+    Q_PROPERTY(bool homeChatsMerged READ homeChatsMerged
+                   WRITE setHomeChatsMerged
+                   NOTIFY homeChatsMergedChanged)
     Q_PROPERTY(bool keepImportantRoomsVisible READ keepImportantRoomsVisible
                    WRITE setKeepImportantRoomsVisible
                    NOTIFY keepImportantRoomsVisibleChanged)
@@ -112,6 +115,9 @@ public:
     QString callRoomId() const { return m_callRoomId; }
     int sortMode() const { return m_sortMode; }
     void setSortMode(int mode);
+    // Home lists rooms and direct messages in one group instead of two.
+    bool homeChatsMerged() const;
+    void setHomeChatsMerged(bool merged);
     bool keepImportantRoomsVisible() const;
     void setKeepImportantRoomsVisible(bool enabled);
     Q_INVOKABLE void releaseOrder();
@@ -141,6 +147,8 @@ public:
     static QString invitesGroupId() { return QStringLiteral("@invites"); }
     static QString directsGroupId() { return QStringLiteral("@directs"); }
     static QString homeChatsGroupId() { return QStringLiteral("@home-chats"); }
+    static QString roomsGroupId() { return QStringLiteral("@rooms"); }
+    static QString homeDirectsGroupId() { return QStringLiteral("@home-directs"); }
     static QString spacePeopleGroupId()
     { return QStringLiteral("@space-people"); }
 
@@ -166,6 +174,7 @@ Q_SIGNALS:
     void deferReorderingChanged();
     void orderHeldChanged();
     void sortModeChanged();
+    void homeChatsMergedChanged();
     void keepImportantRoomsVisibleChanged();
 
 private:

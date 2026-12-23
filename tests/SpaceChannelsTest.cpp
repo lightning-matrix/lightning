@@ -505,8 +505,8 @@ private Q_SLOTS:
         QVERIFY2(!names.contains(QStringLiteral("Work")),
                  "Home repeated a Space the rail already lists");
         QVERIFY2(names.contains(QStringLiteral("Ada")),
-                 "Home lost its direct messages");
-        QVERIFY(names.contains(QStringLiteral("Chats")));
+                 "Home lost its Direct Messages group");
+        QVERIFY(names.contains(QStringLiteral("Rooms")));
         QVERIFY(names.contains(QStringLiteral("lounge")));
 
         f.selectPeople();
@@ -568,17 +568,53 @@ private Q_SLOTS:
                               SpaceChannelModel::DepthRole).toInt(), 1);
     }
 
-    void roomsWithNoJoinedSpaceParentAreReachableOnHome()
+    void homeCanMergeRoomsAndDirectMessagesByActivity()
+    {
+        Fixture f;
+        QList<RoomInfo> rooms = workspace();
+        for (RoomInfo &info : rooms) {
+            if (info.name == QLatin1String("lounge"))
+                info.lastActivity = ago(60);
+            else if (info.name == QLatin1String("Ada"))
+                info.lastActivity = ago(120);
+        }
+        auto newest = dm(QStringLiteral("!dm-newest:x"), QStringLiteral("Zoe"));
+        newest.lastActivity = ago(0);
+        rooms.append(newest);
+        f.build(rooms);
+        f.selectHome();
+        QVERIFY(!f.model.homeChatsMerged());
+        QVERIFY(namesOf(f.model).contains(QStringLiteral("Direct Messages")));
+
+        f.model.setHomeChatsMerged(true);
+        QStringList names = namesOf(f.model);
+        QCOMPARE(names.mid(names.indexOf(QStringLiteral("Chats"))),
+                 QStringList({ QStringLiteral("Chats"), QStringLiteral("Zoe"),
+                               QStringLiteral("lounge"), QStringLiteral("Ada") }));
+        QVERIFY(!names.contains(QStringLiteral("Rooms")));
+        QVERIFY(!names.contains(QStringLiteral("Direct Messages")));
+
+        // The narrow list has no header to unfold the merged group with.
+        f.model.toggleCollapsed(SpaceChannelModel::homeChatsGroupId());
+        QVERIFY(!namesOf(f.model).contains(QStringLiteral("lounge")));
+        f.model.setCommandRowsMerged(true);
+        QVERIFY(!namesOf(f.model).contains(QStringLiteral("Chats")));
+        QVERIFY(namesOf(f.model).contains(QStringLiteral("lounge")));
+        f.model.toggleCollapsed(SpaceChannelModel::homeChatsGroupId());
+        f.model.setHomeChatsMerged(false);
+    }
+
+    void roomsWithNoJoinedSpaceParentAreReachableInTheRoomsGroup()
     {
         Fixture f;
         f.build(workspace());
         f.selectHome();
 
         const QStringList names = namesOf(f.model);
-        const int rooms = names.indexOf(QStringLiteral("Chats"));
-        QVERIFY2(rooms >= 0, "there is no Chats group");
+        const int rooms = names.indexOf(QStringLiteral("Rooms"));
+        QVERIFY2(rooms >= 0, "there is no Rooms group");
         QCOMPARE(kindsOf(f.model).at(rooms), QStringLiteral("group"));
-        QVERIFY(names.indexOf(QStringLiteral("lounge")) > rooms);
+        QCOMPARE(names.mid(rooms + 1, 1), QStringList{ QStringLiteral("lounge") });
         QVERIFY2(!names.contains(QStringLiteral("Favourites")),
                  "the Favourites group came back");
     }
@@ -604,27 +640,17 @@ private Q_SLOTS:
 
         f.selectHome();
         names = namesOf(f.model);
-        QVERIFY(names.indexOf(QStringLiteral("lounge"))
-                > names.indexOf(QStringLiteral("Chats")));
+        QCOMPARE(names.mid(names.indexOf(QStringLiteral("Rooms")) + 1, 1),
+                 QStringList{ QStringLiteral("lounge") });
         QVERIFY(names.contains(QStringLiteral("Ada")));
         f.selectSpace(QStringLiteral("!work:x"));
         QVERIFY(!namesOf(f.model).contains(QStringLiteral("Ada")));
     }
 
-    void homeListsRoomsAndDirectMessagesTogetherByActivity()
+    void homeListsTheJoinedDirectMessagesUnderRooms()
     {
         Fixture f;
         QList<RoomInfo> rooms = workspace();
-        const QDateTime base = QDateTime::currentDateTimeUtc();
-        for (RoomInfo &info : rooms) {
-            if (info.name == QLatin1String("lounge"))
-                info.lastActivity = base.addSecs(-60);
-            else if (info.name == QLatin1String("Ada"))
-                info.lastActivity = base.addSecs(-120);
-        }
-        auto newest = dm(QStringLiteral("!dm-newest:x"), QStringLiteral("Zoe"));
-        newest.lastActivity = base;
-        rooms.append(newest);
         auto pending = dm(QStringLiteral("!dm-invite:x"), QStringLiteral("Grace"));
         pending.membership = RoomInfo::Invited;
         rooms.append(pending);
@@ -632,30 +658,19 @@ private Q_SLOTS:
 
         f.selectHome();
         QStringList names = namesOf(f.model);
-        const int chatsAt = names.indexOf(QStringLiteral("Chats"));
-        QVERIFY2(chatsAt >= 0, "Home has no Chats group");
-        QCOMPARE(kindsOf(f.model).at(chatsAt), QStringLiteral("group"));
-        QCOMPARE(names.mid(chatsAt + 1),
-                 QStringList({ QStringLiteral("Zoe"), QStringLiteral("lounge"),
-                               QStringLiteral("Ada") }));
-        QVERIFY(!names.contains(QStringLiteral("Rooms")));
-        QVERIFY(!names.contains(QStringLiteral("Direct Messages")));
-        QCOMPARE(f.model.data(f.model.index(chatsAt, 0),
+        const int roomsAt = names.indexOf(QStringLiteral("Rooms"));
+        const int directsAt = names.indexOf(QStringLiteral("Direct Messages"));
+        QVERIFY2(directsAt >= 0, "Home has no Direct Messages group");
+        QVERIFY2(directsAt > roomsAt, "the Direct Messages group must follow Rooms");
+        QCOMPARE(kindsOf(f.model).at(directsAt), QStringLiteral("group"));
+        QCOMPARE(names.mid(directsAt + 1), QStringList{ QStringLiteral("Ada") });
+        QCOMPARE(f.model.data(f.model.index(directsAt, 0),
                               SpaceChannelModel::RoomIdRole).toString(),
-                 SpaceChannelModel::homeChatsGroupId());
-        QVERIFY2(SpaceChannelModel::homeChatsGroupId()
+                 SpaceChannelModel::homeDirectsGroupId());
+        QVERIFY(SpaceChannelModel::homeDirectsGroupId().startsWith(QLatin1Char('@')));
+        QVERIFY2(SpaceChannelModel::homeDirectsGroupId()
                      != SpaceChannelModel::directsGroupId(),
                  "Home's group and the tab's group must collapse independently");
-
-        // The narrow list has no header to unfold it with.
-        f.model.toggleCollapsed(SpaceChannelModel::homeChatsGroupId());
-        QVERIFY(!namesOf(f.model).contains(QStringLiteral("lounge")));
-        f.model.setCommandRowsMerged(true);
-        QVERIFY(!namesOf(f.model).contains(QStringLiteral("Chats")));
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("lounge")));
-        f.model.setCommandRowsMerged(false);
-        f.model.toggleCollapsed(SpaceChannelModel::homeChatsGroupId());
-        names = namesOf(f.model);
         QVERIFY2(!names.contains(QStringLiteral("Grace")),
                  "a DM invite belongs to the tab's Invites group, not to Home");
 
@@ -663,6 +678,7 @@ private Q_SLOTS:
         names = namesOf(f.model);
         QVERIFY(names.contains(QStringLiteral("Ada")));
         QVERIFY(!names.contains(QStringLiteral("lounge")));
+        QVERIFY(!names.contains(QStringLiteral("Rooms")));
         f.model.setFilterMode(0);
 
         f.selectPeople();
@@ -737,7 +753,7 @@ private Q_SLOTS:
         QVERIFY(namesOf(f.model).contains(QStringLiteral("shared")));
         f.selectHome();
         const QStringList names = namesOf(f.model);
-        QVERIFY(!names.contains(QStringLiteral("Chats")));
+        QVERIFY(!names.contains(QStringLiteral("Rooms")));
         QVERIFY(!names.contains(QStringLiteral("shared")));
     }
 
@@ -757,7 +773,7 @@ private Q_SLOTS:
         QVERIFY2(names.contains(QStringLiteral("orphan")),
                  "a room whose only Space parent is unjoined has no folder to "
                  "appear in and vanished from the column");
-        QVERIFY(names.contains(QStringLiteral("Chats")));
+        QVERIFY(names.contains(QStringLiteral("Rooms")));
     }
 
     void invitesAreOfferedRatherThanLostToThisLayout()
@@ -780,7 +796,7 @@ private Q_SLOTS:
         QVERIFY2(f.model.data(f.model.index(row, 0),
                               SpaceChannelModel::HasUnreadRole).toBool(),
                  "an invite reads as a quiet read row");
-        QVERIFY(invites < names.indexOf(QStringLiteral("Chats")));
+        QVERIFY(invites < names.indexOf(QStringLiteral("Rooms")));
 
         for (int mode = 0; mode <= 3; ++mode) {
             f.model.setFilterMode(mode);
@@ -945,15 +961,15 @@ private Q_SLOTS:
         Fixture f;
         f.build(workspace());
         f.model.setMessageSearchSupported(true);
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("Chats")));
+        QVERIFY(namesOf(f.model).contains(QStringLiteral("Rooms")));
 
         f.model.setScopeSpaceId(QStringLiteral("!work:x"));
         const QStringList names = namesOf(f.model);
         QVERIFY(names.contains(QStringLiteral("Work")));
         QVERIFY2(names.contains(QStringLiteral("Engineering")),
                  "a subspace of the selected Space is missing");
-        QVERIFY2(!names.contains(QStringLiteral("Chats")),
-                 "the account-wide Chats group survived the scope");
+        QVERIFY2(!names.contains(QStringLiteral("Rooms")),
+                 "the account-wide Rooms group survived the scope");
         QVERIFY2(!names.contains(QStringLiteral("lounge")),
                  "an unparented room survived into a Space's own view");
         QVERIFY2(!names.contains(QStringLiteral("Ada")),
@@ -969,7 +985,7 @@ private Q_SLOTS:
         QVERIFY(!f.model.empty());
 
         f.selectHome();
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("Chats")));
+        QVERIFY(namesOf(f.model).contains(QStringLiteral("Rooms")));
         QVERIFY(namesOf(f.model).contains(QStringLiteral("lounge")));
     }
 
@@ -1001,7 +1017,7 @@ private Q_SLOTS:
         QVERIFY2(!names.contains(QStringLiteral("Work")),
                  "a Space the user did not select is being shown as if they "
                  "had");
-        QVERIFY(!names.contains(QStringLiteral("Chats")));
+        QVERIFY(!names.contains(QStringLiteral("Rooms")));
         QCOMPARE(names.at(0), QStringLiteral("Lobby"));
         QVERIFY(!f.model.empty());
         QCOMPARE(f.model.matchCount(), 0);
@@ -1362,7 +1378,7 @@ private Q_SLOTS:
                  "a non-matching room survived the search");
         QVERIFY(!found.contains(QStringLiteral("Lobby")));
         QVERIFY(!found.contains(QStringLiteral("Message Search")));
-        QVERIFY(!found.contains(QStringLiteral("Chats")));
+        QVERIFY(!found.contains(QStringLiteral("Rooms")));
 
         f.model.setSearchQuery(QString());
         QVERIFY(f.model.isCollapsed(QStringLiteral("!eng:x")));
@@ -1502,7 +1518,7 @@ private Q_SLOTS:
             QVERIFY(f.model.data(idx, SpaceChannelModel::RoomIdRole)
                         .toString().startsWith(QLatin1Char('@')));
         }
-        QVERIFY(SpaceChannelModel::homeChatsGroupId().startsWith(QLatin1Char('@')));
+        QVERIFY(SpaceChannelModel::roomsGroupId().startsWith(QLatin1Char('@')));
         QVERIFY(SpaceChannelModel::invitesGroupId()
                     .startsWith(QLatin1Char('@')));
         for (const QString &id : SpaceChannelModel::actionIds())
@@ -1516,7 +1532,7 @@ private Q_SLOTS:
         f.selectSpace(QStringLiteral("!work:x"));
         QVERIFY(f.model.rowForRoom(QStringLiteral("!general:x")) >= 0);
         QCOMPARE(f.model.rowForRoom(QStringLiteral("!work:x")), -1);
-        QCOMPARE(f.model.rowForRoom(SpaceChannelModel::homeChatsGroupId()), -1);
+        QCOMPARE(f.model.rowForRoom(SpaceChannelModel::roomsGroupId()), -1);
         QCOMPARE(f.model.rowForRoom(QString()), -1);
     }
 

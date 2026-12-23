@@ -30480,6 +30480,16 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+6"/>
+        <source>Home</source>
+        <translation type="unfinished">Beranda</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Merge rooms and direct messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Collapsed groups</source>
         <translation>Grup yang diciutkan</translation>
     </message>
@@ -42618,7 +42628,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SpaceChannelModel</name>
     <message>
-        <location filename="../src/models/SpaceChannelModel.cpp" line="+906"/>
+        <location filename="../src/models/SpaceChannelModel.cpp" line="+924"/>
         <source>Create, join or search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42639,18 +42649,28 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
     </message>
     <message>
         <location line="+5"/>
-        <location line="+104"/>
+        <location line="+118"/>
         <source>Message Search</source>
         <translation>Pencarian Pesan</translation>
     </message>
     <message>
-        <location line="-73"/>
-        <location line="+46"/>
+        <location line="-84"/>
+        <location line="+57"/>
         <source>Invites</source>
         <translation>Undangan</translation>
     </message>
     <message>
-        <location line="-26"/>
+        <location line="-49"/>
+        <source>Rooms</source>
+        <translation type="unfinished">Ruang</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Direct Messages</source>
+        <translation type="unfinished">Pesan Langsung</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Create Chat</source>
         <translation>Buat Obrolan</translation>
     </message>

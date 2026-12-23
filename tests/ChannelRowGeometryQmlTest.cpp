@@ -714,7 +714,7 @@ private Q_SLOTS:
         checkRowHasGeometry(QStringLiteral(R"(
         ChannelCategoryHeader {
             width: 300
-            headerId: "@home-chats"
+            headerId: "@rooms"
             headerName: "Rooms"
         })"),
                             "group header");
@@ -729,7 +729,7 @@ private Q_SLOTS:
                           channelName: "scalecheck" })"),
               QStringLiteral("scalecheck") },
             { "group header", QStringLiteral(R"(
-        ChannelCategoryHeader { width: 300; headerId: "@home-chats"
+        ChannelCategoryHeader { width: 300; headerId: "@rooms"
                                 headerName: "scalecheck" })"),
               QStringLiteral("scalecheck") },
             { "navigation row", QStringLiteral(R"(

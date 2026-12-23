@@ -19,6 +19,7 @@
 namespace {
 constexpr auto kCollapsedKey = SettingsManager::kChannelCollapsedKey;
 constexpr auto kKeepImportantKey = "roomList/keepImportantInCollapsed";
+constexpr auto kMergeHomeChatsKey = "roomList/mergeHomeChats";
 
 // Every Material Symbols glyph this model names. The bundled icon font is a
 // subset, and names chosen in C++ have no QML literal for IconChromeTest to
@@ -31,6 +32,7 @@ constexpr auto kIconMessageSearch = "manage_search";
 constexpr auto kIconLobby = "flag";
 constexpr auto kIconPeople = "group";
 constexpr auto kIconChats = "chat_bubble";
+constexpr auto kIconRooms = "tag";
 constexpr auto kIconInvites = "person_add";
 }
 
@@ -161,6 +163,21 @@ void SpaceChannelModel::setRoomHovered(const QString &roomId, bool hovered)
     m_hoveredRoomId = next;
     if (keepImportantRoomsVisible())
         scheduleRebuild();
+}
+
+bool SpaceChannelModel::homeChatsMerged() const
+{
+    return m_settings
+           && m_settings->accountScopedValue(kMergeHomeChatsKey, false).toBool();
+}
+
+void SpaceChannelModel::setHomeChatsMerged(bool merged)
+{
+    if (!m_settings || homeChatsMerged() == merged)
+        return;
+    m_settings->setAccountScopedValue(kMergeHomeChatsKey, merged);
+    rebuild();
+    Q_EMIT homeChatsMergedChanged();
 }
 
 bool SpaceChannelModel::keepImportantRoomsVisible() const
@@ -363,6 +380,7 @@ void SpaceChannelModel::setSettings(SettingsManager *settings)
             m_hoveredRoomId.clear();
             rebuild();
             Q_EMIT keepImportantRoomsVisibleChanged();
+            Q_EMIT homeChatsMergedChanged();
         });
     }
     m_collapsedLoaded = false;
@@ -924,6 +942,8 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
 
     QVector<Row> invites;
     QVector<Row> chats;
+    QVector<Row> directs;
+    const bool merged = homeChatsMerged();
     for (const RoomInfo &info : allRooms) {
         if (info.isSpace)
             continue;
@@ -936,10 +956,11 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
             continue;
         if (!info.isDirect && m_spaces && m_spaces->roomInAnySpace(info.id))
             continue;
-        chats.append(roomRow(info));
+        (info.isDirect && !merged ? directs : chats).append(roomRow(info));
     }
     sortGroup(invites, false);
     sortGroup(chats, true);
+    sortGroup(directs, true);
 
     int shown = 0;
     if (!invites.isEmpty()) {
@@ -950,7 +971,18 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
         header.name = tr("Invites");
         shown += appendGroup(rows, header, invites);
     }
-    if (!chats.isEmpty()) {
+    if (!merged) {
+        Row header;
+        header.kind = GroupKind;
+        header.id = roomsGroupId();
+        header.iconName = QLatin1String(kIconRooms);
+        header.name = tr("Rooms");
+        shown += appendGroup(rows, header, chats);
+        header.id = homeDirectsGroupId();
+        header.iconName = QLatin1String(kIconChats);
+        header.name = tr("Direct Messages");
+        shown += appendGroup(rows, header, directs);
+    } else if (!chats.isEmpty()) {
         Row header;
         header.id = homeChatsGroupId();
         header.iconName = QLatin1String(kIconChats);
