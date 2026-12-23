@@ -257,6 +257,10 @@ class AppController : public QObject
                NOTIFY localSessionFailureChanged)
     Q_PROPERTY(bool accountSwitching READ accountSwitching
                NOTIFY accountSwitchingChanged)
+    // An account switch was asked for and starts once the messages already
+    // sent are stored. The account in front stays fully usable meanwhile.
+    Q_PROPERTY(bool accountSwitchWaiting READ accountSwitchWaiting
+               NOTIFY accountSwitchWaitingChanged)
     // A saved account's sign-in cannot be read because the secret store says
     // it cannot answer (no Secret Service on the bus, a store that failed to
     // open, a lookup that errors): the login screen says so instead of
@@ -691,6 +695,7 @@ public:
     { return m_localSessionFailureHomeserver; }
     QStringList accountRemovalLeftovers() const { return m_removalLeftovers; }
     bool accountSwitching() const { return m_accountSwitching; }
+    bool accountSwitchWaiting() const { return !m_switchWaitTarget.isEmpty(); }
     bool keyringUnavailable() const { return m_keyringUnavailable; }
     QString mediaKeepState() const;
     QString storeProtectionState() const { return m_storeProtectionState; }
@@ -855,7 +860,17 @@ private:
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
     struct ParkedOpen;
-    void switchToAccountImpl(const QString &userId, const ParkedOpen *action);
+    // Only a User request may leave messages behind that the user was told
+    // are not sent yet; Resumed continues a switch that has waited for them.
+    enum class SwitchRequest { User, Automatic, Resumed };
+    void switchToAccountImpl(const QString &userId, const ParkedOpen *action,
+                             SwitchRequest request);
+    void beginSwitchWait(const QString &target, const ParkedOpen *action);
+    bool joinSwitchWait(const QString &target, const ParkedOpen *action);
+    void checkSwitchWait();
+    void endSwitchWait();
+    void settleAfterSwitchWait();
+    void runQueuedAccountSwitch();
     void copyImageBytesToClipboard(const QList<quint64> &requestIds, bool ok,
                                    const QByteArray &bytes,
                                    const QString &category);
@@ -875,6 +890,7 @@ public:
     void setLiveAccountsQuitBudgetMsForTest(int ms)
     { m_liveAccountsQuitBudgetMs = ms; }
     void setParkedOpenTimeoutMsForTest(int ms) { m_parkedOpenTimeoutMs = ms; }
+    void setSwitchWaitMsForTest(int ms) { m_switchWaitMs = ms; }
     void setMatrixLinkResolveBudgetMsForTest(int ms) { m_matrixLinkResolveBudgetMs = ms; }
     bool hasParkedOpenForTest() const { return m_parkedOpen.has_value(); }
     // Date-jump deadline seams; the lookup is injected so the read path is
@@ -1396,6 +1412,7 @@ Q_SIGNALS:
     void appIconChanged();
     void initialSyncDoneChanged();
     void accountSwitchingChanged();
+    void accountSwitchWaitingChanged();
     void liveAccountsActiveChanged();
     void liveAccountCountChanged();
     void liveAccountsMemoryPressureChanged();
@@ -1614,7 +1631,8 @@ private:
     friend class CrossAccountOpenTest;
     friend class PaneManagerTest;
     friend class VerificationFlowTest;
-    void dispatchAccountAction(const ParkedOpen &action);
+    void dispatchAccountAction(const ParkedOpen &action,
+                               SwitchRequest request = SwitchRequest::Automatic);
     void tryFireParkedOpen();
     void cancelParkedOpenFor(const QString &accountUserId);
     void removeLiveBackgroundAccount(const QString &userId);
@@ -1702,6 +1720,7 @@ public:
     Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
     bool sendHeldMessages();
+    bool sendsInPreparation() const;
     void finishPreparingSends();
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
@@ -1859,6 +1878,13 @@ private:
     };
     std::optional<ParkedOpen> m_parkedOpen;
     std::optional<ParkedOpen> m_queuedAccountAction;
+    QString m_switchWaitTarget;
+    std::optional<ParkedOpen> m_switchWaitAction;
+    QDeadlineTimer m_switchWaitDeadline;
+    QTimer m_switchWaitTimer;
+    int m_switchWaitMs = 5000;
+    // Until then a second switch by the user leaves unsent messages behind.
+    QDeadlineTimer m_leaveUnsentUntil;
     quint64 m_accountActionSerial = 0;
     quint64 m_accountActionRequest = 0;
     std::unique_ptr<QTimer> m_parkedOpenTimer;

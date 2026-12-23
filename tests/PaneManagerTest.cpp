@@ -2025,6 +2025,232 @@ private Q_SLOTS:
         QVERIFY(quit.elapsed() < 5000);
     }
 
+    void anAccountSwitchWaitsUntilASentFileIsStored()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("switch.mp4");
+        QVERIFY(sendVideoStillPreparing(app, name));
+
+        app.switchToAccount(kBob);
+        QVERIFY2(app.accountSwitchWaiting(),
+                 "the switch dropped a file that was already sent");
+        QVERIFY(!app.accountSwitching());
+        QTest::qWait(200);
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        finishPreparing(app);
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kBob, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.accountSwitching(), 5000);
+        QVERIFY(!app.accountSwitchWaiting());
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+    }
+
+    void severalSwitchesDuringPreparationEndOnTheLast()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("several.mp4");
+        QVERIFY(sendVideoStillPreparing(app, name));
+
+        app.switchToAccount(kBob);
+        app.switchToAccount(kCarol);
+        QVERIFY(app.accountSwitchWaiting());
+        finishPreparing(app);
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kCarol, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.accountSwitching(), 5000);
+        QTest::qWait(200);
+        QCOMPARE(app.auth()->currentUserId(), kCarol);
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+    }
+
+    void steppingBackDuringPreparationStaysOnTheAccount()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("back.mp4");
+        QVERIFY(sendVideoStillPreparing(app, name));
+
+        QVERIFY(app.switchToAdjacentAccount(false));
+        QVERIFY(app.accountSwitchWaiting());
+        QVERIFY(app.switchToAdjacentAccount(true));
+        QVERIFY(!app.accountSwitchWaiting());
+        QCOMPARE(app.primaryPane()->composer()->attachments()->rowCount(), 1);
+        finishPreparing(app);
+        QTest::qWait(300);
+        QVERIFY(!app.accountSwitching());
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+    }
+
+    void aNotificationReplyDuringPreparationIsSentByItsAccount_data()
+    {
+        QTest::addColumn<bool>("returnsAtOnce");
+        QTest::newRow("stays") << false;
+        QTest::newRow("returns") << true;
+    }
+
+    void aNotificationReplyDuringPreparationIsSentByItsAccount()
+    {
+        QFETCH(bool, returnsAtOnce);
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("reply.mp4");
+        const QString reply = QStringLiteral("reply during preparation");
+        QVERIFY(sendVideoStillPreparing(app, name));
+
+        Q_EMIT app.notificationsForTest()->replyRequested(kBob, kRoomB,
+                                                          QString(), reply);
+        QVERIFY(app.accountSwitchWaiting());
+        QVERIFY(sendersOf(mock, reply).isEmpty());
+        if (returnsAtOnce)
+            app.switchToAccount(kAlice);
+        finishPreparing(app);
+        QTRY_COMPARE_WITH_TIMEOUT(sendersOf(mock, reply), QStringList{ kBob },
+                                  8000);
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(),
+                                  returnsAtOnce ? kAlice : kBob, 8000);
+        QTest::qWait(200);
+        QCOMPARE(sendersOf(mock, reply).size(), 1);
+        QCOMPARE(sendersOf(mock, name).size(), 1);
+    }
+
+    void aSwitchIsRefusedWhilePreparationTakesTooLong()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("slow.mp4");
+        const QString reply = QStringLiteral("reply behind a slow file");
+        QVERIFY(sendVideoStillPreparing(app, name));
+        app.setSwitchWaitMsForTest(150);
+        app.settings()->setNotificationsEnabled(true);
+        QSignalSpy errors(&app, &AppController::errorReported);
+        const auto refusals = [&errors] {
+            int count = 0;
+            for (const QList<QVariant> &arguments : errors) {
+                if (arguments.at(0).toString().contains(
+                        QLatin1String("still being prepared")))
+                    ++count;
+            }
+            return count;
+        };
+
+        app.switchToAccount(kBob);
+        QTRY_VERIFY(!app.accountSwitchWaiting());
+        QVERIFY(!app.accountSwitching());
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        QCOMPARE(refusals(), 1);
+        AttachmentQueueModel *tray =
+            app.primaryPane()->composer()->attachments();
+        QCOMPARE(tray->rowCount(), 1);
+
+        // Only the user may leave the file behind, never a notification.
+        auto *notices = app.notificationsForTest();
+        const int before = notices->genericNoticeCountForTest();
+        Q_EMIT notices->replyRequested(kBob, kRoomB, QString(), reply);
+        QVERIFY(app.accountSwitchWaiting());
+        QTRY_COMPARE(notices->genericNoticeCountForTest(), before + 1);
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        QCOMPARE(refusals(), 2);
+        QCOMPARE(tray->rowCount(), 1);
+
+        app.switchToAccount(kBob);
+        QVERIFY(!app.accountSwitchWaiting());
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kBob, 5000);
+        finishPreparing(app);
+        QTest::qWait(100);
+        QVERIFY(sendersOf(mock, name).isEmpty());
+        QVERIFY(sendersOf(mock, reply).isEmpty());
+    }
+
+    void signingOutDuringPreparationDropsTheFileAndTheSwitch()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("signout.mp4");
+        QVERIFY(sendVideoStillPreparing(app, name));
+        AttachmentQueueModel *tray =
+            app.primaryPane()->composer()->attachments();
+        const QString copy = tray->entries().constFirst().artifactPath;
+        QVERIFY(QFile::exists(copy));
+
+        app.switchToAccount(kBob);
+        QVERIFY(app.accountSwitchWaiting());
+        QSignalSpy loggedOut(mock, &MatrixClient::loggedOut);
+        app.auth()->logout();
+        QVERIFY(!app.accountSwitchWaiting());
+        QTRY_COMPARE_WITH_TIMEOUT(loggedOut.count(), 1, 8000);
+        QCOMPARE(tray->rowCount(), 0);
+        QTRY_VERIFY(!QFile::exists(copy));
+        finishPreparing(app);
+        QTest::qWait(200);
+        QVERIFY(sendersOf(mock, name).isEmpty());
+    }
+
+    void removingTheAccountASwitchWaitsForEndsTheWait()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("removed.mp4");
+        QVERIFY(sendVideoStillPreparing(app, name));
+        app.switchToAccount(kBob);
+        QVERIFY(app.accountSwitchWaiting());
+        app.removeAccount(kBob);
+        QVERIFY(!app.accountSwitchWaiting());
+        finishPreparing(app);
+        QTest::qWait(300);
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+    }
+
+    void aFileSentWhileALiveAccountIsReleasedIsNotLost()
+    {
+        ScriptedLabsBridge bridge;
+        BridgeScope bridgeScope(&bridge);
+        LabsEnvScope env(true);
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccountsAndSignInAlice(app);
+        QVERIFY(startLiveAccounts(app, bridge, { kBob }));
+        bridge.setStoreHeldForever(kBob, true);
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString name = QStringLiteral("released.mp4");
+
+        app.switchToAccount(kBob);
+        QVERIFY(!app.accountSwitchWaiting());
+        QVERIFY(app.liveAccountsStepsForTest().contains(
+            QStringLiteral("switch:release ") + kBob));
+        QVERIFY(sendVideoStillPreparing(app, name));
+        app.setSwitchWaitMsForTest(20000);
+        bridge.setStoreHeldForever(kBob, false);
+        QTRY_VERIFY_WITH_TIMEOUT(app.accountSwitchWaiting(), 20000);
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        finishPreparing(app);
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kBob, 40000);
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+    }
+
     void signingOutSendsAHeldMessageFirst()
     {
         AppController app(AppController::MockBackend, false,
@@ -2095,6 +2321,12 @@ private Q_SLOTS:
         app.settings()->saveSession(kHsTwo, kBob, QStringLiteral("BOBDEV"),
                                     QStringLiteral("bob-token"));
         app.settings()->setActiveAccountUserId(kAlice);
+        app.setSwitchWaitMsForTest(50);
+        app.switchToAccount(kBob);
+        QVERIFY2(app.accountSwitchWaiting(),
+                 "a recording already sent was dropped by the switch");
+        QTRY_VERIFY(!app.accountSwitchWaiting());
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
         QVERIFY(signIn(app, kBob));
         app.setCurrentRoomId(kRoomB);
         QCOMPARE(app.primaryPane()->roomId(), kRoomB);
@@ -2545,6 +2777,59 @@ private Q_SLOTS:
     }
 
 private:
+    static void saveAccounts(AppController &app)
+    {
+        auto *settings = app.settings();
+        settings->saveSession(kHsTwo, kBob, QStringLiteral("BOBDEV"),
+                              QStringLiteral("bob-token"));
+        settings->saveSession(kHsThree, kCarol, QStringLiteral("CAROLDEV"),
+                              QStringLiteral("carol-token"));
+        settings->saveSession(kHsOne, kAlice, QStringLiteral("ALICEDEV"),
+                              QStringLiteral("alice-token"));
+    }
+
+    // Sends a video from the open room that waits for its poster until
+    // finishPreparing().
+    bool sendVideoStillPreparing(AppController &app, const QString &name)
+    {
+        app.setCurrentRoomId(kRoomA);
+        const QString clip = m_media.filePath(name);
+        QFile file(clip);
+        if (!file.open(QIODevice::WriteOnly))
+            return false;
+        file.write(QByteArray::fromHex(
+            "000000206674797069736f6d0000020069736f6d69736f32617663316d703431"));
+        file.close();
+        MessageComposer *composer = app.primaryPane()->composer();
+        m_posterTag.clear();
+        composer->attachments()->setPosterRequestHook(
+            [this](const QString &asked, const QString &) {
+                m_posterTag = asked;
+            });
+        composer->addAttachment(QUrl::fromLocalFile(clip));
+        if (m_posterTag.isEmpty())
+            return false;
+        composer->send();
+        return composer->hasUnstoredSends();
+    }
+
+    void finishPreparing(AppController &app)
+    {
+        app.primaryPane()->composer()->attachments()->applyPoster(
+            m_posterTag, {}, {}, {}, 1000);
+    }
+
+    static QStringList sendersOf(MockMatrixClient *mock, const QString &body)
+    {
+        QStringList senders;
+        for (const TimelineEvent &event : mock->timeline(kRoomA)
+                                              + mock->timeline(kRoomB)) {
+            if (event.body == body)
+                senders << event.sender;
+        }
+        return senders;
+    }
+
     bool signIn(AppController &app, const QString &userId)
     {
         if (!app.settings()->hasSavedAccount(userId)) {
@@ -2565,6 +2850,8 @@ private:
 
     QTemporaryDir m_configHome;
     QTemporaryDir m_dataHome;
+    QTemporaryDir m_media;
+    QString m_posterTag;
 };
 
 QTEST_MAIN(PaneManagerTest)
