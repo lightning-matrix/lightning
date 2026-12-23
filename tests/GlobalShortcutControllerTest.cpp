@@ -1,4 +1,5 @@
 #include "app/GlobalShortcutController.h"
+#include "app/HotkeyHold.h"
 #include "app/SettingsManager.h"
 #include "app/ShortcutRegistry.h"
 
@@ -53,7 +54,12 @@ public:
     void down(const QString &key) { pressed(grabbed.key(key, -1)); }
     void up(const QString &key) { released(grabbed.key(key, -1)); }
 
+    bool matchesModifiersExactly() const override { return exact; }
+    bool altGrIsCtrlAlt() const override { return altGr; }
+
     QSet<QString> taken;
+    bool exact = false;
+    bool altGr = false;
     QHash<int, QString> grabbed;
     int grabs = 0;
     bool desktop = false;
@@ -62,7 +68,7 @@ public:
     QString token;
 
 protected:
-    Grab grab(int id, QKeyCombination key) override
+    Grab grab(int id, QKeyCombination key, bool) override
     {
         const QString text =
             QKeySequence(key).toString(QKeySequence::PortableText);
@@ -228,6 +234,180 @@ private Q_SLOTS:
         QCOMPARE(f.controller.noteFor(kMute), QString());
         QVERIFY(f.backend->keys().contains(key));
         QCOMPARE(changed.count(), 1);
+    }
+
+    void aTakenKeyIsRetriedWhenTheAppGetsTheFocus()
+    {
+        Fixture f;
+        const QString key = f.registry.sequenceFor(kMute);
+        f.backend->taken.insert(key);
+        f.controller.setGlobal(kMute, true);
+        QVERIFY(!f.controller.noteFor(kMute).isEmpty());
+        f.backend->taken.clear();
+        Q_EMIT qGuiApp->applicationStateChanged(Qt::ApplicationInactive);
+        QVERIFY(f.backend->keys().isEmpty());
+        Q_EMIT qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+        QCOMPARE(f.backend->keys(), QStringList{ key });
+        QCOMPARE(f.controller.noteFor(kMute), QString());
+    }
+
+    void recordingAKeyGivesTheGlobalKeysBack()
+    {
+        Fixture f;
+        f.controller.setGlobal(kMute, true);
+        f.makeTalkGlobal();
+        const QStringList before = f.backend->keys();
+        QCOMPARE(before.size(), 2);
+        QObject row;
+        QObject other;
+
+        f.backend->down(kTalkKey);
+        QVERIFY(!f.call.muted);
+        f.controller.setCapturing(&row, true);
+        QVERIFY(f.call.muted);
+        QVERIFY(f.backend->keys().isEmpty());
+        f.controller.refresh();
+        QVERIFY(f.backend->keys().isEmpty());
+        f.controller.setCapturing(&other, false);
+        QVERIFY(f.backend->keys().isEmpty());
+
+        const QString picked = QStringLiteral("Ctrl+Alt+M");
+        QCOMPARE(f.registry.setBinding(kMute, picked), QString());
+        QVERIFY(f.backend->keys().isEmpty());
+        f.controller.setCapturing(&row, false);
+        QCOMPARE(f.backend->keys(), QStringList({ picked, kTalkKey }));
+
+        f.controller.setCapturing(&row, true);
+        f.controller.setCapturing(&other, true);
+        f.controller.setCapturing(&row, false);
+        QVERIFY(f.backend->keys().isEmpty());
+        f.controller.setCapturing(&other, false);
+        QCOMPARE(f.backend->keys().size(), 2);
+    }
+
+    void aRowDestroyedWhileRecordingRestoresTheKeys()
+    {
+        Fixture f;
+        f.controller.setGlobal(kMute, true);
+        {
+            QObject row;
+            f.controller.setCapturing(&row, true);
+            QVERIFY(f.backend->keys().isEmpty());
+        }
+        QCOMPARE(f.backend->keys().size(), 1);
+    }
+
+    void aDesktopThatCannotSuspendIsIgnoredWhileRecording()
+    {
+        Fixture f(true);
+        f.controller.setGlobal(kMute, true);
+        QSignalSpy ran(&f.controller, &GlobalShortcutController::activated);
+        QObject row;
+        f.controller.setCapturing(&row, true);
+        Q_EMIT f.backend->activated(kMute);
+        QCOMPARE(ran.count(), 0);
+        f.controller.setCapturing(&row, false);
+        Q_EMIT f.backend->activated(kMute);
+        QCOMPARE(ran.count(), 1);
+    }
+
+    void pushToTalkAlsoAnswersWithMoreModifiersHeld()
+    {
+        Fixture f;
+        f.backend->exact = true;
+        QCOMPARE(f.registry.setBinding(kTalk, QStringLiteral("F8")), QString());
+        QCOMPARE(f.registry.setBinding(kMute, QStringLiteral("Ctrl+F8")),
+                 QString());
+        f.backend->taken.insert(QStringLiteral("Alt+F8"));
+        f.controller.setGlobal(kTalk, true);
+        const QStringList keys = f.backend->keys();
+        QCOMPARE(keys.size(), 6);
+        QVERIFY(keys.contains(QStringLiteral("F8")));
+        QVERIFY(keys.contains(QStringLiteral("Shift+F8")));
+        QVERIFY2(!keys.contains(QStringLiteral("Ctrl+F8")),
+                 "a variant took the key of another action");
+        QVERIFY2(f.controller.noteFor(kTalk).isEmpty(),
+                 "a refused variant is not a problem of the key");
+
+        f.backend->down(QStringLiteral("Shift+F8"));
+        QVERIFY(!f.call.muted);
+        f.backend->up(QStringLiteral("Shift+F8"));
+        QVERIFY(f.call.muted);
+        f.controller.setGlobal(kTalk, false);
+        QVERIFY(f.backend->keys().isEmpty());
+
+        f.backend->taken.insert(QStringLiteral("F8"));
+        f.controller.setGlobal(kTalk, true);
+        QVERIFY(f.backend->keys().isEmpty());
+        QVERIFY(!f.controller.noteFor(kTalk).isEmpty());
+    }
+
+    void variantsOfACharacterKeyLeaveAltGrAndTogglesAlone()
+    {
+        Fixture f;
+        f.backend->exact = true;
+        QCOMPARE(f.registry.setBinding(kTalk, QStringLiteral("Meta+Y")),
+                 QString());
+        f.controller.setGlobal(kTalk, true);
+        const QStringList keys = f.backend->keys();
+        QCOMPARE(keys.size(), 6);
+        for (const QString &key : keys)
+            QVERIFY2(!(key.contains(QStringLiteral("Ctrl"))
+                       && key.contains(QStringLiteral("Alt"))),
+                     qPrintable(key));
+        f.controller.setGlobal(kTalk, false);
+        f.controller.setGlobal(kMute, true);
+        QCOMPARE(f.backend->keys().size(), 1);
+    }
+
+    void altGrIsMentionedOnlyWhereItCanPressTheKey()
+    {
+        Fixture f;
+        f.controller.setGlobal(kMute, true);
+        QCOMPARE(f.registry.setBinding(kMute, QStringLiteral("Ctrl+Alt+1")),
+                 QString());
+        QCOMPARE(f.controller.hintFor(kMute), QString());
+        f.backend->altGr = true;
+        QVERIFY(f.controller.hintFor(kMute).contains(QStringLiteral("AltGr")));
+        for (const char *key : { "Ctrl+Shift+1", "Ctrl+Alt+F8", "Alt+1" }) {
+            QCOMPARE(f.registry.setBinding(kMute, QString::fromLatin1(key)),
+                     QString());
+            QCOMPARE(f.controller.hintFor(kMute), QString());
+        }
+    }
+
+    void aHoldFollowsTheKeyWhileItCanBeRead()
+    {
+        HotkeyHold hold;
+        QVERIFY(hold.signal(0, {}));
+        QVERIFY(!hold.poll(20, true, true));
+        QVERIFY(!hold.signal(500, {}));
+        QVERIFY(!hold.poll(60000, true, true));
+        QVERIFY(hold.poll(60020, false, true));
+        QVERIFY(!hold.poll(60040, false, true));
+        QVERIFY(hold.signal(61000, {}));
+        QVERIFY2(hold.poll(61020, false, true), "a quick tap ends at once");
+    }
+
+    void aHoldFollowsTheRepeatsWhileTheKeyCannotBeRead()
+    {
+        HotkeyHold hold;
+        QVERIFY(hold.signal(0, {}));
+        for (qint64 at = 20; at <= 520; at += 20)
+            QVERIFY(!hold.poll(at, false, false));
+        for (qint64 at = 530; at < 3000; at += 32) {
+            QVERIFY2(!hold.signal(at, {}), "a repeat is not a press");
+            QVERIFY(!hold.poll(at + 1, false, false));
+        }
+        QVERIFY(hold.signal(3000, {}) == false);
+        QVERIFY(!hold.poll(3150, false, false));
+        QVERIFY(!hold.poll(3170, false, false));
+        QVERIFY(hold.poll(3190, false, false));
+
+        QVERIFY(hold.signal(5000, {}));
+        QVERIFY(!hold.poll(5750, false, false));
+        QVERIFY(!hold.poll(5770, false, false));
+        QVERIFY(hold.poll(5790, false, false));
     }
 
     void aRefusedKeyIsNotAskedForAgainUntilTheUserDoes()

@@ -15,7 +15,7 @@ public:
     void hotkeyEvent(int id, bool down);
 
 protected:
-    Grab grab(int id, QKeyCombination key) override;
+    Grab grab(int id, QKeyCombination key, bool hold) override;
     void ungrab(int id) override;
 
 private:

@@ -31,6 +31,9 @@ public:
         QString sequence;
         /// The action also needs deactivated().
         bool hold = false;
+        /// The same key with more modifiers held. Taken where they are free, and
+        /// never reported on their own.
+        QStringList variants = {};
     };
 
     explicit GlobalShortcutBackend(QObject *parent = nullptr);
@@ -42,6 +45,16 @@ public:
     /// Asked when the settings page opens: find out whether keys can work here
     /// at all, and try again for keys another application had.
     virtual void refresh() {}
+    /// Tries again for keys another application had.
+    virtual void retryRefused() {}
+    /// Gives the keys back for a while without forgetting them, so that they
+    /// can be pressed as ordinary keys.
+    virtual void setSuspended(bool) {}
+    /// True when a key pressed with one modifier too many is not delivered.
+    virtual bool matchesModifiersExactly() const { return false; }
+    /// True when the keyboard layout types characters with AltGr and the system
+    /// cannot tell AltGr from Ctrl+Alt.
+    virtual bool altGrIsCtrlAlt() const { return false; }
     virtual QString problemFor(const QString &actionId) const;
     /// The desktop's own name for the key, when it is not the one we asked for.
     virtual QString desktopKeyFor(const QString &) const { return {}; }
@@ -72,13 +85,15 @@ class HotkeyBackend : public GlobalShortcutBackend
     Q_OBJECT
 
 public:
-    enum class Grab { Ok, Taken, Unsupported };
+    enum class Grab { Ok, Taken, Unsupported, Reserved };
 
     explicit HotkeyBackend(QObject *parent = nullptr);
 
     State state() const override;
     void setBindings(const QList<Binding> &bindings) override;
-    void refresh() override;
+    void refresh() override { retryRefused(); }
+    void retryRefused() override;
+    void setSuspended(bool suspended) override;
     QString problemFor(const QString &actionId) const override;
 
     /// Nullopt for a key that may not be taken from every other application:
@@ -86,7 +101,8 @@ public:
     static std::optional<QKeyCombination> hotkeyFor(const QString &sequence);
 
 protected:
-    virtual Grab grab(int id, QKeyCombination key) = 0;
+    /// `hold`: the action needs released() as well as pressed().
+    virtual Grab grab(int id, QKeyCombination key, bool hold) = 0;
     virtual void ungrab(int id) = 0;
 
     /// A subclass calls this in its destructor, while ungrab() still exists.
@@ -96,12 +112,16 @@ protected:
     void released(int id);
 
 private:
+    void grabAll();
+    Grab grabOne(const QString &sequence, const Binding &binding);
     void tryGrab(const Binding &binding);
+    void grabVariants(const Binding &binding);
 
     QList<Binding> m_bindings;
     QHash<int, Binding> m_grabbed;
     QHash<QString, Grab> m_failed;
     int m_nextId = 0;
+    bool m_suspended = false;
 };
 
 /// The backend for this platform. Defined in GlobalShortcutBackendFactory.cpp.

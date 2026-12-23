@@ -19,6 +19,11 @@ constexpr qint64 kSettleMs = 30;
 // A desktop that never reports the release must not leave a microphone open.
 constexpr int kLongestHoldMs = 2 * 60 * 1000;
 
+bool isCharacter(int key)
+{
+    return key > Qt::Key_Space && key < Qt::Key_Escape;
+}
+
 QString pushToTalkId()
 {
     return QStringLiteral("call.pushToTalk");
@@ -75,6 +80,8 @@ GlobalShortcutController::GlobalShortcutController(
                 [this](Qt::ApplicationState state) {
                     if (state != Qt::ApplicationActive)
                         dropHold(InApp);
+                    else if (!m_stopped)
+                        m_backend->retryRefused();
                 });
     }
     sync();
@@ -189,6 +196,79 @@ QString GlobalShortcutController::noteFor(const QString &actionId) const
     return m_backend->problemFor(actionId);
 }
 
+QString GlobalShortcutController::hintFor(const QString &actionId) const
+{
+    if (!isGlobal(actionId) || !noteFor(actionId).isEmpty())
+        return {};
+    const QKeySequence keys = QKeySequence::fromString(
+        m_registry->sequenceFor(actionId), QKeySequence::PortableText);
+    if (keys.count() != 1 || !isCharacter(keys[0].key()))
+        return {};
+    const Qt::KeyboardModifiers mods = keys[0].keyboardModifiers();
+    if (!mods.testFlag(Qt::ControlModifier) || !mods.testFlag(Qt::AltModifier)
+        || mods.testFlag(Qt::MetaModifier) || !m_backend->altGrIsCtrlAlt())
+        return {};
+    return tr("AltGr counts as Ctrl+Alt, so typing with it can press this too.");
+}
+
+void GlobalShortcutController::setCapturing(QObject *owner, bool capturing)
+{
+    if (!owner || (!capturing && owner != m_capturer))
+        return;
+    if (!capturing) {
+        capturerGone(owner);
+        return;
+    }
+    if (owner == m_capturer)
+        return;
+    m_capturer = owner;
+    connect(owner, &QObject::destroyed, this,
+            &GlobalShortcutController::capturerGone, Qt::UniqueConnection);
+    dropHold(Global);
+    m_backend->setSuspended(true);
+}
+
+void GlobalShortcutController::capturerGone(QObject *owner)
+{
+    if (owner != m_capturer)
+        return;
+    m_capturer = nullptr;
+    m_backend->setSuspended(false);
+}
+
+QStringList GlobalShortcutController::variantsOf(const QString &sequence) const
+{
+    const QKeySequence keys =
+        QKeySequence::fromString(sequence, QKeySequence::PortableText);
+    if (keys.count() != 1)
+        return {};
+    const Qt::KeyboardModifiers base = keys[0].keyboardModifiers();
+    const Qt::KeyboardModifiers altGr = Qt::ControlModifier | Qt::AltModifier;
+    QStringList out;
+    for (int bits = 1; bits < 8; ++bits) {
+        Qt::KeyboardModifiers mods = base;
+        mods.setFlag(Qt::ShiftModifier,
+                     base.testFlag(Qt::ShiftModifier) || (bits & 1));
+        mods.setFlag(Qt::ControlModifier,
+                     base.testFlag(Qt::ControlModifier) || (bits & 2));
+        mods.setFlag(Qt::AltModifier,
+                     base.testFlag(Qt::AltModifier) || (bits & 4));
+        // AltGr with a character key is typing.
+        if (isCharacter(keys[0].key()) && (mods & altGr) == altGr
+            && (base & altGr) != altGr)
+            continue;
+        const QString text =
+            QKeySequence(QKeyCombination(mods, keys[0].key()))
+                .toString(QKeySequence::PortableText);
+        if (mods == base || out.contains(text)
+            || text == QLatin1String("Alt+F4")
+            || !m_registry->actionForSequence(text).isEmpty())
+            continue;
+        out.append(text);
+    }
+    return out;
+}
+
 QString GlobalShortcutController::desktopKeyFor(const QString &actionId) const
 {
     return isGlobal(actionId) ? m_backend->desktopKeyFor(actionId) : QString();
@@ -210,7 +290,10 @@ void GlobalShortcutController::sync()
             continue;
         bindings.append(GlobalShortcutBackend::Binding{
             id, m_registry->descriptionFor(id), m_registry->sequenceFor(id),
-            id == pushToTalkId() });
+            id == pushToTalkId(), {} });
+        // Someone who is sprinting with Shift held must still be heard.
+        if (id == pushToTalkId() && m_backend->matchesModifiersExactly())
+            bindings.last().variants = variantsOf(bindings.last().sequence);
     }
     // The backend gives the old keys back, and with them any release event.
     if (!GlobalShortcutBackend::sameKeys(m_bindings, bindings))
@@ -231,7 +314,7 @@ void GlobalShortcutController::onBackendState()
 
 void GlobalShortcutController::onBackendActivated(const QString &actionId)
 {
-    if (m_stopped || !isGlobal(actionId)
+    if (m_stopped || m_capturer || !isGlobal(actionId)
         || (m_locked && !allowedWhileLocked(actionId))) {
         m_backend->takeActivationToken();
         return;

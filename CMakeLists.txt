@@ -1390,6 +1390,7 @@ if(WIN32)
     list(APPEND APP_SOURCES
         src/app/DocumentWorkerLimitsWindows.h
         src/app/DocumentWorkerLimitsWindows.cpp
+        src/app/HotkeyHold.h
         src/app/WindowsHotkeys.h
         src/app/WindowsHotkeys.cpp)
 endif()

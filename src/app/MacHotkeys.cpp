@@ -184,7 +184,7 @@ void MacHotkeys::hotkeyEvent(int id, bool down)
         released(id);
 }
 
-HotkeyBackend::Grab MacHotkeys::grab(int id, QKeyCombination key)
+HotkeyBackend::Grab MacHotkeys::grab(int id, QKeyCombination key, bool)
 {
     if (!d->handler) {
         const EventTypeSpec types[] = {

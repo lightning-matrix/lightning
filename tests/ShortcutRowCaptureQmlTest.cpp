@@ -13,13 +13,31 @@
 
 namespace {
 
+class StubGlobals : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+public:
+    bool available() const { return false; }
+    Q_INVOKABLE void setCapturing(QObject *owner, bool on)
+    {
+        capturer = on ? owner : nullptr;
+        ++calls;
+    }
+    QObject *capturer = nullptr;
+    int calls = 0;
+};
+
 class StubApp : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QObject *shortcuts READ shortcuts CONSTANT)
+    Q_PROPERTY(QObject *globalShortcuts READ globalShortcuts CONSTANT)
 public:
     explicit StubApp(QObject *s) : m_s(s) {}
     QObject *shortcuts() const { return m_s; }
+    QObject *globalShortcuts() { return &globals; }
+    StubGlobals globals;
 private:
     QObject *m_s;
 };
@@ -130,6 +148,18 @@ private Q_SLOTS:
         delete harness; harness = nullptr;
         delete app; delete registry; delete settings;
         app = nullptr; registry = nullptr; settings = nullptr;
+    }
+
+    void globalKeysAreGivenBackWhileACaptureRuns()
+    {
+        QVERIFY(QMetaObject::invokeMethod(row, "beginCapture"));
+        QCOMPARE(app->globals.capturer, static_cast<QObject *>(row));
+        QVERIFY(QMetaObject::invokeMethod(row, "endCapture"));
+        QCOMPARE(app->globals.capturer, static_cast<QObject *>(nullptr));
+        QVERIFY(QMetaObject::invokeMethod(row, "beginCapture"));
+        row->setVisible(false);
+        QCOMPARE(app->globals.capturer, static_cast<QObject *>(nullptr));
+        QCOMPARE(app->globals.calls, 4);
     }
 
     void armingACaptureScrollsTheChipIntoView()

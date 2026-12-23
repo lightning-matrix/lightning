@@ -72,7 +72,19 @@ GridLayout {
             && app.globalShortcuts.needsDesktopKey(row.actionId)
     }
 
+    readonly property string globalHint: {
+        if (!row.canBeGlobal)
+            return ""
+        var _rev = app.globalShortcuts.revision
+        return app.globalShortcuts.hintFor(row.actionId)
+    }
+
     objectName: "shortcutRow_" + actionId
+
+    onCapturingChanged: {
+        if (app.globalShortcuts)
+            app.globalShortcuts.setCapturing(row, row.capturing)
+    }
 
     function beginCapture() {
         row.captureError = ""
@@ -257,6 +269,20 @@ GridLayout {
                 textFormat: Text.PlainText
                 text: row.globalNote
                 color: AppTheme.warning
+                font.pixelSize: AppTheme.textMeta
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: row.globalHint !== ""
+            visible: active
+            sourceComponent: Label {
+                objectName: "shortcutGlobalHint_" + row.actionId
+                width: parent ? parent.width : implicitWidth
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: row.globalHint
+                color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
             }
         }

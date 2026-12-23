@@ -68,6 +68,11 @@ public:
     Q_INVOKABLE void setGlobal(const QString &actionId, bool global);
     /// Why a global key is not doing its job, or empty.
     Q_INVOKABLE QString noteFor(const QString &actionId) const;
+    /// Something worth knowing about a global key that does work, or empty.
+    Q_INVOKABLE QString hintFor(const QString &actionId) const;
+    /// While `owner` records or practises a key, no global key runs its action.
+    /// Ends with the owner, or when another one starts.
+    Q_INVOKABLE void setCapturing(QObject *owner, bool capturing);
     /// The key the desktop really uses, when it is not the row's own.
     Q_INVOKABLE QString desktopKeyFor(const QString &actionId) const;
     /// Whether the desktop's settings are where this action gets a key.
@@ -104,6 +109,8 @@ private:
     void onBackendState();
     void onBackendDeclined(const QStringList &actionIds);
     bool isDeclined(const QString &actionId) const;
+    QStringList variantsOf(const QString &sequence) const;
+    void capturerGone(QObject *owner);
     void onBackendActivated(const QString &actionId);
     void onBackendDeactivated(const QString &actionId);
     bool claim(const QString &actionId, Source source);
@@ -119,6 +126,8 @@ private:
     QList<GlobalShortcutBackend::Binding> m_bindings;
     QHash<QString, Press> m_lastPress;
     QElapsedTimer m_clock;
+    /// Compared, never dereferenced.
+    QObject *m_capturer = nullptr;
     bool m_locked = false;
     bool m_stopped = false;
     bool m_tokenInEnvironment = false;

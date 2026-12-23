@@ -19,7 +19,8 @@ bool GlobalShortcutBackend::sameKeys(const QList<Binding> &a,
         return false;
     for (qsizetype i = 0; i < a.size(); ++i) {
         if (a.at(i).actionId != b.at(i).actionId
-            || a.at(i).sequence != b.at(i).sequence)
+            || a.at(i).sequence != b.at(i).sequence
+            || a.at(i).variants != b.at(i).variants)
             return false;
     }
     return true;
@@ -58,22 +59,58 @@ void HotkeyBackend::setBindings(const QList<Binding> &bindings)
         return;
     }
     ungrabAll();
-    m_failed.clear();
     m_bindings = bindings;
-    for (const Binding &binding : bindings)
-        tryGrab(binding);
+    if (!m_suspended)
+        grabAll();
     Q_EMIT stateChanged();
 }
 
-void HotkeyBackend::refresh()
+void HotkeyBackend::setSuspended(bool suspended)
 {
+    if (m_suspended == suspended)
+        return;
+    m_suspended = suspended;
+    if (suspended) {
+        ungrabAll();
+        return;
+    }
+    grabAll();
+    Q_EMIT stateChanged();
+}
+
+void HotkeyBackend::grabAll()
+{
+    m_failed.clear();
+    const QList<Binding> bindings = m_bindings;
+    for (const Binding &binding : bindings)
+        tryGrab(binding);
+    // Last, so that a variant never takes a key another action asked for.
+    for (const Binding &binding : bindings)
+        grabVariants(binding);
+}
+
+void HotkeyBackend::grabVariants(const Binding &binding)
+{
+    if (binding.variants.isEmpty() || m_failed.contains(binding.actionId))
+        return;
+    for (const QString &sequence : binding.variants)
+        grabOne(sequence, binding);
+}
+
+void HotkeyBackend::retryRefused()
+{
+    if (m_suspended)
+        return;
     bool changed = false;
     const QList<Binding> bindings = m_bindings;
     for (const Binding &binding : bindings) {
         if (m_failed.value(binding.actionId, Grab::Ok) != Grab::Taken)
             continue;
         tryGrab(binding);
-        changed = changed || !m_failed.contains(binding.actionId);
+        if (m_failed.contains(binding.actionId))
+            continue;
+        grabVariants(binding);
+        changed = true;
     }
     if (changed)
         Q_EMIT stateChanged();
@@ -84,20 +121,25 @@ void HotkeyBackend::tryGrab(const Binding &binding)
     m_failed.remove(binding.actionId);
     if (binding.sequence.isEmpty())
         return;
-    const auto key = hotkeyFor(binding.sequence);
-    if (!key) {
-        m_failed.insert(binding.actionId, Grab::Unsupported);
-        return;
-    }
+    const Grab result = grabOne(binding.sequence, binding);
+    if (result != Grab::Ok)
+        m_failed.insert(binding.actionId, result);
+}
+
+HotkeyBackend::Grab HotkeyBackend::grabOne(const QString &sequence,
+                                           const Binding &binding)
+{
+    const auto key = hotkeyFor(sequence);
+    if (!key)
+        return Grab::Unsupported;
     // Never reuse the previous id: a press of the old key may still be queued.
     // Windows allows ids up to 0xBFFF.
     m_nextId = m_nextId >= 0xBFFF ? 1 : m_nextId + 1;
     const int id = m_nextId;
-    const Grab result = grab(id, *key);
+    const Grab result = grab(id, *key, binding.hold);
     if (result == Grab::Ok)
         m_grabbed.insert(id, binding);
-    else
-        m_failed.insert(binding.actionId, result);
+    return result;
 }
 
 QString HotkeyBackend::problemFor(const QString &actionId) const
@@ -106,8 +148,12 @@ QString HotkeyBackend::problemFor(const QString &actionId) const
     if (it == m_failed.constEnd())
         return {};
     if (*it == Grab::Taken) {
-        return tr("Another app already uses this key, so it only works while "
-                  "Lightning has the focus.");
+        return tr("Another app already uses this key and gets it even while "
+                  "Lightning has the focus. Choose another key.");
+    }
+    if (*it == Grab::Reserved) {
+        return tr("The system keeps this key for itself, so it only works "
+                  "while Lightning has the focus.");
     }
     return tr("This key only works while Lightning has the focus. Choose one "
               "with Ctrl, Alt or Super, or a function key.");

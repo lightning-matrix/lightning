@@ -6431,6 +6431,8 @@ Item {
                             // ShortcutOverride and compared with the bindings
                             // only: no shortcut action runs.
                             property bool practicing: false
+                            onPracticingChanged:
+                                app.globalShortcuts.setCapturing(practiceCard, practicing)
                             property int practiceIndex: 0
                             property string practiceOutcome: ""
                             readonly property var practiceActions: [

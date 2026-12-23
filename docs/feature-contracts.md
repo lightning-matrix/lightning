@@ -3648,7 +3648,9 @@ Windows uses `RegisterHotKey` and macOS `RegisterEventHotKey`. Nothing reads
 other keyboard input and nothing needs an accessibility permission. Natively
 registered keys must carry Ctrl, Alt or Super, or be function keys. Without a
 backend the toggles are hidden and Settings says why. A key another application
-holds is reported on its row and keeps working inside Lightning. The old
+holds is reported on its row and tried again when Lightning gets the focus; the
+other application gets it even while Lightning is focused. While a row records a
+key, native keys are given back and desktop ones are ignored. The old
 "call keys from any window" switch migrates once to mute, deafen and leave. One
 press that arrives both ways runs once.
 
@@ -3663,7 +3665,11 @@ outlasts it, so a release then cannot be undone by the restore. A held
 microphone is never handed to another device as one that was on. Known limit:
 if a desktop swallows the release of a global key and offers no session monitor,
 or macOS does, the microphone stays open until the two minutes are up (time
-asleep may not count). Windows polls the key.
+asleep may not count). Windows polls the key. In front of an elevated window
+Windows hides the key's state, so there its repeats stand in for it, and pressing
+another key ends the hold. Windows also matches modifiers exactly, so push to
+talk registers its key again with Shift, Ctrl and Alt added, except where
+Lightning uses that key itself or AltGr would type with it.
 
 **Portal presses** (`PortalKeyPresses`): GNOME repeats Activated while a key is
 held and drops Deactivated when a modifier goes up first or the session locks.
