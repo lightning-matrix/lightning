@@ -303,7 +303,7 @@ Item {
             implicitHeight: loginForm.implicitHeight + AppTheme.spacingXL * 2
             radius: AppTheme.radiusLg
             color: AppTheme.surface
-            border.color: AppTheme.border
+            border.color: AppTheme.settingsDivider
             border.width: 1
 
             ColumnLayout {
@@ -332,13 +332,6 @@ Item {
                         if (app.showMain())
                             auth.clearLastError()
                     }
-                }
-
-                AppButton {
-                    objectName: "openArchiveButton"
-                    text: qsTr("Open offline archive…")
-                    Accessible.name: qsTr("Open offline archive")
-                    onClicked: app.openArchiveViewer()
                 }
 
                 ColumnLayout {
@@ -476,9 +469,8 @@ Item {
                         text: "Lightning"
                         color: AppTheme.text
                         font.family: AppTheme.displayFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightDisplay
-                        font.letterSpacing: 0.3
+                        font.pixelSize: AppTheme.settingsHeadingSize
+                        font.weight: AppTheme.weightStrong
                     }
                 }
 
@@ -491,8 +483,8 @@ Item {
                             : qsTr("Sign in")
                     color: AppTheme.text
                     font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.textDisplay
-                    font.weight: AppTheme.weightDisplay
+                    font.pixelSize: AppTheme.settingsTitleSize
+                    font.weight: AppTheme.weightStrong
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     lineHeight: AppTheme.lineHeightDisplay
@@ -527,10 +519,11 @@ Item {
 
                     Item {
                         Layout.fillWidth: true
-                        implicitHeight: AppTheme.buttonHeight
+                        implicitHeight: AppTheme.settingsFieldHeight
 
                         AppTextField {
                             id: homeserverField
+                            storm: true
                             objectName: "homeserverField"
                             anchors.fill: parent
                             visible: root.serverFieldShown
@@ -638,12 +631,11 @@ Item {
                                 ToolTip.visible: insecureHover.hovered
                                 ToolTip.delay: 300
                             }
-                            AppButton {
+                            SettingsButton {
                                 id: serverChangeButton
                                 objectName: "serverChangeButton"
                                 kind: "ghost"
                                 size: "sm"
-                                minWidth: 0
                                 text: qsTr("Change")
                                 Accessible.name: qsTr("Change server")
                                 enabled: !app.auth.isLoggingIn
@@ -751,13 +743,11 @@ Item {
                     onClicked: app.auth.discoverAuthMethods(homeserverField.text)
                 }
 
-                AppButton {
+                SettingsButton {
                     id: networkRouteToggleButton
                     objectName: "loginNetworkRouteButton"
                     kind: "ghost"
                     size: "sm"
-                    minWidth: 0
-                    Layout.alignment: Qt.AlignHCenter
                     visible: !app.auth.browserLoginInProgress
                     enabled: !app.auth.isLoggingIn
                     text: qsTr("Network / proxy")
@@ -778,6 +768,7 @@ Item {
 
                 AppButton {
                     id: browserLoginBtn
+                    implicitHeight: AppTheme.buttonHeightLg
                     objectName: "browserLoginButton"
                     kind: "primary"
                     visible: root.signInMode === "oauth"
@@ -832,6 +823,7 @@ Item {
                     }
                     AppTextField {
                         id: userField
+                        storm: true
                         objectName: "userField"
                         Layout.fillWidth: true
                         //: Placeholder for the sign-in name field. The field
@@ -853,6 +845,7 @@ Item {
                     }
                     AppTextField {
                         id: passField
+                        storm: true
                         objectName: "passField"
                         Layout.fillWidth: true
                         Accessible.name: qsTr("Password")
@@ -932,6 +925,7 @@ Item {
 
                     AppButton {
                         id: loginBtn
+                        implicitHeight: AppTheme.buttonHeightLg
                         objectName: "loginSubmitButton"
                         kind: "primary"
                         text: {
@@ -973,12 +967,10 @@ Item {
                         Layout.fillWidth: true
                         onClicked: app.auth.retryBrowserLogin()
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "browserInsteadButton"
                         kind: "ghost"
                         size: "sm"
-                        minWidth: 0
-                        Layout.alignment: Qt.AlignHCenter
                         visible: root.passwordChosen && app.auth.serverOffersBrowserLogin
                                  && !app.auth.browserLoginUnavailable
                                  && !app.auth.isLoggingIn
@@ -1203,25 +1195,22 @@ Item {
                     Layout.topMargin: AppTheme.spacingXS
                     spacing: AppTheme.spacingS
 
-                    Item { Layout.fillWidth: true }
-                    AppButton {
+                    SettingsButton {
                         objectName: "createAccountButton"
                         visible: app.auth.serverCanCreateAccount
                         kind: "ghost"
                         size: "sm"
-                        minWidth: 0
                         text: qsTr("Create account")
                         Accessible.description: qsTr("Opens %1's sign-up page in your browser.")
                                                 .arg(root.browserAuthorityName)
                         enabled: !app.auth.isLoggingIn && !discoverDebounce.running
                         onClicked: app.auth.beginBrowserSignUp(app.auth.discoveredHomeserver)
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "forgotPasswordButton"
                         visible: app.auth.serverOffersAccountPage
                         kind: "ghost"
                         size: "sm"
-                        minWidth: 0
                         text: qsTr("Forgot password?")
                         Accessible.description: qsTr("Opens %1's account page in your browser.")
                                                 .arg(root.browserAuthorityName)
@@ -1679,6 +1668,15 @@ Item {
                     }
                 }
 
+                SettingsButton {
+                    objectName: "openArchiveButton"
+                    kind: "ghost"
+                    size: "sm"
+                    text: qsTr("Open offline archive…")
+                    Accessible.name: qsTr("Open offline archive")
+                    onClicked: app.openArchiveViewer()
+                }
+
                 Dialog {
                     id: repairConfirmDialog
                     objectName: "loginRepairConfirmDialog"
@@ -1698,8 +1696,8 @@ Item {
                         visible: text.length > 0
                         color: AppTheme.textPrimary
                         font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
+                        font.pixelSize: AppTheme.settingsHeadingSize
+                        font.weight: AppTheme.weightStrong
                         wrapMode: Text.WordWrap
                         leftPadding: AppTheme.spacing16
                         rightPadding: AppTheme.spacing16
