@@ -229,7 +229,7 @@ class TimelineModelDiffTest : public QObject
 
 private Q_SLOTS:
     void consecutiveDeletionsCollapseIntoOneRow();
-    void consecutiveImagesFromOneSenderFormGridsOfAtMostFour();
+    void consecutiveImagesFromOneSenderFormGridsOfAtMostThirty();
     void anImageGridBreaksOnSenderTextCaptionTimeAndThread();
     void anImageGridLeavesOutAFilenameLessCaptionedImage();
     void anImageGridLeavesOutReactedRedactedEditedAndPendingImages();
@@ -4774,24 +4774,29 @@ QStringList gridMembers(TimelineModel *model, int row)
 }
 }
 
-void TimelineModelDiffTest::consecutiveImagesFromOneSenderFormGridsOfAtMostFour()
+void TimelineModelDiffTest::consecutiveImagesFromOneSenderFormGridsOfAtMostThirty()
 {
     QList<TimelineEvent> rows;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 32; ++i)
         rows << makeImage(QStringLiteral("$i%1").arg(i), kAlice, i * 10);
     m_client->mirror = rows;
     Q_EMIT m_client->timelineReset(kRoom);
 
-    QCOMPARE(gridIndices(m_model), (QList<int>{ 0, 1, 2, 3, 0, 1 }));
-    QCOMPARE(gridMembers(m_model, 0),
-             (QStringList{ QStringLiteral("$i0"), QStringLiteral("$i1"),
-                           QStringLiteral("$i2"), QStringLiteral("$i3") }));
-    QCOMPARE(gridMembers(m_model, 4),
-             (QStringList{ QStringLiteral("$i4"), QStringLiteral("$i5") }));
+    QList<int> indices;
+    QStringList members;
+    for (int i = 0; i < 30; ++i) {
+        indices << i;
+        members << QStringLiteral("$i%1").arg(i);
+    }
+    indices << 0 << 1;
+    QCOMPARE(gridIndices(m_model), indices);
+    QCOMPARE(gridMembers(m_model, 0), members);
+    QCOMPARE(gridMembers(m_model, 30),
+             (QStringList{ QStringLiteral("$i30"), QStringLiteral("$i31") }));
     QCOMPARE(gridMembers(m_model, 1), QStringList{});
-    QCOMPARE(gridLeaderRow(m_model, 3), 0);
-    QCOMPARE(gridLeaderRow(m_model, 5), 4);
-    QCOMPARE(gridLeaderRow(m_model, 4), 4);
+    QCOMPARE(gridLeaderRow(m_model, 29), 0);
+    QCOMPARE(gridLeaderRow(m_model, 31), 30);
+    QCOMPARE(gridLeaderRow(m_model, 30), 30);
     const QVariantMap first = m_model->data(m_model->index(0),
         gridRole(m_model, "imageGridItems")).toList().value(0).toMap();
     QCOMPARE(first.value(QStringLiteral("stableId")).toString(), QStringLiteral("uid-$i0"));
