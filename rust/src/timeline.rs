@@ -66,7 +66,7 @@ use matrix_sdk_ui::{
 use serde_json::json;
 
 use crate::enqueue;
-use crate::sendorder::{ClaimedPlace, SendBoard, SendJob, WaitingSend, WaitingTail};
+use crate::sendorder::{ClaimedPlace, SendBoard, SendJob, WaitingCancel, WaitingSend, WaitingTail};
 use crate::warm_rooms::SubscriptionSet;
 use matrix_sdk_ui::room_list_service::RoomListService;
 
@@ -2743,9 +2743,6 @@ impl TimelineRegistry {
             WaitingSend::unseen()
         };
         self.spawn_ordered(runtime, lane, async move {
-            if !waiting.start() {
-                return;
-            }
             let watcher = bounded(watch_thread_send(&client, &room_id))
                 .await
                 .flatten();
@@ -2786,16 +2783,20 @@ impl TimelineRegistry {
                     }
                 }
             };
-            let queued = if let Some((timeline, _gen, _lc)) = open_thread {
-                send_on(timeline).await.ok()
-            } else {
-                match registry
-                    .sending_timeline(&client, &room_id, &root_event_id, lifecycle)
-                    .await
-                {
-                    Some(timeline) => send_on(timeline).await.ok(),
-                    None => None,
+            let timeline = match open_thread {
+                Some((timeline, _gen, _lc)) => Some(timeline),
+                None => {
+                    registry
+                        .sending_timeline(&client, &room_id, &root_event_id, lifecycle)
+                        .await
                 }
+            };
+            if !waiting.start() {
+                return;
+            }
+            let queued = match timeline {
+                Some(timeline) => send_on(timeline).await.ok(),
+                None => None,
             };
             let sent = queued.is_some();
             if sent {
@@ -3925,13 +3926,13 @@ impl TimelineRegistry {
             waiting_text_json(client.user_id(), "", "", &message.msgtype)
         });
         self.spawn_ordered(runtime, lane, async move {
-            if !waiting.start() {
-                return;
-            }
             let timeline = match open_view {
                 Some((timeline, _gen, _lc)) => Some(timeline),
                 None => registry.sending_timeline(&client, &room_id, "", lifecycle).await,
             };
+            if !waiting.start() {
+                return;
+            }
             let sent = if let Some(timeline) = timeline {
                 let content = AnyMessageLikeEventContent::RoomMessage(message);
                 unwedge_send_queue(&timeline);
@@ -4109,13 +4110,13 @@ impl TimelineRegistry {
             waiting_text_json(client.user_id(), "", reply_to.as_str(), &message.msgtype)
         });
         self.spawn_ordered(runtime, lane, async move {
-            if !waiting.start() {
-                return;
-            }
             let timeline = match open_view {
                 Some((timeline, _gen, _lc)) => Some(timeline),
                 None => registry.sending_timeline(&client, &room_id, "", lifecycle).await,
             };
+            if !waiting.start() {
+                return;
+            }
             let sent = if let Some(timeline) = timeline {
                 let content =
                     outgoing_content_without_relation(&body, &spec, mention_user_ids);
@@ -4836,8 +4837,22 @@ impl TimelineRegistry {
         room_id: String,
         transaction_id: String,
     ) -> Result<(), String> {
-        if self.send_board.cancel(&transaction_id) {
-            return Ok(());
+        match self.send_board.cancel(&transaction_id) {
+            WaitingCancel::NotWaiting => {}
+            WaitingCancel::Cancelled => return Ok(()),
+            WaitingCancel::TooLate => {
+                enqueue(
+                    &self.events,
+                    json!({
+                        "type": "timeline_send_failed",
+                        "room_id": room_id,
+                        "lifecycle": self.lifecycle_gen.load(Ordering::SeqCst),
+                        "category": "cancel_too_late",
+                        "transaction_id": transaction_id,
+                    }),
+                );
+                return Ok(());
+            }
         }
         let Some((timeline, room_gen, lifecycle)) = self.timeline_for(&room_id) else {
             return Err("No live timeline is open for that room.".to_owned());
