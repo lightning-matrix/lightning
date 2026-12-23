@@ -215,33 +215,13 @@ ColumnLayout {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: reviewDialog
         objectName: "logExportReviewDialog"
         title: qsTr("Review the bundle")
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
         width: Math.min(760, parent ? parent.width - AppTheme.spacing24 * 2 : 760)
-        padding: AppTheme.spacing20
         closePolicy: Popup.CloseOnEscape
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            border.width: 1
-            radius: AppTheme.radiusLg
-        }
-        header: Label {
-            text: reviewDialog.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            leftPadding: AppTheme.spacing20
-            rightPadding: AppTheme.spacing20
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
         contentItem: ColumnLayout {
             spacing: AppTheme.settingsRowGap
             Label {

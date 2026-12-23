@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-// A dialog's body: as tall as its content, scrolling when the window is not.
+// A dialog's contentItem: as tall as its content, scrolling when the window
+// is not. The scroll bar stands in the dialog's padding.
 Flickable {
     id: root
 
@@ -15,8 +16,13 @@ Flickable {
     contentWidth: width
     contentHeight: column.implicitHeight
     clip: overflowing
+    interactive: overflowing
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: AppScrollBar {
+        parent: root.parent
+        x: root.LayoutMirroring.enabled ? root.x - width - 1 : root.x + root.width + 1
+        y: root.y
+        height: root.height
         policy: root.overflowing ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
     }
     SmoothWheelArea { enabled: root.overflowing }
@@ -43,10 +49,7 @@ Flickable {
 
     ColumnLayout {
         id: column
-        // Room for the scroll bar is always kept: making it only when the body
-        // overflows changes the wrapping, and with it whether it overflows.
-        x: root.LayoutMirroring.enabled ? root.width - width : 0
-        width: Math.max(0, root.width - AppTheme.spacing12)
+        width: root.width
         spacing: AppTheme.spacing12
     }
 }

@@ -3,21 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "fileChooserDialog"
-    modal: true
     focus: true
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(840, parent ? parent.width - AppTheme.spacing24 * 2 : 840)
     height: Math.min(600, parent ? parent.height - AppTheme.spacing24 * 2 : 600)
-    padding: AppTheme.spacing16
     standardButtons: Dialog.NoButton
     // Escape is handled below: it first leaves the path field or the new
     // folder row, and only then cancels.
     closePolicy: Popup.NoAutoClose
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     z: 1000
 
     readonly property var chooser: (typeof app !== "undefined" && app && app.files)
@@ -559,12 +555,6 @@ Dialog {
             root.cancel()
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusCard
-        color: AppTheme.popoverSurface
-        border.color: AppTheme.stormBorderStrong
-        border.width: 1
-    }
 
     contentItem: FocusScope {
         id: scope
@@ -625,8 +615,8 @@ Dialog {
                           : qsTr("Open file")
                     color: AppTheme.stormText
                     font.family: AppTheme.menuFont
-                    font.pixelSize: AppTheme.textTitle
-                    font.weight: AppTheme.weightBold
+                    font.pixelSize: AppTheme.settingsHeadingSize
+                    font.weight: AppTheme.weightStrong
                     elide: Label.ElideRight
                     Layout.fillWidth: true
                 }
@@ -834,7 +824,6 @@ Dialog {
                 }
                 AppButton {
                     storm: true
-                    kind: "ghost"
                     text: qsTr("Cancel")
                     onClicked: root.creatingFolder = false
                 }
@@ -966,7 +955,7 @@ Dialog {
                                             color: header.hovered || header.sorted
                                                    ? AppTheme.stormText
                                                    : AppTheme.stormTextMuted
-                                            font.pixelSize: AppTheme.textMeta
+                                            font.pixelSize: AppTheme.settingsHintSize
                                             font.weight: AppTheme.weightStrong
                                             elide: Label.ElideRight
                                             Layout.fillWidth: header.modelData.width < 0
@@ -1108,13 +1097,13 @@ Dialog {
                                         horizontalAlignment: Text.AlignRight
                                         text: row.isDir ? "" : root.humanSize(row.size)
                                         color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.textMeta
+                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                     Label {
                                         Layout.preferredWidth: 132
                                         text: root.humanDate(row.modified)
                                         color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.textMeta
+                                        font.pixelSize: AppTheme.settingsHintSize
                                         elide: Label.ElideRight
                                     }
                                 }
@@ -1159,7 +1148,7 @@ Dialog {
                 text: root.failure
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
 
             RowLayout {
@@ -1220,7 +1209,6 @@ Dialog {
                 AppButton {
                     objectName: "fileChooserCancel"
                     storm: true
-                    kind: "ghost"
                     text: qsTr("Cancel")
                     onClicked: root.cancel()
                 }

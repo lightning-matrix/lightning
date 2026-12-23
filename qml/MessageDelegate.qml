@@ -655,7 +655,6 @@ Item {
             parent: Overlay.overlay
             anchors.centerIn: parent
             modal: true
-            storm: false
             title: qsTr("Review identity")
             standardButtons: Dialog.Cancel
             width: Math.min(520, parent ? parent.width - 32 : 520)
@@ -685,6 +684,7 @@ Item {
                                 wrapMode: Text.WrapAnywhere
                             }
                             AppButton {
+                                storm: true
                                 objectName: "sendPolicyTarget_" + targetRow.index
                                 text: qsTr("Review identity")
                                 onClicked: {
@@ -5553,7 +5553,6 @@ Item {
             parent: Overlay.overlay
             anchors.centerIn: parent
             modal: true
-            storm: false
             standardButtons: Dialog.NoButton
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
             width: Math.min(420, parent ? parent.width - 32 : 420)
@@ -5633,6 +5632,7 @@ Item {
                     text: destructiveConfirm.body
                 }
                 AppTextField {
+                    storm: true
                     id: reasonField
                     objectName: "messageRedactionReason"
                     Keys.forwardTo: [confirmDialogKeys]
@@ -5647,6 +5647,7 @@ Item {
                     spacing: AppTheme.spacing8
                     Item { Layout.fillWidth: true }
                     AppButton {
+                        storm: true
                         id: confirmCancelButton
                         objectName: "messageDestructiveConfirmCancel"
                         Keys.forwardTo: [confirmDialogKeys]
@@ -5661,6 +5662,7 @@ Item {
                         storm: false
                     }
                     AppButton {
+                        storm: true
                         id: confirmAcceptButton
                         objectName: "messageDestructiveConfirmAccept"
                         Keys.forwardTo: [confirmDialogKeys]

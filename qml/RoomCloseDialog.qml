@@ -15,7 +15,6 @@ AppDialog {
 
     title: ctl ? ctl.title : ""
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(560, parent ? parent.width - 64 : 560)
     standardButtons: Dialog.NoButton
     // A close or delete can run for many minutes. Hiding the dialog leaves it
@@ -57,9 +56,9 @@ AppDialog {
             wrapMode: Text.WordWrap
             text: root.ctl ? root.ctl.notice : ""
             color: AppTheme.stormText
-            font.weight: AppTheme.weightBold
+            font.weight: AppTheme.weightStrong
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
@@ -107,7 +106,7 @@ AppDialog {
                   : ""
             color: AppTheme.stormTextMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppTextField {
             id: reasonField
@@ -250,7 +249,7 @@ AppDialog {
                        + "left unchanged.")
             color: AppTheme.stormTextMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
@@ -266,7 +265,7 @@ AppDialog {
                          + "its id, below, to confirm.")
             color: AppTheme.stormText
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         TextEdit {
             id: typedIdText
@@ -292,7 +291,7 @@ AppDialog {
             color: AppTheme.stormTextSecondary
             selectionColor: AppTheme.textSelection
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppTextField {
             id: typedField
@@ -322,7 +321,7 @@ AppDialog {
                                     || root.phase === "failed")
                        ? AppTheme.stormDanger : AppTheme.stormTextMuted
                 font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
@@ -423,7 +422,7 @@ AppDialog {
                    || outcome.status === "unknown"
                    ? AppTheme.stormDanger : AppTheme.stormTextMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             ToolTip.visible: hover.hovered && text.length > 0 && truncated
             ToolTip.text: text
             HoverHandler { id: hover }

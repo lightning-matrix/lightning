@@ -3,17 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "updateAvailableDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Update available")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     width: Math.min(460, parent ? parent.width - AppTheme.spacing24 * 2 : 460)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property var um: (typeof app !== "undefined" && app)
                                ? app.updateManager : null
@@ -66,23 +63,10 @@ Dialog {
         return Number(n / (1024 * 1024)).toLocaleString(Qt.locale(AppLocale.name), "f", 1) + " MB"
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
-    contentItem: ColumnLayout {
+    contentItem: DialogBody {
         spacing: AppTheme.spacing12
 
-        Label {
-            text: qsTr("Update available")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
         Label {
             objectName: "updateDialogVersionLabel"
             Layout.fillWidth: true
@@ -97,7 +81,7 @@ Dialog {
         Label {
             visible: root.um && root.um.totalBytes > 0
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Download size: %1")
                   .arg(root.formatBytes(root.um ? root.um.totalBytes : 0))
         }
@@ -107,7 +91,7 @@ Dialog {
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Update method: %1")
                   .arg(root.um ? root.um.installTypeLabel : "")
         }
@@ -128,7 +112,7 @@ Dialog {
             visible: root.um && root.um.releaseNotes.length > 0
             text: qsTr("What's new")
             color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             font.weight: AppTheme.weightStrong
         }
         ScrollView {
@@ -144,7 +128,7 @@ Dialog {
                 textFormat: TextEdit.PlainText
                 text: root.um ? root.um.releaseNotes : ""
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 selectByMouse: true
                 background: Rectangle {
                     color: AppTheme.stormInset
@@ -161,7 +145,7 @@ Dialog {
             wrapMode: Text.WrapAnywhere
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             font.family: AppTheme.monoFont
             text: root.um && root.um.releaseNotesUrl
                   ? root.um.releaseNotesUrl.toString() : ""
@@ -198,7 +182,7 @@ Dialog {
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.Wrap
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.managedHelpExplanation
             }
             RowLayout {
@@ -211,7 +195,7 @@ Dialog {
                     textFormat: Text.PlainText
                     color: AppTheme.stormText
                     font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: root.managedHelpCommand
                 }
                 AppButton {

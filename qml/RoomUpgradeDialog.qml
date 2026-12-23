@@ -3,18 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "roomUpgradeDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: root.isSpace ? qsTr("Upgrade this space")
+           : qsTr("Upgrade this room")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string kind: "room"
     readonly property bool isSpace: kind === "space"
@@ -47,24 +45,8 @@ Dialog {
         }
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
-    contentItem: Flickable {
-        id: bodyScroll
-        clip: true
-        contentWidth: width
-        contentHeight: bodyColumn.implicitHeight
-        implicitHeight: bodyColumn.implicitHeight
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: AppScrollBar {}
-        ColumnLayout {
-            id: bodyColumn
-            width: bodyScroll.width
+    contentItem: DialogBody {
         spacing: AppTheme.spacing12
 
         RoomLifecycleReview {
@@ -73,14 +55,6 @@ Dialog {
             action: "upgrade"
         }
 
-        Label {
-            text: root.isSpace ? qsTr("Upgrade this space")
-                               : qsTr("Upgrade this room")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -105,14 +79,15 @@ Dialog {
         Label {
             text: qsTr("Current version: %1").arg(app.roomInfo.roomVersion)
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             text: qsTr("New version")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppComboBox {
+            storm: true
             id: versionCombo
             objectName: "roomUpgradeVersionCombo"
             Accessible.name: qsTr("New room version")
@@ -153,7 +128,7 @@ Dialog {
             visible: !app.roomUpgrade.versionsKnown
             wrapMode: Text.Wrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Asking the server which room versions it supports…")
         }
         RowLayout {
@@ -180,20 +155,21 @@ Dialog {
             Layout.fillWidth: true
             visible: app.roomUpgrade.upgradeError.length > 0
             wrapMode: Text.Wrap
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
             text: app.roomUpgrade.upgradeError
         }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Cancel")
-                kind: "ghost"
                 enabled: !app.roomUpgrade.upgradeBusy
                 onClicked: root.close()
             }
             AppButton {
+                storm: true
                 objectName: "roomUpgradeConfirm"
                 text: app.roomUpgrade.upgradeBusy ? qsTr("Upgrading…")
                                                   : qsTr("Upgrade")
@@ -207,6 +183,5 @@ Dialog {
                                                        addToSpaces.checked)
             }
         }
-    }
     }
 }

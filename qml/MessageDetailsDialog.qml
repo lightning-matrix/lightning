@@ -18,9 +18,7 @@ AppDialog {
     }
 
     objectName: "messageDetailsDialog"
-    modal: true
     standardButtons: Dialog.Ok
-    storm: false
     width: Math.min(520, parent ? parent.width - 32 : 520)
 
     Repeater {
@@ -63,7 +61,7 @@ AppDialog {
                         id: labelText
                         font.pixelSize: AppTheme.textBody
                         text: root.labels[detailRow.index]
-                        color: AppTheme.textMuted
+                        color: AppTheme.stormTextMuted
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         width: detailRow.stacked ? detailRow.width : root.labelColumnWidth
                     }

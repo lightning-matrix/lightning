@@ -3,21 +3,18 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
+    title: qsTr("Confirm it's you")
     property bool lockPreserveDraft: false
     property bool lockHidden: false
     objectName: "uiaPromptDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     // No click-outside dismissal: an auth prompt ends in an answer or an
     // explicit cancel.
     closePolicy: Popup.CloseOnEscape
     width: Math.min(420, parent ? parent.width - AppTheme.spacing24 * 2 : 420)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property bool challengeActive: app.uia.challengeActive
     readonly property bool lockRequestActive: challengeActive
@@ -43,23 +40,10 @@ Dialog {
             app.uia.cancel()
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
-    contentItem: ColumnLayout {
+    contentItem: DialogBody {
         spacing: AppTheme.spacing12
 
-        Label {
-            text: qsTr("Confirm it's you")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
         Label {
             Layout.fillWidth: true
             text: app.uia.passwordStage
@@ -80,8 +64,8 @@ Dialog {
             Layout.fillWidth: true
             visible: app.uia.wrongPassword
             text: qsTr("That password was not accepted. Try again.")
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
             wrapMode: Text.Wrap
             Accessible.name: text
         }

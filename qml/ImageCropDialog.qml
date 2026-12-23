@@ -89,12 +89,10 @@ AppDialog {
     readonly property real minCropEdge: 56
 
     title: qsTr("Adjust picture")
-    modal: true
     focus: true
     // Overlay.overlay: some call sites are inside a Dialog, and a popup
     // parented to a popup renders underneath it.
     parent: Overlay.overlay
-    anchors.centerIn: parent
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     width: Math.min(720, parent ? parent.width - 64 : 720)
@@ -537,7 +535,7 @@ AppDialog {
                 color: AppTheme.stormTextMuted
             }
 
-            Slider {
+            SettingsSlider {
                 id: zoomSlider
                 objectName: "cropZoomSlider"
                 Layout.fillWidth: true
@@ -546,36 +544,7 @@ AppDialog {
                 value: root.imgScale
                 Accessible.name: qsTr("Zoom")
                 onMoved: root._zoomTo(value)
-
-                background: Rectangle {
-                    x: zoomSlider.leftPadding
-                    y: zoomSlider.topPadding
-                       + zoomSlider.availableHeight / 2 - 2
-                    width: zoomSlider.availableWidth
-                    height: 4
-                    radius: AppTheme.radiusPill
-                    color: AppTheme.stormInset
-                    Rectangle {
-                        x: zoomSlider.mirrored ? parent.width - width : 0
-                        width: (zoomSlider.mirrored ? 1 - zoomSlider.visualPosition : zoomSlider.visualPosition)
-                               * parent.width
-                        height: parent.height
-                        radius: AppTheme.radiusPill
-                        color: AppTheme.bolt
-                    }
-                }
-                handle: Rectangle {
-                    x: zoomSlider.leftPadding + zoomSlider.visualPosition
-                       * (zoomSlider.availableWidth - width)
-                    y: zoomSlider.topPadding
-                       + zoomSlider.availableHeight / 2 - height / 2
-                    width: 16
-                    height: 16
-                    radius: 8
-                    color: "#FFFFFF"
-                    border.width: zoomSlider.visualFocus ? 2 : 0
-                    border.color: AppTheme.bolt
-                }
+                Layout.maximumWidth: Number.POSITIVE_INFINITY
             }
 
             Icon {
@@ -594,7 +563,7 @@ AppDialog {
                                   : 0
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             FontMetrics {
                 id: hintMetrics
                 font: cropHint.font

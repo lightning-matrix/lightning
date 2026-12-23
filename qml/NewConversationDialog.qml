@@ -4,18 +4,13 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "newConversationDialog"
-    modal: true
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    height: Math.min(implicitHeight,
-                     parent ? parent.height - AppTheme.spacing24 * 2 : implicitHeight)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string mode: "dm"
 
@@ -176,7 +171,7 @@ Dialog {
                 text: chip.text
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 font.weight: AppTheme.weightStrong
             }
         }
@@ -232,12 +227,6 @@ Dialog {
         onCropped: function (file) { root.roomAvatarPath = file.toString() }
     }
 
-    background: Rectangle {
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-        radius: AppTheme.radiusLg
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
@@ -259,8 +248,8 @@ Dialog {
                     : qsTr("New conversation")
                 color: AppTheme.stormText
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
+                font.pixelSize: AppTheme.settingsHeadingSize
+                font.weight: AppTheme.weightStrong
                 elide: Label.ElideRight
             }
             IconButton {
@@ -516,7 +505,7 @@ Dialog {
                                 .arg(createRoomSuggestion.seededName)
                             color: AppTheme.stormText
                             font.pixelSize: AppTheme.textSubtitle
-                            font.weight: AppTheme.weightBold
+                            font.weight: AppTheme.weightStrong
                             elide: Label.ElideRight
                         }
                         Label {
@@ -528,7 +517,7 @@ Dialog {
                                     : qsTr("Private · not encrypted · invite-only by default"))
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.menuFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             elide: Label.ElideRight
                         }
                     }
@@ -579,7 +568,7 @@ Dialog {
                                   ? root.selectedDisplayName : root.selectedUserId
                             color: AppTheme.stormText
                             font.pixelSize: AppTheme.textSubtitle
-                            font.weight: AppTheme.weightBold
+                            font.weight: AppTheme.weightStrong
                             elide: Label.ElideRight
                         }
                         Label {
@@ -718,7 +707,7 @@ Dialog {
                               : qsTr("This user may not exist")
                         color: AppTheme.chipWarningInk
                         font.pixelSize: AppTheme.textSubtitle
-                        font.weight: AppTheme.weightBold
+                        font.weight: AppTheme.weightStrong
                         wrapMode: Text.WordWrap
                     }
                     Label {
@@ -797,7 +786,7 @@ Dialog {
                 Layout.fillWidth: true
                 text: qsTr("Direct messages are end-to-end encrypted.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
@@ -822,7 +811,7 @@ Dialog {
                     text: qsTr("Room name")
                     color: AppTheme.stormTextMuted
                     font.family: AppTheme.menuFont
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 Label {
                     id: roomNameHint
@@ -833,7 +822,7 @@ Dialog {
                     text: qsTr("The room needs a name.")
                     textFormat: Text.PlainText
                     color: AppTheme.stormDanger
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     elide: Text.ElideRight
                 }
             }
@@ -856,7 +845,7 @@ Dialog {
                 text: qsTr("Topic (optional)")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             AppTextField {
                 storm: true
@@ -875,7 +864,7 @@ Dialog {
                 text: qsTr("Visibility")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             SegmentedControl {
                 objectName: "roomVisibility"
@@ -894,7 +883,7 @@ Dialog {
                       ? qsTr("Anyone can find and join this room.")
                       : qsTr("Only people you invite can join this room.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
@@ -923,7 +912,7 @@ Dialog {
                         color: root.roomIsPublic ? AppTheme.stormTextFaint
                                                  : AppTheme.stormText
                         font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightBold
+                        font.weight: AppTheme.weightStrong
                     }
                     Label {
                         objectName: "roomEncryptCaption"
@@ -937,7 +926,7 @@ Dialog {
                                        + "message.")
                         color: !root.roomIsPublic && !root.roomEncrypted
                                ? AppTheme.stormDanger : AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
@@ -955,7 +944,7 @@ Dialog {
                 text: qsTr("Address (optional)")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             AppTextField {
                 storm: true
@@ -976,7 +965,7 @@ Dialog {
                 text: root.roomAliasProblem
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
@@ -1014,7 +1003,7 @@ Dialog {
                 text: qsTr("Invite people (optional)")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Flow {
                 Layout.fillWidth: true
@@ -1077,7 +1066,7 @@ Dialog {
                 text: qsTr("Room picture (optional)")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -1179,14 +1168,14 @@ Dialog {
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
 
             Label {
                 text: qsTr("Space name")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             AppTextField {
                 storm: true
@@ -1214,7 +1203,7 @@ Dialog {
                     text: qsTr("The Space needs a name.")
                     textFormat: Text.PlainText
                     color: AppTheme.stormDanger
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.WordWrap
@@ -1226,7 +1215,7 @@ Dialog {
                 text: qsTr("Description (optional)")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             AppTextField {
                 storm: true
@@ -1245,7 +1234,7 @@ Dialog {
                 text: qsTr("Visibility")
                 color: AppTheme.stormTextMuted
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             SegmentedControl {
                 objectName: "spaceVisibility"
@@ -1264,7 +1253,7 @@ Dialog {
                       ? qsTr("Anyone can find and join this Space.")
                       : qsTr("Only people you invite can see this Space.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap

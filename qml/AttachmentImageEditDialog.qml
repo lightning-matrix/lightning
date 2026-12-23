@@ -24,10 +24,8 @@ AppDialog {
     property int pendingRender: 0
 
     title: qsTr("Edit image before sending")
-    modal: true
     focus: true
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(620, parent ? parent.width - 32 : 620)
     height: Math.min(680, parent ? parent.height - 32 : 680)
     standardButtons: Dialog.NoButton
@@ -139,7 +137,7 @@ AppDialog {
             visible: root.errorText.length > 0
             Layout.fillWidth: true
             text: root.errorText
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             wrapMode: Text.WordWrap
         }
         ColumnLayout {
@@ -147,10 +145,10 @@ AppDialog {
             spacing: 2
             Label {
                 text: qsTr("Accessible description")
-                color: AppTheme.textSecondary
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextSecondary
+                font.pixelSize: AppTheme.settingsHintSize
             }
-            TextArea {
+            AppTextArea {
                 objectName: "attachmentAltDescription"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 72
@@ -166,8 +164,8 @@ AppDialog {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Sent as the image's caption when the message has no text of its own; the filename is never replaced.")
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 wrapMode: Text.WordWrap
             }
         }
@@ -230,39 +228,40 @@ AppDialog {
         }
         RowLayout {
             Layout.fillWidth: true
-            AppButton { text: qsTr("Rotate left"); onClicked: root.changeTransform(3, false) }
-            AppButton { text: qsTr("Rotate right"); onClicked: root.changeTransform(1, false) }
-            AppButton { text: qsTr("Mirror"); onClicked: root.changeTransform(0, true) }
+            AppButton { storm: true; text: qsTr("Rotate left"); onClicked: root.changeTransform(3, false) }
+            AppButton { storm: true; text: qsTr("Rotate right"); onClicked: root.changeTransform(1, false) }
+            AppButton { storm: true; text: qsTr("Mirror"); onClicked: root.changeTransform(0, true) }
             AppButton {
+                storm: true
                 text: qsTr("Undo")
                 enabled: root.history.length > 0
                 onClicked: root.undo()
             }
         }
-        Label { text: qsTr("Crop: left, top, right and bottom") }
+        Label { text: qsTr("Crop: left, top, right and bottom"); color: AppTheme.stormText }
         GridLayout {
             columns: 2
             Layout.fillWidth: true
-            Label { text: qsTr("Left") }
-            Slider {
+            Label { text: qsTr("Left"); color: AppTheme.stormText }
+            SettingsSlider {
                 Layout.fillWidth: true; from: 0; to: 0.9; value: root.cropLeft
                 onPressedChanged: { if (pressed) root.remember(); else root.refresh() }
                 onMoved: root.cropLeft = Math.min(value, root.cropRight - 0.01)
             }
-            Label { text: qsTr("Top") }
-            Slider {
+            Label { text: qsTr("Top"); color: AppTheme.stormText }
+            SettingsSlider {
                 Layout.fillWidth: true; from: 0; to: 0.9; value: root.cropTop
                 onPressedChanged: { if (pressed) root.remember(); else root.refresh() }
                 onMoved: root.cropTop = Math.min(value, root.cropBottom - 0.01)
             }
-            Label { text: qsTr("Right") }
-            Slider {
+            Label { text: qsTr("Right"); color: AppTheme.stormText }
+            SettingsSlider {
                 Layout.fillWidth: true; from: 0.1; to: 1; value: root.cropRight
                 onPressedChanged: { if (pressed) root.remember(); else root.refresh() }
                 onMoved: root.cropRight = Math.max(value, root.cropLeft + 0.01)
             }
-            Label { text: qsTr("Bottom") }
-            Slider {
+            Label { text: qsTr("Bottom"); color: AppTheme.stormText }
+            SettingsSlider {
                 Layout.fillWidth: true; from: 0.1; to: 1; value: root.cropBottom
                 onPressedChanged: { if (pressed) root.remember(); else root.refresh() }
                 onMoved: root.cropBottom = Math.max(value, root.cropTop + 0.01)
@@ -271,6 +270,7 @@ AppDialog {
         RowLayout {
             Layout.fillWidth: true
             AppButton {
+                storm: true
                 text: qsTr("Reset")
                 onClicked: {
                     root.remember()
@@ -282,8 +282,9 @@ AppDialog {
                 }
             }
             Item { Layout.fillWidth: true }
-            AppButton { text: qsTr("Cancel"); onClicked: root.close() }
+            AppButton { storm: true; text: qsTr("Cancel"); onClicked: root.close() }
             AppButton {
+                storm: true
                 kind: "primary"
                 text: qsTr("Use edited image")
                 enabled: root.errorText.length === 0 && root.previewUrl.length > 0

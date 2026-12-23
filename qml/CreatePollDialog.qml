@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     property ConversationPane pane: app.focusedPane
     objectName: "createPollDialog"
@@ -268,16 +268,11 @@ Dialog {
     }
 
     parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
     focus: true
     // Dirty: Escape reaches contentItem's handler, which asks like Cancel does.
     closePolicy: dirty ? Popup.NoAutoClose
                        : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     width: Math.min(680, (parent ? parent.width : 680) - AppTheme.spacing24 * 2)
-    height: Math.min(implicitHeight,
-                     parent ? parent.height - AppTheme.spacing24 * 2 : implicitHeight)
-    padding: AppTheme.spacing20
 
     ConfirmDialog {
         id: discardConfirm
@@ -291,12 +286,6 @@ Dialog {
         onAccepted: root.close()
     }
 
-    background: Rectangle {
-        color: AppTheme.stormPanel
-        radius: AppTheme.radiusLg
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     onClosed: resetAll()
 
@@ -319,8 +308,8 @@ Dialog {
                 text: qsTr("Create a poll")
                 color: AppTheme.stormText
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
+                font.pixelSize: AppTheme.settingsHeadingSize
+                font.weight: AppTheme.weightStrong
                 Layout.fillWidth: true
                 elide: Label.ElideRight
             }
@@ -676,7 +665,7 @@ Dialog {
                         Layout.fillWidth: true
                         text: root.dateErrorText()
                         color: AppTheme.stormDanger
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
@@ -709,7 +698,7 @@ Dialog {
                                     Layout.minimumWidth: 0
                                     text: qsTr("Votes are still visible to everyone's apps in this room. This is not an anonymous poll.")
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     Layout.fillWidth: true
                                     lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
@@ -768,7 +757,7 @@ Dialog {
                                     text: qsTr("The close time is added to the question, "
                                                + "because polls have no close field.")
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     Layout.fillWidth: true
                                     lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
@@ -816,7 +805,7 @@ Dialog {
                             Layout.fillWidth: true
                             text: qsTr("Enter a close date and time in the future.")
                             color: AppTheme.stormDanger
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.Wrap
@@ -861,7 +850,7 @@ Dialog {
                                 color: questionField.text.trim().length > 0
                                        ? AppTheme.stormText : AppTheme.stormTextMuted
                                 font.pixelSize: AppTheme.textSubtitle
-                                font.weight: AppTheme.weightBold
+                                font.weight: AppTheme.weightStrong
                                 lineHeight: AppTheme.lineHeightCompact
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.Wrap
@@ -906,7 +895,7 @@ Dialog {
                                     visible: root.previewAnswers.length === 0
                                     text: qsTr("Options appear here as you type them.")
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     wrapMode: Text.WordWrap
@@ -922,7 +911,7 @@ Dialog {
                                       ? qsTr("0 votes · results hidden until the poll ends")
                                       : qsTr("0 votes")
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                         }
                     }

@@ -3,19 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "discoverJoinDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Discover rooms")
+    showClose: true
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
     height: Math.min(640,
                      parent ? parent.height - AppTheme.spacing24 * 2 : 640)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string mode: "browse"
     property string addressText: ""
@@ -285,39 +283,9 @@ Dialog {
         }
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Discover rooms")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-                Layout.fillWidth: true
-            }
-            IconButton {
-                storm: true
-                iconName: "close"
-                iconSize: 18
-                implicitWidth: 28; implicitHeight: 28
-                Accessible.name: qsTr("Close")
-                ToolTip.text: Accessible.name
-                ToolTip.visible: hovered
-                ToolTip.delay: 500
-                onClicked: root.close()
-            }
-        }
 
         SegmentedControl {
             Layout.fillWidth: true
@@ -343,7 +311,7 @@ Dialog {
             Layout.fillWidth: true
             visible: app.discovery.errorMessage.length > 0
             text: app.discovery.errorMessage
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             font.pixelSize: AppTheme.textBody
             lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
@@ -400,7 +368,7 @@ Dialog {
                 visible: app.discovery.directory.server === root.mrsServer
                 text: qsTr("matrixrooms.info is a third-party directory: your homeserver sends it your search terms.")
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 wrapMode: Text.Wrap
                 Accessible.name: text
             }
@@ -416,7 +384,7 @@ Dialog {
                           .arg(app.discovery.directory.count)
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 wrapMode: Text.Wrap
                 Accessible.name: text
             }
@@ -565,7 +533,7 @@ Dialog {
                                     return bits.join(" · ")
                                 }
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 elide: Label.ElideRight
                                 maximumLineCount: 1
                             }
@@ -574,7 +542,7 @@ Dialog {
                             visible: directoryRow.knocked
                             text: qsTr("Request pending")
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                         AppButton {
                             visible: directoryRow.joined
@@ -646,7 +614,7 @@ Dialog {
                 visible: app.discovery.directory.state === "loading_more"
                 text: qsTr("Loading more…")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
@@ -709,7 +677,7 @@ Dialog {
                 text: root.resolved.category === "not_a_room"
                       ? qsTr("That link points at a person, not a room.")
                       : qsTr("That is not a valid room address or link.")
-                color: AppTheme.danger
+                color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textBody
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
@@ -755,7 +723,7 @@ Dialog {
                                 color: AppTheme.stormText
                                 font.family: AppTheme.menuFont
                                 font.pixelSize: AppTheme.textSubtitle
-                                font.weight: AppTheme.weightBold
+                                font.weight: AppTheme.weightStrong
                                 elide: Label.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -774,7 +742,7 @@ Dialog {
                                     return bits.join(" · ")
                                 }
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 elide: Label.ElideRight
                             }
                         }
@@ -812,7 +780,7 @@ Dialog {
                         Layout.fillWidth: true
                         visible: root.resolvedNotFound
                         text: qsTr("No room with that address could be found.")
-                        color: AppTheme.danger
+                        color: AppTheme.stormDanger
                         font.pixelSize: AppTheme.textBody
                         lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
@@ -822,7 +790,7 @@ Dialog {
                         Layout.fillWidth: true
                         visible: root.resolvedMembership === "banned"
                         text: qsTr("You are banned from this room.")
-                        color: AppTheme.danger
+                        color: AppTheme.stormDanger
                         font.pixelSize: AppTheme.textBody
                         lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
@@ -845,7 +813,7 @@ Dialog {
                                      || root.addressKnockSent
                             text: qsTr("Request pending")
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                         AppButton {
                             visible: root.resolvedMembership === "joined"

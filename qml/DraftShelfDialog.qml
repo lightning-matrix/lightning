@@ -3,18 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "draftShelfDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Draft shelf")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property var selected: null
 
@@ -51,37 +48,25 @@ Dialog {
         return selected ? app.drafts.versions(selected.draftKey) : []
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
 
         Label {
             Layout.fillWidth: true
-            text: qsTr("Draft shelf")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
-        Label {
-            Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: qsTr("Messages you started, most recently edited first. "
                        + "Replaced text can be restored from its history.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         ListView {
             id: shelfList
             objectName: "draftShelfList"
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: Math.min(48, contentHeight)
             Layout.preferredHeight: Math.min(160, contentHeight)
             clip: true
             model: root.drafts
@@ -128,7 +113,7 @@ Dialog {
                             Layout.fillWidth: true
                             text: root.whenLabel(modelData.updatedAt)
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                         AppButton {
                             objectName: "draftShelfOpen"
@@ -148,7 +133,7 @@ Dialog {
             visible: root.drafts.length === 0
             text: qsTr("No drafts are saved for this account.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         ColumnLayout {
@@ -159,14 +144,14 @@ Dialog {
                 Layout.fillWidth: true
                 text: qsTr("Earlier versions")
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 Layout.fillWidth: true
                 visible: root.history.length === 0
                 text: qsTr("This draft has not replaced any text yet.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Repeater {
                 model: root.history
@@ -198,7 +183,7 @@ Dialog {
                             Label {
                                 text: root.whenLabel(modelData.updatedAt)
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                             Item { Layout.fillWidth: true }
                             AppButton {
@@ -230,8 +215,8 @@ Dialog {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Close")
-                kind: "ghost"
                 onClicked: root.close()
             }
         }

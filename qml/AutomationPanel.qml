@@ -3,19 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "automationDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Automation rules")
+    showClose: true
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(640, parent ? parent.width - AppTheme.spacing24 * 2 : 640)
     height: Math.min(700, parent ? parent.height - AppTheme.spacing24 * 2 : 700)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property var automation:
         typeof app !== "undefined" && app ? app.automation : null
@@ -49,30 +47,12 @@ Dialog {
         return roomId
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
         RowLayout {
             Layout.fillWidth: true
-            Label {
-                text: qsTr("Automation rules")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
-            Item { Layout.fillWidth: true }
-            Label {
-                text: qsTr("Paused")
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-            }
+            spacing: AppTheme.spacing8
             AppSwitch {
                 objectName: "automationPausedSwitch"
                 checked: root.automation ? root.automation.paused : false
@@ -80,26 +60,25 @@ Dialog {
                     root.automation.paused = !root.automation.paused
                 Accessible.name: qsTr("Pause automation rules")
             }
-            IconButton {
-                storm: true
-                iconName: "close"
-                size: "sm"
-                Accessible.name: qsTr("Close")
-                onClicked: root.close()
+            Label {
+                text: qsTr("Paused")
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.settingsOptionSize
             }
+            Item { Layout.fillWidth: true }
         }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Rules only add a local mark to a message you received. They cannot send, redact, invite or contact another service. Everything here stays on this device.")
         }
         Label {
             Layout.fillWidth: true
             visible: root.automation && root.automation.error !== ""
             text: root.automation ? root.automation.error : ""
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             wrapMode: Text.WordWrap
         }
         GridLayout {
@@ -108,7 +87,8 @@ Dialog {
             columnSpacing: AppTheme.spacing8
             rowSpacing: AppTheme.spacing8
             Label { text: qsTr("Name"); color: AppTheme.stormText }
-            TextField {
+            AppTextField {
+                storm: true
                 id: ruleName
                 objectName: "automationRuleName"
                 Layout.fillWidth: true
@@ -116,7 +96,8 @@ Dialog {
             }
             Item { Layout.preferredWidth: 0 }
             Label { text: qsTr("Look for"); color: AppTheme.stormText }
-            TextField {
+            AppTextField {
+                storm: true
                 id: ruleContains
                 objectName: "automationRuleContains"
                 Layout.fillWidth: true
@@ -185,7 +166,7 @@ Dialog {
                       ? qsTr("%1 of 50 rules").arg(root.automation.rules.length)
                       : ""
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Label {
@@ -201,7 +182,7 @@ Dialog {
             clip: true
             spacing: AppTheme.spacing4
             model: root.automation ? root.automation.rules : []
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: AppScrollBar { }
             delegate: Rectangle {
                 required property var modelData
                 width: rulesList.width
@@ -228,7 +209,7 @@ Dialog {
                             text: qsTr("Contains “%1”").arg(modelData.contains)
                             textFormat: Text.PlainText
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             elide: Label.ElideRight
                             Layout.fillWidth: true
                         }
@@ -239,7 +220,7 @@ Dialog {
                             }
                             textFormat: Text.PlainText
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             elide: Label.ElideRight
                             Layout.fillWidth: true
                         }
@@ -280,7 +261,8 @@ Dialog {
         }
         RowLayout {
             Layout.fillWidth: true
-            TextField {
+            AppTextField {
+                storm: true
                 id: sampleBody
                 objectName: "automationSampleBody"
                 Layout.fillWidth: true
@@ -311,7 +293,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         RowLayout {
             Layout.fillWidth: true
@@ -338,7 +320,7 @@ Dialog {
             clip: true
             spacing: 2
             model: root.automation ? root.automation.runLog : []
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: AppScrollBar { }
             delegate: Label {
                 required property var modelData
                 width: ListView.view ? ListView.view.width : 0
@@ -349,7 +331,7 @@ Dialog {
                       .arg(modelData.roomId)
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 elide: Label.ElideRight
             }
         }
@@ -358,7 +340,7 @@ Dialog {
             visible: root.automation && root.automation.runLog.length === 0
             text: qsTr("No rule has run yet.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
     }
 }

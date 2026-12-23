@@ -6,9 +6,12 @@ import MatrixClient
 // One room's moderation cases from the policy lists this account follows.
 // Nothing happens on its own: each ban is confirmed for one person, and is
 // re-checked against the lists and the current power levels before it is sent.
-Dialog {
+AppDialog {
     id: root
     objectName: "moderationQueueDialog"
+    title: root.roomName.length > 0
+           ? qsTr("Moderation queue for %1").arg(root.roomName)
+           : qsTr("Moderation queue")
 
     readonly property var queue: app.moderationQueue
     property string roomName: ""
@@ -21,21 +24,12 @@ Dialog {
         return rows
     }
 
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(600, parent ? parent.width - AppTheme.spacing24 * 2 : 600)
     height: Math.min(560, parent ? parent.height - AppTheme.spacing24 * 2 : 560)
-    padding: AppTheme.spacing16
-    background: Rectangle {
-        color: AppTheme.surface
-        border.color: AppTheme.border
-        radius: AppTheme.radiusLg
-    }
     onClosed: if (root.queue) root.queue.close()
 
     function openFor(id, name) {
@@ -50,20 +44,9 @@ Dialog {
 
         Label {
             Layout.fillWidth: true
-            textFormat: Text.PlainText
-            text: root.roomName.length > 0
-                  ? qsTr("Moderation queue for %1").arg(root.roomName)
-                  : qsTr("Moderation queue")
-            color: AppTheme.textPrimary
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-            elide: Label.ElideRight
-        }
-        Label {
-            Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("People in this room who are covered by a moderation list you follow. "
                        + "A match is someone else's judgement: nothing is done until you "
                        + "confirm a ban for one person.")
@@ -72,6 +55,7 @@ Dialog {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
             AppComboBox {
+                storm: true
                 id: showBox
                 objectName: "moderationQueueFilter"
                 textRole: "label"
@@ -89,8 +73,8 @@ Dialog {
                 objectName: "moderationQueueMessage"
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 elide: Label.ElideRight
                 text: !root.queue ? ""
                       : root.queue.loading ? qsTr("Checking members…")
@@ -100,6 +84,7 @@ Dialog {
                       : ""
             }
             AppButton {
+                storm: true
                 kind: "ghost"
                 size: "sm"
                 text: qsTr("Refresh")
@@ -124,7 +109,7 @@ Dialog {
                 implicitHeight: caseColumn.implicitHeight + AppTheme.spacing12 * 2
                 radius: AppTheme.radiusMd
                 color: AppTheme.surfaceAlt
-                border.color: AppTheme.border
+                border.color: AppTheme.stormBorder
                 ColumnLayout {
                     id: caseColumn
                     anchors.left: parent.left
@@ -138,14 +123,14 @@ Dialog {
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
                             text: caseRow.modelData.user
-                            color: AppTheme.textPrimary
+                            color: AppTheme.stormText
                             font.weight: AppTheme.weightStrong
                             elide: Label.ElideRight
                         }
                         Label {
                             textFormat: Text.PlainText
-                            color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.textMeta
+                            color: AppTheme.stormTextMuted
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: caseRow.modelData.status === "dismissed" ? qsTr("Dismissed")
                                   : caseRow.modelData.status === "banned" ? qsTr("Banned")
                                   : qsTr("Open")
@@ -158,8 +143,8 @@ Dialog {
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
-                            color: AppTheme.textSecondary
-                            font.pixelSize: AppTheme.textMeta
+                            color: AppTheme.stormTextSecondary
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("List %1: %2 rule \"%3\"%4")
                                   .arg(modelData.list).arg(modelData.kind).arg(modelData.entity)
                                   .arg(modelData.reason ? " — " + modelData.reason : "")
@@ -170,13 +155,14 @@ Dialog {
                         visible: text.length > 0
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: AppTheme.textPrimary
-                        font.pixelSize: AppTheme.textMeta
+                        color: AppTheme.stormText
+                        font.pixelSize: AppTheme.settingsHintSize
                         text: caseRow.modelData.result || ""
                     }
                     RowLayout {
                         spacing: AppTheme.spacing8
                         AppButton {
+                            storm: true
                             objectName: "moderationBanButton"
                             size: "sm"
                             kind: "danger"
@@ -186,6 +172,7 @@ Dialog {
                             onClicked: if (root.queue.requestBan(caseRow.modelData.user)) confirm.open()
                         }
                         AppButton {
+                            storm: true
                             size: "sm"
                             kind: "ghost"
                             text: caseRow.modelData.status === "dismissed" ? qsTr("Reopen") : qsTr("Dismiss")
@@ -201,7 +188,7 @@ Dialog {
                 anchors.centerIn: parent
                 visible: caseList.count === 0 && root.queue && !root.queue.loading
                 text: qsTr("No cases to show.")
-                color: AppTheme.textMuted
+                color: AppTheme.stormTextMuted
             }
         }
 
@@ -209,6 +196,7 @@ Dialog {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Close")
                 onClicked: root.close()
             }
@@ -239,6 +227,7 @@ Dialog {
                            + "are checked again before the ban is sent.")
             }
             AppTextField {
+                storm: true
                 id: reasonField
                 Layout.fillWidth: true
                 placeholderText: qsTr("Reason (optional, visible to the room)")
@@ -253,6 +242,7 @@ Dialog {
                     onClicked: confirm.close()
                 }
                 AppButton {
+                    storm: true
                     objectName: "moderationBanConfirmButton"
                     text: qsTr("Ban")
                     kind: "dangerPrimary"

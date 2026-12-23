@@ -5,19 +5,16 @@ import MatrixClient
 
 // A file another app shared with Lightning. Picking a room only stages it in
 // that room's composer; nothing is sent until the user presses Send there.
-Dialog {
+AppDialog {
     id: root
     objectName: "shareTargetDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Share to a room")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(440, parent ? parent.width - AppTheme.spacing24 * 2 : 440)
     height: Math.min(520, parent ? parent.height - AppTheme.spacing24 * 2 : 520)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property var file: ({})
     property string searchText: ""
@@ -42,23 +39,10 @@ Dialog {
 
     HandoffExporter { id: exporter }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
 
-        Label {
-            text: qsTr("Share to a room")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
         Label {
             objectName: "shareTargetFile"
             Layout.fillWidth: true
@@ -76,7 +60,7 @@ Dialog {
             text: qsTr("As %1. The file is added to the room's message box and is not sent until you press Send.")
                   .arg(app.accounts ? app.accounts.activeUserId : "")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppTextField {
             id: searchField
@@ -147,9 +131,9 @@ Dialog {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 objectName: "shareTargetCancel"
                 text: qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.close()
             }
         }

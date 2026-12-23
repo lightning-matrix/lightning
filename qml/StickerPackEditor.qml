@@ -3,9 +3,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "stickerPackEditor"
+    title: qsTr("Manage pack")
 
     property var stickers: null
     property string packId: ""
@@ -16,8 +17,6 @@ Dialog {
     property string notice: ""
     property bool noticeIsError: false
 
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
@@ -27,7 +26,6 @@ Dialog {
     y: parent ? Math.max(AppTheme.spacing24,
                          Math.round((parent.height - nominalHeight) / 2)) : 0
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
-    padding: AppTheme.spacing16
 
     function openFor(id, name, manageable) {
         if (root.stickers)
@@ -249,28 +247,16 @@ Dialog {
         }
     }
 
-    background: Rectangle {
-        color: AppTheme.surface
-        border.color: AppTheme.border
-        radius: AppTheme.radiusLg
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
-
-        Label {
-            Layout.fillWidth: true
-            text: qsTr("Manage pack")
-            color: AppTheme.textPrimary
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-        }
 
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
             visible: root.canManage
             AppTextField {
+                storm: true
                 id: nameField
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -278,6 +264,7 @@ Dialog {
                 enabled: !root.busy
             }
             AppButton {
+                storm: true
                 text: qsTr("Rename")
                 size: "sm"
                 enabled: !root.busy && nameField.text !== root.packName
@@ -288,8 +275,8 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             visible: root.canManage && root.packId !== "user"
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Leave the name empty to use the default — for a "
                        + "room's pack that is the room's own name.")
         }
@@ -300,10 +287,11 @@ Dialog {
             visible: root.canManage && root.isStable
             Label {
                 text: qsTr("Use as")
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
             }
             AppComboBox {
+                storm: true
                 id: usageBox
                 objectName: "stickerPackUsageBox"
                 implicitWidth: 180
@@ -323,8 +311,8 @@ Dialog {
             wrapMode: Text.WordWrap
             visible: !!root.info && root.info.namespace === "legacy"
                      && root.packId !== "user"
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("This pack uses an older format. Changes are saved in "
                        + "that format so older apps keep working.")
         }
@@ -340,8 +328,8 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("This is your older-format pack. You can copy it "
                            + "into standard packs that other apps and your "
                            + "other devices understand. The first time, this "
@@ -353,8 +341,8 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 visible: root.confirmingMigrate
-                color: AppTheme.textPrimary
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.settingsHintSize
                 text: {
                     var p = parent.preview || {}
                     var parts = []
@@ -374,6 +362,7 @@ Dialog {
             RowLayout {
                 spacing: AppTheme.spacing8
                 AppButton {
+                    storm: true
                     objectName: "stickerPackMigrateButton"
                     text: root.confirmingMigrate ? qsTr("Copy into standard packs")
                                                  : qsTr("Move to standard packs…")
@@ -391,6 +380,7 @@ Dialog {
                     }
                 }
                 AppButton {
+                    storm: true
                     objectName: "stickerPackStartNewHomeButton"
                     visible: root.homeUnavailable && !root.confirmingMigrate
                     text: qsTr("Start a new pack room")
@@ -403,9 +393,9 @@ Dialog {
                     }
                 }
                 AppButton {
+                    storm: true
                     visible: root.confirmingMigrate
                     text: qsTr("Cancel")
-                    kind: "ghost"
                     size: "sm"
                     onClicked: root.confirmingMigrate = false
                 }
@@ -428,8 +418,8 @@ Dialog {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
-                    color: AppTheme.textPrimary
-                    font.pixelSize: AppTheme.textMeta
+                    color: AppTheme.stormText
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: {
                         var c = root.remoteChange || {}
                         var parts = []
@@ -446,6 +436,7 @@ Dialog {
                     }
                 }
                 AppButton {
+                    storm: true
                     objectName: "stickerPackChangedOk"
                     text: qsTr("Got it")
                     kind: "ghost"
@@ -459,7 +450,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             visible: !root.canManage
-            color: AppTheme.textMuted
+            color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textBody
             text: qsTr("This pack belongs to a room, and you do not have "
                        + "permission to change it here.")
@@ -472,8 +463,8 @@ Dialog {
             textFormat: Text.PlainText
             visible: root.notice.length > 0
             text: root.notice
-            color: root.noticeIsError ? AppTheme.danger : AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: root.noticeIsError ? AppTheme.danger : AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         RowLayout {
@@ -487,8 +478,8 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                color: root.noticeIsError ? AppTheme.danger : AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: root.noticeIsError ? AppTheme.danger : AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.busy
                       ? qsTr("Saving to %1…").arg(root.sharedRoomName)
                       : root.stagedCount > 0
@@ -497,6 +488,7 @@ Dialog {
                             .arg(root.sharedRoomName)
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackRoomSaveButton"
                 text: qsTr("Save")
                 kind: "primary"
@@ -505,9 +497,9 @@ Dialog {
                 onClicked: root.stickers.saveRoomPackEdits(root.packId)
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackRoomCancelButton"
                 text: qsTr("Cancel")
-                kind: "ghost"
                 size: "sm"
                 visible: !root.busy && root.stagedCount > 0
                 onClicked: {
@@ -526,8 +518,8 @@ Dialog {
             visible: root.renamingKey !== null
                      && root.renameProblem.length > 0
             text: root.renameProblem
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Item {
@@ -613,7 +605,7 @@ Dialog {
                         visible: root.renamingKey !== imageRow.key
                         textFormat: Text.PlainText
                         text: ":" + imageRow.shortcode + ":"
-                        color: AppTheme.textPrimary
+                        color: AppTheme.stormText
                         elide: Label.ElideRight
                     }
                     Label {
@@ -622,13 +614,14 @@ Dialog {
                                  && root.renamingKey !== imageRow.key
                         textFormat: Text.PlainText
                         text: qsTr("Invalid name")
-                        color: AppTheme.danger
-                        font.pixelSize: AppTheme.textMeta
+                        color: AppTheme.stormDanger
+                        font.pixelSize: AppTheme.settingsHintSize
                         Accessible.description: qsTr(
                             "This name cannot be typed as a shortcode. "
                             + "Rename it to repair it.")
                     }
                     AppTextField {
+                        storm: true
                         id: renameField
                         objectName: "stickerRenameField"
                         Layout.fillWidth: true
@@ -641,7 +634,7 @@ Dialog {
                                       root.packId, imageRow.key, text)
                                 : ""
                         color: problem.length > 0 ? AppTheme.danger
-                                                  : AppTheme.textPrimary
+                                                  : AppTheme.stormText
                         Accessible.description: problem
                         Binding {
                             target: root
@@ -668,6 +661,7 @@ Dialog {
                     }
 
                     AppTextField {
+                        storm: true
                         id: describeField
                         objectName: "stickerDescribeField"
                         Layout.fillWidth: true
@@ -696,11 +690,12 @@ Dialog {
                               ? (imageRow.isSticker ? qsTr("Sticker and emoji")
                                                     : qsTr("Emoji"))
                               : qsTr("Sticker")
-                        color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.textMeta
+                        color: AppTheme.stormTextMuted
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
 
                     AppButton {
+                        storm: true
                         onActiveFocusChanged: if (activeFocus) imageRow.reveal()
                         text: root.renamingKey === imageRow.key
                               ? qsTr("Save") : qsTr("Rename")
@@ -719,6 +714,7 @@ Dialog {
                         }
                     }
                     AppButton {
+                        storm: true
                         objectName: "stickerDescribeButton"
                         onActiveFocusChanged: if (activeFocus) imageRow.reveal()
                         text: root.describingKey === imageRow.key
@@ -738,6 +734,7 @@ Dialog {
                         }
                     }
                     AppButton {
+                        storm: true
                         objectName: "stickerRemoveButton"
                         onActiveFocusChanged: if (activeFocus) imageRow.reveal()
                         readonly property bool armed:
@@ -763,7 +760,7 @@ Dialog {
             anchors.centerIn: parent
             visible: imageList.count === 0
             text: qsTr("This pack has no images.")
-            color: AppTheme.textMuted
+            color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textBody
         }
         }
@@ -774,6 +771,7 @@ Dialog {
             spacing: AppTheme.spacing8
 
             AppButton {
+                storm: true
                 objectName: "stickerPackDeleteButton"
                 visible: root.canManage
                 text: root.confirmingDelete
@@ -791,6 +789,7 @@ Dialog {
                 }
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackRemoveButton"
                 visible: root.canManage && root.packId !== "user"
                 text: root.confirmingRemove
@@ -810,6 +809,7 @@ Dialog {
                 }
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackAddImagesButton"
                 visible: root.canManage && root.packId !== "user"
                 text: qsTr("Add images…")
@@ -819,6 +819,7 @@ Dialog {
                 onClicked: addImagesDialog.open()
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackRetryUploadsButton"
                 visible: root.canManage && root.stickers
                          && root.stickers.revision >= 0
@@ -830,6 +831,7 @@ Dialog {
                 onClicked: root.stickers.retryFailedUploads()
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackShareButton"
                 visible: root.stickers && root.packId !== "user"
                          && root.stickers.shareLink(root.packId).length > 0
@@ -846,6 +848,7 @@ Dialog {
                 }
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackExportButton"
                 text: qsTr("Export…")
                 kind: "ghost"
@@ -860,6 +863,7 @@ Dialog {
                 }
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackImportButton"
                 visible: root.packId === "user"
                 text: qsTr("Import…")
@@ -880,8 +884,8 @@ Dialog {
                     id: exportStatus
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.textMeta
+                    color: AppTheme.stormTextMuted
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: root.exporting
                           ? qsTr("Exporting pack (%1 of %2)")
                                 .arg(root.stickers.transferDone)
@@ -911,16 +915,16 @@ Dialog {
                 implicitHeight: 18
             }
             AppButton {
+                storm: true
                 objectName: "stickerPackCancelExportButton"
                 visible: root.cancellable
                 text: qsTr("Cancel")
-                kind: "ghost"
                 size: "sm"
                 onClicked: root.stickers.cancelTransfer()
             }
             AppButton {
+                storm: true
                 text: qsTr("Done")
-                kind: "ghost"
                 onClicked: root.close()
             }
         }
@@ -929,8 +933,8 @@ Dialog {
             wrapMode: Text.WordWrap
             visible: root.confirmingDelete
             textFormat: Text.PlainText
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
             text: root.isStable
                   ? qsTr("This removes every image from the pack for "
                          + "everyone who uses it. Messages already sent keep "
@@ -946,8 +950,8 @@ Dialog {
             wrapMode: Text.WordWrap
             visible: root.confirmingRemove
             textFormat: Text.PlainText
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("This deletes the pack from the room for everyone and "
                        + "turns it off for you. Messages already sent keep "
                        + "their images, and the images themselves are not "

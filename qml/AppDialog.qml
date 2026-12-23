@@ -68,6 +68,9 @@ Dialog {
             size: "sm"
             iconName: "close"
             Accessible.name: qsTr("Close")
+            ToolTip.text: Accessible.name
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
             onClicked: root.reject()
         }
     }

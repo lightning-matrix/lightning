@@ -170,7 +170,7 @@ AppDialog {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Experimental. The archive can only contain history this "
                        + "account can still read; anything missing is recorded "
                        + "inside the archive, never presented as complete.")
@@ -181,7 +181,7 @@ AppDialog {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Redacting a message later cannot reach an archive that "
                        + "has already been exported; copies keep the message as "
                        + "it was at export time.")
@@ -272,7 +272,7 @@ AppDialog {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Choose at least one room. An empty selection exports nothing.")
             Accessible.name: text
         }
@@ -349,7 +349,7 @@ AppDialog {
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("Media beyond this budget is recorded as omitted.")
                 }
             }
@@ -392,7 +392,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("This is separate from your account passphrase. Anyone "
                            + "with the file and this passphrase can read the "
                            + "archive, and a forgotten passphrase cannot be recovered.")
@@ -405,7 +405,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("The passphrases do not match.")
                 Accessible.name: text
             }
@@ -426,7 +426,7 @@ AppDialog {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 elide: Label.ElideMiddle
                 text: root.target.toString().length > 0
                       ? root.target.toString().split('/').pop() : ""
@@ -500,7 +500,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.exporter
                       ? qsTr("%1 room(s) exported. %2 media omitted, %3 media failed.")
                             .arg(root.exporter.roomsCompleted)

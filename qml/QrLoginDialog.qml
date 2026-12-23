@@ -3,24 +3,21 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "qrLoginDialog"
+    title: qsTr("Sign in another device")
 
     readonly property var qr: app.qrLogin
     readonly property string state: qr ? qr.state : "idle"
 
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     // Escape cancels the flow, not just the dialog: an open channel could still
     // be completed by something else.
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(460, parent ? parent.width - AppTheme.spacing24 * 2 : 460)
-    padding: AppTheme.spacing16
 
     property bool errorStale: false
     Connections {
@@ -39,24 +36,11 @@ Dialog {
         open()
     }
 
-    background: Rectangle {
-        color: AppTheme.surface
-        border.color: AppTheme.border
-        radius: AppTheme.radiusLg
-    }
 
-    contentItem: ColumnLayout {
+    contentItem: DialogBody {
         Accessible.role: Accessible.Dialog
         Accessible.name: qsTr("Sign in another device")
         spacing: AppTheme.spacing12
-
-        Label {
-            Layout.fillWidth: true
-            text: qsTr("Sign in another device")
-            color: AppTheme.textPrimary
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-        }
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -66,8 +50,8 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("The other device will be signed in AND verified: "
                            + "your cross-signing and message-backup keys are "
                            + "sent to it over an encrypted channel, so it can "
@@ -75,6 +59,7 @@ Dialog {
             }
 
             AppButton {
+                storm: true
                 objectName: "qrLoginShowButton"
                 Layout.fillWidth: true
                 text: qsTr("Show a code for the other device to scan")
@@ -86,13 +71,14 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("…or paste the code the other device is showing")
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
             }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 AppTextField {
+                    storm: true
                     id: pasteField
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -102,6 +88,7 @@ Dialog {
                     onAccepted: root.qr.enterCode(text)
                 }
                 AppButton {
+                    storm: true
                     text: qsTr("Continue")
                     size: "sm"
                     enabled: root.qr && root.qr.available
@@ -113,8 +100,8 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 visible: root.qr && !root.qr.available
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("This build cannot sign in another device.")
             }
         }
@@ -138,8 +125,8 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Scan this with the other device. If it cannot "
                            + "scan, copy the text below into it instead.")
             }
@@ -148,12 +135,14 @@ Dialog {
                 spacing: AppTheme.spacing8
                 visible: root.qr && root.qr.qrText.length > 0
                 AppTextField {
+                    storm: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     readOnly: true
                     text: root.qr ? root.qr.qrText : ""
                 }
                 AppButton {
+                    storm: true
                     text: qsTr("Copy")
                     size: "sm"
                     onClicked: {
@@ -175,15 +164,15 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textPrimary
+                color: AppTheme.stormText
                 text: qsTr("The other device is showing two digits. Type them "
                            + "here.")
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("This proves the two devices are talking to each "
                            + "other and not to something in between. If the "
                            + "digits do not match, stop.")
@@ -192,6 +181,7 @@ Dialog {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 AppTextField {
+                    storm: true
                     id: codeField
                     Layout.preferredWidth: 90
                     placeholderText: qsTr("00")
@@ -201,6 +191,7 @@ Dialog {
                     onAccepted: root.qr.submitCheckCode(parseInt(text, 10))
                 }
                 AppButton {
+                    storm: true
                     text: qsTr("Confirm")
                     kind: "primary"
                     size: "sm"
@@ -220,16 +211,16 @@ Dialog {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.qr && root.qr.checkCode >= 0
                       ? ("" + root.qr.checkCode).padStart(2, "0") : ""
-                color: AppTheme.textPrimary
+                color: AppTheme.stormText
                 font.pixelSize: AppTheme.textDisplay
-                font.weight: AppTheme.weightBold
+                font.weight: AppTheme.weightStrong
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Type these digits on the other device. If it "
                            + "shows something different, stop.")
             }
@@ -243,11 +234,12 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textPrimary
+                color: AppTheme.stormText
                 text: qsTr("One more step: confirm the new sign-in on your "
                            + "account page.")
             }
             AppButton {
+                storm: true
                 Layout.fillWidth: true
                 text: qsTr("Open the confirmation page")
                 kind: "primary"
@@ -264,7 +256,7 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textMuted
+                color: AppTheme.stormTextMuted
                 text: root.state === "syncing"
                       ? qsTr("Sending your keys to the new device…")
                       : qsTr("Starting…")
@@ -275,7 +267,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             visible: root.state === "done"
-            color: AppTheme.textPrimary
+            color: AppTheme.stormText
             text: qsTr("The other device is signed in and verified.")
         }
 
@@ -286,8 +278,8 @@ Dialog {
             textFormat: Text.PlainText
             visible: root.qr && root.qr.errorText.length > 0 && !root.errorStale
             text: root.qr ? root.qr.errorText : ""
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         RowLayout {
@@ -295,10 +287,10 @@ Dialog {
             spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: root.state === "done" || root.state === "idle"
                       || root.state === "failed"
                       ? qsTr("Close") : qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.close()
             }
         }
