@@ -2839,7 +2839,8 @@ Item {
         openJoinedRoom();
         const QList<QQuickItem *> bodies = bodiesOnScreen();
         QVERIFY(!bodies.isEmpty());
-        QQuickItem *body = bodies.first();
+        // Not the topmost: the floating date can lie over it.
+        QQuickItem *body = bodies.at(bodies.size() / 2);
         QVERIFY(body->property("length").toInt() > 4);
         const QPoint press = scenePoint(body, 2, 4);
         QTest::mousePress(m_window, Qt::LeftButton, {}, press);
