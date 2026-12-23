@@ -2511,7 +2511,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>এই অ্যাকাউন্টের বার্তা পেতে থাকতে আবার সাইন ইন করুন।</translation>
     </message>
     <message>
-        <location filename="../qml/LoginScreen.qml" line="+446"/>
+        <location filename="../qml/LoginScreen.qml" line="+439"/>
         <location filename="../src/app/AppController.cpp" line="-3478"/>
         <location line="+25"/>
         <location line="+876"/>
@@ -2842,7 +2842,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>আপনার থিম</translation>
     </message>
     <message numerus="yes">
-        <location line="+955"/>
+        <location line="+957"/>
         <source>%n colour(s)</source>
         <comment>custom theme, edited colours</comment>
         <translation type="unfinished">
@@ -4338,7 +4338,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
 <context>
     <name>BackgroundSyncPrompt</name>
     <message>
-        <location filename="../qml/BackgroundSyncPrompt.qml" line="+64"/>
+        <location filename="../qml/BackgroundSyncPrompt.qml" line="+27"/>
         <source>Chat backgrounds on your homeserver</source>
         <translation>আপনার হোমসার্ভারে চ্যাট ব্যাকগ্রাউন্ড</translation>
     </message>
@@ -4348,7 +4348,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>দুটি ভিন্ন ব্যাকগ্রাউন্ড</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+4"/>
         <source>Lightning will now keep your chat backgrounds on your homeserver, encrypted, so they follow you to your other devices. The key to each picture is kept in your account data, which your homeserver&apos;s administrator can read.</source>
         <translation>Lightning এখন আপনার চ্যাট ব্যাকগ্রাউন্ড আপনার হোমসার্ভারে এনক্রিপ্ট করে রাখবে, যাতে সেগুলো আপনার অন্য ডিভাইসেও পাওয়া যায়। প্রতিটি ছবির কী আপনার অ্যাকাউন্ট ডেটায় রাখা হয়, যা আপনার হোমসার্ভারের অ্যাডমিনিস্ট্রেটর পড়তে পারেন।</translation>
     </message>
@@ -4862,24 +4862,24 @@ EXIF ওরিয়েন্টেশন: %4</translation>
 <context>
     <name>CallAgendaPanel</name>
     <message>
-        <location filename="../qml/CallAgendaPanel.qml" line="+93"/>
-        <location line="+65"/>
+        <location filename="../qml/CallAgendaPanel.qml" line="+83"/>
+        <location line="+55"/>
         <source>Meeting notes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+253"/>
+        <location line="-40"/>
+        <location line="+240"/>
         <source>Export meeting notes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-245"/>
+        <location line="-254"/>
         <source>Close meeting notes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+28"/>
         <source>Agenda</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4889,12 +4889,12 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+9"/>
         <source>Kept on this device until you export it. Nothing is sent to the room.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+50"/>
         <source>Done</source>
         <translation type="unfinished">সম্পন্ন</translation>
     </message>
@@ -6968,33 +6968,33 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>এই কম্পিউটারে ভিডিও দেখানো যাচ্ছে না — কার্যকর গ্রাফিক্স অ্যাক্সিলারেশন নেই, তাই ক্যামেরা ও শেয়ার করা স্ক্রিন দেখা যাবে না। অডিওতে প্রভাব পড়ে না।</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <source>Cancel move</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Leave here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Microphone</source>
         <translation type="unfinished">মাইক্রোফোন</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Camera</source>
         <translation type="unfinished">ক্যামেরা</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Move call back here</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Dismiss</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7255,7 +7255,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/SpaceLobby.qml" line="+367"/>
+        <location filename="../qml/SpaceLobby.qml" line="+368"/>
         <source>%1, collapsed</source>
         <translation>%1, ভেঙে পড়েছে</translation>
     </message>
@@ -12138,17 +12138,17 @@ Size: %3</source>
 <context>
     <name>EncryptionBrokenPrompt</name>
     <message>
-        <location filename="../qml/EncryptionBrokenPrompt.qml" line="+37"/>
+        <location filename="../qml/EncryptionBrokenPrompt.qml" line="+38"/>
         <source>This session cannot read encrypted messages</source>
         <translation>এই সেশন এনক্রিপ্টেড বার্তা পড়তে পারছে না</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="-10"/>
         <source>Encrypted messages can&apos;t be opened</source>
         <translation>এনক্রিপ্টেড বার্তা খোলা যাচ্ছে না</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+2"/>
         <source>The encryption keys this session published no longer match the ones it holds, so nothing sent to it can be unlocked. Encrypted messages stay on &quot;Waiting for keys&quot;, and in a call others hear you while you hear nothing. Sending is unaffected, so everything looks normal from your side.
 
 Signing out and signing in again is the only fix.</source>
@@ -12157,7 +12157,7 @@ Signing out and signing in again is the only fix.</source>
 সাইন আউট করে আবার সাইন ইন করাই একমাত্র সমাধান।</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Sign out and back in</source>
         <translation>সাইন আউট করে আবার সাইন ইন করুন</translation>
     </message>
@@ -12167,7 +12167,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>এখন নয়</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <source>Sign out and sign in again?</source>
         <translation>সাইন আউট করে আবার সাইন ইন করবেন?</translation>
     </message>
@@ -14434,7 +14434,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>অফলাইন: এই অ্যাকাউন্টের প্রক্সি বা হোমসার্ভারে পৌঁছানো যাচ্ছে না। Lightning প্রক্সির মাধ্যমে চেষ্টা চালিয়ে যায়, কখনো সরাসরি নয় — আপনার রুমগুলো উপলভ্য থাকে।</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+189"/>
         <source>Enter recovery key</source>
         <translation>পুনরুদ্ধার কী দিন</translation>
     </message>
@@ -14464,17 +14464,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>রুম ঘুরে দেখুন</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <source>Jump to anything with</source>
         <translation>যেকোনো কিছুতে যান</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+15"/>
         <source>Jump back in</source>
         <translation>আবার শুরু করুন</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+32"/>
         <source>Open %1</source>
         <translation>%1 খুলুন</translation>
     </message>
@@ -14484,12 +14484,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>আলাপ</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+75"/>
         <source>Your spaces</source>
         <translation>আপনার স্পেস</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+21"/>
         <source>Open Space %1</source>
         <translation>স্পেস %1 খুলুন</translation>
     </message>
@@ -14499,12 +14499,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>স্পেস</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+18"/>
         <source>Make it yours</source>
         <translation>নিজের মতো করুন</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+8"/>
         <source>Theme and colours</source>
         <translation>থিম ও রং</translation>
     </message>
@@ -15089,7 +15089,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>এই কলের উত্তর দিতে পারিনি।</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+202"/>
         <source>Calling…</source>
         <translation>কল করা হচ্ছে…</translation>
     </message>
@@ -15124,7 +15124,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>আগত ভয়েস কল</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="-16"/>
         <source>Silence ringer</source>
         <translation>রিংটোন নীরব করুন</translation>
     </message>
@@ -15134,7 +15134,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>এই কলের রিংটোন নীরব করুন</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="-39"/>
         <source>%1 started a call.</source>
         <translation>%1একটি কল শুরু করেছে৷</translation>
     </message>
@@ -15179,7 +15179,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>এই ডিভাইসে উত্তর দেওয়া এখনও সমর্থিত নয়।</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+48"/>
         <source>Join</source>
         <translation>যোগ দিন</translation>
     </message>
@@ -15212,13 +15212,12 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>IndexAllPrompt</name>
     <message>
-        <location filename="../qml/IndexAllPrompt.qml" line="+32"/>
-        <location line="+23"/>
+        <location filename="../qml/IndexAllPrompt.qml" line="+21"/>
         <source>Index encrypted messages now?</source>
         <translation>এখনই এনক্রিপ্টেড বার্তা ইনডেক্স করবেন?</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+2"/>
         <source>So search can find older messages in encrypted rooms later. It can take a while, uses bandwidth, and stores the decrypted text on this device. You can also do it later in Settings.</source>
         <translation>যাতে পরে সার্চ এনক্রিপ্টেড রুমের পুরনো বার্তা খুঁজে পায়। এতে সময় লাগতে পারে, ব্যান্ডউইথ খরচ হয় এবং ডিক্রিপ্ট করা লেখা এই ডিভাইসে জমা থাকে। পরে সেটিংসেও এটি করতে পারেন।</translation>
     </message>
@@ -16258,7 +16257,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+55"/>
         <source>Lightning</source>
         <translation type="unfinished">Lightning</translation>
     </message>
@@ -16273,12 +16272,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+22"/>
         <source>Passcode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+18"/>
         <source>Unlock</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16578,7 +16577,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LoginScreen</name>
     <message>
-        <location filename="../qml/LoginScreen.qml" line="-118"/>
+        <location filename="../qml/LoginScreen.qml" line="-111"/>
         <source>Back to the app</source>
         <translation>অ্যাপে ফিরুন</translation>
     </message>
@@ -16588,18 +16587,18 @@ Signing out and signing in again is the only fix.</source>
         <translation>← ফিরুন</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+19"/>
         <source>Already on this device</source>
         <translation>ইতিমধ্যেই এই ডিভাইসে</translation>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+1243"/>
+        <location line="+1239"/>
         <source>Open %1</source>
         <translation>%1 খুলুন</translation>
     </message>
     <message>
-        <location line="-1128"/>
+        <location line="-1125"/>
         <source>Fix this account</source>
         <translation>এই অ্যাকাউন্ট ঠিক করুন</translation>
     </message>
@@ -16610,12 +16609,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+447"/>
+        <location line="+449"/>
         <source>Sign in</source>
         <translation>সাইন ইন</translation>
     </message>
     <message>
-        <location line="-435"/>
+        <location line="-437"/>
         <source>Mock backend — any credentials work</source>
         <translation>মক ব্যাকএন্ড — যেকোনো শংসাপত্র চলবে</translation>
     </message>
@@ -16626,7 +16625,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+345"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Password</source>
         <translation>পাসওয়ার্ড</translation>
     </message>
@@ -16641,7 +16640,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>পাসওয়ার্ড দেখান</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+60"/>
         <source>Connecting…</source>
         <translation>সংযোগ করা হচ্ছে…</translation>
     </message>
@@ -16664,7 +16663,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+207"/>
+        <location line="+205"/>
         <source>Waiting for your browser…</source>
         <translation>আপনার ব্রাউজারের অপেক্ষায়…</translation>
     </message>
@@ -16692,14 +16691,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>আপনার ব্রাউজারে খোলা পৃষ্ঠায় সাইন-ইন শেষ করুন, তারপর Lightning-এ ফিরুন।</translation>
     </message>
     <message>
-        <location line="-207"/>
-        <location line="+229"/>
-        <location line="+539"/>
+        <location line="-205"/>
+        <location line="+227"/>
+        <location line="+545"/>
         <source>Cancel</source>
         <translation>বাতিল</translation>
     </message>
     <message>
-        <location line="-537"/>
+        <location line="-543"/>
         <source>Cancel browser sign-in</source>
         <translation>ব্রাউজার সাইন-ইন বাতিল করুন</translation>
     </message>
@@ -16710,7 +16709,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="-486"/>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Server</source>
         <extracomment>Label above the field for the Matrix server the account is on, e.g. matrix.org.</extracomment>
         <translation>সার্ভার</translation>
@@ -16732,7 +16731,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>এই সার্ভারের সংযোগ এনক্রিপ্টেড নয় (http)।</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Change</source>
         <translation>বদলান</translation>
     </message>
@@ -16773,22 +16772,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>আপনার অ্যাকাউন্ট যেখানে আছে, যেমন matrix.org</translation>
     </message>
     <message>
-        <location line="-270"/>
-        <location line="+291"/>
-        <location line="+848"/>
+        <location line="-269"/>
+        <location line="+290"/>
+        <location line="+845"/>
         <location line="+9"/>
         <source>Try again</source>
         <translation>আবার চেষ্টা করুন</translation>
     </message>
     <message>
-        <location line="-808"/>
-        <location line="+303"/>
+        <location line="-806"/>
+        <location line="+304"/>
         <source>Opens %1&apos;s sign-in page in your browser.</source>
         <translation>আপনার ব্রাউজারে %1-এর সাইন-ইন পেজ খোলে।</translation>
     </message>
     <message>
-        <location line="-273"/>
-        <location line="+15"/>
+        <location line="-274"/>
+        <location line="+16"/>
         <source>Username</source>
         <translation>ব্যবহারকারীর নাম</translation>
     </message>
@@ -16799,19 +16798,19 @@ Signing out and signing in again is the only fix.</source>
         <translation>ব্যবহারকারীর নাম</translation>
     </message>
     <message>
-        <location line="-55"/>
-        <location line="+274"/>
+        <location line="-56"/>
+        <location line="+275"/>
         <location line="+8"/>
         <source>Continue with %1</source>
         <translation>%1 দিয়ে চালিয়ে যান</translation>
     </message>
     <message>
-        <location line="-281"/>
+        <location line="-282"/>
         <source>Continue</source>
         <translation>চালিয়ে যান</translation>
     </message>
     <message>
-        <location line="+461"/>
+        <location line="+459"/>
         <location line="+2"/>
         <location line="+2"/>
         <source>This local session doesn&apos;t match this account</source>
@@ -16869,12 +16868,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>এই সেশনটি দূর থেকে সাইন আউট করা হয়েছে</translation>
     </message>
     <message>
-        <location line="-107"/>
+        <location line="-106"/>
         <source>Create account</source>
         <translation>অ্যাকাউন্ট তৈরি করুন</translation>
     </message>
     <message>
-        <location line="-874"/>
+        <location line="+472"/>
         <source>Open offline archive…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16884,7 +16883,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="-1278"/>
         <source>Lightning found data on this computer for an account it doesn&apos;t list, for example from a sign-in that didn&apos;t finish. Sign in to that account to use it again. Nothing has been deleted.</source>
         <translation>Lightning এই কম্পিউটারে এমন একটি অ্যাকাউন্টের ডেটা পেয়েছে যা তালিকায় নেই, যেমন অসম্পূর্ণ সাইন ইন থেকে। আবার ব্যবহার করতে ওই অ্যাকাউন্টে সাইন ইন করুন। কিছুই মোছা হয়নি।</translation>
     </message>
@@ -16894,13 +16893,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning তার সংরক্ষিত সেটিংস পড়তে পারেনি, তাই এই কম্পিউটারের অ্যাকাউন্টগুলো তালিকায় নাও থাকতে পারে। সেগুলোর ডেটা মুছে ফেলা হয়নি।</translation>
     </message>
     <message>
-        <location line="+292"/>
-        <location line="+241"/>
+        <location line="+291"/>
+        <location line="+243"/>
         <source>Too many attempts. Retrying…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-229"/>
+        <location line="-231"/>
         <source>Can&apos;t reach the proxy. Check that the proxy is running and its address and port are right.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16920,7 +16919,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+37"/>
         <source>Network / proxy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16930,24 +16929,24 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>Sign in with password</source>
         <translation>পাসওয়ার্ড দিয়ে সাইন ইন করুন</translation>
     </message>
     <message>
-        <location line="+111"/>
-        <location line="+254"/>
+        <location line="+113"/>
+        <location line="+253"/>
         <source>The server is limiting sign-ins; retrying in %1 s</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-213"/>
         <source>Cancel sign-in</source>
         <translation>সাইন-ইন বাতিল করুন</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+165"/>
+        <location line="+163"/>
         <source>Retry browser sign-in</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16957,12 +16956,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>এর বদলে ব্রাউজার দিয়ে সাইন ইন করুন</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+227"/>
         <source>Opens %1&apos;s sign-up page in your browser.</source>
         <translation>আপনার ব্রাউজারে %1-এর সাইন-আপ পেজ খোলে।</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <source>Forgot password?</source>
         <translation>পাসওয়ার্ড ভুলে গেছেন?</translation>
     </message>
@@ -17062,9 +17061,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning এই অ্যাকাউন্টের স্থানীয় ফাইলগুলি পুরোপুরি পরিষ্কার করতে পারেনি। Lightning-এর ডেটা ফোল্ডার বদলানোর অনুমতি আছে কি না দেখে আবার চেষ্টা করুন।</translation>
     </message>
     <message>
-        <location line="-511"/>
-        <location line="+165"/>
-        <location line="+351"/>
+        <location line="-506"/>
+        <location line="+163"/>
+        <location line="+348"/>
         <source>Retry</source>
         <translation>আবার চেষ্টা করুন</translation>
     </message>
@@ -17104,7 +17103,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>পরিশোধিত ডায়াগনস্টিক অনুলিপি করুন</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+36"/>
         <source>Remove account?</source>
         <translation>অ্যাকাউন্ট সরাবেন?</translation>
     </message>
@@ -17220,12 +17219,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning আপনার গ্রাফিক্স কার্ডের বদলে CPU দিয়ে আঁকছে, তাই স্ক্রল ধীর হতে পারে। এর মানে সাধারণত এর জন্য কোনো গ্রাফিক্স ড্রাইভার নেই, যেমন ভার্চুয়াল মেশিন বা রিমোট ডেস্কটপ সেশনে।</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>How to fix</source>
         <translation>কীভাবে ঠিক করবেন</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
@@ -28866,7 +28865,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>অ্যাকাউন্টের ডিফল্ট অনুসরণ করুন</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+51"/>
         <source>Couldn&apos;t save to the server — kept on this device. Retried when you reconnect.</source>
         <translation>সার্ভারে সংরক্ষণ করা যায়নি — এই ডিভাইসে রাখা হয়েছে। আবার সংযুক্ত হলে চেষ্টা করা হবে।</translation>
     </message>
@@ -28881,7 +28880,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>স্থানীয় সেটিং: এটি এই রুমের সার্ভার পুশ নিয়ম বদলায় না।</translation>
     </message>
     <message>
-        <location line="-281"/>
+        <location line="-275"/>
         <source>(unnamed room)</source>
         <translation>(নামহীন রুম)</translation>
     </message>
@@ -28901,12 +28900,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>উইজেট</translation>
     </message>
     <message>
-        <location line="+2411"/>
+        <location line="+2373"/>
         <source>Open</source>
         <translation>খুলুন</translation>
     </message>
     <message>
-        <location line="-1798"/>
+        <location line="-1760"/>
         <source>Export room…</source>
         <translation>রুম এক্সপোর্ট করুন…</translation>
     </message>
@@ -28987,12 +28986,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>রুমের অনুমতি</translation>
     </message>
     <message>
-        <location line="+395"/>
+        <location line="+389"/>
         <source>This room has no override — your account&apos;s notification settings apply.</source>
         <translation>এই রুমের কোনো আলাদা সেটিং নেই — আপনার অ্যাকাউন্টের বিজ্ঞপ্তি সেটিং প্রযোজ্য।</translation>
     </message>
     <message>
-        <location line="-241"/>
+        <location line="-235"/>
         <source>Copy room address</source>
         <translation>রুমের ঠিকানা কপি করুন</translation>
     </message>
@@ -29068,7 +29067,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>রুম আইডি অনুলিপি করুন</translation>
     </message>
     <message>
-        <location line="+133"/>
+        <location line="+127"/>
         <source>Chat background</source>
         <translation>চ্যাট ব্যাকগ্রাউন্ড</translation>
     </message>
@@ -29111,12 +29110,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+7"/>
         <location line="+23"/>
         <location line="+57"/>
-        <location line="+371"/>
+        <location line="+364"/>
         <source>Save</source>
         <translation>সংরক্ষণ করুন</translation>
     </message>
     <message>
-        <location line="-435"/>
+        <location line="-428"/>
         <source>Topic</source>
         <translation>বিষয়</translation>
     </message>
@@ -29171,7 +29170,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>যোগ দেওয়ার অনুরোধ (নক)</translation>
     </message>
     <message>
-        <location line="+241"/>
+        <location line="+234"/>
         <source>Published address</source>
         <translation>প্রকাশিত ঠিকানা</translation>
     </message>
@@ -29187,13 +29186,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1065"/>
+        <location line="+1040"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>সরান</translation>
     </message>
     <message>
-        <location line="-1106"/>
+        <location line="-1081"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29203,7 +29202,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>যোগ করুন</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+25"/>
         <source>Publishing an address lets people find and join this room by name. Leave it empty to remove it.</source>
         <translation>ঠিকানা প্রকাশ করলে লোকে নাম দিয়ে এই রুম খুঁজে পেয়ে যোগ দিতে পারে। সরাতে ফাঁকা রাখুন।</translation>
     </message>
@@ -29241,7 +29240,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+14"/>
         <source>Showing the most recent pins. This room pins more than Lightning loads at once.</source>
         <translation>সাম্প্রতিকতম পিনগুলি দেখানো হচ্ছে। এই রুমে Lightning একবারে যত লোড করে তার চেয়ে বেশি পিন করা আছে।</translation>
     </message>
@@ -29397,12 +29396,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+532"/>
+        <location line="+519"/>
         <source>End poll</source>
         <translation type="unfinished">জরিপ শেষ করুন</translation>
     </message>
     <message>
-        <location line="-518"/>
+        <location line="-505"/>
         <source>Look further back</source>
         <translation type="unfinished">আরও পেছনে দেখুন</translation>
     </message>
@@ -29452,7 +29451,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>ভূমিকা অনুসারে সাজানো — A থেকে Z-এর জন্য ক্লিক করুন</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+51"/>
         <source>No members match this name.</source>
         <translation>এই নামে কোনো সদস্য মেলেনি।</translation>
     </message>
@@ -29482,7 +29481,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1(%2), %3</translation>
     </message>
     <message>
-        <location line="+319"/>
+        <location line="+311"/>
         <source>End poll?</source>
         <translation type="unfinished">ভোট শেষ করবেন?</translation>
     </message>
@@ -29492,12 +29491,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">এতে ভোট বন্ধ হয় এবং ফলাফল প্রকাশিত হয়। ভোট আবার খোলা যায় না।</translation>
     </message>
     <message>
-        <location line="-436"/>
+        <location line="-423"/>
         <source>Invite people to this room</source>
         <translation>এই রুমে লোক আমন্ত্রণ করুন</translation>
     </message>
     <message>
-        <location line="-1018"/>
+        <location line="-999"/>
         <source>Members of selected spaces can join</source>
         <translation>নির্বাচিত স্পেসের সদস্যরা যোগ দিতে পারে</translation>
     </message>
@@ -29567,7 +29566,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>রুম ডিরেক্টরিতে তালিকাভুক্ত</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+34"/>
         <source>Room version %1</source>
         <translation>রুমের সংস্করণ %1</translation>
     </message>
@@ -29577,7 +29576,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>রুম আপগ্রেড করুন…</translation>
     </message>
     <message>
-        <location line="+816"/>
+        <location line="+804"/>
         <source>Invite people</source>
         <translation>লোক আমন্ত্রণ করুন</translation>
     </message>
@@ -29592,7 +29591,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%2 জনের মধ্যে প্রথম %1 জন দেখানো হচ্ছে।</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+166"/>
         <source>Invited</source>
         <translation>আমন্ত্রিত</translation>
     </message>
@@ -29612,17 +29611,17 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+45"/>
         <source>Widgets are not supported by this build.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+5"/>
         <source>No widgets in this room.</source>
         <translation>এই রুমে কোনো উইজেট নেই।</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+11"/>
         <source>You do not have permission to change widgets here.</source>
         <translation>এখানে উইজেট বদলানোর অনুমতি আপনার নেই।</translation>
     </message>
@@ -30804,7 +30803,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+4"/>
         <source>Every member of %1 can see and use this pack, and each change to it appears in the room&apos;s history. For a pack only you can use, add a sticker from the sticker picker instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32867,7 +32866,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+263"/>
+        <location line="+257"/>
         <source>Find in loaded messages</source>
         <translation>লোড হওয়া বার্তায় খুঁজুন</translation>
     </message>
@@ -32877,7 +32876,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>%1-এর বার্তা খুলুন</translation>
     </message>
     <message>
-        <location line="-307"/>
+        <location line="-301"/>
         <source>Search could not be completed.</source>
         <translation>অনুসন্ধান সম্পূর্ণ করা যায়নি।</translation>
     </message>
@@ -32937,7 +32936,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>আপনার হোমসার্ভারের সার্চ। এই ডিভাইস কখনও দেখেনি এমন ইতিহাসও ধরে, কিন্তু এনক্রিপ্টেড রুম পড়তে পারে না।</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+14"/>
         <source>Searching Lightning&apos;s own index. Works in encrypted rooms.</source>
         <translation>Lightning-এর নিজস্ব ইনডেক্সে খোঁজা হচ্ছে। এনক্রিপ্টেড রুমে কাজ করে।</translation>
     </message>
@@ -32947,7 +32946,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>আপনার হোমসার্ভারে খোঁজা হচ্ছে। এটি এনক্রিপ্টেড রুম পড়তে পারে না এবং খুব প্রচলিত শব্দ উপেক্ষা করে। অতিরিক্ত ফিল্টার সীমিত ফলাফলের জানালায় প্রযোজ্য।</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+11"/>
         <source>The Sticker and mention filters are not applied to indexed search. Switch to Server to use them.</source>
         <translation>স্টিকার ও উল্লেখ ফিল্টার ইনডেক্স করা অনুসন্ধানে প্রযোজ্য নয়। এগুলো ব্যবহার করতে সার্ভারে যান।</translation>
     </message>
@@ -33053,8 +33052,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>ফিল্টার মুছুন</translation>
     </message>
     <message>
-        <location line="-491"/>
-        <location line="+500"/>
+        <location line="-485"/>
+        <location line="+494"/>
         <source>Cancel</source>
         <translation>বাতিল</translation>
     </message>
@@ -47810,43 +47809,43 @@ Proposed audience
     <message>
         <location filename="../qml/ThemePreviewDemo.qml" line="+287"/>
         <location line="+12"/>
-        <location line="+755"/>
+        <location line="+758"/>
         <source>Design</source>
         <translation>ডিজাইন</translation>
     </message>
     <message>
-        <location line="-767"/>
+        <location line="-770"/>
         <source>Shipped the new palette</source>
         <translation>নতুন প্যালেট প্রকাশিত হয়েছে</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+12"/>
-        <location line="+466"/>
+        <location line="+469"/>
         <location line="+287"/>
         <location line="+71"/>
-        <location line="+871"/>
+        <location line="+875"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-1707"/>
+        <location line="-1714"/>
         <source>Storm looks good now</source>
         <translation>Storm এখন ভালোই লাগছে</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+16"/>
-        <location line="+750"/>
-        <location line="+445"/>
+        <location line="+753"/>
+        <location line="+449"/>
         <location line="+371"/>
-        <location line="+193"/>
+        <location line="+195"/>
         <location line="+28"/>
         <source>Alex</source>
         <translation>Alex</translation>
     </message>
     <message>
-        <location line="-1803"/>
+        <location line="-1812"/>
         <source>See you at six</source>
         <translation>ছয়টায় দেখা হবে</translation>
     </message>
@@ -47858,35 +47857,35 @@ Proposed audience
     </message>
     <message>
         <location line="+4"/>
-        <location line="+891"/>
-        <location line="+448"/>
+        <location line="+894"/>
+        <location line="+452"/>
         <location line="+227"/>
-        <location line="+192"/>
+        <location line="+194"/>
         <location line="+76"/>
         <source>Sam</source>
         <translation>Sam</translation>
     </message>
     <message>
-        <location line="-1834"/>
-        <location line="+1566"/>
-        <location line="+194"/>
+        <location line="-1843"/>
+        <location line="+1573"/>
+        <location line="+196"/>
         <source>Robin</source>
         <translation>Robin</translation>
     </message>
     <message>
-        <location line="-1760"/>
-        <location line="+1547"/>
-        <location line="+214"/>
+        <location line="-1769"/>
+        <location line="+1554"/>
+        <location line="+216"/>
         <source>Kim</source>
         <translation>Kim</translation>
     </message>
     <message>
-        <location line="-1259"/>
+        <location line="-1265"/>
         <source>Search</source>
         <translation>খুঁজুন</translation>
     </message>
     <message>
-        <location line="-510"/>
+        <location line="-513"/>
         <source>Rooms</source>
         <translation>রুম</translation>
     </message>
@@ -47922,12 +47921,12 @@ Proposed audience
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1507"/>
+        <location line="+1514"/>
         <source>Creative Studio</source>
         <translation>ক্রিয়েটিভ স্টুডিও</translation>
     </message>
     <message>
-        <location line="-1016"/>
+        <location line="-1020"/>
         <source>Ctrl+K</source>
         <translation type="unfinished"></translation>
     </message>
@@ -47982,8 +47981,8 @@ Proposed audience
         <translation>রিলিজ নোট</translation>
     </message>
     <message>
-        <location line="+27"/>
-        <location line="+537"/>
+        <location line="+29"/>
+        <location line="+539"/>
         <source>+2</source>
         <translation>+2</translation>
     </message>
@@ -48078,7 +48077,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>This call is also open on another device.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48214,7 +48213,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-677"/>
+        <location line="-679"/>
         <source>Verified</source>
         <translation>যাচাইকৃত</translation>
     </message>
@@ -48560,13 +48559,13 @@ Proposed audience
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+735"/>
-        <location line="+52"/>
+        <location filename="../qml/ThreadPanel.qml" line="+760"/>
+        <location line="+60"/>
         <source>Mark this thread read</source>
         <translation>এই থ্রেড পড়া হয়েছে চিহ্নিত করুন</translation>
     </message>
     <message>
-        <location line="+1822"/>
+        <location line="+1825"/>
         <source>Jump to the newest reply</source>
         <translation>সবচেয়ে নতুন উত্তরে যান</translation>
     </message>
@@ -48579,7 +48578,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2507"/>
+        <location line="-2533"/>
         <source>This room has been replaced.</source>
         <translation>এই রুমটি প্রতিস্থাপন করা হয়েছে।</translation>
     </message>
@@ -48594,7 +48593,7 @@ Proposed audience
         <translation>গতকাল</translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+217"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>রুমে ফিরে যান</translation>
@@ -48635,7 +48634,7 @@ Proposed audience
         <translation>এই থ্রেড অনুসরণ করুন</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+38"/>
         <source>Show the thread in the side panel</source>
         <translation>থ্রেডটি পাশের প্যানেলে দেখান</translation>
     </message>
@@ -48645,12 +48644,12 @@ Proposed audience
         <translation>থ্রেডটি মূল ভিউতে দেখান</translation>
     </message>
     <message>
-        <location line="-101"/>
+        <location line="-115"/>
         <source>Close thread</source>
         <translation>থ্রেড বন্ধ করুন</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+234"/>
         <source>Loading threads…</source>
         <translation>থ্রেড লোড হচ্ছে…</translation>
     </message>
@@ -48710,7 +48709,7 @@ Proposed audience
         <translation>রুমে খুলুন</translation>
     </message>
     <message>
-        <location line="-952"/>
+        <location line="-975"/>
         <source>Message deleted</source>
         <translation>বার্তা মুছে ফেলা হয়েছে</translation>
     </message>
@@ -48725,18 +48724,18 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+299"/>
-        <location line="+107"/>
+        <location line="+300"/>
+        <location line="+129"/>
         <source>Open in new pane</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-49"/>
+        <location line="-57"/>
         <source>More actions</source>
         <translation>আরও কাজ</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+36"/>
         <source>Summarize thread… (experimental)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48858,22 +48857,23 @@ Proposed audience
         <translation>আবার চেষ্টা করুন</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Search replies</source>
         <translation>উত্তর অনুসন্ধান করুন</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-1013"/>
+        <location line="+1014"/>
         <source>Search replies in this thread</source>
         <translation>এই থ্রেডে উত্তর খুঁজুন</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+10"/>
         <source>Clear thread search</source>
         <translation>থ্রেড অনুসন্ধান পরিষ্কার করুন</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+9"/>
         <source>No replies yet. Start the conversation below.</source>
         <translation>এখনও কোনো উত্তর নেই। নিচে আলাপ শুরু করুন।</translation>
     </message>
@@ -49491,12 +49491,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6536"/>
+        <location line="+6541"/>
         <source>Space</source>
         <translation>স্পেস</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7540"/>
+        <location filename="../qml/TimelinePane.qml" line="-7545"/>
         <location line="+1005"/>
         <source>Home</source>
         <translation>হোম</translation>
@@ -49609,12 +49609,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4739"/>
+        <location line="+4744"/>
         <source>Room information</source>
         <translation>রুমের তথ্য</translation>
     </message>
     <message>
-        <location line="-4728"/>
+        <location line="-4733"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>রুমের আরও কাজ</translation>
@@ -49716,7 +49716,7 @@ Proposed audience
         <translation type="unfinished">পর্যালোচনা করুন</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Review identity warnings</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49736,7 +49736,7 @@ Proposed audience
         <translation>নতুন রুমে চালিয়ে যান</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Continue in the new room</source>
         <translation>নতুন রুমে চালিয়ে যান</translation>
     </message>
@@ -49756,7 +49756,7 @@ Proposed audience
         <translation>আগের রুম</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Open the previous room</source>
         <translation>আগের রুম খুলুন</translation>
     </message>
@@ -49786,7 +49786,7 @@ Proposed audience
         <translation>যোগ দেওয়া হচ্ছে…</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>Dismiss this notice for this Space</source>
         <translation>এই স্পেসের জন্য এই নোটিশটি বন্ধ করুন</translation>
     </message>
@@ -50101,7 +50101,7 @@ Proposed audience
         <translation>ব্যানারটি সংরক্ষণ করা যায়নি (%1)।</translation>
     </message>
     <message numerus="yes">
-        <location line="+487"/>
+        <location line="+478"/>
         <source>Remove %n room(s) from %1?</source>
         <translation>
             <numerusform>%1 থেকে %nটি রুম সরাবেন?</numerusform>
@@ -50123,7 +50123,7 @@ Proposed audience
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/TimelinePane.qml" line="-467"/>
+        <location filename="../qml/TimelinePane.qml" line="-458"/>
         <source>%n joined room(s)</source>
         <comment>joined rooms inside a Space</comment>
         <translation>
@@ -50177,22 +50177,22 @@ Proposed audience
         <translation>ব্যানার দেখান</translation>
     </message>
     <message>
-        <location line="+295"/>
+        <location line="+294"/>
         <source>People in this Space</source>
         <translation>এই স্পেসের লোক</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+2"/>
         <source>Members of the Space itself. Its rooms each have their own members.</source>
         <translation>স্পেসেরই সদস্য। এর প্রতিটি রুমের নিজস্ব সদস্য আছে।</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+27"/>
         <source>Showing the first 60 of %1.</source>
         <translation>%1 জনের মধ্যে প্রথম ৬০ জন দেখানো হচ্ছে।</translation>
     </message>
     <message>
-        <location line="-304"/>
+        <location line="-295"/>
         <source>Choose Space avatar</source>
         <translation>স্পেসের অবতার বেছে নিন</translation>
     </message>
@@ -50253,17 +50253,17 @@ Proposed audience
     </message>
     <message>
         <location line="+27"/>
-        <location line="+249"/>
+        <location line="+240"/>
         <source>Leave Space</source>
         <translation>স্পেস ছাড়ুন</translation>
     </message>
     <message>
-        <location line="-243"/>
+        <location line="-234"/>
         <source>Leaving does not remove the rooms inside it.</source>
         <translation>ছাড়লে এর ভেতরের রুমগুলি সরে যায় না।</translation>
     </message>
     <message>
-        <location filename="../qml/SpaceLobby.qml" line="-306"/>
+        <location filename="../qml/SpaceLobby.qml" line="-307"/>
         <source>ROOMS AND SPACES</source>
         <translation>রুম ও স্পেস</translation>
     </message>
@@ -50277,19 +50277,19 @@ Proposed audience
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+184"/>
+        <location filename="../qml/TimelinePane.qml" line="+175"/>
         <source>Remove</source>
         <translation>সরান</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+641"/>
+        <location line="+642"/>
         <source>Mark as not suggested</source>
         <translation>প্রস্তাবিত নয় হিসেবে চিহ্নিত করুন</translation>
     </message>
     <message>
-        <location line="-640"/>
-        <location line="+641"/>
+        <location line="-641"/>
+        <location line="+642"/>
         <source>Mark as suggested</source>
         <translation>প্রস্তাবিত হিসেবে চিহ্নিত করুন</translation>
     </message>
@@ -50321,9 +50321,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-8000"/>
+        <location filename="../qml/TimelinePane.qml" line="-7996"/>
         <location line="+5"/>
-        <location line="+8138"/>
+        <location line="+8134"/>
         <source>Room</source>
         <translation>রুম</translation>
     </message>
@@ -50382,19 +50382,19 @@ Proposed audience
         <translation>রুমগুলি থেকেই যায় এবং আপনি সেগুলিতেই থাকেন — কেবল এই স্পেসের তালিকা থেকে সরে যায়।</translation>
     </message>
     <message>
-        <location line="-1625"/>
-        <location line="+1681"/>
+        <location line="-1616"/>
+        <location line="+1672"/>
         <source>Cancel</source>
         <translation>বাতিল</translation>
     </message>
     <message>
-        <location line="-7081"/>
+        <location line="-7077"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>প্রোফাইল দেখুন</translation>
     </message>
     <message>
-        <location line="+6355"/>
+        <location line="+6360"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>ছবি (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50409,7 +50409,7 @@ Proposed audience
         <translation>শুধু স্পেস অ্যাডমিনরা এটি বদলাতে পারেন।</translation>
     </message>
     <message>
-        <location line="+299"/>
+        <location line="+290"/>
         <source>Leave %1?</source>
         <translation>%1 ছাড়বেন?</translation>
     </message>
@@ -50471,13 +50471,13 @@ Proposed audience
         <translation>সংযুক্ত করতে ফাইল ছেড়ে দিন</translation>
     </message>
     <message>
-        <location line="-6215"/>
+        <location line="-6208"/>
         <source>Join space</source>
         <translation>স্পেসে যোগ দিন</translation>
     </message>
     <message>
-        <location line="-286"/>
-        <location line="+301"/>
+        <location line="-289"/>
+        <location line="+305"/>
         <source>Dismiss</source>
         <translation>বাতিল করুন</translation>
     </message>
@@ -50840,22 +50840,22 @@ Proposed audience
 <context>
     <name>UpdateAvailablePrompt</name>
     <message>
-        <location filename="../qml/UpdateAvailablePrompt.qml" line="+64"/>
+        <location filename="../qml/UpdateAvailablePrompt.qml" line="+29"/>
         <source>Lightning %1 is available</source>
         <translation>Lightning %1 পাওয়া যাচ্ছে</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+1"/>
         <source>You have %1.</source>
         <translation>আপনার আছে %1।</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+9"/>
         <source>Not now</source>
         <translation>এখন নয়</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Update</source>
         <translation>হালনাগাদ করুন</translation>
     </message>
@@ -51432,17 +51432,17 @@ Proposed audience
 <context>
     <name>VerifySessionPrompt</name>
     <message>
-        <location filename="../qml/VerifySessionPrompt.qml" line="+50"/>
+        <location filename="../qml/VerifySessionPrompt.qml" line="+44"/>
         <source>This session is not verified</source>
         <translation>এই সেশনটি যাচাই করা নেই</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="-4"/>
         <source>Verify this session</source>
         <translation>এই সেশন যাচাই করুন</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+1"/>
         <source>Until you do, your other sessions won&apos;t share encryption keys with this one, so some encrypted messages may stay unreadable here.</source>
         <translation>যতক্ষণ না করছেন, আপনার অন্য সেশনগুলি এটির সঙ্গে এনক্রিপশন কী ভাগ করবে না, তাই কিছু এনক্রিপ্টেড বার্তা এখানে অপঠনীয় থাকতে পারে।</translation>
     </message>
@@ -51457,7 +51457,7 @@ Proposed audience
         <translation>এখন নয়</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+11"/>
         <source>Hide recovery key</source>
         <translation>পুনরুদ্ধার কী লুকান</translation>
     </message>

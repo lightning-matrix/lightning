@@ -81,6 +81,16 @@ Rectangle {
     }
     readonly property bool forumNarrowed: forumFilter !== "all" || forumTag !== ""
     property string threadSearchQuery: ""
+    property bool threadSearchOpen: false
+    function toggleThreadSearch() {
+        threadSearchOpen = !threadSearchOpen
+        if (threadSearchOpen)
+            threadSearchField.forceActiveFocus(Qt.ShortcutFocusReason)
+        else {
+            threadSearchField.text = ""
+            panel.focusComposer()
+        }
+    }
     readonly property bool openPostFactsAreOurs:
         !!pane.openRoomPermissions
         && pane.openRoomPermissions.roomId === panel.panelRoomId
@@ -506,6 +516,7 @@ Rectangle {
     Connections {
         target: pane.thread
         function onStateChanged() {
+            panel.threadSearchOpen = false
             panel.threadSearchQuery = ""
             threadSearchField.text = ""
             panel.traceLayout()
@@ -661,7 +672,7 @@ Rectangle {
                 + 3 * AppTheme.headerActionSpacing
                 + (canOpenInNewPane ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (pane.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
-                + 2 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
+                + 3 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
                 + (app.summaries && app.summaries.available
                    ? AppTheme.headerActionSize + AppTheme.headerActionSpacing : 0)
             readonly property bool foldActions: pane.thread.active
@@ -728,6 +739,20 @@ Rectangle {
                 onClicked: pane.thread.setFollowed(!pane.thread.followed)
             }
             IconButton {
+                id: threadSearchButton
+                objectName: "threadSearchButton"
+                visible: pane.thread.active && !threadHeader.foldActions
+                enabled: pane.thread.state === ThreadController.Ready
+                iconName: "search"
+                iconSize: 18
+                active: panel.threadSearchOpen
+                Accessible.name: qsTr("Search replies in this thread")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                onClicked: panel.toggleThreadSearch()
+            }
+            IconButton {
                 objectName: "threadMarkReadButton"
                 visible: pane.thread.active && !threadHeader.foldActions
                 iconName: "done_all"
@@ -779,6 +804,14 @@ Rectangle {
                         enabled: !pane.thread.followBusy
                         text: followButton.text
                         onTriggered: pane.thread.setFollowed(!pane.thread.followed)
+                    }
+                    AppMenuItem {
+                        objectName: "threadSearchButtonItem"
+                        visible: threadHeader.foldActions
+                        enabled: threadSearchButton.enabled
+                        iconName: "search"
+                        text: threadSearchButton.Accessible.name
+                        onTriggered: panel.toggleThreadSearch()
                     }
                     AppMenuItem {
                         objectName: "threadMarkReadButtonItem"
@@ -1716,10 +1749,12 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.leftMargin: AppTheme.spacing12
                 anchors.rightMargin: AppTheme.spacing12
-                visible: pane.thread.state === ThreadController.Ready
+                visible: panel.threadSearchOpen
+                         && pane.thread.state === ThreadController.Ready
+                height: visible ? implicitHeight : 0
                 AppTextField {
-                    storm: true
                     id: threadSearchField
+                    storm: true
                     objectName: "threadReplySearchField"
                     Layout.fillWidth: true
                     searchIcon: true
@@ -1727,15 +1762,16 @@ Rectangle {
                     placeholderText: qsTr("Search replies")
                     Accessible.name: qsTr("Search replies in this thread")
                     onTextChanged: panel.threadSearchQuery = text
+                    // The window's Escape would close the whole thread.
+                    Keys.onShortcutOverride: (event) => {
+                        event.accepted = event.key === Qt.Key_Escape
+                    }
+                    Keys.onEscapePressed: panel.toggleThreadSearch()
                 }
                 IconButton {
                     iconName: "close"
                     Accessible.name: qsTr("Clear thread search")
-                    enabled: panel.threadSearchQuery.length > 0
-                    onClicked: {
-                        panel.threadSearchQuery = ""
-                        threadSearchField.text = ""
-                    }
+                    onClicked: panel.toggleThreadSearch()
                 }
             }
 

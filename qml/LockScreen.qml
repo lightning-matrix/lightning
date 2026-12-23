@@ -105,75 +105,77 @@ Item {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(440, parent.width - AppTheme.spacing16 * 2)
-        spacing: AppTheme.spacing12
-
-        Rectangle {
-            Layout.alignment: Qt.AlignHCenter
-            width: 56
-            height: 56
-            radius: AppTheme.radiusLg
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            Icon {
-                anchors.centerIn: parent
-                name: root.forgotMode ? "lock_open" : "lock"
-                size: 28
-                color: AppTheme.bolt
-            }
-        }
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: qsTr("Lightning")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.scaled(24)
-            font.weight: Font.ExtraBold
+    Flickable {
+        id: lockFlick
+        objectName: "lockFlick"
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: lockColumn.y + lockColumn.implicitHeight + AppTheme.spacing16
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: AppScrollBar {
+            policy: lockFlick.contentHeight > lockFlick.height
+                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
 
         ColumnLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            visible: !root.forgotMode
+            id: lockColumn
+            x: Math.round((lockFlick.width - width) / 2)
+            y: Math.max(AppTheme.spacing16,
+                        Math.round((lockFlick.height - implicitHeight) / 2))
+            width: Math.min(440, lockFlick.width - AppTheme.spacing16 * 2)
+            spacing: AppTheme.spacing12
 
-            Label {
-                objectName: "lockTitle"
+            Rectangle {
                 Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Lightning is locked")
+                width: 56
+                height: 56
+                radius: AppTheme.radiusLg
+                color: AppTheme.stormPanel
+                border.color: AppTheme.stormBorder
+                Icon {
+                    anchors.centerIn: parent
+                    name: root.forgotMode ? "lock_open" : "lock"
+                    size: 28
+                    color: AppTheme.bolt
+                }
+            }
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Lightning")
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textTitle
+                font.pixelSize: AppTheme.settingsTitleSize
                 font.weight: AppTheme.weightStrong
             }
-            Label {
+
+            ColumnLayout {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Enter your passcode to view your chats.")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.topMargin: AppTheme.spacing4
-                implicitHeight: AppTheme.buttonHeight + AppTheme.spacing8
-                radius: AppTheme.radiusMd
-                color: AppTheme.stormInset
-                border.color: passcodeField.activeFocus ? AppTheme.bolt
-                                                        : AppTheme.stormFieldBorder
-                border.width: passcodeField.activeFocus ? 2 : 1
-                TextInput {
+                spacing: AppTheme.spacing8
+                visible: !root.forgotMode
+
+                Label {
+                    objectName: "lockTitle"
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Lightning is locked")
+                    color: AppTheme.stormText
+                    font.pixelSize: AppTheme.settingsHeadingSize
+                    font.weight: AppTheme.weightStrong
+                }
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Enter your passcode to view your chats.")
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textBody
+                }
+                AppTextField {
                     id: passcodeField
                     objectName: "lockPasscodeField"
-                    anchors.fill: parent
-                    anchors.leftMargin: AppTheme.spacing12
-                    anchors.rightMargin: AppTheme.spacing12
-                    verticalAlignment: TextInput.AlignVCenter
+                    Layout.fillWidth: true
+                    Layout.topMargin: AppTheme.spacing4
+                    storm: true
                     horizontalAlignment: TextInput.AlignHCenter
-                    color: AppTheme.stormFieldText
-                    selectionColor: AppTheme.stormSelection
-                    selectedTextColor: AppTheme.stormText
-                    font.pixelSize: AppTheme.textTitle
                     echoMode: TextInput.Password
                     passwordCharacter: "●"
                     inputMethodHints: Qt.ImhSensitiveData
@@ -185,196 +187,195 @@ Item {
                         text = ""
                         event.accepted = true
                     }
-                    Accessible.role: Accessible.EditableText
                     Accessible.name: qsTr("Passcode")
                 }
-            }
-            Label {
-                objectName: "lockError"
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                visible: root.errorMessage().length > 0
-                text: root.errorMessage()
-                color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
-                wrapMode: Text.WordWrap
-            }
-            AppButton {
-                objectName: "lockUnlockButton"
-                Layout.fillWidth: true
-                storm: true
-                kind: "primary"
-                iconName: "lock_open"
-                text: qsTr("Unlock")
-                busy: app.appLock.verifying
-                enabled: passcodeField.text.length > 0 && !app.appLock.verifying
-                onClicked: root.tryUnlock()
-            }
-            AppButton {
-                objectName: "lockForgotButton"
-                Layout.alignment: Qt.AlignHCenter
-                storm: true
-                kind: "ghost"
-                text: qsTr("Forgot passcode?")
-                onClicked: {
-                    root.errorText = ""
-                    root.forgotMode = true
+                Label {
+                    objectName: "lockError"
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    visible: root.errorMessage().length > 0
+                    text: root.errorMessage()
+                    color: AppTheme.stormDanger
+                    font.pixelSize: AppTheme.textMeta
+                    wrapMode: Text.WordWrap
+                }
+                AppButton {
+                    objectName: "lockUnlockButton"
+                    Layout.fillWidth: true
+                    storm: true
+                    kind: "primary"
+                    iconName: "lock_open"
+                    text: qsTr("Unlock")
+                    busy: app.appLock.verifying
+                    enabled: passcodeField.text.length > 0 && !app.appLock.verifying
+                    onClicked: root.tryUnlock()
+                }
+                AppButton {
+                    objectName: "lockForgotButton"
+                    Layout.alignment: Qt.AlignHCenter
+                    storm: true
+                    kind: "ghost"
+                    text: qsTr("Forgot passcode?")
+                    onClicked: {
+                        root.errorText = ""
+                        root.forgotMode = true
+                    }
                 }
             }
-        }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            visible: root.forgotMode
-
-            Label {
-                objectName: "lockForgotTitle"
-                Layout.fillWidth: true
-                text: qsTr("Forgot passcode?")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightStrong
-            }
-            Label {
-                objectName: "lockForgotWarning"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                text: qsTr("Lightning cannot recover a forgotten passcode. "
-                           + "This device has %1 accounts. Resetting signs "
-                           + "them out and removes their local message "
-                           + "history, encryption keys and saved sign-ins "
-                           + "from this device. Your accounts and Secure "
-                           + "Backup on the server are not deleted.")
-                    .arg(app.appLock.accountCount)
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                lineHeight: AppTheme.lineHeightCompact
-                lineHeightMode: Text.ProportionalHeight
-            }
-            AppTextField {
-                id: resetConfirmField
-                objectName: "lockResetConfirmField"
-                storm: true
-                Layout.fillWidth: true
-                placeholderText: qsTr("Type %1 to confirm").arg(root.confirmWord)
-                maximumLength: 32
-                onTextChanged: root.errorText = ""
-                Accessible.name: qsTr("Type the confirmation word")
-            }
-            Label {
-                objectName: "lockResetProgress"
-                Layout.fillWidth: true
-                visible: app.appLock.resetInProgress
-                text: qsTr("Signing out accounts…")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-            }
-            Label {
-                objectName: "lockResetError"
-                Layout.fillWidth: true
-                visible: app.appLock.resetError.length > 0
-                text: app.appLock.resetError
-                color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
-                wrapMode: Text.WordWrap
-            }
-            AppButton {
-                objectName: "lockResetButton"
-                Layout.fillWidth: true
-                storm: true
-                kind: "danger"
-                iconName: "logout"
-                text: qsTr("Reset Lightning")
-                enabled: resetConfirmField.text === root.confirmWord
-                         && !app.appLock.resetInProgress
-                onClicked: app.appLock.resetForForgottenPasscode(
-                               resetConfirmField.text)
-            }
-            AppButton {
-                objectName: "lockCancelForgotButton"
-                Layout.alignment: Qt.AlignHCenter
-                storm: true
-                kind: "ghost"
-                text: qsTr("Cancel")
-                enabled: !app.appLock.resetInProgress
-                onClicked: root.resetPage()
-            }
-        }
-
-        Rectangle {
-            objectName: "lockCallCard"
-            Layout.fillWidth: true
-            Layout.topMargin: AppTheme.spacing8
-            visible: root.callLive
-            implicitHeight: callColumn.implicitHeight + AppTheme.spacing12 * 2
-            radius: AppTheme.radiusMd
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
             ColumnLayout {
-                id: callColumn
-                anchors.fill: parent
-                anchors.margins: AppTheme.spacing12
+                Layout.fillWidth: true
                 spacing: AppTheme.spacing8
+                visible: root.forgotMode
+
                 Label {
+                    objectName: "lockForgotTitle"
                     Layout.fillWidth: true
-                    text: qsTr("Call in progress")
+                    text: qsTr("Forgot passcode?")
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textBody
+                    font.pixelSize: AppTheme.settingsHeadingSize
                     font.weight: AppTheme.weightStrong
                 }
                 Label {
+                    objectName: "lockForgotWarning"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: qsTr("Audio and video keep running while Lightning "
-                               + "is locked.")
+                    textFormat: Text.PlainText
+                    text: qsTr("Lightning cannot recover a forgotten passcode. "
+                               + "This device has %1 accounts. Resetting signs "
+                               + "them out and removes their local message "
+                               + "history, encryption keys and saved sign-ins "
+                               + "from this device. Your accounts and Secure "
+                               + "Backup on the server are not deleted.")
+                        .arg(app.appLock.accountCount)
                     color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.textBody
+                    lineHeight: AppTheme.lineHeightCompact
+                    lineHeightMode: Text.ProportionalHeight
                 }
-                RowLayout {
+                AppTextField {
+                    id: resetConfirmField
+                    objectName: "lockResetConfirmField"
+                    storm: true
                     Layout.fillWidth: true
+                    placeholderText: qsTr("Type %1 to confirm").arg(root.confirmWord)
+                    maximumLength: 32
+                    onTextChanged: root.errorText = ""
+                    Accessible.name: qsTr("Type the confirmation word")
+                }
+                Label {
+                    objectName: "lockResetProgress"
+                    Layout.fillWidth: true
+                    visible: app.appLock.resetInProgress
+                    text: qsTr("Signing out accounts…")
+                    color: AppTheme.stormText
+                    font.pixelSize: AppTheme.textBody
+                }
+                Label {
+                    objectName: "lockResetError"
+                    Layout.fillWidth: true
+                    visible: app.appLock.resetError.length > 0
+                    text: app.appLock.resetError
+                    color: AppTheme.stormDanger
+                    font.pixelSize: AppTheme.textMeta
+                    wrapMode: Text.WordWrap
+                }
+                AppButton {
+                    objectName: "lockResetButton"
+                    Layout.fillWidth: true
+                    storm: true
+                    kind: "danger"
+                    iconName: "logout"
+                    text: qsTr("Reset Lightning")
+                    enabled: resetConfirmField.text === root.confirmWord
+                             && !app.appLock.resetInProgress
+                    onClicked: app.appLock.resetForForgottenPasscode(
+                                   resetConfirmField.text)
+                }
+                AppButton {
+                    objectName: "lockCancelForgotButton"
+                    Layout.alignment: Qt.AlignHCenter
+                    storm: true
+                    kind: "ghost"
+                    text: qsTr("Cancel")
+                    enabled: !app.appLock.resetInProgress
+                    onClicked: root.resetPage()
+                }
+            }
+
+            Rectangle {
+                objectName: "lockCallCard"
+                Layout.fillWidth: true
+                Layout.topMargin: AppTheme.spacing8
+                visible: root.callLive
+                implicitHeight: callColumn.implicitHeight + AppTheme.spacing12 * 2
+                radius: AppTheme.radiusMd
+                color: AppTheme.stormPanel
+                border.color: AppTheme.stormBorder
+                ColumnLayout {
+                    id: callColumn
+                    anchors.fill: parent
+                    anchors.margins: AppTheme.spacing12
                     spacing: AppTheme.spacing8
-                    AppButton {
-                        objectName: "lockCallMuteButton"
+                    Label {
                         Layout.fillWidth: true
-                        storm: true
-                        iconName: root.muted ? "mic_off" : "mic"
-                        text: root.muted ? qsTr("Unmute") : qsTr("Mute")
-                        onClicked: root.toggleMute()
+                        text: qsTr("Call in progress")
+                        color: AppTheme.stormText
+                        font.pixelSize: AppTheme.textBody
+                        font.weight: AppTheme.weightStrong
                     }
-                    AppButton {
-                        objectName: "lockCallLeaveButton"
+                    Label {
                         Layout.fillWidth: true
-                        storm: true
-                        kind: "danger"
-                        iconName: "call_end"
-                        text: qsTr("Leave call")
-                        onClicked: root.leaveCall()
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Audio and video keep running while Lightning "
+                                   + "is locked.")
+                        color: AppTheme.stormTextSecondary
+                        font.pixelSize: AppTheme.textMeta
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: AppTheme.spacing8
+                        AppButton {
+                            objectName: "lockCallMuteButton"
+                            Layout.fillWidth: true
+                            storm: true
+                            iconName: root.muted ? "mic_off" : "mic"
+                            text: root.muted ? qsTr("Unmute") : qsTr("Mute")
+                            onClicked: root.toggleMute()
+                        }
+                        AppButton {
+                            objectName: "lockCallLeaveButton"
+                            Layout.fillWidth: true
+                            storm: true
+                            kind: "danger"
+                            iconName: "call_end"
+                            text: qsTr("Leave call")
+                            onClicked: root.leaveCall()
+                        }
                     }
                 }
             }
-        }
 
-        Label {
-            objectName: "lockIncomingCallHint"
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            visible: root.incomingRinging
-            text: qsTr("Unlock to answer")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
-        }
-        Label {
-            Layout.fillWidth: true
-            Layout.topMargin: AppTheme.spacing8
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: qsTr("A lock hides the window. It does not encrypt the "
-                       + "message store or the files on disk.")
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            Label {
+                objectName: "lockIncomingCallHint"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: root.incomingRinging
+                text: qsTr("Unlock to answer")
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textBody
+                font.weight: AppTheme.weightStrong
+            }
+            Label {
+                Layout.fillWidth: true
+                Layout.topMargin: AppTheme.spacing8
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("A lock hides the window. It does not encrypt the "
+                           + "message store or the files on disk.")
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+            }
         }
     }
 

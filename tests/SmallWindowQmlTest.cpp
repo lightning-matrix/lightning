@@ -1193,8 +1193,8 @@ private Q_SLOTS:
             QMetaObject::invokeMethod(more, "open");
             QTRY_VERIFY(more->property("opened").toBool());
         }
-        for (const char *action : { "threadFollowButton", "threadMarkReadButton",
-                                    "threadPlacementButton" }) {
+        for (const char *action : { "threadFollowButton", "threadSearchButton",
+                                    "threadMarkReadButton", "threadPlacementButton" }) {
             QQuickItem *inline_ = item(action);
             QObject *row = more ? more->findChild<QObject *>(
                                       QLatin1String(action) + QStringLiteral("Item"))
@@ -1217,7 +1217,7 @@ private Q_SLOTS:
         QTest::qWait(150);
         QCOMPARE(qRound(panelWidth), 260);
         QVERIFY2(parts.size() >= 5, "the header shows less than it should");
-        QCOMPARE(reachable, 3);
+        QCOMPARE(reachable, 4);
         QVERIFY2(faults.isEmpty(), qPrintable(faults.join(QStringLiteral("; "))));
     }
 

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Rectangle {
+PromptCard {
     id: root
 
     property string dismissedCallId: ""
@@ -258,17 +258,63 @@ Rectangle {
     }
 
     objectName: "incomingCallPrompt"
-    visible: opacity > 0
-    opacity: shouldShow ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 140 } }
-
-    width: Math.max(316, actionRow.implicitWidth + AppTheme.spacing16 * 2)
-    implicitHeight: promptColumn.implicitHeight + AppTheme.spacing16 * 2
-    height: implicitHeight
-    radius: AppTheme.radiusLg
-    color: AppTheme.stormPanel
+    shown: shouldShow
+    width: Math.max(316, actionRow.implicitWidth + AppTheme.spacing12 * 2)
+    iconName: "call"
+    iconColor: AppTheme.bolt
     border.color: AppTheme.bolt
-    border.width: 1
+    title: titleText
+    body: {
+        if (!root.ringing)
+            return ""
+        var caller = app.calls.callerDisplayName || ""
+
+        if (root.rtcRing) {
+            var opened = caller.length > 0
+                ? qsTr("%1 started a call.").arg(caller)
+                : qsTr("Someone started a call.")
+            if (root.alreadyInThisCall)
+                return qsTr("You're already in this call.")
+            if (root.joinBlockText.length > 0)
+                return opened + " " + root.joinBlockText
+            return opened
+        }
+
+        if (root.answerRefusalText.length > 0)
+            return root.answerRefusalText
+        if (app.calls.videoCall && app.calls.mediaBackendAvailable)
+            return caller.length > 0
+                ? qsTr("%1 is calling with video.").arg(caller)
+                : qsTr("Incoming video call.")
+        if (app.calls.mediaBackendAvailable)
+            return caller.length > 0
+                ? qsTr("%1 is calling.").arg(caller)
+                : qsTr("Incoming voice call.")
+        return caller.length > 0
+            ? qsTr("%1 is calling. Answering on this device isn't "
+                   + "supported yet — decline to stop the ring "
+                   + "everywhere, or answer on another device.")
+                  .arg(caller)
+            : qsTr("Answering on this device isn't supported yet.")
+    }
+    headerActions: IconButton {
+        id: silenceButton
+        objectName: "incomingCallPromptSilence"
+        Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
+        Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
+        KeyNavigation.tab: joinButton
+        KeyNavigation.backtab: dismissButton
+        visible: root.silenceOffered
+        storm: true
+        size: "sm"
+        iconName: "volume_off"
+        Layout.alignment: Qt.AlignVCenter
+        Accessible.name: qsTr("Silence ringer")
+        ToolTip.text: qsTr("Silence the ringer for this call")
+        ToolTip.visible: hovered
+        ToolTip.delay: 500
+        onClicked: app.callSounds.silenceRing(app.calls.activeCallId)
+    }
 
     readonly property string titleText: {
         if (app.calls.state === CallController.Inviting)
@@ -282,194 +328,101 @@ Rectangle {
                                    : qsTr("Incoming voice call")
     }
 
-    Accessible.role: Accessible.AlertMessage
-    Accessible.name: titleText
-
-    ColumnLayout {
-        id: promptColumn
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: AppTheme.spacing16
-        anchors.rightMargin: AppTheme.spacing16
+    RowLayout {
+        id: actionRow
+        Layout.fillWidth: true
         spacing: AppTheme.spacing8
-
-        RowLayout {
+        AppButton {
+            id: joinButton
+            objectName: "incomingCallPromptJoin"
+            Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
+            Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
+            KeyNavigation.tab: acceptButton
+            KeyNavigation.backtab: silenceButton
+            visible: root.canJoinRtc
+            storm: true
+            kind: "primary"
             Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Icon {
-                name: "call"
-                size: 18
-                color: AppTheme.bolt
-                Layout.alignment: Qt.AlignVCenter
-            }
-            Label {
-                Layout.fillWidth: true
-                text: root.titleText
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightBold
-                elide: Label.ElideRight
-            }
-            IconButton {
-                id: silenceButton
-                objectName: "incomingCallPromptSilence"
-                Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
-                Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
-                KeyNavigation.tab: joinButton
-                KeyNavigation.backtab: dismissButton
-                visible: root.silenceOffered
-                storm: true
-                size: "sm"
-                iconName: "volume_off"
-                Layout.alignment: Qt.AlignVCenter
-                Accessible.name: qsTr("Silence ringer")
-                ToolTip.text: qsTr("Silence the ringer for this call")
-                ToolTip.visible: hovered
-                ToolTip.delay: 500
-                onClicked: app.callSounds.silenceRing(app.calls.activeCallId)
+            text: qsTr("Join")
+            onClicked: app.groupCall.join(root.callRoomId, false)
+        }
+        AppButton {
+            id: acceptButton
+            objectName: "incomingCallPromptAccept"
+            Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
+            Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
+            KeyNavigation.tab: acceptAudioButton
+            KeyNavigation.backtab: joinButton
+            visible: root.legacyAcceptOffered
+            storm: true
+            kind: "primary"
+            Layout.fillWidth: true
+            text: qsTr("Accept")
+            onClicked: {
+                if (!app.calls.answer(true))
+                    root.answerRefusal = app.calls.lastRefusal()
+                else
+                    root.answerRefusal = ""
             }
         }
-
-        Label {
-            // Remote or externally chosen text: never markup.
-            textFormat: Text.PlainText
+        AppButton {
+            id: acceptAudioButton
+            objectName: "incomingCallPromptAcceptAudio"
+            Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
+            Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
+            KeyNavigation.tab: declineButton
+            KeyNavigation.backtab: acceptButton
+            visible: root.legacyAcceptOffered && app.calls.videoCall
+            storm: true
             Layout.fillWidth: true
+            text: qsTr("Audio only")
+            onClicked: {
+                if (!app.calls.answer(false))
+                    root.answerRefusal = app.calls.lastRefusal()
+                else
+                    root.answerRefusal = ""
+            }
+        }
+        AppButton {
+            id: declineButton
+            objectName: "incomingCallPromptDecline"
+            Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
+            Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
+            KeyNavigation.tab: hangupButton
+            KeyNavigation.backtab: acceptAudioButton
             visible: root.ringing
-            lineHeight: AppTheme.lineHeightCompact
-            lineHeightMode: Text.ProportionalHeight
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
-            text: {
-                var caller = app.calls.callerDisplayName || ""
-
-                if (root.rtcRing) {
-                    var opened = caller.length > 0
-                        ? qsTr("%1 started a call.").arg(caller)
-                        : qsTr("Someone started a call.")
-                    if (root.alreadyInThisCall)
-                        return qsTr("You're already in this call.")
-                    if (root.joinBlockText.length > 0)
-                        return opened + " " + root.joinBlockText
-                    return opened
-                }
-
-                if (root.answerRefusalText.length > 0)
-                    return root.answerRefusalText
-                if (app.calls.videoCall && app.calls.mediaBackendAvailable)
-                    return caller.length > 0
-                        ? qsTr("%1 is calling with video.").arg(caller)
-                        : qsTr("Incoming video call.")
-                if (app.calls.mediaBackendAvailable)
-                    return caller.length > 0
-                        ? qsTr("%1 is calling.").arg(caller)
-                        : qsTr("Incoming voice call.")
-                return caller.length > 0
-                    ? qsTr("%1 is calling. Answering on this device isn't "
-                           + "supported yet — decline to stop the ring "
-                           + "everywhere, or answer on another device.")
-                          .arg(caller)
-                    : qsTr("Answering on this device isn't supported yet.")
-            }
-        }
-
-        RowLayout {
-            id: actionRow
+            storm: true
+            kind: "danger"
             Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            AppButton {
-                id: joinButton
-                objectName: "incomingCallPromptJoin"
-                Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
-                Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
-                KeyNavigation.tab: acceptButton
-                KeyNavigation.backtab: silenceButton
-                visible: root.canJoinRtc
-                storm: true
-                kind: "primary"
-                Layout.fillWidth: true
-                text: qsTr("Join")
-                onClicked: app.groupCall.join(root.callRoomId, false)
-            }
-            AppButton {
-                id: acceptButton
-                objectName: "incomingCallPromptAccept"
-                Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
-                Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
-                KeyNavigation.tab: acceptAudioButton
-                KeyNavigation.backtab: joinButton
-                visible: root.legacyAcceptOffered
-                storm: true
-                kind: "primary"
-                Layout.fillWidth: true
-                text: qsTr("Accept")
-                onClicked: {
-                    if (!app.calls.answer(true))
-                        root.answerRefusal = app.calls.lastRefusal()
-                    else
-                        root.answerRefusal = ""
-                }
-            }
-            AppButton {
-                id: acceptAudioButton
-                objectName: "incomingCallPromptAcceptAudio"
-                Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
-                Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
-                KeyNavigation.tab: declineButton
-                KeyNavigation.backtab: acceptButton
-                visible: root.legacyAcceptOffered && app.calls.videoCall
-                storm: true
-                Layout.fillWidth: true
-                text: qsTr("Audio only")
-                onClicked: {
-                    if (!app.calls.answer(false))
-                        root.answerRefusal = app.calls.lastRefusal()
-                    else
-                        root.answerRefusal = ""
-                }
-            }
-            AppButton {
-                id: declineButton
-                objectName: "incomingCallPromptDecline"
-                Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
-                Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
-                KeyNavigation.tab: hangupButton
-                KeyNavigation.backtab: acceptAudioButton
-                visible: root.ringing
-                storm: true
-                kind: "danger"
-                Layout.fillWidth: true
-                text: qsTr("Decline")
-                onClicked: app.calls.rejectIncoming()
-            }
-            AppButton {
-                id: hangupButton
-                objectName: "incomingCallPromptHangup"
-                Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
-                Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
-                KeyNavigation.tab: dismissButton
-                KeyNavigation.backtab: declineButton
-                visible: root.inCall
-                storm: true
-                kind: "danger"
-                Layout.fillWidth: true
-                text: qsTr("Hang up")
-                onClicked: app.calls.hangup()
-            }
-            AppButton {
-                id: dismissButton
-                objectName: "incomingCallPromptDismiss"
-                Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
-                Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
-                KeyNavigation.tab: silenceButton
-                KeyNavigation.backtab: hangupButton
-                visible: root.ringing
-                storm: true
-                Layout.fillWidth: true
-                text: qsTr("Dismiss")
-                onClicked: root.dismiss()
-            }
+            text: qsTr("Decline")
+            onClicked: app.calls.rejectIncoming()
+        }
+        AppButton {
+            id: hangupButton
+            objectName: "incomingCallPromptHangup"
+            Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
+            Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
+            KeyNavigation.tab: dismissButton
+            KeyNavigation.backtab: declineButton
+            visible: root.inCall
+            storm: true
+            kind: "danger"
+            Layout.fillWidth: true
+            text: qsTr("Hang up")
+            onClicked: app.calls.hangup()
+        }
+        AppButton {
+            id: dismissButton
+            objectName: "incomingCallPromptDismiss"
+            Keys.onTabPressed: (event) => { event.accepted = root.stepPromptFocus(1) }
+            Keys.onBacktabPressed: (event) => { event.accepted = root.stepPromptFocus(-1) }
+            KeyNavigation.tab: silenceButton
+            KeyNavigation.backtab: hangupButton
+            visible: root.ringing
+            storm: true
+            Layout.fillWidth: true
+            text: qsTr("Dismiss")
+            onClicked: root.dismiss()
         }
     }
 }

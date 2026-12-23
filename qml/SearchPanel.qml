@@ -400,20 +400,14 @@ Rectangle {
                 onActivated: (value) => root.chooseSource(value)
             }
 
-            Label {
+            SettingsHint {
                 objectName: "roomSearchHint"
                 visible: root.historyAvailable
-                Layout.fillWidth: true
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 text: root.activeSource === "local"
                       ? qsTr("Searching Lightning's own index. Works in encrypted rooms.")
                       : qsTr("Searching your homeserver. It cannot read encrypted rooms and ignores very common words. Additional filters are applied to a bounded result window.")
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightCompact
-                lineHeightMode: Text.ProportionalHeight
-                wrapMode: Text.Wrap
             }
 
             Label {

@@ -1115,7 +1115,7 @@ Rectangle {
                 color: AppTheme.stormText
                 font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
+                font.weight: AppTheme.weightStrong
             }
             ListView {
                 objectName: "receiptReaderList"
@@ -1630,7 +1630,7 @@ Rectangle {
                             color: AppTheme.roomHeaderTitle
                             font.family: AppTheme.uiFont
                             font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
+                            font.weight: AppTheme.weightStrong
                             elide: Label.ElideRight
                             maximumLineCount: 1
                             Layout.fillWidth: true
@@ -2433,8 +2433,8 @@ Rectangle {
             Layout.bottomMargin: visible ? AppTheme.spacing8 : 0
             visible: shown
             implicitHeight: visible
-                ? callResultRow.implicitHeight + AppTheme.spacing12 * 2 : 0
-            radius: AppTheme.radiusLg
+                ? callResultRow.implicitHeight + AppTheme.spacing8 * 2 : 0
+            radius: AppTheme.radiusMd
             color: AppTheme.chipWarningFill
             border.color: AppTheme.chipWarningBorder
             border.width: 1
@@ -2442,14 +2442,14 @@ Rectangle {
             RowLayout {
                 id: callResultRow
                 anchors.fill: parent
-                anchors.margins: AppTheme.spacing12
+                anchors.margins: AppTheme.spacing8
                 spacing: AppTheme.spacingS
 
                 Icon {
                     objectName: "callResultNoticeIcon"
                     Layout.alignment: Qt.AlignVCenter
                     name: "call"
-                    size: 18
+                    size: 16
                     color: AppTheme.chipWarningInk
                     Accessible.role: Accessible.StaticText
                     Accessible.name: callResultNotice.result
@@ -2510,7 +2510,7 @@ Rectangle {
             visible: warningCount > 0
             implicitHeight: identityWarningRow.implicitHeight
                             + AppTheme.spacing8 * 2
-            radius: AppTheme.radiusLg
+            radius: AppTheme.radiusMd
             color: AppTheme.chipWarningFill
             border.color: AppTheme.chipWarningBorder
             border.width: 1
@@ -2524,7 +2524,7 @@ Rectangle {
                 Icon {
                     Layout.alignment: Qt.AlignVCenter
                     name: "warning"
-                    size: 18
+                    size: 16
                     color: AppTheme.chipWarningInk
                 }
                 Text {
@@ -2549,6 +2549,7 @@ Rectangle {
                     objectName: "identityWarningReviewButton"
                     text: qsTr("Review")
                     kind: "secondary"
+                    size: "sm"
                     onClicked: identityReviewDialog.openFor(
                                    root.pane.roomId, "")
                     Accessible.role: Accessible.Button
@@ -2570,8 +2571,8 @@ Rectangle {
             readonly property bool showPredecessor:
                 app.roomUpgrade.predecessorRoomId.length > 0
             visible: showUpgraded || showPredecessor
-            implicitHeight: upgradeCol.implicitHeight + AppTheme.spacing12 * 2
-            radius: AppTheme.radiusLg
+            implicitHeight: upgradeCol.implicitHeight + AppTheme.spacing8 * 2
+            radius: AppTheme.radiusMd
             color: AppTheme.chipInfoFill
             border.color: AppTheme.chipInfoBorder
             border.width: 1
@@ -2579,7 +2580,7 @@ Rectangle {
             ColumnLayout {
                 id: upgradeCol
                 anchors.fill: parent
-                anchors.margins: AppTheme.spacing12
+                anchors.margins: AppTheme.spacing8
                 spacing: AppTheme.spacingS
 
                 RowLayout {
@@ -2590,7 +2591,7 @@ Rectangle {
                     Icon {
                         Layout.alignment: Qt.AlignVCenter
                         name: "info"
-                        size: 18
+                        size: 16
                         color: AppTheme.chipInfoInk
                     }
                     Text {
@@ -2611,6 +2612,7 @@ Rectangle {
                         objectName: "roomUpgradeContinueButton"
                         text: qsTr("Continue in new room")
                         kind: "primary"
+                        size: "sm"
                         enabled: !app.roomUpgrade.busy
                         onClicked: app.roomUpgrade.continueToSuccessor()
                         Accessible.role: Accessible.Button
@@ -2642,7 +2644,7 @@ Rectangle {
                     Icon {
                         Layout.alignment: Qt.AlignVCenter
                         name: "arrow_back"
-                        size: 18
+                        size: 16
                         color: AppTheme.textMuted
                     }
                     Text {
@@ -2662,6 +2664,7 @@ Rectangle {
                         objectName: "roomUpgradePreviousButton"
                         text: qsTr("Previous room")
                         kind: "secondary"
+                        size: "sm"
                         onClicked: app.roomUpgrade.goToPredecessor()
                         Accessible.role: Accessible.Button
                         Accessible.name: qsTr("Open the previous room")
@@ -2725,7 +2728,7 @@ Rectangle {
                      && !dismissedForSpace
             implicitHeight: visible ? spaceParentRow.implicitHeight
                                       + AppTheme.spacing8 * 2 : 0
-            radius: AppTheme.radiusLg
+            radius: AppTheme.radiusMd
             color: AppTheme.chipInfoFill
             border.color: AppTheme.chipInfoBorder
             border.width: 1
@@ -2740,7 +2743,7 @@ Rectangle {
                     objectName: "spaceParentInfoIcon"
                     Layout.alignment: Qt.AlignVCenter
                     name: "info"
-                    size: 18
+                    size: 16
                     color: AppTheme.chipInfoInk
                     HoverHandler { id: spaceParentInfoHover }
                     readonly property string tipText: qsTr("Joining adds the Space to your sidebar and lets you see its rooms. It does not join you to any of its other rooms. Other members of the Space can see that you joined it. You can leave at any time, and you can also join later from this room's info panel.")
@@ -2772,6 +2775,7 @@ Rectangle {
                     text: spaceParentBanner.joining ? qsTr("Joining…")
                           : qsTr("Join space")
                     kind: "primary"
+                    size: "sm"
                     enabled: !app.discovery.busy
                     onClicked: {
                         spaceParentBanner.joinError = ""
@@ -2787,6 +2791,7 @@ Rectangle {
                     objectName: "spaceParentDismissButton"
                     text: qsTr("Dismiss")
                     kind: "secondary"
+                    size: "sm"
                     onClicked: spaceParentBanner.dismiss()
                     Accessible.role: Accessible.Button
                     Accessible.name: qsTr("Dismiss this notice for this Space")
@@ -6711,8 +6716,8 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: AppTheme.text
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textDisplay
-                        font.weight: AppTheme.weightDisplay
+                        font.pixelSize: AppTheme.settingsTitleSize
+                        font.weight: AppTheme.weightStrong
                         elide: Label.ElideRight
                     }
                     Label {
@@ -8140,15 +8145,15 @@ Rectangle {
                     x: Math.round((spaceScroll.width - width) / 2)
                     y: (spaceBannerCard.visible
                         ? spaceBannerCard.height + AppTheme.spacing16
-                        : AppTheme.spacing24)
-                    spacing: AppTheme.spacing16
+                        : AppTheme.spacing16)
+                    spacing: AppTheme.spacing12
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
                         Avatar {
                             objectName: "spaceHomeAvatar"
-                            size: 56
+                            size: 44
                             name: spaceHome.info.name || ""
                             mxc: spaceHome.info.avatarUrl || ""
                             colorKey: spaceHome.spaceId
@@ -8164,8 +8169,8 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: AppTheme.text
                                 font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.textDisplay
-                                font.weight: AppTheme.weightDisplay
+                                font.pixelSize: AppTheme.settingsTitleSize
+                                font.weight: AppTheme.weightStrong
                                 elide: Label.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -8558,18 +8563,9 @@ Rectangle {
                             anchors.margins: AppTheme.spacing16
                             spacing: AppTheme.spacing8
 
-                            Label {
-                                text: qsTr("People in this Space")
-                                color: AppTheme.textPrimary
-                                font.pixelSize: AppTheme.textBody
-                                font.weight: AppTheme.weightStrong
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
+                            SettingsHeading { level: 3; text: qsTr("People in this Space") }
+                            SettingsHint {
                                 text: qsTr("Members of the Space itself. Its rooms each have their own members.")
-                                color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.textMeta
                             }
 
                             Flow {

@@ -1036,6 +1036,8 @@ QtObject {
     readonly property color successFill:         _accentGreen
     readonly property color warningFill:         _p.warningFill !== undefined
                                                  ? _p.warningFill : _accentWarning
+    readonly property color warningFillInk:
+        contrastRatio(_badgeDarkInk, warningFill) >= 4.5 ? _badgeDarkInk : dangerText
     readonly property color infoFill:            _accentInfo
     readonly property color dangerInk:           danger
     readonly property color dangerTint:          _p.dangerTint !== undefined

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Rectangle {
+PromptCard {
     id: root
 
     // Session-only suppression, re-armed on any login change: a persisted
@@ -21,85 +21,39 @@ Rectangle {
     }
 
     objectName: "encryptionBrokenPrompt"
-    visible: opacity > 0
-    opacity: shouldShow ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 140 } }
-
-    width: 340
-    implicitHeight: promptColumn.implicitHeight + AppTheme.spacing16 * 2
-    height: implicitHeight
-    radius: AppTheme.radiusLg
-    color: AppTheme.stormPanel
+    shown: shouldShow
+    iconName: "warning"
+    iconColor: AppTheme.stormDanger
     border.color: AppTheme.stormDanger
-    border.width: 1
-
-    Accessible.role: Accessible.AlertMessage
+    title: qsTr("Encrypted messages can't be opened")
+    titleLabel.objectName: "encryptionBrokenPromptTitle"
+    body: qsTr("The encryption keys this session published no longer "
+               + "match the ones it holds, so nothing sent to it can "
+               + "be unlocked. Encrypted messages stay on "
+               + "\"Waiting for keys\", and in a call others hear you "
+               + "while you hear nothing. Sending is unaffected, so "
+               + "everything looks normal from your side.\n\n"
+               + "Signing out and signing in again is the only fix.")
+    bodyLabel.objectName: "encryptionBrokenPromptBody"
     Accessible.name: qsTr("This session cannot read encrypted messages")
 
-    ColumnLayout {
-        id: promptColumn
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: AppTheme.spacing16
-        anchors.rightMargin: AppTheme.spacing16
+    RowLayout {
+        Layout.fillWidth: true
         spacing: AppTheme.spacing8
-
-        RowLayout {
+        AppButton {
+            objectName: "encryptionBrokenPromptFix"
+            storm: true
+            kind: "danger"
             Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Icon {
-                name: "warning"
-                size: 18
-                color: AppTheme.stormDanger
-                Layout.alignment: Qt.AlignVCenter
-            }
-            Label {
-                objectName: "encryptionBrokenPromptTitle"
-                Layout.fillWidth: true
-                text: qsTr("Encrypted messages can't be opened")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightBold
-                wrapMode: Text.WordWrap
-            }
+            text: qsTr("Sign out and back in")
+            onClicked: signOutConfirm.open()
         }
-
-        Label {
-            objectName: "encryptionBrokenPromptBody"
+        AppButton {
+            objectName: "encryptionBrokenPromptDismiss"
+            storm: true
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightCompact
-            lineHeightMode: Text.ProportionalHeight
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
-            text: qsTr("The encryption keys this session published no longer "
-                       + "match the ones it holds, so nothing sent to it can "
-                       + "be unlocked. Encrypted messages stay on "
-                       + "\"Waiting for keys\", and in a call others hear you "
-                       + "while you hear nothing. Sending is unaffected, so "
-                       + "everything looks normal from your side.\n\n"
-                       + "Signing out and signing in again is the only fix.")
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            AppButton {
-                objectName: "encryptionBrokenPromptFix"
-                storm: true
-                kind: "danger"
-                Layout.fillWidth: true
-                text: qsTr("Sign out and back in")
-                onClicked: signOutConfirm.open()
-            }
-            AppButton {
-                objectName: "encryptionBrokenPromptDismiss"
-                storm: true
-                Layout.fillWidth: true
-                text: qsTr("Not now")
-                onClicked: root.suppressed = true
-            }
+            text: qsTr("Not now")
+            onClicked: root.suppressed = true
         }
     }
 

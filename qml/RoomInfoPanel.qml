@@ -745,13 +745,7 @@ Rectangle {
                                     app.roomInfo.roomId, index)
                         }
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        lineHeight: AppTheme.lineHeightCompact
-                        lineHeightMode: Text.ProportionalHeight
-                        wrapMode: Text.WordWrap
-                        color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.textMeta
+                    SettingsHint {
                         text: app.serverRoomNotificationModes
                               ? (notificationModeCombo.syncFailed
                                  ? qsTr("Couldn't save to the server — "
@@ -1244,15 +1238,8 @@ Rectangle {
                                 size: 14
                                 color: AppTheme.textMuted
                             }
-                            Label {
-                                Layout.fillWidth: true
+                            SettingsHint {
                                 text: modelData
-                                textFormat: Text.PlainText
-                                color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.textMeta
-                                lineHeight: AppTheme.lineHeightCompact
-                                lineHeightMode: Text.ProportionalHeight
-                                wrapMode: Text.WordWrap
                             }
                         }
                     }
@@ -1426,13 +1413,7 @@ Rectangle {
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.WordWrap
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            lineHeight: AppTheme.lineHeightCompact
-                            lineHeightMode: Text.ProportionalHeight
-                            wrapMode: Text.WordWrap
-                            color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.textMeta
+                        SettingsHint {
                             text: qsTr("Publishing an address lets people "
                                        + "find and join this room by name. "
                                        + "Leave it empty to remove it.")
@@ -1536,16 +1517,10 @@ Rectangle {
                 }
             }
 
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 visible: app.pinned.truncated
-                lineHeight: AppTheme.lineHeightCompact
-                lineHeightMode: Text.ProportionalHeight
-                wrapMode: Text.WordWrap
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Showing the most recent pins. This room pins "
                            + "more than Lightning loads at once.")
             }
@@ -2110,15 +2085,10 @@ Rectangle {
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 Layout.fillWidth: true
-                sourceComponent: Label {
+                sourceComponent: SettingsHint {
                     text: qsTr("Showing the first %1 members of %2.")
                           .arg(app.roomInfo.members.length)
                           .arg(app.roomInfo.joinedCount + app.roomInfo.invitedCount)
-                    color: AppTheme.textMuted
-                    lineHeight: AppTheme.lineHeightCompact
-                    lineHeightMode: Text.ProportionalHeight
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: AppTheme.textMeta
                 }
             }
 
@@ -2348,23 +2318,15 @@ Rectangle {
                 width: parent.width - AppTheme.spacing12 * 2
                 spacing: AppTheme.spacing8
 
-                Label {
+                SettingsHint {
                     objectName: "roomInfoWidgetsUnsupported"
                     visible: app.widgets && !app.widgets.supported
-                    Layout.fillWidth: true
                     text: qsTr("Widgets are not supported by this build.")
-                    color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.textMeta
-                    wrapMode: Text.Wrap
                 }
-                Label {
+                SettingsHint {
                     objectName: "roomInfoNoWidgets"
                     visible: app.widgets.supported && app.widgets.count === 0
-                    Layout.fillWidth: true
                     text: qsTr("No widgets in this room.")
-                    color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.textMeta
-                    wrapMode: Text.Wrap
                 }
                 Label {
                     objectName: "roomInfoWidgetWriteError"

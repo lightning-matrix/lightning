@@ -653,13 +653,13 @@ Rectangle {
                 Icon {
                     name: "warning"
                     size: 16
-                    color: AppTheme.warning
+                    color: AppTheme.warningFillInk
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    color: AppTheme.stormText
+                    color: AppTheme.warningFillInk
                     font.pixelSize: AppTheme.scaled(12)
                     // One string literal: lupdate cannot extract qsTr("a" +
                     // "b").
@@ -691,14 +691,15 @@ Rectangle {
                     name: app.groupCall.handoffState === "moved" ? "check" : "warning"
                     size: 16
                     color: app.groupCall.handoffState === "moved"
-                           ? AppTheme.success : AppTheme.warning
+                           ? AppTheme.success : AppTheme.warningFillInk
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Text {
                     objectName: "callHandoffNoticeText"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    color: AppTheme.stormText
+                    color: app.groupCall.handoffState === "moved"
+                           ? AppTheme.stormText : AppTheme.warningFillInk
                     font.pixelSize: AppTheme.scaled(12)
                     text: root.handoffNoticeText
                 }
@@ -711,6 +712,7 @@ Rectangle {
                     text: qsTr("Cancel move")
                     size: "sm"
                     storm: true
+                    inkOverride: hovered ? "transparent" : AppTheme.warningFillInk
                     onClicked: app.groupCall.cancelHandoff()
                 }
                 AppButton {
@@ -719,6 +721,7 @@ Rectangle {
                     text: qsTr("Leave here")
                     size: "sm"
                     storm: true
+                    inkOverride: hovered ? "transparent" : AppTheme.warningFillInk
                     onClicked: app.groupCall.leave()
                 }
                 AppButton {
@@ -727,6 +730,7 @@ Rectangle {
                     text: qsTr("Microphone")
                     size: "sm"
                     storm: true
+                    inkOverride: hovered ? "transparent" : AppTheme.warningFillInk
                     checkable: true
                     checked: root.handoffReverseMicrophone
                     onToggled: root.handoffReverseMicrophone = checked
@@ -737,6 +741,7 @@ Rectangle {
                     text: qsTr("Camera")
                     size: "sm"
                     storm: true
+                    inkOverride: hovered ? "transparent" : AppTheme.warningFillInk
                     checkable: true
                     checked: root.handoffReverseCamera
                     onToggled: root.handoffReverseCamera = checked
@@ -758,6 +763,7 @@ Rectangle {
                     text: qsTr("Dismiss")
                     size: "sm"
                     storm: true
+                    inkOverride: hovered ? "transparent" : AppTheme.warningFillInk
                     onClicked: app.groupCall.dismissHandoff()
                 }
                 AppButton {
