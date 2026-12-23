@@ -148,6 +148,7 @@ constexpr const char *kComponents[] = {
     "SearchIndexEmptyState",
     "ThemeEditorDialog",
     "IncomingCallPrompt",
+    "PromptCard",
     "EncryptionBrokenPrompt",
     "IndexAllPrompt",
     "BackgroundSyncPrompt",

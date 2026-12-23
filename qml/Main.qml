@@ -975,6 +975,7 @@ ApplicationWindow {
             }
             AppButton {
                 storm: true
+                size: "sm"
                 objectName: "softwareRendererNoticeHelpButton"
                 visible: softwareRendererNotice.noticeContext === "appimage-nixos"
                 text: qsTr("How to fix")
@@ -984,6 +985,7 @@ ApplicationWindow {
             }
             AppButton {
                 storm: true
+                size: "sm"
                 kind: "primary"
                 objectName: "softwareRendererNoticeDismissButton"
                 text: qsTr("Dismiss")

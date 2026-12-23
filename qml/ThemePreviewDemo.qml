@@ -569,6 +569,9 @@ Item {
         }
     }
 
+    readonly property color warningInk:
+        AppTheme.contrastRatio("#0B0D12", root.c("warningFill", "warning")) >= 4.5
+        ? "#0B0D12" : "#FFFFFF"
     readonly property color dangerInk:
         AppTheme.contrastRatio("#FFFFFF", root.c("dangerFill", "danger")) >= 3.0
         ? "#FFFFFF" : "#0B0D12"
@@ -2036,14 +2039,16 @@ Item {
                     anchors.leftMargin: AppTheme.spacing8
                     anchors.verticalCenter: parent.verticalCenter
                     name: "warning"
-                    color: root.c("warning", "warning")
+                    color: root.warningInk
                 }
-                Ink {
+                Text {
                     anchors.left: warnGlyph.right
                     anchors.leftMargin: AppTheme.spacing8
                     anchors.verticalCenter: parent.verticalCenter
-                    role: "textPrimary"
-                    shared: true
+                    textFormat: Text.PlainText
+                    color: root.warningInk
+                    font.family: AppTheme.uiFont
+                    font.pixelSize: AppTheme.textMeta
                     text: qsTr("This call is also open on another device.")
                 }
             }

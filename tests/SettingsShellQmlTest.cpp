@@ -5321,6 +5321,8 @@ private slots:
             if (themeColor("dangerFillHover") != QColor(QStringLiteral("#C81F1F"))
                     || themeColor("buttonDangerInk") != QColor(QStringLiteral("#FFFFFF")))
                 wrong << QStringLiteral("base %1: danger button states").arg(base);
+            if (themeColor("warningFillInk") != QColor(QStringLiteral("#0B0D12")))
+                wrong << QStringLiteral("base %1: warning bar text").arg(base);
         }
 
         const QColor mark(QStringLiteral("#FFF0A0"));
