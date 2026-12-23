@@ -108,11 +108,21 @@ public:
         }
     }
 
+    // The first room an account opens is the one restored at start. What came
+    // in while the app was closed reaches it only afterwards, so it is not held.
     void setOpenRoom(const QString &roomId, const QDateTime &liveNow,
+                     const QString &account,
                      const QDateTime &now = QDateTime::currentDateTimeUtc())
     {
         if (roomId == m_openId)
             return;
+        if (account != m_openAccount) {
+            m_openAccount = account;
+            m_anyOpened = false;
+        }
+        m_openHolds = m_anyOpened;
+        if (!roomId.isEmpty())
+            m_anyOpened = true;
         m_openId = roomId;
         m_openBaseline = roomId.isEmpty() ? QDateTime() : liveNow;
         m_openedAt = now;
@@ -121,7 +131,8 @@ public:
 
     QDateTime target(const QString &id, const QDateTime &live) const
     {
-        if (!m_openId.isEmpty() && id == m_openId && live.isValid()
+        if (m_openHolds && !m_openId.isEmpty() && id == m_openId
+            && live.isValid()
             && (!m_openBaseline.isValid() || live > m_openBaseline)
             && live < m_openedAt.addSecs(-kOpenSkewSecs)) {
             return m_openBaseline;
@@ -148,6 +159,9 @@ private:
     bool m_enabled = false;
     QHash<QString, QDateTime> m_held;
     QString m_openId;
+    QString m_openAccount;
+    bool m_anyOpened = false;
+    bool m_openHolds = false;
     QDateTime m_openBaseline;
     QDateTime m_openedAt;
 };
