@@ -974,8 +974,10 @@ public:
     { return m_mediaVisibility.get(); }
     VoiceRecorder *voiceRecorder()
     {
-        if (!m_voiceRecorder)
+        if (!m_voiceRecorder) {
             m_voiceRecorder = std::make_unique<VoiceRecorder>(this);
+            wireVoiceRecorder();
+        }
         return m_voiceRecorder.get();
     }
     QObject *ai();
@@ -995,6 +997,11 @@ public:
     void setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder);
     Q_INVOKABLE void endVoiceRecording();
     Q_INVOKABLE void cancelVoiceRecording();
+    Q_INVOKABLE void keepVoiceForReview(const QString &localPath);
+    Q_INVOKABLE bool sendRecordedVoice(QObject *pane, const QString &owner,
+                                       const QString &localPath,
+                                       const QString &mime, qreal durationMs,
+                                       const QVariantList &waveform);
     // Delete a finalized recording the user chose not to send. Only deletes
     // a file the recorder itself produced, never an arbitrary QML path.
     Q_INVOKABLE bool discardPreparedVoice(const QString &localPath);
@@ -2096,7 +2103,30 @@ private:
     QPointer<QObject> m_voiceOwnerPane;
     // A closed pane whose sent recording is still being finalized.
     QPointer<QObject> m_voiceRetiredPane;
-    void finishVoiceOfRetiredPane(ConversationPane *pane);
+    struct VoiceOrigin {
+        bool valid = false;
+        quint64 accountGeneration = 0;
+        QString owner;
+        QString roomId;
+        QString threadRootId;
+    };
+    VoiceOrigin m_voiceOrigin;
+    QHash<QString, VoiceOrigin> m_preparedVoiceOrigins;
+    QSet<QString> m_ownedVoiceFiles;
+    QSet<QString> m_ownedVoiceDirs;
+    QList<QMetaObject::Connection> m_voiceTakeConnections;
+    QList<QMetaObject::Connection> m_voiceWatchConnections;
+    void wireVoiceRecorder();
+    void noteOwnedVoiceFile(const QString &localPath);
+    void rememberOwnedVoiceSources();
+    bool ownsVoiceFile(const QString &localPath) const;
+    void clearVoiceTake();
+    void clearVoiceOwnerWatch();
+    void clearPreparedVoiceOrigins();
+    void reportVoiceFailure(ConversationPane *pane, const QString &owner,
+                            const QString &reason);
+    void detachVoiceFromPane(ConversationPane *pane,
+                             bool notifyCancelled = false);
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();
     void sendRoomNotificationMode(const QString &roomId, int mode);

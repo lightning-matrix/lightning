@@ -87,6 +87,7 @@ void PaneManager::setClient(MatrixClient *client)
         return;
     if (m_client)
         m_client->disconnect(this);
+    sweepRetiredPanes(true);
     m_client = client;
     m_offlineCachedRooms.clear();
     if (m_client) {
@@ -327,6 +328,12 @@ void PaneManager::syncThread(Entry &entry)
 void PaneManager::retirePane(ConversationPane *pane)
 {
     m_attached.remove(pane);
+    if (pane) {
+        if (pane->composer())
+            pane->composer()->detachForRetirement();
+        if (pane->thread())
+            pane->thread()->detachForRetirement();
+    }
     RetiredPane retired;
     retired.pane = pane;
     retired.age.start();
@@ -347,7 +354,33 @@ void PaneManager::sweepRetiredPanes(bool all)
             continue;
         m_retired.removeAt(i);
         Q_EMIT paneDropped(retired.pane);
-        retired.pane->deleteLater();
+        if (retired.pane) {
+            if (retired.pane->composer()) {
+                retired.pane->composer()->detachForRetirement();
+                retired.pane->composer()->setClient(nullptr);
+            }
+            if (retired.pane->thread()) {
+                retired.pane->thread()->detachForRetirement();
+                retired.pane->thread()->setClient(nullptr);
+            }
+            if (retired.pane->timeline()) {
+                retired.pane->timeline()->setRoomId(QString());
+                retired.pane->timeline()->setClient(nullptr);
+            }
+            if (retired.pane->pinned())
+                retired.pane->pinned()->setClient(nullptr);
+            if (retired.pane->roomPolls())
+                retired.pane->roomPolls()->setClient(nullptr);
+            if (retired.pane->openRoomPermissions())
+                retired.pane->openRoomPermissions()->setClient(nullptr);
+            if (retired.pane->mentionSuggestions())
+                retired.pane->mentionSuggestions()->setClient(nullptr);
+            if (retired.pane->pagination())
+                retired.pane->pagination()->setClient(nullptr);
+            if (retired.pane->readReceipts())
+                retired.pane->readReceipts()->setClient(nullptr);
+            retired.pane->deleteLater();
+        }
     }
     if (m_retired.isEmpty())
         m_retiredSweep.stop();
@@ -832,6 +865,8 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         }
     }
     if (pureRemoval) {
+        if (adoptedIndex >= 0 && m_primary)
+            Q_EMIT paneReassigned(m_primary);
         QSet<QString> keptIds;
         for (const Entry &entry : std::as_const(next))
             keptIds.insert(entry.id);

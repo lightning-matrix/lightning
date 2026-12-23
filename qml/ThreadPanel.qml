@@ -594,6 +594,7 @@ Rectangle {
         }
     }
     Component.onCompleted: {
+        voiceThread = threadKey()
         forumDisplayThreads = forumThreads
         refreshRoot()
         refreshPanelRoom()
@@ -3963,7 +3964,6 @@ Rectangle {
                                     ToolTip.delay: 500
                                     onClicked: {
                                         pane.thread.reserveVoicePlace()
-                                        panel.voiceSending = true
                                         app.voiceRecorder.stop()
                                     }
                                 }
@@ -4301,9 +4301,12 @@ Rectangle {
         app.voiceOwner === "thread" && app.voiceOwnerPane === panel.pane
     Connections {
         target: pane.thread
+        // A reload or an error of the same thread keeps the recording.
         function onStateChanged() {
-            if (pane.thread.state === ThreadController.Ready)
+            var key = panel.threadKey()
+            if (key === panel.voiceThread)
                 return
+            panel.voiceThread = key
             panel.leaveVoiceTarget()
         }
     }
@@ -4317,19 +4320,20 @@ Rectangle {
         target: panel.voiceActive ? app.voiceRecorder : null
         function onReady(filePath, mime, durationMs, waveform) {
             var capped = app.voiceRecorder.endedByCap === true
-            app.endVoiceRecording()
-            var left = panel.voiceTargetLeft
-            if ((panel.threadPostBlocked && !left)
-                    || (panel.voiceSending
-                        && !pane.thread.voicePlaceReserved())) {
+            if (panel.threadPostBlocked) {
                 panel.endVoiceSend()
+                app.endVoiceRecording()
+                panel.voiceWantsPreview = false
                 app.discardPreparedVoice(filePath)
                 return
             }
-            panel.voiceSending = false
-            panel.voiceTargetLeft = false
-            if (panel.voiceWantsPreview || (capped && !left)) {
+            var canSend = panel.voiceSending
+                          || pane.thread.state === ThreadController.Ready
+            if (panel.voiceWantsPreview || !canSend
+                    || (capped && !panel.voiceSending)) {
+                app.keepVoiceForReview(filePath)
                 panel.endVoiceSend()
+                app.endVoiceRecording()
                 panel.voiceWantsPreview = false
                 panel.discardPendingVoice()
                 panel.pendingVoice = { filePath: filePath, mime: mime,
@@ -4343,22 +4347,20 @@ Rectangle {
                 }
                 return
             }
-            pane.thread.sendVoiceMessage(filePath, mime, durationMs, waveform)
+            panel.voiceWantsPreview = false
+            app.sendRecordedVoice(pane, "thread", filePath, mime, durationMs,
+                                  waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
-            var left = panel.voiceTargetLeft
             panel.endVoiceSend()
-            app.endVoiceRecording()
-            if (left) {
-                panel.attachmentNotice =
-                    qsTr("Voice recording discarded when you left the thread.")
-                threadNoticeTimer.restart()
-            }
-            if (left || panel.threadPostBlocked) {
+            panel.voiceWantsPreview = false
+            if (panel.threadPostBlocked) {
+                app.endVoiceRecording()
                 app.discardPreparedVoice(filePath)
                 return
             }
-            panel.voiceWantsPreview = false
+            app.keepVoiceForReview(filePath)
+            app.endVoiceRecording()
             panel.discardPendingVoice()
             panel.pendingVoice = { filePath: filePath, mime: mime,
                                    durationMs: durationMs,
@@ -4385,35 +4387,29 @@ Rectangle {
 
     property var pendingVoice: null
     property bool voiceWantsPreview: false
-    // Send was pressed and the take is being finalized; the user may leave.
-    property bool voiceSending: false
-    property bool voiceTargetLeft: false
+    property string voiceThread: ""
+    function threadKey() {
+        return pane && pane.thread
+            ? pane.thread.roomId + "\n" + pane.thread.rootEventId : ""
+    }
+    readonly property bool voiceSending:
+        pane && pane.thread ? pane.thread.voiceSending : false
     function endVoiceSend() {
-        panel.voiceSending = false
-        panel.voiceTargetLeft = false
-        if (pane && pane.thread)
+        if (panel.voiceActive && pane && pane.thread)
             pane.thread.releaseVoicePlace()
     }
     function leaveVoiceTarget() {
-        // Send was already pressed: the take goes where it was sent.
-        if (panel.voiceActive && panel.voiceSending
-                && pane.thread.voicePlaceReserved()) {
-            panel.voiceTargetLeft = true
-        } else {
-            panel.endVoiceSend()
-            if (panel.voiceActive)
-                app.cancelVoiceRecording()
-        }
         panel.voiceWantsPreview = false
         panel.discardPendingVoice()
     }
     function sendPendingVoice() {
-        if (!panel.pendingVoice || panel.threadPostBlocked)
+        if (!panel.pendingVoice || panel.threadPostBlocked
+                || pane.thread.state !== ThreadController.Ready)
             return
         var v = panel.pendingVoice
         panel.pendingVoice = null
-        pane.thread.sendVoiceMessage(v.filePath, v.mime, v.durationMs,
-                                    v.waveform)
+        app.sendRecordedVoice(pane, "thread", v.filePath, v.mime, v.durationMs,
+                              v.waveform)
     }
     function discardPendingVoice() {
         if (!panel.pendingVoice)
