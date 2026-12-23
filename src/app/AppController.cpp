@@ -587,6 +587,15 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_primaryPane = std::make_unique<ConversationPane>(this);
     m_panes = std::make_unique<PaneManager>(this);
     m_panes->setPrimaryPane(m_primaryPane.get());
+    connect(m_panes.get(), &PaneManager::paneRetired, this,
+            [this](QObject *pane) {
+                finishVoiceOfRetiredPane(qobject_cast<ConversationPane *>(pane));
+            });
+    connect(m_panes.get(), &PaneManager::paneDropped, this,
+            [this](QObject *pane) {
+                if (pane && m_voiceRetiredPane == pane)
+                    cancelVoiceRecording();
+            });
     wireAiPane(m_primaryPane.get());
     m_panes->setClient(m_client.get());
     m_panes->setSettings(m_settings.get());
@@ -3163,6 +3172,16 @@ true, ringSeconds, acceptOffered,
     auto beforeLogout = std::make_shared<std::function<void(std::function<void()>)>>();
     *beforeLogout = [this, again = std::weak_ptr(beforeLogout)](
                         std::function<void()> proceed) {
+        if (sendHeldMessages()) {
+            // The store, and the queue in it, goes with the session, so the
+            // message needs a moment to reach the server.
+            constexpr int kSignOutHeldSendMs = 2000;
+            QTimer::singleShot(kSignOutHeldSendMs, this, [again, proceed] {
+                if (const auto self = again.lock())
+                    (*self)(proceed);
+            });
+            return;
+        }
         if (primaryPane()->readReceipts())
             primaryPane()->readReceipts()->flushFullyReadMarker();
         SfuCallController *call = m_groupCall.get();
@@ -5738,17 +5757,22 @@ void AppController::reopenCurrentRoomTimeline()
 
 // A message held for Undo was already sent as far as the user knows, so it is
 // queued before its session ends. The backend stores the queue.
-void AppController::sendHeldMessages()
+bool AppController::sendHeldMessages()
 {
     if (!m_client || !m_client->isLoggedIn())
-        return;
+        return false;
+    bool any = false;
+    const auto send = [&any](ConversationPane *pane) {
+        if (!pane || !pane->composer() || !pane->composer()->undoPending())
+            return;
+        pane->composer()->sendPendingNow();
+        any = true;
+    };
     const auto panes = findChildren<ConversationPane *>();
-    for (ConversationPane *pane : panes) {
-        if (pane->composer())
-            pane->composer()->sendPendingNow();
-    }
-    if (primaryPane() && primaryPane()->composer())
-        primaryPane()->composer()->sendPendingNow();
+    for (ConversationPane *pane : panes)
+        send(pane);
+    send(primaryPane());
+    return any;
 }
 
 void AppController::prepareForShutdown()
@@ -6459,6 +6483,7 @@ void AppController::configureDictation()
         if (!m_voiceOwner.isEmpty() && m_voiceOwner != key)
             return QStringLiteral("microphone_busy");
         m_voiceOwner = key;
+        m_voiceOwnerPane.clear();
         Q_EMIT voiceOwnerChanged();
         return {};
     });
@@ -6466,6 +6491,7 @@ void AppController::configureDictation()
         if (m_voiceOwner != key)
             return;
         m_voiceOwner.clear();
+        m_voiceOwnerPane.clear();
         Q_EMIT voiceOwnerChanged();
     });
     dictation->setPlaybackPause([this] {
@@ -6777,21 +6803,26 @@ void AppController::setSharedPlaybackPendingForTest(
     m_sharedPlaybackPendingEventId = eventId;
 }
 
-bool AppController::startVoiceRecording(const QString &owner)
+bool AppController::startVoiceRecording(const QString &owner,
+                                        QObject *pane)
 {
     if (owner != QLatin1String("room") && owner != QLatin1String("thread"))
         return false;
     if (m_voiceRecorder
         && (m_voiceRecorder->recording() || m_voiceRecorder->processing()))
         return false;
-    if (!m_voiceOwner.isEmpty() && m_voiceOwner != owner)
+    if (!pane)
+        pane = focusedPane();
+    if (!m_voiceOwner.isEmpty()
+        && (m_voiceOwner != owner || m_voiceOwnerPane != pane))
         return false;
     if (!voiceRecorder()->start())
         return false;
     if (m_voicePlayback)
         m_voicePlayback->pause();
-    if (m_voiceOwner != owner) {
+    if (m_voiceOwner != owner || m_voiceOwnerPane != pane) {
         m_voiceOwner = owner;
+        m_voiceOwnerPane = pane;
         Q_EMIT voiceOwnerChanged();
     }
     return true;
@@ -6800,8 +6831,60 @@ bool AppController::startVoiceRecording(const QString &owner)
 void AppController::setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder)
 {
     m_voiceOwner.clear();
+    m_voiceOwnerPane.clear();
     m_voiceRecorder = std::move(recorder);
     Q_EMIT voiceOwnerChanged();
+}
+
+// Its editor is gone, so a take already sent is delivered from here and any
+// other is discarded.
+void AppController::finishVoiceOfRetiredPane(ConversationPane *pane)
+{
+    if (!pane || m_voiceOwnerPane != pane)
+        return;
+    MessageComposer *composer = m_voiceOwner == QLatin1String("room")
+        ? pane->composer() : nullptr;
+    ThreadController *thread = composer ? nullptr : pane->thread();
+    if (!m_voiceRecorder
+        || !(composer ? composer->voicePlaceReserved()
+                      : thread->voicePlaceReserved())) {
+        cancelVoiceRecording();
+        return;
+    }
+    m_voiceOwnerPane.clear();
+    m_voiceRetiredPane = pane;
+    Q_EMIT voiceOwnerChanged();
+    auto *take = new QObject(pane);
+    const auto drop = [this, take, composer, thread] {
+        take->deleteLater();
+        if (composer)
+            composer->releaseVoicePlace();
+        else
+            thread->releaseVoicePlace();
+        endVoiceRecording();
+    };
+    connect(m_voiceRecorder.get(), &VoiceRecorder::ready, take,
+            [this, take, composer, thread](const QString &path,
+                                           const QString &mime, qint64 duration,
+                                           const QList<int> &waveform) {
+                take->deleteLater();
+                endVoiceRecording();
+                QVariantList levels;
+                levels.reserve(waveform.size());
+                for (const int level : waveform)
+                    levels.append(level);
+                if (composer)
+                    composer->sendVoiceMessage(path, mime, qreal(duration), levels);
+                else
+                    thread->sendVoiceMessage(path, mime, qreal(duration), levels);
+            });
+    // An interrupted take is never sent without a review.
+    connect(m_voiceRecorder.get(), &VoiceRecorder::recovered, take,
+            [this, drop](const QString &path) {
+                discardPreparedVoice(path);
+                drop();
+            });
+    connect(m_voiceRecorder.get(), &VoiceRecorder::failed, take, drop);
 }
 
 bool AppController::voiceRecordingBusy() const
@@ -6817,6 +6900,8 @@ void AppController::endVoiceRecording()
         && m_voiceOwner != QLatin1String("thread"))
         return;
     m_voiceOwner.clear();
+    m_voiceOwnerPane.clear();
+    m_voiceRetiredPane.clear();
     Q_EMIT voiceOwnerChanged();
 }
 
@@ -6837,6 +6922,8 @@ void AppController::cancelVoiceRecording()
     if (m_voiceRecorder)
         m_voiceRecorder->cancel();
     m_voiceOwner.clear();
+    m_voiceOwnerPane.clear();
+    m_voiceRetiredPane.clear();
     Q_EMIT voiceOwnerChanged();
 }
 
@@ -11224,7 +11311,6 @@ void AppController::resetLocalRustStore()
 
     if (m_client && m_client->isLoggedIn()) {
         m_resetResultPending = true;
-        sendHeldMessages();
         m_auth->logout();
     } else {
         resetLocalRustSession(homeserver, userId);
@@ -12826,6 +12912,11 @@ void AppController::switchToAccountImpl(const QString &userId,
         return;
     }
     sendHeldMessages();
+    if (m_draftStore && m_draftStore->hasUnsavedReturn()) {
+        Q_EMIT errorReported(tr("A message could not be sent and is back in "
+                                "its room. Switch again to leave without it."));
+        return;
+    }
     retireMatrixLinkNavigation();
     if (m_sessionPool
         && beginLiveAccountSwitch(target, action ? action->request : 0))
@@ -13541,7 +13632,6 @@ void AppController::removeAccount(const QString &userId)
             qCWarning(lcApp) << "removal could not resolve an account layout"
                              << "slug=" << matrix::app_data::safeUserSlug(target);
         }
-        sendHeldMessages();
         m_auth->logout();
         if (!m_pendingRemovalResolved) {
             // The Rust backend resolves and records the store it actually

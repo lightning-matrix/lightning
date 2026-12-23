@@ -1830,6 +1830,8 @@ public:
         Q_UNUSED(roomId); Q_UNUSED(threadRootId);
         return 0;
     }
+    // The id of the text being handed over inside a TextSendScope, 0 outside.
+    quint64 textSendId() const { return m_textSendId; }
     virtual void beginSendPlace(quint64 place) { Q_UNUSED(place); }
     virtual void endSendPlace(quint64 place) { Q_UNUSED(place); }
     // MSC4193 spoiler media. localPath empty sends `bytes`; threadRootId empty
@@ -2070,10 +2072,11 @@ Q_SIGNALS:
     void eventRedacted(const QString &roomId, const QString &eventId);
     void pollEndBackgroundFinished(quint64 opId, const QString &roomId,
                                    const QString &eventId, bool ok);
-    // A text or reply was refused before anything queued it, so no row holds
-    // it. threadRootId is empty for the room; `body` is as it was handed in.
-    void textSendFailed(const QString &roomId, const QString &threadRootId,
-                        const QString &body);
+    // How a text sent with a TextSendScope ended. Failed: it was refused before
+    // anything queued it, so no row holds it; `sendId` may be 0. Settled: it is
+    // queued, or the user cancelled it.
+    void textSendFailed(quint64 sendId);
+    void textSendSettled(quint64 sendId);
     // eventId is empty when the sent event's id is not known.
     void sendCancelTooLate(const QString &roomId, const QString &transactionId,
                            const QString &eventId);
@@ -2608,6 +2611,28 @@ Q_SIGNALS:
     /// cancellation request may now settle as cancelled.
     void operationCancelled(quint64 opId);
     void maxUploadSizeChanged();
+
+private:
+    friend class TextSendScope;
+    quint64 m_textSendId = 0;
+};
+
+// Names the one text sent while this lives, for textSendFailed/Settled.
+class TextSendScope
+{
+public:
+    TextSendScope(MatrixClient *client, quint64 sendId)
+        : m_client(client)
+        , m_previous(client->m_textSendId)
+    {
+        m_client->m_textSendId = sendId;
+    }
+    ~TextSendScope() { m_client->m_textSendId = m_previous; }
+    Q_DISABLE_COPY_MOVE(TextSendScope)
+
+private:
+    MatrixClient *m_client;
+    quint64 m_previous;
 };
 
 // The one send made while this lives goes out in `place`; without one the

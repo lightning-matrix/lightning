@@ -830,6 +830,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("sticker_pack_rooms_set", UiOnly),
         ("sticker_packs", UiOnly),
         ("sticker_packs_changed", UiOnly),
+        ("text_send_settled", UiOnly),
         ("thread_closed", UiOnly),
         ("thread_diff", UiOnly),
         ("thread_error", UiOnly),

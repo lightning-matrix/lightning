@@ -1003,6 +1003,10 @@ impl OrderFixture {
     }
 
     fn send_text(&self, body: &str) {
+        self.send_text_with_id(body, 0);
+    }
+
+    fn send_text_with_id(&self, body: &str, send_id: u64) {
         self.registry
             .send_text(
                 &self.runtime,
@@ -1011,6 +1015,7 @@ impl OrderFixture {
                 body.to_owned(),
                 Vec::new(),
                 SendBodySpec::default(),
+                send_id,
             )
             .expect("the text is accepted");
     }
@@ -1263,6 +1268,7 @@ fn texts_to_a_closed_room_keep_their_formatting_and_order() {
             "**first**".to_owned(),
             vec!["@bob:localhost".to_owned()],
             SendBodySpec::default(),
+            0,
         )
         .expect("a closed room still takes a text");
     fixture.registry.end_send_place(place);
@@ -1287,7 +1293,7 @@ fn texts_to_a_closed_room_keep_their_formatting_and_order() {
 }
 
 #[test]
-fn a_text_that_cannot_be_queued_comes_back_with_its_body() {
+fn a_text_that_cannot_be_queued_comes_back_with_its_id() {
     let fixture = OrderFixture::new();
     fixture.registry.close_room_view(None, ORDER_ROOM);
     assert!(fixture.registry.room_takes_sends(&fixture.client, ORDER_ROOM));
@@ -1303,10 +1309,35 @@ fn a_text_that_cannot_be_queued_comes_back_with_its_body() {
             "a lost reply".to_owned(),
             Vec::new(),
             SendBodySpec::default(),
+            41,
         )
         .expect("accepted for sending");
     let failed = fixture.wait_event(|value| value["type"] == "timeline_send_failed");
     assert_eq!(failed["room_id"], ORDER_ROOM);
-    assert_eq!(failed["body"], "a lost reply");
+    assert_eq!(failed["send_id"], 41);
+    fixture.registry.shutdown(&fixture.runtime);
+}
+
+#[test]
+fn a_sent_or_cancelled_text_settles_its_own_id_once() {
+    let fixture = OrderFixture::new();
+    let place = fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
+    fixture.send_text_with_id("same", 51);
+    fixture.send_text_with_id("same", 52);
+    let shown = fixture.next_diff(|value| value["item"]["body"] == "same");
+    let transaction = shown["item"]["transaction_id"].as_str().unwrap().to_owned();
+    fixture
+        .registry
+        .cancel_send(&fixture.runtime, ORDER_ROOM.to_owned(), transaction)
+        .expect("a waiting row can be cancelled");
+    fixture.registry.end_send_place(place);
+    let ids: Vec<u64> = (0..2)
+        .map(|_| {
+            fixture.wait_event(|value| value["type"] == "text_send_settled")["send_id"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(ids, [51, 52]);
     fixture.registry.shutdown(&fixture.runtime);
 }

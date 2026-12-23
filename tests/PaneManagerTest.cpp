@@ -8,6 +8,7 @@
 #include "app/SettingsManager.h"
 #include "app/WorkspaceController.h"
 #include "matrix/MockMatrixClient.h"
+#include "media/VoiceRecorder.h"
 #include "models/AttachmentQueueModel.h"
 #include "models/MessageComposer.h"
 #include "models/ReadReceiptCoordinator.h"
@@ -24,9 +25,22 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <algorithm>
+#include <memory>
+
 using namespace labstest;
 
 namespace {
+class SilentRecorder final : public VoiceRecorder
+{
+public:
+    bool recording() const override { return false; }
+    bool processing() const override { return false; }
+    bool start() override { return true; }
+    void cancel() override {}
+    void stop() override {}
+};
+
 const QString kRoomA = QStringLiteral("!general:mock.local");
 const QString kRoomB = QStringLiteral("!devs:mock.local");
 const QString kRoomC = QStringLiteral("!dm-bob:mock.local");
@@ -1805,6 +1819,136 @@ private Q_SLOTS:
         QCOMPARE(receipts.count(), 0);
         QCOMPARE(mock->readReceiptsSentForTest(), 0);
         QVERIFY(!b->readReceipts()->timelineVisible());
+    }
+
+    void closingASecondaryPaneFlushesHeldSend()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        ConversationPane *b = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(b);
+
+        const QString body = QStringLiteral("held-before-close");
+        b->composer()->setUndoSendSeconds(5);
+        b->composer()->setText(body);
+        b->composer()->send();
+        QVERIFY(b->composer()->undoPending());
+        const auto roomHasBody = [&]() {
+            for (const TimelineEvent &ev : mock->timeline(kRoomB)) {
+                if (ev.body == body)
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(!roomHasBody());
+
+        QVERIFY(app.workspaces()->closePane(b->paneId()));
+        QCOMPARE(app.panes()->rowCount(), 1);
+        QVERIFY(roomHasBody());
+    }
+
+    void aClosedPaneStillSendsWhatWasSentInIt()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const auto sent = [&](const QString &name) {
+            const auto events = mock->timeline(kRoomB);
+            return std::any_of(events.cbegin(), events.cend(),
+                               [&](const TimelineEvent &event) {
+                                   return event.body == name;
+                               });
+        };
+        const auto write = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly)
+                && file.write(bytes) == bytes.size();
+        };
+        app.setCurrentRoomId(kRoomA);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        // A video still waiting for its poster.
+        app.workspaces()->openInNewPane(kRoomB);
+        QPointer<ConversationPane> pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QString tag;
+        pane->composer()->attachments()->setPosterRequestHook(
+            [&tag](const QString &asked, const QString &) { tag = asked; });
+        const QString clip = dir.filePath(QStringLiteral("late.mp4"));
+        QVERIFY(write(clip, QByteArray::fromHex(
+            "000000206674797069736f6d0000020069736f6d69736f32617663316d703431")));
+        pane->composer()->addAttachment(QUrl::fromLocalFile(clip));
+        QVERIFY(!tag.isEmpty());
+        pane->composer()->send();
+        QVERIFY(!sent(QStringLiteral("late.mp4")));
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY2(pane, "the pane was deleted with a message still to send");
+        pane->composer()->attachments()->applyPoster(tag, {}, {}, {}, 1000);
+        QVERIFY(sent(QStringLiteral("late.mp4")));
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        // A recording still being finalized.
+        app.workspaces()->openInNewPane(kRoomB);
+        pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        auto owned = std::make_unique<SilentRecorder>();
+        VoiceRecorder *recorder = owned.get();
+        app.setVoiceRecorderForTest(std::move(owned));
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        pane->composer()->reserveVoicePlace();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        QCOMPARE(app.voiceOwner(), QStringLiteral("room"));
+        const QString take = dir.filePath(QStringLiteral("late.ogg"));
+        QVERIFY(write(take, QByteArrayLiteral("OggS")));
+        Q_EMIT recorder->ready(take, QStringLiteral("audio/ogg"), 1200, {});
+        QVERIFY(sent(QStringLiteral("late.ogg")));
+        QVERIFY(app.voiceOwner().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        // One that was not sent ends with its pane.
+        app.workspaces()->openInNewPane(kRoomB);
+        pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        QVERIFY(app.voiceOwner().isEmpty());
+    }
+
+    void signingOutSendsAHeldMessageFirst()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        MessageComposer *composer = app.primaryPane()->composer();
+        composer->setUndoSendSeconds(15);
+        composer->setText(QStringLiteral("held at sign-out"));
+        composer->send();
+        QVERIFY(composer->undoPending());
+
+        QSignalSpy loggedOut(mock, &MatrixClient::loggedOut);
+        app.auth()->logout();
+        QVERIFY(!composer->undoPending());
+        QCOMPARE(loggedOut.count(), 0);
+        const auto events = mock->timeline(kRoomA);
+        QVERIFY(std::any_of(events.cbegin(), events.cend(),
+                            [](const TimelineEvent &event) {
+                                return event.body
+                                    == QLatin1String("held at sign-out");
+                            }));
+        QTRY_COMPARE_WITH_TIMEOUT(loggedOut.count(), 1, 8000);
     }
 
 private:

@@ -2290,6 +2290,7 @@ const SHUTDOWN_WORST_CASE_MS: u64 = SHUTDOWN_VERIFICATION_JOIN_MS
     + SHUTDOWN_ABORT_DRAIN_MS
     + SHUTDOWN_IMPORT_JOIN_MS
     + 2 * SYNC_TASK_JOIN_BUDGET_MS
+    + timeline::SHUTDOWN_SEND_DRAIN_MS
     + 2 * timeline::SHUTDOWN_ABORTED_JOIN_MS;
 
 const _: () = assert!(
@@ -8727,6 +8728,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_text(
     body: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8738,7 +8740,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_text(
             .timelines
             .send_text(
                 &bridge.runtime, rooms::require_client(bridge)?, room_id, body,
-                mentions, spec,
+                mentions, spec, send_id,
             )
             .map(|_| String::new())
     })
@@ -8752,6 +8754,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
     body: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8764,7 +8767,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
             .timelines
             .send_reply(
                 &bridge.runtime, rooms::require_client(bridge)?, room_id, reply_to,
-                body, mentions, spec,
+                body, mentions, spec, send_id,
             )
             .map(|_| String::new())
     })
@@ -8925,6 +8928,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text(
     in_reply_to: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8946,7 +8950,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text(
             .timelines
             .send_thread_text(
                 &bridge.runtime, client, room_id, root, body, reply_to, mentions,
-                spec,
+                spec, send_id,
             )
             .map(|_| String::new())
     })
@@ -24021,7 +24025,7 @@ mod tests {
     fn the_shutdown_budget_leaves_the_cpp_store_close_wait_room_to_finish() {
         assert_eq!(
             super::SHUTDOWN_WORST_CASE_MS,
-            10_500,
+            11_500,
             "the declared worst case moved; re-derive it against \
              kStoreCloseBudgetMs (src/matrix/RustSdkMatrixClient.h) and \
              update the table just below SYNC_TASK_JOIN_BUDGET_MS"
