@@ -41,7 +41,7 @@ verified_names="$(jq -c '.verified_files' "$verification")"
 # §10); SHA256SUMS is not a package.
 declare -a update_formats=(
     windows-msi windows-setup windows-portable
-    appimage deb rpm
+    appimage deb deb-ubuntu rpm
 )
 declare -A install_key_of=(
     [windows-msi]="windows-msi"
@@ -49,6 +49,9 @@ declare -A install_key_of=(
     [windows-portable]="windows-portable"
     [appimage]="linux-appimage"
     [deb]="linux-deb"
+    # Clients before 0.11.1 skip this key: they ignore artifact ids they do not
+    # know, and their Ubuntu packages report linux-deb.
+    [deb-ubuntu]="linux-deb-ubuntu2604"
     [rpm]="linux-rpm"
 )
 

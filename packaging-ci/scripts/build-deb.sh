@@ -8,7 +8,9 @@ ROOT="$(project_dir)"
 load_versions
 load_host_arch
 
-LIGHTNING_INSTALL_TYPE=linux-deb "$SCRIPT_DIR/configure-build.sh"
+# Each deb installs only on the distribution it was built on, so the updater
+# must know which of them this is.
+LIGHTNING_INSTALL_TYPE="linux-deb${DEB_SUFFIX:+-$DEB_SUFFIX}" "$SCRIPT_DIR/configure-build.sh"
 
 STAGE="$ROOT/work/stage"
 PKGROOT="$ROOT/work/deb-root"

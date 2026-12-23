@@ -12,6 +12,7 @@ enum class UpdaterMode {
     WindowsPortable,
     LinuxAppImage,
     LinuxDeb,
+    LinuxDebUbuntu2604,
     LinuxRpm,
     LinuxFlatpak,
     LinuxSnap,
@@ -34,6 +35,7 @@ inline constexpr ModeName kModeNames[] = {
     {UpdaterMode::WindowsPortable, "windows-portable"},
     {UpdaterMode::LinuxAppImage, "linux-appimage"},
     {UpdaterMode::LinuxDeb, "linux-deb"},
+    {UpdaterMode::LinuxDebUbuntu2604, "linux-deb-ubuntu2604"},
     {UpdaterMode::LinuxRpm, "linux-rpm"},
     {UpdaterMode::LinuxFlatpak, "linux-flatpak"},
     {UpdaterMode::LinuxSnap, "linux-snap"},
@@ -64,6 +66,7 @@ inline bool isSelfInstallable(UpdaterMode mode)
     case UpdaterMode::WindowsPortable:
     case UpdaterMode::LinuxAppImage:
     case UpdaterMode::LinuxDeb:
+    case UpdaterMode::LinuxDebUbuntu2604:
     case UpdaterMode::LinuxRpm:
         return true;
     case UpdaterMode::Invalid:

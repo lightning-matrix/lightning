@@ -434,6 +434,7 @@ QString buildInfoString()
 #endif
     out += QStringLiteral("secret_store: %1\n").arg(secretStore);
     out += QStringLiteral("artifact_kind: %1\n").arg(QLatin1String(LIGHTNING_ARTIFACT_KIND));
+    out += QStringLiteral("install_type: %1\n").arg(QLatin1String(LIGHTNING_INSTALL_TYPE));
     // 0 means Qt found no zone database, so no profile shows a local time.
     out += QStringLiteral("iana_time_zones: %1\n")
         .arg(ProfileFieldsManager::ianaZoneCount());

@@ -802,6 +802,33 @@ if _deb_call:
 check("$CALL_DEPENDS" in deb_src or "CALL_DEPENDS\"" in deb_src,
       "build-deb actually writes CALL_DEPENDS into the control file")
 
+# Every suffixed deb is its own install type, known to the build, the signed
+# manifest and the client; otherwise it is offered another distribution's deb.
+_repo = os.path.join(HERE, "..", "..")
+
+
+def _repo_text(*parts):
+    with open(os.path.join(_repo, *parts), encoding="utf-8") as src:
+        return src.read()
+
+
+_deb_suffixes = set(re.findall(
+    r'DEB_SUFFIX: "([^"]+)"',
+    _repo_text(".gitlab-ci.yml") + _repo_text(".gitlab", "packages.yml")))
+check(bool(_deb_suffixes), "the pipeline declares a suffixed deb lane")
+for _suffix in sorted(_deb_suffixes):
+    _id = f"linux-deb-{_suffix}"
+    for _parts in (("packaging-ci", "scripts", "configure-build.sh"),
+                   ("packaging-ci", "scripts", "generate-update-manifest.sh"),
+                   ("src", "update", "InstallType.cpp"),
+                   ("src", "updater", "UpdaterArgs.h")):
+        check(_id in _repo_text(*_parts), f"{_parts[-1]} knows {_id}")
+check('LIGHTNING_INSTALL_TYPE="linux-deb${DEB_SUFFIX:+-$DEB_SUFFIX}"' in deb_src,
+      "build-deb stamps the suffixed install type")
+check('install_type="linux-deb${DEB_SUFFIX:+-$DEB_SUFFIX}"' in _repo_text(
+          "packaging-ci", "scripts", "validate-deb.sh"),
+      "validate-deb asks the installed package for its install type")
+
 with open(os.path.join(HERE, "..", "packaging", "rpm", "lightning.spec"),
           encoding="utf-8") as handle:
     spec_src = handle.read()
