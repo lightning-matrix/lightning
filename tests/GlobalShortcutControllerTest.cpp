@@ -28,6 +28,7 @@ const auto kTalkKey = QStringLiteral("Ctrl+Alt+T");
 class FakeBackend : public HotkeyBackend
 {
 public:
+    explicit FakeBackend(bool desktopKeys = false) : desktop(desktopKeys) {}
     ~FakeBackend() override { ungrabAll(); }
 
     State state() const override
@@ -55,6 +56,8 @@ public:
     QSet<QString> taken;
     QHash<int, QString> grabbed;
     int grabs = 0;
+    bool desktop = false;
+    bool desktopOwnsKeys() const override { return desktop; }
     std::optional<State> forced;
     QString token;
 
@@ -84,12 +87,13 @@ struct Fixture
 {
     SettingsManager settings;
     ShortcutRegistry registry{ &settings };
-    FakeBackend *backend = new FakeBackend;
+    FakeBackend *backend;
     GlobalShortcutController controller{ &settings, &registry, backend };
     FakeCall call;
     QWindow window;
 
-    Fixture()
+    explicit Fixture(bool desktop = false)
+        : backend(new FakeBackend(desktop))
     {
         controller.setMicrophone(
             { [this] { return call.deafened ? QString() : call.id; },
@@ -229,7 +233,7 @@ private Q_SLOTS:
     void aRefusedKeyIsNotAskedForAgainUntilTheUserDoes()
     {
         {
-            Fixture f;
+            Fixture f(true);
             f.controller.setGlobal(kMute, true);
             f.controller.setGlobal(kLeave, true);
             Q_EMIT f.backend->declined({ kMute });
@@ -240,7 +244,12 @@ private Q_SLOTS:
                         .contains(QStringLiteral("not allowed")));
             QCOMPARE(f.controller.noteFor(kLeave), QString());
         }
-        Fixture f;
+        {
+            Fixture elsewhere(false);
+            QCOMPARE(elsewhere.backend->keys().size(), 2);
+            QCOMPARE(elsewhere.controller.noteFor(kMute), QString());
+        }
+        Fixture f(true);
         QCOMPARE(f.backend->keys(),
                  QStringList{ f.registry.sequenceFor(kLeave) });
         f.controller.setGlobal(kMute, false);

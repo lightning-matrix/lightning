@@ -26,6 +26,10 @@ GridLayout {
             return qsTr("Works only when the selected message is a reply. Jumps to the message it quotes.")
         case "timeline.showReplies":
             return qsTr("Opens the loaded replies to the selected message. In Settings → Chat → Replying, you can skip the popup for a single reply or select the destination after jumping.")
+        case "call.pushToTalk":
+            return app.globalShortcuts && app.globalShortcuts.desktopOwnsKeys
+                ? qsTr("From other windows, a key without Ctrl, Alt or Super works best.")
+                : ""
         default:
             return ""
         }

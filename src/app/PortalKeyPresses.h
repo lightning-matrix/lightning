@@ -9,20 +9,39 @@
 /// Turns the portal's Activated and Deactivated signals into physical presses.
 ///
 /// KDE sends one of each per press. GNOME sends Activated again every 30 ms or
-/// so once the key has been held for about 500 ms, and no Deactivated when a
-/// modifier goes up first or the session locks: the repeats just stop. Neither
-/// marks a repeat, so timing is all there is. Times are milliseconds of any
-/// one steady clock.
+/// so once the key has been held for about 500 ms. It drops Deactivated when a
+/// modifier goes up first or the session locks: the repeats just stop. They
+/// also stop for good when any other key is pressed, because mutter repeats
+/// only the last one. Nothing marks a repeat, so timing is all there is.
 class PortalKeyPresses
 {
 public:
     using Report = std::function<void(const QString &actionId)>;
 
+    enum class Kind {
+        /// Runs once per press.
+        Toggle,
+        /// Lasts as long as the key is down.
+        Hold,
+        /// The same, on a key without modifiers. Its release always arrives,
+        /// so silence only means that another key was pressed.
+        PlainHold,
+    };
+
+    struct Moment {
+        /// When the signal was read, on the clock tick() uses.
+        qint64 localMs = 0;
+        /// The signal's own time, or 0. Any base, but the same for all signals.
+        quint64 stampMs = 0;
+    };
+
     /// A second Activated is a repeat when another follows within this time.
     static constexpr qint64 kConfirmMs = 150;
+    /// A second Activated later than this is no first repeat of any setting.
+    static constexpr qint64 kLongestDelayMs = 2500;
     /// A release sooner than this after a second Activated ends the first
-    /// press; later, it ends a new one. People do not tap faster.
-    static constexpr qint64 kShortestTapMs = 60;
+    /// press; later, it ends a new one.
+    static constexpr qint64 kShortestTapMs = 40;
     /// Repeats that stop for this long mean the key is up.
     static constexpr qint64 kHeartbeatMs = 250;
     /// Added once to the heartbeat, so signals queued behind a busy event loop
@@ -32,35 +51,40 @@ public:
     /// desktop's own delay has been seen.
     static constexpr qint64 kFirstRepeatMs = 1000;
 
-    /// `expectRepeats`: this desktop is known to repeat a held key.
-    PortalKeyPresses(Report activated, Report deactivated, bool expectRepeats);
+    /// `assumeRepeats`: this desktop is thought to repeat a held key.
+    PortalKeyPresses(Report activated, Report deactivated, bool assumeRepeats);
 
-    /// `hold` marks an action that lasts as long as the key is down.
-    void activated(const QString &actionId, bool hold, qint64 nowMs);
-    void deactivated(const QString &actionId, qint64 nowMs);
+    void activated(const QString &actionId, Kind kind, Moment at);
+    void deactivated(const QString &actionId, Moment at);
     /// Call at nextDeadline().
-    void tick(qint64 nowMs);
+    void tick(qint64 localMs);
     std::optional<qint64> nextDeadline() const;
+    /// Whether the last Activated may still turn out to be a press.
+    bool undecided(const QString &actionId) const;
+    /// Ends every press and reports the ones that are open.
+    void releaseAll();
     /// Forgets every press without reporting anything.
     void clear();
 
 private:
     enum class Phase { Down, Undecided, Repeating };
-    enum class Repeats { Unknown, Yes, No };
+    enum class Repeats { Unknown, Assumed, Observed, No };
     struct Press {
         Phase phase = Phase::Down;
-        bool hold = false;
+        Kind kind = Kind::Toggle;
         /// activated() was reported and deactivated() was not.
         bool open = true;
         bool drained = false;
-        qint64 downAtMs = 0;
-        qint64 undecidedAtMs = 0;
+        /// Another action was pressed meanwhile, which stops the repeats.
+        bool disturbed = false;
+        Moment downAt;
+        Moment lastAt;
         qint64 deadlineMs = -1;
     };
 
-    qint64 firstRepeatDeadline(const Press &press) const;
-    /// The undecided signal was a new press. True when it must be reported.
-    bool becomeNewPress(Press &press) const;
+    static qint64 gap(const Moment &from, const Moment &to);
+    /// (Re)starts the press at `at`. The caller reports it.
+    void startPress(Press &press, Kind kind, const Moment &at) const;
 
     Report m_activated;
     Report m_deactivated;

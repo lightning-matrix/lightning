@@ -3661,18 +3661,24 @@ ends or changes, the backend is lost, the key is rebound or turned off, on quit,
 and after two minutes. A mute asked for while deafened or during a handoff
 outlasts it, so a release then cannot be undone by the restore. A held
 microphone is never handed to another device as one that was on. Known limit:
-Lightning does not hear the desktop's own session lock or sleep, so if those
-swallow the release of a global key on KDE or macOS, the microphone stays open
-until the two minutes are up (time asleep may not count). Windows polls the key.
+if a desktop swallows the release of a global key and offers no session monitor,
+or macOS does, the microphone stays open until the two minutes are up (time
+asleep may not count). Windows polls the key.
 
 **Portal presses** (`PortalKeyPresses`): GNOME repeats Activated while a key is
 held and drops Deactivated when a modifier goes up first or the session locks.
 Repeats are one press; once seen, 300 ms without one is the release. On GNOME, or
 anywhere repeats were seen, a push-to-talk hold with no first repeat after a
 second is muted, since its release was lost; a desktop that never repeats (KDE)
-is not cut off. If a release arrives after a longer hold without repeats, the
-limit is dropped, so GNOME with key repeat turned off loses one hold at most. A
-refused desktop dialog (response 1 or 2) is remembered per action and not asked
+is not cut off. GNOME repeats only the last key pressed, so typing during a hold
+looks the same and also mutes it. A key without modifiers always gets its
+release, so none of this applies there: push to talk may ask the portal for a
+plain key, and its row recommends one. Repeats once seen are always expected;
+only the guess made from the desktop's name is dropped, after one long hold
+without them. While push to talk is global, a session monitor from the Inhibit
+portal ends a hold when the session locks; it needs no Flatpak permission. A
+refused desktop dialog (response 1, or 2 when someone had time to click and the
+session goes on) is remembered per action and not asked
 again until Global is turned off and on. The desktop's own key is shown when it
 is not ours. A key another application holds cannot be detected there.
 

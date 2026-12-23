@@ -6,72 +6,92 @@
 #include <utility>
 
 PortalKeyPresses::PortalKeyPresses(Report activated, Report deactivated,
-                                   bool expectRepeats)
+                                   bool assumeRepeats)
     : m_activated(std::move(activated))
     , m_deactivated(std::move(deactivated))
-    , m_repeats(expectRepeats ? Repeats::Yes : Repeats::Unknown)
+    , m_repeats(assumeRepeats ? Repeats::Assumed : Repeats::Unknown)
 {
 }
 
-qint64 PortalKeyPresses::firstRepeatDeadline(const Press &press) const
+qint64 PortalKeyPresses::gap(const Moment &from, const Moment &to)
 {
-    return press.hold && m_repeats == Repeats::Yes
-        ? press.downAtMs + m_firstRepeatMs : -1;
+    const qint64 local = to.localMs - from.localMs;
+    if (from.stampMs == 0 || to.stampMs < from.stampMs)
+        return local;
+    const quint64 stamped = to.stampMs - from.stampMs;
+    // A desktop whose stamps are not milliseconds is far off the local clock.
+    constexpr quint64 kTolerance = 3000;
+    if (stamped > quint64(local) + kTolerance
+        || stamped + kTolerance < quint64(local))
+        return local;
+    return qint64(stamped);
 }
 
-bool PortalKeyPresses::becomeNewPress(Press &press) const
+void PortalKeyPresses::startPress(Press &press, Kind kind,
+                                  const Moment &at) const
 {
-    press.phase = Phase::Down;
-    press.downAtMs = press.undecidedAtMs;
-    press.deadlineMs = firstRepeatDeadline(press);
-    // A hold that is still open simply goes on.
-    const bool report = !press.hold || !press.open;
-    press.open = true;
-    return report;
+    press = Press{};
+    press.kind = kind;
+    press.downAt = at;
+    press.lastAt = at;
+    if (kind == Kind::Hold
+        && (m_repeats == Repeats::Assumed || m_repeats == Repeats::Observed))
+        press.deadlineMs = at.localMs + m_firstRepeatMs;
 }
 
-void PortalKeyPresses::activated(const QString &actionId, bool hold,
-                                 qint64 nowMs)
+void PortalKeyPresses::activated(const QString &actionId, Kind kind, Moment at)
 {
     bool report = false;
     const auto it = m_presses.find(actionId);
     if (it == m_presses.end()) {
+        for (Press &other : m_presses)
+            other.disturbed = true;
         Press press;
-        press.hold = hold;
-        press.downAtMs = nowMs;
-        press.deadlineMs = firstRepeatDeadline(press);
+        startPress(press, kind, at);
         m_presses.insert(actionId, press);
+        report = true;
+    } else if (it->phase == Phase::Down
+               && gap(it->downAt, at) > kLongestDelayMs) {
+        startPress(*it, kind, at);
         report = true;
     } else if (it->phase == Phase::Down) {
         it->phase = Phase::Undecided;
-        it->undecidedAtMs = nowMs;
-        it->deadlineMs = nowMs + kConfirmMs;
+        it->lastAt = at;
+        it->deadlineMs = at.localMs + kConfirmMs;
+    } else if (it->phase == Phase::Repeating && it->kind == Kind::PlainHold
+               && gap(it->lastAt, at) > kHeartbeatMs + kDrainMs) {
+        // Stopped repeats never resume, so this is a press whose predecessor's
+        // release was lost.
+        startPress(*it, kind, at);
+        report = true;
     } else {
         if (it->phase == Phase::Undecided) {
             it->phase = Phase::Repeating;
-            m_repeats = Repeats::Yes;
+            m_repeats = Repeats::Observed;
             m_firstRepeatMs = std::clamp<qint64>(
-                it->undecidedAtMs - it->downAtMs + 300, 400, 2500);
+                gap(it->downAt, it->lastAt) + 300, 400, kLongestDelayMs + 300);
         }
+        it->lastAt = at;
         it->drained = false;
-        it->deadlineMs = nowMs + kHeartbeatMs;
-        report = it->hold && !it->open;
+        it->deadlineMs = it->kind == Kind::PlainHold
+            ? -1 : at.localMs + kHeartbeatMs;
+        report = it->kind != Kind::Toggle && !it->open;
         it->open = true;
     }
     if (report)
         m_activated(actionId);
 }
 
-void PortalKeyPresses::deactivated(const QString &actionId, qint64 nowMs)
+void PortalKeyPresses::deactivated(const QString &actionId, Moment at)
 {
     bool pressedAgain = false;
     const auto it = m_presses.find(actionId);
     if (it != m_presses.end()) {
-        if (it->phase == Phase::Undecided
-            && nowMs - it->undecidedAtMs >= kShortestTapMs)
-            pressedAgain = becomeNewPress(*it);
-        else if (it->phase == Phase::Down
-                 && nowMs - it->downAtMs > m_firstRepeatMs)
+        if (it->phase == Phase::Undecided)
+            pressedAgain = gap(it->lastAt, at) >= kShortestTapMs;
+        else if (it->phase == Phase::Down && m_repeats == Repeats::Assumed
+                 && it->kind != Kind::PlainHold && !it->disturbed
+                 && gap(it->downAt, at) > m_firstRepeatMs)
             m_repeats = Repeats::No;
         m_presses.erase(it);
     }
@@ -80,12 +100,12 @@ void PortalKeyPresses::deactivated(const QString &actionId, qint64 nowMs)
     m_deactivated(actionId);
 }
 
-void PortalKeyPresses::tick(qint64 nowMs)
+void PortalKeyPresses::tick(qint64 localMs)
 {
     QStringList pressed;
     QStringList released;
     for (auto it = m_presses.begin(); it != m_presses.end();) {
-        if (it->deadlineMs < 0 || it->deadlineMs > nowMs) {
+        if (it->deadlineMs < 0 || it->deadlineMs > localMs) {
             ++it;
             continue;
         }
@@ -97,10 +117,12 @@ void PortalKeyPresses::tick(qint64 nowMs)
             it->deadlineMs = -1;
             released.append(it.key());
             break;
-        case Phase::Undecided:
-            if (becomeNewPress(*it))
-                pressed.append(it.key());
+        case Phase::Undecided: {
+            const Moment at = it->lastAt;
+            startPress(*it, it->kind, at);
+            pressed.append(it.key());
             break;
+        }
         case Phase::Repeating:
             if (it->drained) {
                 released.append(it.key());
@@ -108,7 +130,7 @@ void PortalKeyPresses::tick(qint64 nowMs)
                 continue;
             }
             it->drained = true;
-            it->deadlineMs = nowMs + kDrainMs;
+            it->deadlineMs = localMs + kDrainMs;
             break;
         }
         ++it;
@@ -128,6 +150,21 @@ std::optional<qint64> PortalKeyPresses::nextDeadline() const
             next = press.deadlineMs;
     }
     return next;
+}
+
+bool PortalKeyPresses::undecided(const QString &actionId) const
+{
+    const auto it = m_presses.constFind(actionId);
+    return it != m_presses.constEnd() && it->phase == Phase::Undecided;
+}
+
+void PortalKeyPresses::releaseAll()
+{
+    const QHash<QString, Press> presses = std::exchange(m_presses, {});
+    for (auto it = presses.cbegin(); it != presses.cend(); ++it) {
+        if (it->open)
+            m_deactivated(it.key());
+    }
 }
 
 void PortalKeyPresses::clear()

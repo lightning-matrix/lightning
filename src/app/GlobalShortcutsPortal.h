@@ -25,7 +25,13 @@ class GlobalShortcutsPortal : public GlobalShortcutBackend
     Q_OBJECT
 
 public:
-    static QString portalTrigger(const QString &portableText);
+    /// Empty for a key that must not be proposed. A key without Ctrl, Alt or
+    /// Super would be taken from every application, so only push to talk, where
+    /// it is the usual choice, may ask for one.
+    static QString portalTrigger(const QString &portableText,
+                                 bool allowPlainKey = false);
+    /// Whether a trigger_description names a key together with a modifier.
+    static bool hasModifier(const QString &desktopText);
     /// Whether a desktop's trigger_description names this key. Desktops write
     /// it as they like ("Ctrl+Shift+M", "<Control><Shift>m").
     static bool sameKey(const QString &desktopText, const QString &portableText);
@@ -54,6 +60,8 @@ private Q_SLOTS:
                              const QString &shortcutId, qulonglong timestamp,
                              const QVariantMap &options);
     void onShortcutsChanged(const QDBusMessage &message);
+    void onSessionState(const QDBusObjectPath &session,
+                        const QVariantMap &state);
     void onSessionClosed(const QVariantMap &details);
     void onPortalOwnerChanged(const QString &service, const QString &oldOwner,
                               const QString &newOwner);
@@ -80,6 +88,9 @@ private:
     void subscribeSession();
     void unsubscribeSession();
     void refused();
+    /// Asks the desktop to tell us when the session locks or ends.
+    void createMonitor(int generation);
+    void dropMonitor(bool close);
 
     QList<Binding> m_bindings;
     /// What the desktop bound: action id to its own name for the key.
@@ -95,7 +106,9 @@ private:
     bool m_subscribed = false;
 #ifdef HAVE_QT_DBUS
     void schedulePressTimer();
+    PortalKeyPresses::Kind kindOf(const QString &actionId) const;
     PortalKeyPresses m_presses;
+    QString m_monitorHandle;
     QTimer m_pressTimer;
     QElapsedTimer m_clock;
     /// Owner changes of the portal's bus name: a restarted portal sends no

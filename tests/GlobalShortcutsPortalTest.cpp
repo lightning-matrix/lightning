@@ -34,6 +34,9 @@ const auto kService = QStringLiteral("org.freedesktop.portal.Desktop");
 const auto kPath = QStringLiteral("/org/freedesktop/portal/desktop");
 const auto kInterface = QStringLiteral("org.freedesktop.portal.GlobalShortcuts");
 const auto kSessionInterface = QStringLiteral("org.freedesktop.portal.Session");
+const auto kInhibit = QStringLiteral("org.freedesktop.portal.Inhibit");
+const auto kMonitorHandle =
+    QStringLiteral("/org/freedesktop/portal/desktop/session/test/monitor");
 const auto kSessionHandle =
     QStringLiteral("/org/freedesktop/portal/desktop/session/test/lightning");
 
@@ -83,7 +86,10 @@ public:
         HoldResponses,
         BindNothing,
         BindAllButLast,
+        /// GNOME's Cancel button: answered by releaseHeld().
         Cancel,
+        /// The same answer, at once.
+        Fail,
         NoKeys,
         NoRegistry,
     };
@@ -122,8 +128,11 @@ public:
             return true;
         }
         if (member == QLatin1String("CreateSession")
+            || member == QLatin1String("CreateMonitor")
             || member == QLatin1String("BindShortcuts")) {
-            const bool create = member == QLatin1String("CreateSession");
+            const bool monitor = member == QLatin1String("CreateMonitor");
+            const bool create =
+                monitor || member == QLatin1String("CreateSession");
             const QVariantMap options = qdbus_cast<QVariantMap>(
                 message.arguments().last().value<QDBusArgument>());
             const QString token = options.value("handle_token").toString();
@@ -133,7 +142,8 @@ public:
                 QVariant::fromValue(QDBusObjectPath(request))));
             QVariantMap results;
             if (create) {
-                results.insert("session_handle", kSessionHandle);
+                results.insert("session_handle",
+                               monitor ? kMonitorHandle : kSessionHandle);
             } else {
                 QList<BoundShortcut> bound;
                 if (m_mode != Mode::BindNothing)
@@ -153,8 +163,9 @@ public:
             }
             const uint response = create ? 0
                 : m_mode == Mode::Decline ? 1
-                : m_mode == Mode::Cancel ? 2 : 0;
-            if (m_mode == Mode::HoldResponses)
+                : m_mode == Mode::Cancel || m_mode == Mode::Fail ? 2 : 0;
+            if (m_mode == Mode::HoldResponses
+                || (m_mode == Mode::Cancel && !create))
                 m_held.append({ request, response, results });
             else
                 sendResponse(request, response, results);
@@ -222,13 +233,25 @@ public:
         }
         return {};
     }
+    void emitSessionState(const QVariantMap &state)
+    {
+        QDBusMessage signal = QDBusMessage::createSignal(
+            kPath, kInhibit, QStringLiteral("StateChanged"));
+        signal << QVariant::fromValue(QDBusObjectPath(kMonitorHandle)) << state;
+        m_bus.send(signal);
+    }
     void emitKey(const QString &signalName, const QString &session,
-                 const QString &id)
+                 const QString &id, qulonglong stamp = 0,
+                 const QString &token = QString())
     {
         QDBusMessage signal = QDBusMessage::createSignal(kPath, kInterface,
                                                          signalName);
         signal << QVariant::fromValue(QDBusObjectPath(session)) << id
-               << QVariant::fromValue<qulonglong>(1234) << QVariantMap{};
+               << QVariant::fromValue<qulonglong>(stamp)
+               << (token.isEmpty()
+                       ? QVariantMap{}
+                       : QVariantMap{ { QStringLiteral("activation_token"),
+                                        token } });
         m_bus.send(signal);
     }
     void emitClosed(const QString &session)
@@ -321,6 +344,13 @@ private Q_SLOTS:
     void twoQuickPressesAreTwo();
     void aLostReleaseEndsAHoldOnlyWhereKeysRepeat_data();
     void aLostReleaseEndsAHoldOnlyWhereKeysRepeat();
+    void aFailureThatNobodyClickedIsNotARefusal();
+    void aRefusalWhileTheSessionEndsIsNotKept();
+    void pushToTalkMayUseAPlainKey();
+    void aPlainKeyIsHeldThroughSilence();
+    void lockingTheSessionEndsAHold();
+    void aSwallowedRepeatLeavesNoActivationToken();
+    void theSignalsOwnTimeTellsATapFromARelease();
     void aSessionTheDesktopEndsIsFailed();
     void configureNeedsPortalVersionTwo();
     void anotherSetOfKeysGetsAnotherSession();
@@ -328,6 +358,8 @@ private Q_SLOTS:
     void anUnboundOrKeylessShortcutSaysSo();
 
 private:
+    void cancelTheDialog();
+    void enableTalk(GlobalShortcutsPortal &portal, const QString &key);
     void enableAndWait(GlobalShortcutsPortal &portal,
                        const ShortcutRegistry &registry);
 
@@ -744,9 +776,11 @@ void GlobalShortcutsPortalTest::aDeclinedBindIsFailedAndRoutesNothing()
     QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
     QSignalSpy declined(&portal, &GlobalShortcutsPortal::declined);
     portal.setBindings(callBindings(registry));
+    if (gnome)
+        cancelTheDialog();
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Failed,
                               5000);
-    QCOMPARE(declined.count(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(declined.count(), 1, 5000);
     QCOMPARE(declined.at(0).at(0).toStringList(), callActions());
     QVERIFY(portal.statusText().contains(QStringLiteral("not allowed")));
     m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle,
@@ -869,6 +903,7 @@ void GlobalShortcutsPortalTest::aRefusalNamesOnlyWhatWasNotBoundBefore()
         share, registry.descriptionFor(share), registry.sequenceFor(share),
         false });
     portal.setBindings(bindings);
+    cancelTheDialog();
     QTRY_COMPARE_WITH_TIMEOUT(declined.count(), 1, 5000);
     QCOMPARE(declined.at(0).at(0).toStringList(), QStringList{ share });
 }
@@ -998,6 +1033,180 @@ void GlobalShortcutsPortalTest::aLostReleaseEndsAHoldOnlyWhereKeysRepeat()
     QTest::qWait(1500);
     QCOMPARE(deactivated.count(), releases);
     QCOMPARE(activated.count(), 1);
+}
+
+void GlobalShortcutsPortalTest::cancelTheDialog()
+{
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("BindShortcuts")), 1,
+                              5000);
+    QTest::qWait(500);
+    m_fake->releaseHeld();
+}
+
+void GlobalShortcutsPortalTest::enableTalk(GlobalShortcutsPortal &portal,
+                                           const QString &key)
+{
+    portal.setBindings({ GlobalShortcutBackend::Binding{
+        QStringLiteral("call.pushToTalk"), QStringLiteral("Push to talk"), key,
+        true } });
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Active,
+                              5000);
+}
+
+void GlobalShortcutsPortalTest::aFailureThatNobodyClickedIsNotARefusal()
+{
+    m_fake->reset(FakePortal::Mode::Fail);
+    SettingsManager settings;
+    ShortcutRegistry registry(&settings);
+    GlobalShortcutsPortal portal;
+    QSignalSpy declined(&portal, &GlobalShortcutsPortal::declined);
+    portal.setBindings(callBindings(registry));
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Failed,
+                              5000);
+    QVERIFY(portal.statusText().contains(QStringLiteral("could not bind")));
+    QTest::qWait(1300);
+    QCOMPARE(declined.count(), 0);
+}
+
+void GlobalShortcutsPortalTest::aRefusalWhileTheSessionEndsIsNotKept()
+{
+    m_fake->reset(FakePortal::Mode::Cancel);
+    SettingsManager settings;
+    ShortcutRegistry registry(&settings);
+    GlobalShortcutsPortal portal;
+    QSignalSpy declined(&portal, &GlobalShortcutsPortal::declined);
+    portal.setBindings(callBindings(registry));
+    cancelTheDialog();
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Failed,
+                              5000);
+    QDBusConnection fakeBus(QStringLiteral("fake-portal"));
+    QVERIFY(fakeBus.unregisterService(kService));
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(),
+                              GlobalShortcutsPortal::Unavailable, 900);
+    QTest::qWait(1300);
+    QCOMPARE(declined.count(), 0);
+}
+
+void GlobalShortcutsPortalTest::pushToTalkMayUseAPlainKey()
+{
+    const auto t = [](const char *text) {
+        return GlobalShortcutsPortal::portalTrigger(QString::fromLatin1(text),
+                                                    true);
+    };
+    QCOMPARE(t("F13"), QStringLiteral("F13"));
+    QCOMPARE(t("V"), QStringLiteral("V"));
+    QCOMPARE(t("Num+5"), QStringLiteral("KP_5"));
+    QCOMPARE(t("Num+."), QString());
+    QCOMPARE(t("Shift+V"), QString());
+    QCOMPARE(t("Ctrl+V"), QStringLiteral("CTRL+V"));
+
+    for (const char *plain : { "F13", "v", "Press F13", "Num+5", "+" })
+        QVERIFY2(!GlobalShortcutsPortal::hasModifier(QString::fromLatin1(plain)),
+                 plain);
+    for (const char *with : { "Ctrl+V", "Shift+F13", "<Shift>F13" })
+        QVERIFY2(GlobalShortcutsPortal::hasModifier(QString::fromLatin1(with)),
+                 with);
+
+    GlobalShortcutsPortal portal;
+    enableTalk(portal, QStringLiteral("F13"));
+    const auto shortcuts = qdbus_cast<QList<BoundShortcut>>(
+        m_fake->last(QStringLiteral("BindShortcuts")).arguments().value(1)
+            .value<QDBusArgument>());
+    QCOMPARE(shortcuts.size(), 1);
+    QCOMPARE(shortcuts.first().properties.value("preferred_trigger").toString(),
+             QStringLiteral("F13"));
+}
+
+void GlobalShortcutsPortalTest::aPlainKeyIsHeldThroughSilence()
+{
+    qputenv("XDG_CURRENT_DESKTOP", "GNOME");
+    GlobalShortcutsPortal portal;
+    qunsetenv("XDG_CURRENT_DESKTOP");
+    enableTalk(portal, QStringLiteral("F13"));
+    const QString talk = QStringLiteral("call.pushToTalk");
+    QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
+    QSignalSpy deactivated(&portal, &GlobalShortcutsPortal::deactivated);
+    for (int i = 0; i < 5; ++i)
+        m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle, talk);
+    QTRY_COMPARE_WITH_TIMEOUT(activated.count(), 1, 5000);
+    QTest::qWait(1500);
+    QCOMPARE(deactivated.count(), 0);
+    m_fake->emitKey(QStringLiteral("Deactivated"), kSessionHandle, talk);
+    QTRY_COMPARE_WITH_TIMEOUT(deactivated.count(), 1, 5000);
+}
+
+void GlobalShortcutsPortalTest::lockingTheSessionEndsAHold()
+{
+    const QString talk = QStringLiteral("call.pushToTalk");
+    const QString active = QStringLiteral("screensaver-active");
+    {
+        GlobalShortcutsPortal portal;
+        enableTalk(portal, QStringLiteral("Ctrl+Alt+T"));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            m_fake->count(QStringLiteral("CreateMonitor")), 1, 5000);
+        QTest::qWait(300);
+        QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
+        QSignalSpy deactivated(&portal, &GlobalShortcutsPortal::deactivated);
+        m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle, talk);
+        QTRY_COMPARE_WITH_TIMEOUT(activated.count(), 1, 5000);
+        m_fake->emitSessionState({ { active, false } });
+        QTest::qWait(200);
+        QCOMPARE(deactivated.count(), 0);
+        m_fake->emitSessionState({ { active, true } });
+        QTRY_COMPARE_WITH_TIMEOUT(deactivated.count(), 1, 5000);
+
+        m_fake->emitSessionState(
+            { { active, false },
+              { QStringLiteral("session-state"), QVariant::fromValue<uint>(2) } });
+        QTRY_COMPARE_WITH_TIMEOUT(
+            m_fake->count(QStringLiteral("QueryEndResponse")), 1, 5000);
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("Close")), 2, 5000);
+
+    m_fake->reset(FakePortal::Mode::Answer);
+    SettingsManager settings;
+    ShortcutRegistry registry(&settings);
+    GlobalShortcutsPortal toggles;
+    enableAndWait(toggles, registry);
+    QTest::qWait(200);
+    QCOMPARE(m_fake->count(QStringLiteral("CreateMonitor")), 0);
+}
+
+void GlobalShortcutsPortalTest::aSwallowedRepeatLeavesNoActivationToken()
+{
+    SettingsManager settings;
+    ShortcutRegistry registry(&settings);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
+    const QString mute = QStringLiteral("call.toggleMute");
+    QStringList tokens;
+    QObject::connect(&portal, &GlobalShortcutsPortal::activated, &portal,
+                     [&](const QString &) {
+                         tokens.append(portal.takeActivationToken());
+                     });
+    QSignalSpy deactivated(&portal, &GlobalShortcutsPortal::deactivated);
+    for (int i = 0; i < 4; ++i)
+        m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle, mute, 0,
+                        QStringLiteral("token%1").arg(i));
+    QTRY_COMPARE_WITH_TIMEOUT(deactivated.count(), 1, 5000);
+    QCOMPARE(tokens, QStringList{ QStringLiteral("token0") });
+    QCOMPARE(portal.takeActivationToken(), QString());
+}
+
+void GlobalShortcutsPortalTest::theSignalsOwnTimeTellsATapFromARelease()
+{
+    SettingsManager settings;
+    ShortcutRegistry registry(&settings);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
+    QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
+    const QString mute = QStringLiteral("call.toggleMute");
+    // Read in one go, as after a stall: a press whose release was lost, then a
+    // tap of 80 ms.
+    m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle, mute, 1000);
+    m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle, mute, 1700);
+    m_fake->emitKey(QStringLiteral("Deactivated"), kSessionHandle, mute, 1780);
+    QTRY_COMPARE_WITH_TIMEOUT(activated.count(), 2, 5000);
 }
 
 QTEST_MAIN(GlobalShortcutsPortalTest)

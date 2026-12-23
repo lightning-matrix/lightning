@@ -124,7 +124,9 @@ bool GlobalShortcutController::anyGlobal() const
 
 bool GlobalShortcutController::isDeclined(const QString &actionId) const
 {
-    return m_settings->declinedGlobalShortcuts().contains(actionId);
+    // A profile copied from another platform may carry refusals.
+    return m_backend->desktopOwnsKeys()
+        && m_settings->declinedGlobalShortcuts().contains(actionId);
 }
 
 void GlobalShortcutController::onBackendDeclined(const QStringList &actionIds)

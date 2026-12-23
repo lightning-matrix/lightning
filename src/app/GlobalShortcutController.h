@@ -24,6 +24,7 @@ class GlobalShortcutController : public QObject
     Q_PROPERTY(bool anyGlobal READ anyGlobal NOTIFY changed)
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
     Q_PROPERTY(bool canConfigure READ canConfigure NOTIFY changed)
+    Q_PROPERTY(bool desktopOwnsKeys READ desktopOwnsKeys CONSTANT)
     Q_PROPERTY(int revision READ revision NOTIFY changed)
     Q_PROPERTY(bool pushToTalkHeld READ pushToTalkHeld
                    NOTIFY pushToTalkHeldChanged)
@@ -58,6 +59,7 @@ public:
     bool anyGlobal() const;
     QString statusText() const;
     bool canConfigure() const { return m_backend->canConfigure(); }
+    bool desktopOwnsKeys() const { return m_backend->desktopOwnsKeys(); }
     int revision() const { return m_revision; }
     bool pushToTalkHeld() const { return m_holds != 0; }
 

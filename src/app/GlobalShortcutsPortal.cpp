@@ -33,9 +33,14 @@ constexpr auto kPath = "/org/freedesktop/portal/desktop";
 constexpr auto kInterface = "org.freedesktop.portal.GlobalShortcuts";
 constexpr auto kRequest = "org.freedesktop.portal.Request";
 constexpr auto kSession = "org.freedesktop.portal.Session";
+constexpr auto kInhibit = "org.freedesktop.portal.Inhibit";
 constexpr auto kHostRegistry = "org.freedesktop.host.portal.Registry";
 
 constexpr int kCallTimeoutMs = 10000;
+// Response 2 is both GNOME's Cancel button and any failure. Nobody cancels a
+// dialog this fast, and a session that is ending is gone after the delay.
+constexpr qint64 kFastestCancelMs = 300;
+constexpr int kRefusalDelayMs = 1000;
 
 QString freshToken()
 {
@@ -149,17 +154,25 @@ QString xkbKeyName(int key)
 }
 }
 
-QString GlobalShortcutsPortal::portalTrigger(const QString &portableText)
+QString GlobalShortcutsPortal::portalTrigger(const QString &portableText,
+                                             bool allowPlainKey)
 {
     const QKeySequence sequence(portableText, QKeySequence::PortableText);
     if (sequence.count() != 1)
         return {};
     const int combined = sequence[0].toCombined();
     const Qt::KeyboardModifiers mods(combined & Qt::KeyboardModifierMask);
-    // A desktop-wide trigger on a bare key would take it from every application.
-    if (!(mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))
+    const bool plain =
+        !(mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
+    if (plain && (!allowPlainKey || mods.testFlag(Qt::ShiftModifier)))
         return {};
-    const QString key = xkbKeyName(combined & ~Qt::KeyboardModifierMask);
+    const int code = combined & ~Qt::KeyboardModifierMask;
+    const bool keypadDigit = mods.testFlag(Qt::KeypadModifier)
+        && code >= Qt::Key_0 && code <= Qt::Key_9;
+    if (plain && mods.testFlag(Qt::KeypadModifier) && !keypadDigit)
+        return {};
+    const QString key = plain && keypadDigit
+        ? QStringLiteral("KP_%1").arg(code - Qt::Key_0) : xkbKeyName(code);
     if (key.isEmpty())
         return {};
     QStringList parts;
@@ -321,6 +334,14 @@ QString GlobalShortcutsPortal::desktopKeyFor(const QString &actionId) const
     return {};
 }
 
+bool GlobalShortcutsPortal::hasModifier(const QString &desktopText)
+{
+    QString text = desktopText.trimmed();
+    text.remove(QLatin1String("Num+"));
+    return text.size() > 1
+        && (text.contains(QLatin1Char('+')) || text.contains(QLatin1Char('>')));
+}
+
 bool GlobalShortcutsPortal::sameKey(const QString &desktopText,
                                     const QString &portableText)
 {
@@ -345,7 +366,7 @@ bool GlobalShortcutsPortal::sameKey(const QString &desktopText,
     if (portableText.isEmpty())
         return false;
     return parts(desktopText) == parts(portableText)
-        || parts(desktopText) == parts(portalTrigger(portableText));
+        || parts(desktopText) == parts(portalTrigger(portableText, true));
 }
 
 void GlobalShortcutsPortal::setState(State state, const QString &detail)
@@ -397,6 +418,7 @@ void GlobalShortcutsPortal::teardown()
     unsubscribeSession();
     if (!m_sessionHandle.isEmpty())
         closeSession(m_sessionHandle);
+    dropMonitor(true);
     m_presses.clear();
     m_pressTimer.stop();
 #endif
@@ -551,7 +573,7 @@ void GlobalShortcutsPortal::bindShortcuts(int generation)
         shortcut.id = binding.actionId;
         shortcut.properties.insert(QStringLiteral("description"),
                                    binding.description);
-        const QString trigger = portalTrigger(binding.sequence);
+        const QString trigger = portalTrigger(binding.sequence, binding.hold);
         if (!trigger.isEmpty())
             shortcut.properties.insert(QStringLiteral("preferred_trigger"),
                                        trigger);
@@ -559,8 +581,9 @@ void GlobalShortcutsPortal::bindShortcuts(int generation)
     }
 
     const QString token = freshToken();
-    auto onAnswer = [this, generation](uint response,
-                                       const QVariantMap &results) {
+    const qint64 askedAt = m_clock.elapsed();
+    auto onAnswer = [this, generation, askedAt](uint response,
+                                                const QVariantMap &results) {
         if (generation != m_generation)
             return;
         if (response == 0) {
@@ -582,11 +605,23 @@ void GlobalShortcutsPortal::bindShortcuts(int generation)
                 setState(Failed,
                          tr("Your desktop did not bind any of the "
                             "shortcuts."));
-            else
+            else {
                 setState(Active);
-        } else {
-            // KDE answers a cancelled dialog with 1, GNOME with 2.
+                if (generation == m_generation)
+                    createMonitor(generation);
+            }
+        } else if (response == 1) {
             refused();
+        } else if (m_clock.elapsed() - askedAt < kFastestCancelMs) {
+            setState(Failed,
+                     tr("Your desktop could not bind the shortcuts."));
+        } else {
+            setState(Failed,
+                     tr("Your desktop was not allowed to set up these keys."));
+            QTimer::singleShot(kRefusalDelayMs, this, [this, generation] {
+                if (generation == m_generation)
+                    refused();
+            });
         }
     };
     auto sub = portal::subscribeBeforeCall<GlobalShortcutsStep>(
@@ -632,6 +667,105 @@ void GlobalShortcutsPortal::refused()
     setState(Failed, tr("Your desktop was not allowed to set up these keys."));
     // Last: the receiver may bind the remaining shortcuts at once.
     Q_EMIT declined(ids);
+}
+
+void GlobalShortcutsPortal::createMonitor(int generation)
+{
+    bool wanted = false;
+    for (const Binding &binding : std::as_const(m_bindings))
+        wanted = wanted || binding.hold;
+    if (!wanted)
+        return;
+    const QString token = freshToken();
+    auto onAnswer = [this, generation](uint response,
+                                       const QVariantMap &results) {
+        const QString handle = results.value(QStringLiteral("session_handle"))
+                                   .toString();
+        if (response != 0 || handle.isEmpty())
+            return;
+        if (generation != m_generation) {
+            closeSession(handle);
+            return;
+        }
+        m_monitorHandle = handle;
+        QDBusConnection::sessionBus().connect(
+            QString(), QLatin1String(kPath), QLatin1String(kInhibit),
+            QStringLiteral("StateChanged"), this,
+            SLOT(onSessionState(QDBusObjectPath, QVariantMap)));
+    };
+    auto sub = portal::subscribeBeforeCall<GlobalShortcutsStep>(
+        this, QDBusConnection::sessionBus().baseService(), token, onAnswer);
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        QLatin1String(kService), QLatin1String(kPath),
+        QLatin1String(kInhibit), QStringLiteral("CreateMonitor"));
+    call << QString()
+         << QVariantMap{ { QStringLiteral("handle_token"), token },
+                         { QStringLiteral("session_handle_token"),
+                           freshToken() } };
+    auto *watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::sessionBus().asyncCall(call, kCallTimeoutMs), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, sub, onAnswer](QDBusPendingCallWatcher *w) mutable {
+                w->deleteLater();
+                QDBusPendingReply<QDBusObjectPath> reply = *w;
+                if (reply.isError()) {
+                    portal::dropSubscription(sub);
+                    qCInfo(lcGlobalShortcuts)
+                        << "no session monitor:" << reply.error().name();
+                    return;
+                }
+                portal::reconcileRequestPath(this, sub, reply.value().path(),
+                                             onAnswer);
+            });
+}
+
+void GlobalShortcutsPortal::dropMonitor(bool close)
+{
+    if (m_monitorHandle.isEmpty())
+        return;
+    QDBusConnection::sessionBus().disconnect(
+        QString(), QLatin1String(kPath), QLatin1String(kInhibit),
+        QStringLiteral("StateChanged"), this,
+        SLOT(onSessionState(QDBusObjectPath, QVariantMap)));
+    if (close)
+        closeSession(m_monitorHandle);
+    m_monitorHandle.clear();
+}
+
+void GlobalShortcutsPortal::onSessionState(const QDBusObjectPath &session,
+                                           const QVariantMap &state)
+{
+    if (m_monitorHandle.isEmpty() || session.path() != m_monitorHandle)
+        return;
+    constexpr uint kQueryEnd = 2;
+    const uint phase = state.value(QStringLiteral("session-state")).toUInt();
+    if (phase == kQueryEnd) {
+        // Every monitor has to answer, or the logout waits for it.
+        QDBusMessage answer = QDBusMessage::createMethodCall(
+            QLatin1String(kService), QLatin1String(kPath),
+            QLatin1String(kInhibit), QStringLiteral("QueryEndResponse"));
+        answer << QVariant::fromValue(QDBusObjectPath(m_monitorHandle));
+        QDBusConnection::sessionBus().asyncCall(answer, kCallTimeoutMs);
+    }
+    // KDE never sends the release of a key held while the session locks.
+    if (state.value(QStringLiteral("screensaver-active")).toBool()) {
+        m_presses.releaseAll();
+        schedulePressTimer();
+    }
+}
+
+PortalKeyPresses::Kind
+GlobalShortcutsPortal::kindOf(const QString &actionId) const
+{
+    using Kind = PortalKeyPresses::Kind;
+    for (const Binding &binding : m_bindings) {
+        if (binding.actionId != actionId || !binding.hold)
+            continue;
+        const QString key = m_bound.value(actionId);
+        return key.isEmpty() || hasModifier(key) ? Kind::Hold
+                                                 : Kind::PlainHold;
+    }
+    return Kind::Toggle;
 }
 
 void GlobalShortcutsPortal::schedulePressTimer()
@@ -696,7 +830,7 @@ void GlobalShortcutsPortal::unsubscribeSession()
 
 void GlobalShortcutsPortal::onPortalActivated(const QDBusObjectPath &session,
                                               const QString &shortcutId,
-                                              qulonglong,
+                                              qulonglong timestamp,
                                               const QVariantMap &options)
 {
     if (m_state != Active || session.path() != m_sessionHandle
@@ -704,22 +838,24 @@ void GlobalShortcutsPortal::onPortalActivated(const QDBusObjectPath &session,
         return;
     m_activationToken =
         options.value(QStringLiteral("activation_token")).toString();
-    bool hold = false;
-    for (const Binding &binding : std::as_const(m_bindings))
-        hold = hold || (binding.actionId == shortcutId && binding.hold);
-    m_presses.activated(shortcutId, hold, m_clock.elapsed());
+    m_presses.activated(shortcutId, kindOf(shortcutId),
+                        { m_clock.elapsed(), timestamp });
+    // A reported press has used it by now, and a repeat must not leave one.
+    if (!m_presses.undecided(shortcutId))
+        m_activationToken.clear();
     schedulePressTimer();
 }
 
 void GlobalShortcutsPortal::onPortalDeactivated(const QDBusObjectPath &session,
                                                 const QString &shortcutId,
-                                                qulonglong,
+                                                qulonglong timestamp,
                                                 const QVariantMap &)
 {
     if (m_state != Active || session.path() != m_sessionHandle
         || !wants(shortcutId))
         return;
-    m_presses.deactivated(shortcutId, m_clock.elapsed());
+    m_presses.deactivated(shortcutId, { m_clock.elapsed(), timestamp });
+    m_activationToken.clear();
     schedulePressTimer();
 }
 
@@ -753,6 +889,7 @@ void GlobalShortcutsPortal::onPortalOwnerChanged(const QString &,
     unsubscribeSession();
     m_sessionHandle.clear();
     m_bound.clear();
+    dropMonitor(false);
     m_presses.clear();
     m_pressTimer.stop();
     m_version = 0;
@@ -773,6 +910,7 @@ void GlobalShortcutsPortal::onSessionClosed(const QVariantMap &)
     qCInfo(lcGlobalShortcuts) << "portal closed the session";
     unsubscribeSession();
     m_sessionHandle.clear();
+    dropMonitor(true);
     m_presses.clear();
     m_pressTimer.stop();
     ++m_generation;
