@@ -8,16 +8,9 @@ Flickable {
 
     property var swatches: []
     property var gradientRoles: []
-    property int baseTheme: 0
-    property var bases: []
-    property int problems: 0
-    property int unchecked: 0
-    property bool dark: true
     property string openRole: ""
 
     signal roleRequested(string key)
-    signal baseRequested(int id)
-    signal reportRequested()
 
     objectName: "themeSimplePanel"
     clip: true
@@ -64,122 +57,32 @@ Flickable {
         e.accepted = true
     }
 
-    ScrollBar.vertical: ScrollBar {
-        policy: root.contentHeight > root.height + 1 ? ScrollBar.AlwaysOn
-                                                     : ScrollBar.AlwaysOff
-        contentItem: Rectangle {
-            implicitWidth: 5
-            radius: 2.5
-            color: AppTheme.editorBorderStrong
-        }
-    }
+    ScrollBar.vertical: ThemeEditorScrollBar { id: bar }
 
     component Heading: Label {
         Layout.fillWidth: true
-        Layout.topMargin: AppTheme.spacing6
+        textFormat: Text.PlainText
+        color: AppTheme.editorText
+        font.family: AppTheme.uiFont
+        font.pixelSize: AppTheme.settingsHintSize
+        font.weight: AppTheme.weightStrong
+        Accessible.role: Accessible.Heading
+    }
+    component Hint: Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
         textFormat: Text.PlainText
         color: AppTheme.editorTextSecondary
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
+        font.family: AppTheme.uiFont
+        font.pixelSize: AppTheme.textMeta
+        lineHeight: AppTheme.lineHeightCompact
     }
 
     ColumnLayout {
         id: column
-        width: root.width - (root.contentHeight > root.height + 1
-                             ? AppTheme.spacing12 : 0)
-        spacing: AppTheme.spacing8
-
-        Heading { text: qsTr("Start from") }
-
-        Flow {
-            id: baseFlow
-            objectName: "themeSimpleBases"
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing6
-            readonly property real cardWidth:
-                Math.floor((width - spacing) / 2)
-
-            Repeater {
-                model: root.bases
-                delegate: Rectangle {
-                    id: card
-                    required property var modelData
-                    readonly property bool current: root.baseTheme === modelData.id
-                    readonly property var cardPal:
-                        AppTheme.paletteForTheme(modelData.id)
-                    objectName: "themeSimpleBase_" + modelData.id
-                    width: baseFlow.cardWidth
-                    height: 34
-                    radius: AppTheme.radiusMd
-                    color: current ? AppTheme.editorSelection
-                         : cardHover.containsMouse ? AppTheme.editorInset
-                                                   : "transparent"
-                    border.width: current ? 2 : 1
-                    border.color: current ? AppTheme.editorAccent
-                                          : AppTheme.editorBorder
-                    activeFocusOnTab: true
-                    Accessible.role: Accessible.RadioButton
-                    Accessible.name: modelData.name
-                    Accessible.checked: current
-                    Keys.onPressed: (e) => {
-                        if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
-                                || e.key === Qt.Key_Space) {
-                            root.baseRequested(card.modelData.id)
-                            e.accepted = true
-                        }
-                    }
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        visible: card.activeFocus
-                        radius: AppTheme.radiusSm
-                        color: "transparent"
-                        border.width: 2
-                        border.color: AppTheme.editorAccent
-                    }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: AppTheme.spacing6
-                        anchors.rightMargin: AppTheme.spacing6
-                        spacing: AppTheme.spacing6
-                        Row {
-                            spacing: 1
-                            Repeater {
-                                model: ["sidebar", "background", "accent"]
-                                delegate: Rectangle {
-                                    required property string modelData
-                                    width: 8
-                                    height: 20
-                                    radius: 2
-                                    color: card.cardPal[modelData]
-                                }
-                            }
-                        }
-                        Label {
-                            id: cardLabel
-                            Layout.fillWidth: true
-                            text: card.modelData.name
-                            textFormat: Text.PlainText
-                            color: AppTheme.editorText
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
-                            elide: Label.ElideRight
-                        }
-                    }
-                    MouseArea {
-                        id: cardHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.baseRequested(card.modelData.id)
-                        ToolTip.visible: containsMouse && cardLabel.truncated
-                        ToolTip.delay: 400
-                        ToolTip.text: card.modelData.name
-                    }
-                }
-            }
-        }
+        x: LayoutMirroring.enabled && bar.visible ? bar.width : 0
+        width: root.width - (bar.visible ? bar.width : 0)
+        spacing: AppTheme.settingsRowGap
 
         Heading { text: qsTr("Base colours") }
 
@@ -191,7 +94,7 @@ Flickable {
                 readonly property bool open: root.openRole === modelData.key
                 objectName: "themeSimpleSwatch_" + modelData.key
                 Layout.fillWidth: true
-                implicitHeight: 40
+                implicitHeight: AppTheme.settingsControlMinHeight + 2
                 radius: AppTheme.radiusSm
                 color: open ? AppTheme.editorSelection
                      : swatchHover.containsMouse ? AppTheme.editorInset
@@ -220,8 +123,8 @@ Flickable {
                     anchors.rightMargin: AppTheme.spacing8
                     spacing: AppTheme.spacing8
                     Rectangle {
-                        implicitWidth: 28
-                        implicitHeight: 28
+                        implicitWidth: 22
+                        implicitHeight: 22
                         radius: AppTheme.radiusSm
                         color: swatchRow.modelData.color
                         border.width: 1
@@ -233,7 +136,7 @@ Flickable {
                         textFormat: Text.PlainText
                         color: AppTheme.editorText
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         elide: Label.ElideRight
                     }
                 }
@@ -247,93 +150,19 @@ Flickable {
             }
         }
 
-        Label {
-            objectName: "themeSimpleMood"
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            text: root.dark
-                  ? qsTr("A dark theme. Everything else is worked out from these colours; switch to Groups to refine it.")
-                  : qsTr("A light theme. Everything else is worked out from these colours; switch to Groups to refine it.")
-            color: AppTheme.editorTextMuted
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-        }
-
-        Rectangle {
-            id: pill
-            objectName: "themeSimpleReadability"
-            Layout.fillWidth: true
-            implicitHeight: 32
-            radius: AppTheme.radiusPill
-            color: pillHover.containsMouse ? AppTheme.editorSelection
-                                           : AppTheme.editorInset
-            border.width: 1
-            border.color: root.problems > 0 ? AppTheme.editorDanger
-                                            : AppTheme.editorBorderStrong
-            activeFocusOnTab: true
-            Accessible.role: Accessible.Button
-            Accessible.name: pillLabel.text
-            Keys.onPressed: (e) => {
-                if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
-                        || e.key === Qt.Key_Space) {
-                    root.reportRequested()
-                    e.accepted = true
-                }
-            }
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 2
-                visible: pill.activeFocus
-                radius: AppTheme.radiusPill
-                color: "transparent"
-                border.width: 2
-                border.color: AppTheme.editorAccent
-            }
-            Label {
-                id: pillLabel
-                anchors.fill: parent
-                anchors.leftMargin: AppTheme.spacing12
-                anchors.rightMargin: AppTheme.spacing12
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                elide: Label.ElideRight
-                textFormat: Text.PlainText
-                text: root.problems > 0
-                      ? qsTr("%n spot(s) hard to read. Review",
-                             "custom theme readability", root.problems)
-                      : root.unchecked > 0
-                        ? qsTr("Readable, %n not checked",
-                               "custom theme readability", root.unchecked)
-                        : qsTr("Readable everywhere")
-                color: root.problems > 0 ? AppTheme.editorDanger
-                                         : AppTheme.editorTextSecondary
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
-                font.weight: AppTheme.weightStrong
-            }
-            MouseArea {
-                id: pillHover
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.reportRequested()
-            }
+        Hint {
+            objectName: "themeSimpleHint"
+            text: qsTr("Everything else is worked out from these. Groups and Elements refine it.")
         }
 
         Heading {
             visible: root.gradientRoles.length > 0
+            Layout.topMargin: AppTheme.settingsGroupGap - AppTheme.settingsRowGap
             text: qsTr("Gradients")
         }
-        Label {
+        Hint {
             visible: root.gradientRoles.length > 0
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            text: qsTr("The large areas can be a gradient instead of one colour. Open one, then choose Linear or Radial under Fill.")
-            color: AppTheme.editorTextSecondary
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            text: qsTr("Large areas can be a gradient: open one, then choose Linear or Radial.")
         }
         Flow {
             objectName: "themeSimpleGradients"

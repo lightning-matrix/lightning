@@ -97,6 +97,12 @@ QtObject {
         return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
     }
 
+    function _mix(a, b, t) {
+        var x = _asColor(a)
+        var y = _asColor(b)
+        return Qt.rgba(x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t,
+                       x.b + (y.b - x.b) * t, 1)
+    }
     function _over(c, base) {
         var f = _asColor(c)
         if (f.a >= 1)
@@ -788,6 +794,19 @@ QtObject {
             warning:         p.warning !== undefined ? p.warning
                                                      : (isDark ? _warnInkDark
                                                                : _warnInkLight),
+            info:            p.info !== undefined ? p.info
+                                                  : (isDark ? _infoInkDark
+                                                            : _infoInkLight),
+            dangerFill:      p.dangerFill !== undefined ? p.dangerFill
+                                                        : _accentDanger,
+            warningFill:     p.warningFill !== undefined ? p.warningFill
+                                                         : _accentWarning,
+            presenceAway:    p.presenceAway !== undefined ? p.presenceAway
+                             : (p.away !== undefined ? p.away
+                                : (isDark ? _awayDark : _awayLight)),
+            voiceCard:       p.voiceCard !== undefined ? p.voiceCard
+                             : (isDark ? _mix(p.otherBubble, textPrimary, 0.10)
+                                       : _voiceCardLight),
             popoverSurface:  p.popoverSurface !== undefined ? p.popoverSurface
                                                             : p.surface,
             focusRing:       p.focusRing !== undefined ? p.focusRing : accent,
@@ -1003,12 +1022,20 @@ QtObject {
                                                  ? _p.info
                                                  : (dark ? _infoInkDark
                                                          : _infoInkLight)
-    readonly property color dangerFill:          _accentDanger
-    readonly property color dangerFillHover:     _dangerFillHover
-    readonly property color dangerFillPressed:   _dangerFillPressed
+    readonly property color dangerFill:          _p.dangerFill !== undefined
+                                                 ? _p.dangerFill : _accentDanger
+    readonly property color dangerFillHover:     _p.dangerFill !== undefined
+                                                 ? Qt.darker(dangerFill, 1.1)
+                                                 : _dangerFillHover
+    readonly property color dangerFillPressed:   _p.dangerFill !== undefined
+                                                 ? Qt.darker(dangerFill, 1.3)
+                                                 : _dangerFillPressed
     readonly property color dangerText:          "#FFFFFF"
+    readonly property color dangerFillInk:
+        contrastRatio(dangerText, dangerFill) >= 3.0 ? dangerText : _badgeDarkInk
     readonly property color successFill:         _accentGreen
-    readonly property color warningFill:         _accentWarning
+    readonly property color warningFill:         _p.warningFill !== undefined
+                                                 ? _p.warningFill : _accentWarning
     readonly property color infoFill:            _accentInfo
     readonly property color dangerInk:           danger
     readonly property color dangerTint:          _p.dangerTint !== undefined
@@ -1063,6 +1090,11 @@ QtObject {
                                                  : (storm ? _stoPanel : cardElevated)
     readonly property color embedBorder:         _p.embedBorder !== undefined
                                                  ? _p.embedBorder : border
+    readonly property color voiceCard:           _p.voiceCard !== undefined
+                                                 ? _p.voiceCard
+                                                 : (dark ? _mix(otherBubble, textPrimary, 0.10)
+                                                         : _voiceCardLight)
+    readonly property color _voiceCardLight:     "#FFFFFF"
     readonly property color embedText:           _p.embedText !== undefined
                                                  ? _p.embedText : textPrimary
 
@@ -1120,10 +1152,12 @@ QtObject {
                                                  ? _p.presenceOnline
                                                  : (_p.online !== undefined
                                                     ? _p.online : success)
-    readonly property color presenceAway:        _p.away !== undefined
-                                                 ? _p.away
-                                                 : (dark ? _awayDark
-                                                         : _awayLight)
+    readonly property color presenceAway:        _p.presenceAway !== undefined
+                                                 ? _p.presenceAway
+                                                 : (_p.away !== undefined
+                                                    ? _p.away
+                                                    : (dark ? _awayDark
+                                                            : _awayLight))
     readonly property color presenceOffline:     textMuted
 
     readonly property color buttonPrimaryFill:    _p.buttonPrimaryFill !== undefined
@@ -1154,7 +1188,7 @@ QtObject {
     readonly property color buttonDangerFill:     dangerFill
     readonly property color buttonDangerHover:    dangerFillHover
     readonly property color buttonDangerPressed:  dangerFillPressed
-    readonly property color buttonDangerInk:      dangerText
+    readonly property color buttonDangerInk:      dangerFillInk
     readonly property color buttonDisabledFill:   cardElevated
     readonly property color buttonDisabledInk:    _p.buttonDisabledInk !== undefined
                                                   ? _p.buttonDisabledInk : textDisabled
@@ -1593,6 +1627,12 @@ QtObject {
 
     function legibleInkOn(base, ground) {
         return IdentityPalette.legibleChoice(_asColor(base), [ground])
+    }
+
+    function customChangeText(colours, gradients) {
+        var c = qsTr("%n colour(s)", "custom theme, edited colours", colours)
+        var g = qsTr("%n gradient(s)", "custom theme, gradients", gradients)
+        return gradients === 0 ? c : colours === 0 ? g : qsTr("%1, %2").arg(c).arg(g)
     }
 
     readonly property int editorChromeTheme: {

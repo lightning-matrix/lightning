@@ -279,7 +279,7 @@ Item { property alias ge: g; GradientEditor { id: g; role: "background" } }
         const QString src = read(QStringLiteral("ThemeEditorDialog.qml"));
         QVERIFY(src.contains(QStringLiteral("readonly property bool narrowHeader")));
         QVERIFY(src.contains(QStringLiteral("Layout.columnSpan: root.narrowHeader")));
-        const QString btn = body(src, QStringLiteral("component EditorButton"), 2200);
+        const QString btn = read(QStringLiteral("ThemeEditorButton.qml"));
         QVERIFY(btn.contains(QStringLiteral("btn.primary ? AppTheme.editorAccentInk")));
         QVERIFY(btn.contains(QStringLiteral("Keys.onReturnPressed")));
         const QString panel = read(QStringLiteral("ThemeReadabilityPanel.qml"));

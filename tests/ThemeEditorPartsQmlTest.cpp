@@ -161,6 +161,44 @@ private Q_SLOTS:
         QVERIFY(h.item("anchorBtn")->hasActiveFocus());
     }
 
+    void aPopoverTallerThanTheWindowScrollsToItsFocus()
+    {
+        Host h; QString err;
+        QVERIFY2(h.load(R"QML(
+            Rectangle { id: anchorBtn; width: 80; height: 24 }
+            ThemePopover { id: pop; objectName: "pop"; anchors.fill: parent
+                anchorItem: anchorBtn
+                Rectangle { implicitWidth: 100; implicitHeight: 700 }
+                ThemeEditorButton { objectName: "low"; text: "Low" }
+            }
+        )QML", &err), qPrintable(err));
+        h.item("pop")->setProperty("opened", true);
+        QQuickItem *panel = h.item("themePopoverPanel");
+        QQuickItem *scroll = h.item("themePopoverScroll");
+        QQuickItem *low = h.item("low");
+        QVERIFY(panel && scroll && low);
+        QTRY_VERIFY(scroll->property("overflows").toBool());
+        QVERIFY(panel->y() + panel->height() <= 500);
+        low->forceActiveFocus();
+        QTRY_VERIFY(scroll->property("contentY").toReal() > 0);
+        const qreal bottom = low->mapToItem(scroll, QPointF(0, low->height())).y();
+        QVERIFY(bottom <= scroll->height() + 1);
+    }
+
+    void thePromptCountsColoursAndGradients()
+    {
+        Host h; QString err;
+        QVERIFY2(h.load(R"QML(
+            ThemePresetPrompt { presetName: "Storm"; changes: 0
+                gradientChanges: 2 }
+        )QML", &err), qPrintable(err));
+        QQuickItem *summary = h.item("themePresetPromptChanges");
+        QVERIFY(summary);
+        const QString text = summary->property("text").toString();
+        QVERIFY2(text.contains(QStringLiteral("gradient"))
+                     && !text.contains(QStringLiteral("colour")), qPrintable(text));
+    }
+
     void linkButtonsAnswerReturnAndEnter()
     {
         Host h; QString err;
@@ -206,7 +244,6 @@ private Q_SLOTS:
         Host h; QString err;
         QVERIFY2(h.load(R"QML(
             ThemeSimplePanel { id: sp; width: 300; height: 200
-                bases: [{ id: 1, name: "A" }, { id: 2, name: "B" }]
                 swatches: [{ key: "a", label: "A", color: "red" },
                            { key: "b", label: "B", color: "green" }]
                 gradientRoles: { var l = []; for (var i = 0; i < 14; ++i)

@@ -84,7 +84,7 @@ ColumnLayout {
             color: root.problems > 0 ? AppTheme.editorDanger
                                      : AppTheme.editorText
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textBody
+            font.pixelSize: AppTheme.settingsHeadingSize
             font.weight: AppTheme.weightStrong
             elide: Label.ElideRight
         }
@@ -185,19 +185,11 @@ ColumnLayout {
         contentHeight: problemColumn.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: ScrollBar {
-            policy: problemScroll.contentHeight > problemScroll.height + 1
-                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            contentItem: Rectangle {
-                implicitWidth: 5
-                radius: 2.5
-                color: AppTheme.editorBorderStrong
-            }
-        }
+        ScrollBar.vertical: ThemeEditorScrollBar { id: problemBar }
 
         ColumnLayout {
             id: problemColumn
-            width: parent.width
+            width: problemScroll.width - (problemBar.visible ? problemBar.width : 0)
             spacing: 2
 
             FontMetrics {
@@ -208,7 +200,7 @@ ColumnLayout {
             readonly property int rowTextHeight:
                 2 * Math.ceil(reportMetrics.lineSpacing)
             readonly property int rowHeight:
-                44 + Math.ceil(reportMetrics.lineSpacing)
+                38 + Math.ceil(reportMetrics.lineSpacing)
 
             Repeater {
                 id: problemRepeater
@@ -337,8 +329,8 @@ ColumnLayout {
                             objectName: "themeReadabilityFix"
                             implicitWidth: fixLabel.implicitWidth
                                            + AppTheme.spacing12 * 2
-                            implicitHeight: 26
-                            radius: AppTheme.radiusSm
+                            implicitHeight: AppTheme.settingsButtonHeightSm
+                            radius: height / 2
                             color: fixHover.containsMouse
                                    ? AppTheme.editorSelection : "transparent"
                             border.width: 1
@@ -361,7 +353,7 @@ ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 2
                                 visible: fixButton.activeFocus
-                                radius: AppTheme.radiusSm
+                                radius: height / 2
                                 color: "transparent"
                                 border.width: 2
                                 border.color: AppTheme.editorAccent

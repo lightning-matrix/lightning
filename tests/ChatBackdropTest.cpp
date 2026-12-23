@@ -2,6 +2,7 @@
 #include "app/CustomThemeStore.h"
 #include "app/SettingsManager.h"
 #include "support/BadgeColourRules.h"
+#include "support/FixedThemeRoles.h"
 #include "backdrop/BackdropMath.h"
 #include "backdrop/ChatBackdropController.h"
 #include "matrix/MockMatrixClient.h"
@@ -182,6 +183,7 @@ QVariantMap resolvedPalette(const QHash<QString, QString> &raw,
             p.insert(it.key(), p.value(it.value()));
     }
     badgerules::addDerived(p);
+    fixedroles::add(p, {}, appTheme());
     return p;
 }
 

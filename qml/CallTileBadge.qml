@@ -14,7 +14,7 @@ Rectangle {
     implicitHeight: glyphSize + 8
     radius: width / 2
 
-    readonly property color _ink: tone === "accent" ? AppTheme.accentText : (tone === "danger" ? AppTheme.dangerText : AppTheme.textSecondary)
+    readonly property color _ink: tone === "accent" ? AppTheme.accentText : (tone === "danger" ? AppTheme.dangerFillInk : AppTheme.textSecondary)
 
     color: tone === "accent" ? AppTheme.accent : (tone === "danger" ? AppTheme.dangerFill : AppTheme.surfaceElevated)
     border.width: tone === "muted" ? 1 : 0

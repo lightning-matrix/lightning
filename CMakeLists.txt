@@ -1704,6 +1704,11 @@ set(APP_QML_FILES
     qml/ChatBackgroundDialog.qml
     qml/ThemedSurface.qml
     qml/GradientEditor.qml
+    qml/ThemeEditorButton.qml
+    qml/ThemeEditorCheckBox.qml
+    qml/ThemeEditorField.qml
+    qml/ThemeEditorScrollBar.qml
+    qml/ThemeEditorSegments.qml
     qml/ThemeLevelSwitch.qml
     qml/ThemeToast.qml
     qml/ThemeLinkRow.qml

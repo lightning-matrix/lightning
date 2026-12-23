@@ -985,7 +985,7 @@ private Q_SLOTS:
                      qPrintable(QStringLiteral("%1 must route through _p")
                                     .arg(QLatin1String(role))));
         }
-        QVERIFY2(m_colors.value(QStringLiteral("dangerFill"))
+        QVERIFY2(m_colors.value(QStringLiteral("_accentDanger"))
                      != m_colors.value(QStringLiteral("_dangerInkDark")),
                  "dangerFill and the dark danger ink must stay distinct");
         QCOMPARE(m_colors.value(QStringLiteral("_stoDanger")),

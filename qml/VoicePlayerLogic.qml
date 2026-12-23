@@ -138,9 +138,7 @@ QtObject {
             c = logic.mix(c, AppTheme.textPrimary, 0.25)
         return logic.ratio(c, bg) >= 4.5 ? c : AppTheme.textPrimary
     }
-    readonly property color cardSurface: AppTheme.dark
-        ? logic.mix(AppTheme.otherBubble, AppTheme.textPrimary, 0.10)
-        : "#ffffff"
+    readonly property color cardSurface: AppTheme.voiceCard
     readonly property color cardBorder:
         logic.mix(logic.cardSurface, AppTheme.textPrimary, 0.30)
 
