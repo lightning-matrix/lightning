@@ -1603,7 +1603,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13318"/>
+        <location filename="../src/app/AppController.cpp" line="+13321"/>
         <source>Room invitation</source>
         <translation>রুমের আমন্ত্রণ</translation>
     </message>
@@ -1726,7 +1726,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>আগত কল</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-10098"/>
+        <location filename="../src/app/AppController.cpp" line="-10099"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>অ্যাকাউন্ট বদলে যাওয়ায় সাইন আউট বাতিল হয়েছে। কিছুই রিসেট হয়নি।</translation>
     </message>
@@ -1778,13 +1778,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8292"/>
+        <location line="+8293"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>সংযুক্ত নয়</translation>
     </message>
     <message>
-        <location line="-9874"/>
+        <location line="-9875"/>
         <source>Connecting…</source>
         <translation>সংযোগ করা হচ্ছে…</translation>
     </message>
@@ -1855,27 +1855,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6622"/>
+        <location line="+6623"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning নির্বাচিত ফাইলটি পড়তে পারেনি।</translation>
     </message>
     <message>
-        <location line="-6628"/>
+        <location line="-6629"/>
         <location line="+23"/>
-        <location line="+6620"/>
+        <location line="+6621"/>
         <source>A room-key import is already in progress.</source>
         <translation>একটি রুম-কী আমদানি ইতিমধ্যেই চলছে।</translation>
     </message>
     <message>
-        <location line="-6640"/>
-        <location line="+6641"/>
+        <location line="-6641"/>
+        <location line="+6642"/>
         <location line="+1431"/>
         <source>Not signed in.</source>
         <translation>সাইন ইন করা নেই।</translation>
     </message>
     <message>
-        <location line="-8067"/>
+        <location line="-8068"/>
         <source>Room-key import failed.</source>
         <translation>রুম-কী আমদানি ব্যর্থ হয়েছে।</translation>
     </message>
@@ -1940,7 +1940,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1708"/>
+        <location line="+1709"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>ছবিটি খুব বড় — সর্বোচ্চ %1×%1।</translation>
     </message>
@@ -1961,19 +1961,19 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>YYYY-MM-DD ফরম্যাটে প্রকৃত তারিখ দিন; “শুরু” তারিখ “শেষ” তারিখের পরে হতে পারবে না।</translation>
     </message>
     <message>
-        <location line="-9122"/>
+        <location line="-9123"/>
         <location line="+3811"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
         <location line="-4813"/>
-        <location line="+8791"/>
+        <location line="+8792"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8660"/>
+        <location line="-8661"/>
         <location line="+6533"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
@@ -2169,7 +2169,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2687"/>
+        <location line="+2688"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2436,8 +2436,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>প্রদর্শিত নাম সর্বোচ্চ %1 অক্ষরের।</translation>
     </message>
     <message>
-        <location line="-7873"/>
-        <location line="+8040"/>
+        <location line="-7874"/>
+        <location line="+8041"/>
         <location line="+1172"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
@@ -30858,7 +30858,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomTabBar</name>
     <message>
-        <location filename="../qml/RoomTabBar.qml" line="+78"/>
+        <location filename="../qml/RoomTabBar.qml" line="+107"/>
         <source>Room</source>
         <translation type="unfinished">রুম</translation>
     </message>
@@ -30869,7 +30869,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+219"/>
+        <location line="+62"/>
         <source>Close tab</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-34"/>
+        <location line="+18"/>
+        <source>New tab</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -48282,13 +48289,13 @@ Proposed audience
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+746"/>
+        <location filename="../qml/ThreadPanel.qml" line="+751"/>
         <location line="+52"/>
         <source>Mark this thread read</source>
         <translation>এই থ্রেড পড়া হয়েছে চিহ্নিত করুন</translation>
     </message>
     <message>
-        <location line="+1813"/>
+        <location line="+1819"/>
         <source>Jump to the newest reply</source>
         <translation>সবচেয়ে নতুন উত্তরে যান</translation>
     </message>
@@ -48301,7 +48308,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2509"/>
+        <location line="-2520"/>
         <source>This room has been replaced.</source>
         <translation>এই রুমটি প্রতিস্থাপন করা হয়েছে।</translation>
     </message>
@@ -48311,7 +48318,7 @@ Proposed audience
         <translation>এই রুমে পোস্ট করার অনুমতি আপনার নেই।</translation>
     </message>
     <message>
-        <location line="+355"/>
+        <location line="+360"/>
         <source>Yesterday</source>
         <translation>গতকাল</translation>
     </message>
@@ -48600,7 +48607,7 @@ Proposed audience
         <translation>এখনও কোনো উত্তর নেই। নিচে আলাপ শুরু করুন।</translation>
     </message>
     <message>
-        <location line="+765"/>
+        <location line="+771"/>
         <source>Loading older replies…</source>
         <translation>পুরনো উত্তর লোড হচ্ছে…</translation>
     </message>
@@ -48697,18 +48704,18 @@ Proposed audience
         <translation>সংযুক্তি %1 সরান</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+60"/>
         <source>Attach files or create a poll</source>
         <translation>ফাইল সংযুক্ত করুন বা জরিপ তৈরি করুন</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+905"/>
+        <location line="+946"/>
         <source>Attach files</source>
         <translation>ফাইল সংযুক্ত করুন</translation>
     </message>
     <message>
-        <location line="-904"/>
+        <location line="-945"/>
         <source>Attach</source>
         <translation>সংযুক্ত করুন</translation>
     </message>
@@ -48723,12 +48730,12 @@ Proposed audience
         <translation>জরিপ তৈরি করুন…</translation>
     </message>
     <message>
-        <location line="+254"/>
+        <location line="+260"/>
         <source>Reply…</source>
         <translation>উত্তর দিন…</translation>
     </message>
     <message>
-        <location line="+385"/>
+        <location line="+407"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48743,7 +48750,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+213"/>
+        <location line="+226"/>
         <source>Collapse message box</source>
         <translation>মেসেজ বক্স সঙ্কুচিত করুন</translation>
     </message>
@@ -48818,14 +48825,14 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1183"/>
-        <location line="+211"/>
+        <location line="-1221"/>
+        <location line="+214"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>বার্তা হিসেবে পাঠাতে আবার Enter চাপুন।</translation>
     </message>
     <message>
-        <location line="-168"/>
-        <location line="+186"/>
+        <location line="-171"/>
+        <location line="+189"/>
         <source>Reply in thread</source>
         <translation>থ্রেডে উত্তর দিন</translation>
     </message>
@@ -48860,12 +48867,12 @@ Proposed audience
         <translation>সব নির্বাচন করুন</translation>
     </message>
     <message>
-        <location line="+187"/>
+        <location line="+199"/>
         <source>Insert emoji</source>
         <translation>ইমোজি ঢোকান</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+23"/>
         <source>Insert a GIF or sticker</source>
         <translation>GIF বা স্টিকার যোগ করুন</translation>
     </message>
@@ -48890,7 +48897,7 @@ Proposed audience
         <translation>স্টিকার</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+56"/>
         <location line="+1"/>
         <source>Record a voice message</source>
         <translation>ভয়েস বার্তা রেকর্ড করুন</translation>
@@ -48906,7 +48913,7 @@ Proposed audience
         <translation>ভয়েস রেকর্ডিং উপলব্ধ নয়।</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+70"/>
         <source>Resume recording</source>
         <translation>রেকর্ডিং আবার শুরু করুন</translation>
     </message>
@@ -48942,7 +48949,7 @@ Proposed audience
     </message>
     <message>
         <location line="+1"/>
-        <location line="+39"/>
+        <location line="+43"/>
         <source>Send</source>
         <translation>পাঠান</translation>
     </message>
@@ -49193,7 +49200,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1088"/>
+        <location filename="../qml/TimelinePane.qml" line="+1104"/>
         <source>Seen by 1 person</source>
         <translation>১ জন দেখেছেন</translation>
     </message>
@@ -49213,13 +49220,13 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6547"/>
+        <location line="+6536"/>
         <source>Space</source>
         <translation>স্পেস</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7535"/>
-        <location line="+989"/>
+        <location filename="../qml/TimelinePane.qml" line="-7540"/>
+        <location line="+1005"/>
         <source>Home</source>
         <translation>হোম</translation>
     </message>
@@ -49331,12 +49338,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4751"/>
+        <location line="+4739"/>
         <source>Room information</source>
         <translation>রুমের তথ্য</translation>
     </message>
     <message>
-        <location line="-4740"/>
+        <location line="-4728"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>রুমের আরও কাজ</translation>
@@ -49633,7 +49640,7 @@ Proposed audience
         <translation>অনুসন্ধান সম্পূর্ণ করা যায়নি।</translation>
     </message>
     <message>
-        <location line="+3346"/>
+        <location line="+3334"/>
         <location line="+27"/>
         <location line="+498"/>
         <source>Loading older messages…</source>
@@ -49758,7 +49765,7 @@ Proposed audience
         <translation>ফরওয়ার্ড করুন…</translation>
     </message>
     <message>
-        <location line="+506"/>
+        <location line="+507"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>রুম যোগ হয়েছে — সার্ভারের নিশ্চিতকরণের অপেক্ষায়।</translation>
     </message>
@@ -50043,9 +50050,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-8033"/>
+        <location filename="../qml/TimelinePane.qml" line="-8038"/>
         <location line="+5"/>
-        <location line="+8205"/>
+        <location line="+8210"/>
         <source>Room</source>
         <translation>রুম</translation>
     </message>
@@ -50104,20 +50111,20 @@ Proposed audience
         <translation>রুমগুলি থেকেই যায় এবং আপনি সেগুলিতেই থাকেন — কেবল এই স্পেসের তালিকা থেকে সরে যায়।</translation>
     </message>
     <message>
-        <location line="-1645"/>
-        <location line="+1659"/>
+        <location line="-1646"/>
+        <location line="+1660"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>বাতিল</translation>
     </message>
     <message>
-        <location line="-7148"/>
+        <location line="-7137"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>প্রোফাইল দেখুন</translation>
     </message>
     <message>
-        <location line="+6366"/>
+        <location line="+6355"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>ছবি (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50194,7 +50201,7 @@ Proposed audience
         <translation>সংযুক্ত করতে ফাইল ছেড়ে দিন</translation>
     </message>
     <message>
-        <location line="-6297"/>
+        <location line="-6286"/>
         <source>Join space</source>
         <translation>স্পেসে যোগ দিন</translation>
     </message>

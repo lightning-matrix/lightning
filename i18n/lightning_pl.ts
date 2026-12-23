@@ -1616,7 +1616,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+446"/>
-        <location filename="../src/app/AppController.cpp" line="+11909"/>
+        <location filename="../src/app/AppController.cpp" line="+11912"/>
         <location line="+25"/>
         <location line="+865"/>
         <location line="+732"/>
@@ -1624,7 +1624,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Lightning nie może teraz odczytać zapisanych logowań tego urządzenia — systemowy pęk kluczy jest zablokowany lub niedostępny. Odblokuj go i spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-12026"/>
+        <location filename="../src/app/AppController.cpp" line="-12027"/>
         <location line="+3811"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -1697,13 +1697,13 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8292"/>
+        <location line="+8293"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>Brak połączenia</translation>
     </message>
     <message>
-        <location line="-9874"/>
+        <location line="-9875"/>
         <source>Connecting…</source>
         <translation>Łączenie…</translation>
     </message>
@@ -1754,12 +1754,12 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="-4522"/>
-        <location line="+8791"/>
+        <location line="+8792"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8660"/>
+        <location line="-8661"/>
         <location line="+6533"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
@@ -1787,27 +1787,27 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6622"/>
+        <location line="+6623"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning nie może odczytać wybranego pliku.</translation>
     </message>
     <message>
-        <location line="-6628"/>
+        <location line="-6629"/>
         <location line="+23"/>
-        <location line="+6620"/>
+        <location line="+6621"/>
         <source>A room-key import is already in progress.</source>
         <translation>Import kluczy pokojów już trwa.</translation>
     </message>
     <message>
-        <location line="-6640"/>
-        <location line="+6641"/>
+        <location line="-6641"/>
+        <location line="+6642"/>
         <location line="+1431"/>
         <source>Not signed in.</source>
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-8070"/>
+        <location line="-8071"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1971,7 +1971,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2687"/>
+        <location line="+2688"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2264,15 +2264,15 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Zaproszenie do pokoju</translation>
     </message>
     <message>
-        <location line="-7987"/>
-        <location line="+8040"/>
+        <location line="-7988"/>
+        <location line="+8041"/>
         <location line="+1172"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
         <translation>To konto nie jest zalogowane na tym urządzeniu.</translation>
     </message>
     <message>
-        <location line="-9807"/>
+        <location line="-9808"/>
         <source>That notification&apos;s account is not available, so nothing was sent. Open that account and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2332,7 +2332,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5308"/>
+        <location line="+5309"/>
         <source>A message could not be sent and is back in its room. Switch again to leave without it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30994,7 +30994,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
 <context>
     <name>RoomTabBar</name>
     <message>
-        <location filename="../qml/RoomTabBar.qml" line="+78"/>
+        <location filename="../qml/RoomTabBar.qml" line="+107"/>
         <source>Room</source>
         <translation type="unfinished">Pokój</translation>
     </message>
@@ -31005,7 +31005,14 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+219"/>
+        <location line="+62"/>
         <source>Close tab</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-34"/>
+        <location line="+18"/>
+        <source>New tab</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -48517,7 +48524,7 @@ Proponowani odbiorcy
         <translation>Nie masz uprawnień do pisania w tym pokoju.</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+253"/>
         <source>Message deleted</source>
         <translation>Wiadomość usunięta</translation>
     </message>
@@ -48814,7 +48821,7 @@ Proponowani odbiorcy
         <translation>Brak odpowiedzi. Zacznij rozmowę poniżej.</translation>
     </message>
     <message>
-        <location line="+765"/>
+        <location line="+771"/>
         <source>Loading older replies…</source>
         <translation>Wczytywanie starszych odpowiedzi…</translation>
     </message>
@@ -48925,18 +48932,18 @@ Proponowani odbiorcy
         <translation>Usuń załącznik %1</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+60"/>
         <source>Attach files or create a poll</source>
         <translation>Załącz pliki lub utwórz ankietę</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+905"/>
+        <location line="+946"/>
         <source>Attach files</source>
         <translation>Załącz pliki</translation>
     </message>
     <message>
-        <location line="-904"/>
+        <location line="-945"/>
         <source>Attach</source>
         <translation>Załącz</translation>
     </message>
@@ -48951,14 +48958,14 @@ Proponowani odbiorcy
         <translation>Utwórz ankietę…</translation>
     </message>
     <message>
-        <location line="+26"/>
-        <location line="+211"/>
+        <location line="+29"/>
+        <location line="+214"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>Naciśnij Enter ponownie, aby wysłać to jako wiadomość.</translation>
     </message>
     <message>
-        <location line="-168"/>
-        <location line="+186"/>
+        <location line="-171"/>
+        <location line="+189"/>
         <source>Reply in thread</source>
         <translation>Odpowiedz w wątku</translation>
     </message>
@@ -48998,12 +49005,12 @@ Proponowani odbiorcy
         <translation>Zaznacz wszystko</translation>
     </message>
     <message>
-        <location line="+187"/>
+        <location line="+199"/>
         <source>Insert emoji</source>
         <translation>Wstaw emoji</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+23"/>
         <source>Insert a GIF or sticker</source>
         <translation>Wstaw GIF lub naklejkę</translation>
     </message>
@@ -49028,7 +49035,7 @@ Proponowani odbiorcy
         <translation>Naklejka</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+23"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49043,7 +49050,7 @@ Proponowani odbiorcy
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+27"/>
         <location line="+1"/>
         <source>Record a voice message</source>
         <translation>Nagraj wiadomość głosową</translation>
@@ -49059,7 +49066,7 @@ Proponowani odbiorcy
         <translation>Nagrywanie głosu jest niedostępne.</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+70"/>
         <source>Resume recording</source>
         <translation>Wznów nagrywanie</translation>
     </message>
@@ -49095,7 +49102,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+1"/>
-        <location line="+39"/>
+        <location line="+43"/>
         <source>Send</source>
         <translation>Wyślij</translation>
     </message>
@@ -49438,7 +49445,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8645"/>
+        <location filename="../qml/TimelinePane.qml" line="+8650"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -49482,8 +49489,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-7042"/>
-        <location line="+6547"/>
+        <location filename="../qml/TimelinePane.qml" line="-7031"/>
+        <location line="+6536"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -49499,9 +49506,9 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+141"/>
-        <location filename="../qml/TimelinePane.qml" line="-7538"/>
+        <location filename="../qml/TimelinePane.qml" line="-7543"/>
         <location line="+5"/>
-        <location line="+8205"/>
+        <location line="+8210"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -49558,7 +49565,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7734"/>
+        <location filename="../qml/TimelinePane.qml" line="-7723"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -49583,8 +49590,8 @@ Proponowani odbiorcy
         <translation>Pokaż profil</translation>
     </message>
     <message>
-        <location line="-1016"/>
-        <location line="+989"/>
+        <location line="-1032"/>
+        <location line="+1005"/>
         <source>Home</source>
         <translation>Start</translation>
     </message>
@@ -49686,12 +49693,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4751"/>
+        <location line="+4739"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4740"/>
+        <location line="-4728"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -50014,7 +50021,7 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+3346"/>
+        <location line="+3334"/>
         <location line="+27"/>
         <location line="+498"/>
         <source>Loading older messages…</source>
@@ -50107,13 +50114,13 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+81"/>
-        <location line="+1659"/>
+        <location line="+1660"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message numerus="yes">
-        <location line="-1491"/>
+        <location line="-1492"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>Zaznaczono %n wiadomość</numerusform>
@@ -50147,7 +50154,7 @@ Proponowani odbiorcy
         <translation>Przekaż…</translation>
     </message>
     <message>
-        <location line="+506"/>
+        <location line="+507"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>Dodano pokój — oczekiwanie na potwierdzenie serwera.</translation>
     </message>
