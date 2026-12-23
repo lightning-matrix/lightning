@@ -27,6 +27,7 @@ void DraftStore::setClient(MatrixClient *client)
         return;
     if (m_client)
         m_client->disconnect(this);
+    saveFailed();
     m_client = client;
     m_memory.clear();
     m_history.clear();
@@ -34,11 +35,16 @@ void DraftStore::setClient(MatrixClient *client)
     m_sent.clear();
     Q_EMIT changed();
     if (m_client) {
-        // Queued: a refusal can come from inside the send, before the editor
-        // has cleared the text it just handed over.
         connect(m_client, &MatrixClient::textSendFailed, this,
-                &DraftStore::returnSend, Qt::QueuedConnection);
+                &DraftStore::sendFailed);
+        connect(m_client, &MatrixClient::textSendSettled, this,
+                [this](quint64 sendId) {
+                    m_sent.removeIf([sendId](const Sent &sent) {
+                        return sent.id == sendId;
+                    });
+                });
         connect(m_client, &MatrixClient::loggedOut, this, [this] {
+            saveFailed();
             m_sent.clear();
             m_memory.clear();
             m_history.clear();
@@ -282,30 +288,65 @@ QVariantMap DraftStore::merged(const QVariantMap &first,
     return out;
 }
 
-void DraftStore::noteSent(const QString &draftKey, const QString &realRoomId,
-                          const QString &threadRootId, const QString &sentBody,
-                          const QVariantMap &draft)
+quint64 DraftStore::noteSent(const QString &draftKey, const QString &realRoomId,
+                             const QVariantMap &draft)
 {
     if (draftKey.isEmpty() || draftIsEmpty(draft))
-        return;
-    m_sent.append({draftKey, realRoomId, threadRootId, sentBody, contentOf(draft)});
+        return 0;
+    // Shared by every store: an answer may arrive after an account switch.
+    static quint64 lastId = 0;
+    Sent sent;
+    sent.id = ++lastId;
+    sent.draftKey = draftKey;
+    sent.roomId = realRoomId;
+    sent.draft = contentOf(draft);
+    m_sent.append(sent);
     while (m_sent.size() > kMaxSent)
         m_sent.removeFirst();
+    return sent.id;
 }
 
-void DraftStore::returnSend(const QString &roomId, const QString &threadRootId,
-                            const QString &sentBody)
+void DraftStore::sendFailed(quint64 sendId)
 {
-    for (qsizetype i = m_sent.size() - 1; i >= 0; --i) {
-        if (m_sent.at(i).roomId != roomId || m_sent.at(i).threadRootId != threadRootId
-            || m_sent.at(i).body != sentBody)
+    for (qsizetype i = 0; sendId != 0 && i < m_sent.size(); ++i) {
+        if (m_sent.at(i).id != sendId)
             continue;
-        const Sent sent = m_sent.takeAt(i);
+        Sent sent = m_sent.takeAt(i);
+        sent.persistable = persistAllowed(sent.roomId);
+        sent.accountId = m_settings ? m_settings->activeAccountUserId()
+                                    : QString();
+        m_failed.append(sent);
+        // Later: a refusal can come from inside the send, before the editor
+        // has cleared the text it just handed over.
+        QMetaObject::invokeMethod(this, &DraftStore::returnFailed,
+                                  Qt::QueuedConnection);
+        return;
+    }
+}
+
+void DraftStore::returnFailed()
+{
+    const QList<Sent> failed = std::exchange(m_failed, {});
+    for (const Sent &sent : failed) {
         Q_EMIT aboutToReturnSend(sent.draftKey);
         save(sent.draftKey, sent.roomId, merged(sent.draft, load(sent.draftKey)));
         Q_EMIT sendReturned(sent.draftKey);
-        return;
     }
+}
+
+// The session ends before the refused texts are back in their editors.
+void DraftStore::saveFailed()
+{
+    const QList<Sent> failed = std::exchange(m_failed, {});
+    for (const Sent &sent : failed)
+        saveOnLogout(sent.draftKey, sent.roomId, sent.draft, sent.accountId,
+                     sent.persistable);
+}
+
+bool DraftStore::hasUnsavedReturn() const
+{
+    return std::any_of(m_failed.cbegin(), m_failed.cend(),
+                       [](const Sent &sent) { return !sent.persistable; });
 }
 
 void DraftStore::saveInternal(const QString &draftKey,
@@ -565,6 +606,7 @@ void DraftStore::reconcileEncryption()
 void DraftStore::clearMemoryDrafts()
 {
     m_sent.clear();
+    m_failed.clear();
     m_memory.clear();
     m_history.clear();
     Q_EMIT changed();

@@ -17,6 +17,9 @@ Q_LOGGING_CATEGORY(lcPanes, "lightning.panes")
 PaneManager::PaneManager(QObject *parent)
     : QAbstractListModel(parent)
 {
+    m_retiredSweep.setInterval(500);
+    connect(&m_retiredSweep, &QTimer::timeout, this,
+            [this] { sweepRetiredPanes(); });
 }
 
 PaneManager::~PaneManager() = default;
@@ -319,6 +322,37 @@ void PaneManager::syncThread(Entry &entry)
         return;
     thread->openThread(entry.pane->roomId(), entry.threadRoot);
     entry.pane->advanceThreadComposerGeneration();
+}
+
+void PaneManager::retirePane(ConversationPane *pane)
+{
+    m_attached.remove(pane);
+    RetiredPane retired;
+    retired.pane = pane;
+    retired.age.start();
+    m_retired.append(retired);
+    Q_EMIT paneRetired(pane);
+    sweepRetiredPanes();
+}
+
+void PaneManager::sweepRetiredPanes(bool all)
+{
+    // As long as the backend keeps a place for an unfinished message.
+    constexpr qint64 kRetiredLimitMs = 5 * 60 * 1000;
+    for (qsizetype i = m_retired.size() - 1; i >= 0; --i) {
+        const RetiredPane retired = m_retired.at(i);
+        if (!all && !retired.age.hasExpired(kRetiredLimitMs)
+            && (retired.pane->composer()->hasUnfinishedSends()
+                || retired.pane->thread()->hasUnfinishedSends()))
+            continue;
+        m_retired.removeAt(i);
+        Q_EMIT paneDropped(retired.pane);
+        retired.pane->deleteLater();
+    }
+    if (m_retired.isEmpty())
+        m_retiredSweep.stop();
+    else if (!m_retiredSweep.isActive())
+        m_retiredSweep.start();
 }
 
 void PaneManager::hideEntry(Entry &entry, bool keepTimeline)
@@ -733,6 +767,8 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     }
     for (ConversationPane *pane : std::as_const(leftovers)) {
         if (pane) {
+            if (pane->composer())
+                pane->composer()->sendPendingNow();
             pane->advanceComposerGeneration();
             pane->advanceThreadComposerGeneration();
         }
@@ -858,8 +894,7 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         Q_EMIT dataChanged(index(0, 0), index(int(m_entries.size()) - 1, 0),
                            { PaneRole, SizeRole, FocusedRole });
         for (ConversationPane *pane : std::as_const(leftovers)) {
-            m_attached.remove(pane);
-            pane->deleteLater();
+            retirePane(pane);
         }
         Q_EMIT countChanged();
         m_suppressRefresh = false;
@@ -917,8 +952,7 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     endResetModel();
 
     for (ConversationPane *pane : std::as_const(leftovers)) {
-        m_attached.remove(pane);
-        pane->deleteLater();
+        retirePane(pane);
     }
 
     Q_EMIT countChanged();
@@ -1211,6 +1245,7 @@ void PaneManager::clearForAccountSwitch()
             entry.pane->timeline()->setRoomId(QString());
             entry.pane->composer()->clear();
             entry.pane->composer()->setClient(nullptr);
+            entry.pane->thread()->setClient(nullptr);
         }
     }
     m_entries.clear();
@@ -1229,9 +1264,10 @@ void PaneManager::clearForAccountSwitch()
     }
     endResetModel();
     for (ConversationPane *pane : std::as_const(extras)) {
-        m_attached.remove(pane);
-        pane->deleteLater();
+        retirePane(pane);
     }
+    // Nothing more can be sent on the session that is ending.
+    sweepRetiredPanes(true);
     m_suppressRefresh = false;
     Q_EMIT countChanged();
     if (oldFocused != m_primary)

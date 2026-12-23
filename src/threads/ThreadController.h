@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -86,6 +87,7 @@ public:
     Q_ENUM(State)
 
     explicit ThreadController(QObject *parent = nullptr);
+    ~ThreadController() override;
 
     void setClient(MatrixClient *client);
     bool traceEnabled() const { return m_traceEnabled; }
@@ -139,6 +141,9 @@ public:
     bool listFailed() const { return m_listFailed; }
     QVariantList threadList() const { return m_threadList; }
     AttachmentQueueModel *attachments() const { return m_attachments; }
+    // Something already sent still waits here for its preparation or upload to
+    // start, and would be lost with this object.
+    bool hasUnfinishedSends() const;
     bool hasAttachments() const
     { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;
@@ -291,7 +296,7 @@ private:
     bool m_roomMentionAllowed = true;
     ImageSendPrep m_imagePrep;
 
-    MatrixClient *m_client = nullptr;
+    QPointer<MatrixClient> m_client;
     quint64 m_slashJoinOp = 0;
     quint64 m_pendingPollOp = 0;
     QString m_pendingPollTransactionId;

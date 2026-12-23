@@ -3839,22 +3839,23 @@ TimelineEvent RustSdkMatrixClient::buildOwnEcho(const QString &roomId,
 void RustSdkMatrixClient::sendTextMessage(const QString &roomId, const QString &body)
 {
     if (refuseIfStoreMaintenance()) {
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT errorOccurred(tr("Not signed in."));
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!m_rooms.contains(roomId)) {
         Q_EMIT errorOccurred(tr("Unknown room: %1").arg(roomId));
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (isRoomEncrypted(roomId) && !rustSupportsE2ee()) {
         Q_EMIT errorOccurred(tr(
             "Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified."));
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
 
@@ -3863,13 +3864,20 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId, const QString &
         const QByteArray bodyBytes = body.toUtf8();
         const QString result = takeRustString(mx_rust_timeline_send_text(
             m_rustHandle, roomBytes.constData(), bodyBytes.constData(),
-            nullptr, nullptr));
+            nullptr, nullptr, textSendId()));
         if (!result.isEmpty()) {
             Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                      ? result.mid(7)
                                      : result);
-            Q_EMIT textSendFailed(roomId, QString(), body);
+            Q_EMIT textSendFailed(textSendId());
         }
+        return;
+    }
+    // Below, a refusal reaches no draft, and formatting and send order are
+    // gone. A composer's text returns to its draft instead.
+    if (textSendId() != 0) {
+        Q_EMIT errorOccurred(tr("The message could not be sent."));
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
 
@@ -3899,7 +3907,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
                                           const QStringList &mentionUserIds)
 {
     if (refuseIfStoreMaintenance()) {
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (mentionUserIds.isEmpty()) {
@@ -3908,17 +3916,18 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
     }
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT errorOccurred(tr("Not signed in."));
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!m_rooms.contains(roomId)) {
         Q_EMIT errorOccurred(tr("Unknown room: %1").arg(roomId));
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (isRoomEncrypted(roomId) && !rustSupportsE2ee()) {
         Q_EMIT errorOccurred(tr(
             "Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified."));
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!roomTakesSends(roomId)) {
@@ -3931,12 +3940,12 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
         mentionUserIds.join(QLatin1Char('\n')).toUtf8();
     const QString result = takeRustString(mx_rust_timeline_send_text(
         m_rustHandle, roomBytes.constData(), bodyBytes.constData(),
-        mentionBytes.constData(), nullptr));
+        mentionBytes.constData(), nullptr, textSendId()));
     if (!result.isEmpty()) {
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
     }
 }
 
@@ -3945,12 +3954,12 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QString &body)
 {
     if (refuseIfStoreMaintenance()) {
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!roomTakesSends(roomId)) {
         refuseUntilTimelineReady("sendReply");
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     const QByteArray roomBytes = roomId.toUtf8();
@@ -3958,12 +3967,12 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
     const QByteArray bodyBytes = body.toUtf8();
     const QString result = takeRustString(mx_rust_timeline_send_reply(
         m_rustHandle, roomBytes.constData(), targetBytes.constData(),
-        bodyBytes.constData(), nullptr, nullptr));
+        bodyBytes.constData(), nullptr, nullptr, textSendId()));
     if (!result.isEmpty()) {
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
     }
 }
 
@@ -3973,7 +3982,7 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QStringList &mentionUserIds)
 {
     if (refuseIfStoreMaintenance()) {
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (mentionUserIds.isEmpty() || !roomTakesSends(roomId)) {
@@ -3987,12 +3996,12 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
         mentionUserIds.join(QLatin1Char('\n')).toUtf8();
     const QString result = takeRustString(mx_rust_timeline_send_reply(
         m_rustHandle, roomBytes.constData(), targetBytes.constData(),
-        bodyBytes.constData(), mentionBytes.constData(), nullptr));
+        bodyBytes.constData(), mentionBytes.constData(), nullptr, textSendId()));
     if (!result.isEmpty()) {
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
     }
 }
 
@@ -4063,7 +4072,7 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
                                           const QVariantMap &bodySpec)
 {
     if (refuseIfStoreMaintenance()) {
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (bodySpec.isEmpty()) {
@@ -4072,17 +4081,18 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
     }
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT errorOccurred(tr("Not signed in."));
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!m_rooms.contains(roomId)) {
         Q_EMIT errorOccurred(tr("Unknown room: %1").arg(roomId));
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (isRoomEncrypted(roomId) && !rustSupportsE2ee()) {
         Q_EMIT errorOccurred(tr(
             "Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified."));
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!roomTakesSends(roomId)) {
@@ -4099,12 +4109,12 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
     const QString result = takeRustString(mx_rust_timeline_send_text(
         m_rustHandle, roomBytes.constData(), bodyBytes.constData(),
         mentionUserIds.isEmpty() ? nullptr : mentionBytes.constData(),
-        specBytes.constData()));
+        specBytes.constData(), textSendId()));
     if (!result.isEmpty()) {
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
     }
 }
 
@@ -4115,7 +4125,7 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QVariantMap &bodySpec)
 {
     if (refuseIfStoreMaintenance()) {
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (bodySpec.isEmpty()) {
@@ -4124,7 +4134,7 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
     }
     if (!roomTakesSends(roomId)) {
         refuseUntilTimelineReady("sendReply(formatted)");
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     const QByteArray roomBytes = roomId.toUtf8();
@@ -4137,12 +4147,12 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
         m_rustHandle, roomBytes.constData(), targetBytes.constData(),
         bodyBytes.constData(),
         mentionUserIds.isEmpty() ? nullptr : mentionBytes.constData(),
-        specBytes.constData()));
+        specBytes.constData(), textSendId()));
     if (!result.isEmpty()) {
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
-        Q_EMIT textSendFailed(roomId, QString(), body);
+        Q_EMIT textSendFailed(textSendId());
     }
 }
 
@@ -6166,13 +6176,13 @@ void RustSdkMatrixClient::sendThreadReplyTo(const QString &roomId,
                                             const QVariantMap &bodySpec)
 {
     if (refuseIfStoreMaintenance()) {
-        Q_EMIT textSendFailed(roomId, threadRootEventId, body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
         || threadRootEventId.isEmpty() || body.trimmed().isEmpty()) {
         refuseUntilTimelineReady("sendThreadReply");
-        Q_EMIT textSendFailed(roomId, threadRootEventId, body);
+        Q_EMIT textSendFailed(textSendId());
         return;
     }
     const QByteArray roomBytes = roomId.toUtf8();
@@ -6187,12 +6197,12 @@ void RustSdkMatrixClient::sendThreadReplyTo(const QString &roomId,
         bodyBytes.constData(),
         inReplyToEventId.isEmpty() ? nullptr : replyBytes.constData(),
         mentionUserIds.isEmpty() ? nullptr : mentionBytes.constData(),
-        specBytes.isEmpty() ? nullptr : specBytes.constData()));
+        specBytes.isEmpty() ? nullptr : specBytes.constData(), textSendId()));
     if (!result.isEmpty()) {
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
-        Q_EMIT textSendFailed(roomId, threadRootEventId, body);
+        Q_EMIT textSendFailed(textSendId());
     }
 }
 
@@ -9405,11 +9415,8 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             return;
         }
         Q_EMIT errorOccurred(tr("The thread reply could not be sent."));
-        if (event.contains(QStringLiteral("body")))
-            Q_EMIT textSendFailed(
-                event.value(QStringLiteral("room_id")).toString(),
-                event.value(QStringLiteral("thread_root_id")).toString(),
-                event.value(QStringLiteral("body")).toString());
+        Q_EMIT textSendFailed(static_cast<quint64>(
+            event.value(QStringLiteral("send_id")).toDouble()));
         return;
     }
     if (type == QLatin1String("timeline_retry_decryption")) {
@@ -9462,6 +9469,11 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         Q_EMIT redactionFinished(roomId, eventId, ok, category);
         return;
     }
+    if (type == QLatin1String("text_send_settled")) {
+        Q_EMIT textSendSettled(static_cast<quint64>(
+            event.value(QStringLiteral("send_id")).toDouble()));
+        return;
+    }
     if (type == QLatin1String("timeline_send_failed")) {
         const QString category =
             event.value(QStringLiteral("category")).toString(
@@ -9507,11 +9519,10 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             Q_EMIT errorOccurred(tr("The poll action could not be completed."));
             return;
         }
-        if (event.contains(QStringLiteral("body"))) {
+        if (event.contains(QStringLiteral("send_id"))) {
             Q_EMIT errorOccurred(tr("The message could not be sent."));
-            Q_EMIT textSendFailed(
-                event.value(QStringLiteral("room_id")).toString(), QString(),
-                event.value(QStringLiteral("body")).toString());
+            Q_EMIT textSendFailed(static_cast<quint64>(
+                event.value(QStringLiteral("send_id")).toDouble()));
             return;
         }
         Q_EMIT errorOccurred(tr("Message could not be sent. You can retry "

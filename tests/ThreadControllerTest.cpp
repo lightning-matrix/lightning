@@ -3814,6 +3814,87 @@ private Q_SLOTS:
         QVERIFY(controller.forumTags(listed).contains(
             QStringLiteral("topic3")));
     }
+
+    void destroyingAThreadControllerReleasesAllOpenPlaces()
+    {
+        PlacedThreadClient client;
+        QVERIFY(login(client));
+        const QString root = firstThreadRootId(client, kGeneral);
+        QTemporaryDir dir;
+        {
+            ThreadController controller;
+            controller.setClient(&client);
+            controller.attachments()->setPosterRequestHook(
+                [](const QString &, const QString &) {});
+            controller.openThread(kGeneral, root);
+            QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                      kSignalTimeoutMs);
+            QFile video(dir.filePath(QStringLiteral("clip.mp4")));
+            QVERIFY(video.open(QIODevice::WriteOnly));
+            video.write(QByteArray::fromHex(
+                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431"));
+            video.close();
+            controller.addAttachment(QUrl::fromLocalFile(video.fileName()));
+            controller.sendText(QString{});
+            controller.reserveVoicePlace();
+            QCOMPARE(client.openPlaces(), 2);
+            // Closing parks the attachment with its place intact, as hideEntry does.
+            controller.close();
+            QCOMPARE(client.openPlaces(), 2);
+        }
+        QCOMPARE(client.openPlaces(), 0);
+        {
+            ThreadController controller;
+            controller.setClient(&client);
+            controller.attachments()->setPosterRequestHook(
+                [](const QString &, const QString &) {});
+            controller.openThread(kGeneral, root);
+            QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                      kSignalTimeoutMs);
+            QFile video(dir.filePath(QStringLiteral("open.mp4")));
+            QVERIFY(video.open(QIODevice::WriteOnly));
+            video.write(QByteArray::fromHex(
+                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431"));
+            video.close();
+            controller.addAttachment(QUrl::fromLocalFile(video.fileName()));
+            controller.sendText(QString{});
+            QCOMPARE(client.openPlaces(), 1);
+        }
+        QCOMPARE(client.openPlaces(), 0);
+    }
+
+    void aFailedThreadNeverHoldsItsSendsBehindAPendingPaste()
+    {
+        PlacedThreadClient client;
+        QVERIFY(login(client));
+        const QString root = firstThreadRootId(client, kGeneral);
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.openThread(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        QImage image(2000, 1500, QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        QGuiApplication::clipboard()->setImage(image);
+
+        // Encoding is delivered through the event loop, so it is still pending.
+        QVERIFY(controller.pasteFromClipboard());
+        controller.sendText(QString{});
+        QCOMPARE(client.openPlaces(), 1);
+        Q_EMIT client.threadTimelineFailed(kGeneral, root,
+                                           QStringLiteral("network"));
+        QCOMPARE(controller.state(), ThreadController::Failed);
+        QCOMPARE(client.openPlaces(), 0);
+
+        QVERIFY(controller.pasteFromClipboard());
+        controller.sendText(QStringLiteral("after"));
+        QCOMPARE(client.openPlaces(), 0);
+        QCOMPARE(client.wire(), QStringList{QStringLiteral("after")});
+
+        QTRY_COMPARE_WITH_TIMEOUT(controller.attachments()->rowCount(), 2,
+                                  kSignalTimeoutMs);
+        QCOMPARE(client.openPlaces(), 0);
+    }
 };
 
 QTEST_MAIN(ThreadControllerTest)

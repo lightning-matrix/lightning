@@ -185,6 +185,7 @@ private Q_SLOTS:
     void echoReplaceExemptFromTailGuard();
     void insertRelocatesMirroredRowToSdkIndex();
     void waitingRowsAreDroppedWhateverTheMirrorLength();
+    void sdkDiffsNeverTouchTheWaitingRows();
 };
 
 namespace {
@@ -2704,6 +2705,82 @@ void RustTimelineIngestTest::waitingRowsAreDroppedWhateverTheMirrorLength()
         applyTimelineDiff(mirror, diffJson(QStringLiteral("drop_waiting")), kRoom);
     QCOMPARE(nothing.kind, DiffOutcome::Truncated);
     QCOMPARE(nothing.length, 1);
+}
+
+void RustTimelineIngestTest::sdkDiffsNeverTouchTheWaitingRows()
+{
+    const auto waitingItem = [](const QString &id) {
+        QJsonObject item = itemJson(id, QString(), QStringLiteral("queued"));
+        item.insert(QStringLiteral("is_local_echo"), true);
+        item.insert(QStringLiteral("send_state"), QStringLiteral("sending"));
+        return item;
+    };
+    // The SDK's list is longer than these three rows: folding shortened them.
+    QList<TimelineEvent> start;
+    const auto push = [&](const QJsonObject &item) {
+        QJsonObject diff = diffJson(QStringLiteral("push_back"));
+        diff.insert(QStringLiteral("item"), item);
+        applyTimelineDiff(start, diff, kRoom);
+    };
+    for (int i = 0; i < 3; ++i)
+        push(itemJson(QString::number(i), QStringLiteral("$ev%1").arg(i),
+                      QStringLiteral("body")));
+    push(waitingItem(QStringLiteral("waiting:7")));
+    push(waitingItem(QStringLiteral("waiting:8")));
+    QCOMPARE(start.size(), 5);
+
+    const auto tailKept = [](const QList<TimelineEvent> &mirror) {
+        return mirror.size() >= 2
+            && mirror.at(mirror.size() - 2).itemId == QLatin1String("waiting:7")
+            && mirror.last().itemId == QLatin1String("waiting:8");
+    };
+    const auto indexed = [](const QString &op, int index) {
+        QJsonObject diff = diffJson(op);
+        diff.insert(QStringLiteral("index"), index);
+        diff.insert(QStringLiteral("item"),
+                    itemJson(QStringLiteral("n"), QStringLiteral("$new"),
+                             QStringLiteral("new")));
+        return diff;
+    };
+
+    // An event the SDK moves to its end stays before the waiting rows.
+    QList<TimelineEvent> mirror = start;
+    auto out = applyTimelineDiff(
+        mirror,
+        insertDiff(3, itemJson(QStringLiteral("1"), QStringLiteral("$ev1"),
+                               QStringLiteral("body"))),
+        kRoom);
+    QCOMPARE(out.kind, DiffOutcome::Reset);
+    QCOMPARE(mirror.size(), 5);
+    QCOMPARE(mirror.at(2).eventId, QStringLiteral("$ev1"));
+    QVERIFY(tailKept(mirror));
+
+    mirror = start;
+    out = applyTimelineDiff(mirror, indexed(QStringLiteral("insert"), 3), kRoom);
+    QCOMPARE(out.kind, DiffOutcome::Inserted);
+    QCOMPARE(mirror.at(3).eventId, QStringLiteral("$new"));
+    QVERIFY(tailKept(mirror));
+
+    // Past the SDK's rows is out of range, as it is without waiting rows.
+    for (const QString &op : { QStringLiteral("insert"), QStringLiteral("set"),
+                               QStringLiteral("remove") }) {
+        mirror = start;
+        out = applyTimelineDiff(mirror, indexed(op, 4), kRoom);
+        QCOMPARE(out.kind, DiffOutcome().kind);
+        QCOMPARE(mirror.size(), 5);
+        QVERIFY(tailKept(mirror));
+    }
+
+    mirror = start;
+    out = applyTimelineDiff(mirror, diffJson(QStringLiteral("pop_back")), kRoom);
+    QCOMPARE(out.index, 2);
+    QVERIFY(tailKept(mirror));
+
+    // An ordinary repaint leaves the waiting rows on screen.
+    mirror = start;
+    out = applyTimelineDiff(mirror, indexed(QStringLiteral("set"), 2), kRoom);
+    QCOMPARE(out.kind, DiffOutcome::Changed);
+    QVERIFY(tailKept(mirror));
 }
 
 QTEST_GUILESS_MAIN(RustTimelineIngestTest)

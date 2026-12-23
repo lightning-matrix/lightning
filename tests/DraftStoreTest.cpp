@@ -1557,6 +1557,36 @@ private Q_SLOTS:
         QVERIFY(!composer.isEditing());
         QVERIFY(!composer.isReplying());
     }
+
+    void aTextRefusedAsTheSessionEndsIsKept()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+
+        const quint64 plain = store.noteSent(
+            kPlainRoom, kPlainRoom, textDraft(QStringLiteral("refused plain")));
+        const quint64 secret = store.noteSent(
+            kEncryptedRoom, kEncryptedRoom,
+            textDraft(QStringLiteral("refused secret")));
+        QVERIFY(plain != 0 && secret != 0 && plain != secret);
+        Q_EMIT client.textSendFailed(plain);
+        QVERIFY(!store.hasUnsavedReturn());
+        Q_EMIT client.textSendFailed(secret);
+        QVERIFY(store.hasUnsavedReturn());
+
+        // No event loop turn between the refusal and the end of the session.
+        Q_EMIT client.loggedOut();
+        QVERIFY(settingsContainText(settings, QStringLiteral("refused plain")));
+        QVERIFY(!settingsContainText(settings, QStringLiteral("refused secret")));
+        QVERIFY(!store.hasUnsavedReturn());
+    }
 };
 
 QTEST_MAIN(DraftStoreTest)
