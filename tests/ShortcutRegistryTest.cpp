@@ -55,6 +55,8 @@ bool paletteOnly(const QString &id)
         QStringLiteral("composer.toggleHeight"),
         QStringLiteral("timeline.jumpToLatestAndCompose"),
         QStringLiteral("call.toggleCamera"),
+        QStringLiteral("call.pushToTalk"),
+        QStringLiteral("app.toggleWindow"),
         QStringLiteral("pane.close"),
         QStringLiteral("pane.openInNew"),
     };

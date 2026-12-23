@@ -24,17 +24,22 @@ private Q_SLOTS:
     {
         SettingsManager settings;
         ShortcutRegistry registry(&settings);
-        GlobalShortcutsPortal portal(&registry);
+        GlobalShortcutsPortal portal;
         QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
         QCOMPARE(portal.state(), GlobalShortcutsPortal::Off);
-        portal.setEnabled(true);
+        const QString mute = QStringLiteral("call.toggleMute");
+        portal.setBindings({ GlobalShortcutBackend::Binding{
+            mute, registry.descriptionFor(mute), registry.sequenceFor(mute),
+            false } });
         QCOMPARE(portal.state(), GlobalShortcutsPortal::Unavailable);
         QVERIFY(portal.statusText().contains(QStringLiteral("D-Bus")));
         QVERIFY(!portal.canConfigure());
         portal.configure();
-        portal.setEnabled(false);
+        portal.setBindings({});
         QCOMPARE(portal.state(), GlobalShortcutsPortal::Off);
         QCOMPARE(activated.count(), 0);
+        portal.refresh();
+        QCOMPARE(portal.state(), GlobalShortcutsPortal::Unavailable);
     }
 };
 

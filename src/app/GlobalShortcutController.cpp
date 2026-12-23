@@ -1,0 +1,311 @@
+#include "app/GlobalShortcutController.h"
+
+#include "app/SettingsManager.h"
+#include "app/ShortcutRegistry.h"
+
+#include <QCoreApplication>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QKeySequence>
+
+#include <utility>
+
+namespace {
+// One physical press can arrive as a key event and from the desktop.
+constexpr qint64 kSamePressMs = 400;
+// The press that started a hold may still be on its way to the window.
+constexpr qint64 kSettleMs = 30;
+// A desktop that never reports the release must not leave a microphone open.
+constexpr int kLongestHoldMs = 5 * 60 * 1000;
+
+QString pushToTalkId()
+{
+    return QStringLiteral("call.pushToTalk");
+}
+}
+
+QStringList GlobalShortcutController::eligibleActions()
+{
+    return { QStringLiteral("app.toggleWindow"),
+             pushToTalkId(),
+             QStringLiteral("call.toggleMute"),
+             QStringLiteral("call.toggleDeafen"),
+             QStringLiteral("call.leave"),
+             QStringLiteral("call.toggleScreenShare") };
+}
+
+bool GlobalShortcutController::allowedWhileLocked(const QString &actionId)
+{
+    return actionId == QLatin1String("call.toggleMute")
+        || actionId == QLatin1String("call.leave")
+        || actionId == QLatin1String("app.toggleWindow");
+}
+
+GlobalShortcutController::GlobalShortcutController(
+    SettingsManager *settings, ShortcutRegistry *registry,
+    GlobalShortcutBackend *backend, QObject *parent)
+    : QObject(parent)
+    , m_settings(settings)
+    , m_registry(registry)
+    , m_backend(backend)
+{
+    m_backend->setParent(this);
+    m_clock.start();
+    m_holdLimit.setSingleShot(true);
+    m_holdLimit.setInterval(kLongestHoldMs);
+    connect(&m_holdLimit, &QTimer::timeout, this,
+            &GlobalShortcutController::endHold);
+    connect(m_backend, &GlobalShortcutBackend::stateChanged, this,
+            &GlobalShortcutController::onBackendState);
+    connect(m_backend, &GlobalShortcutBackend::activated, this,
+            &GlobalShortcutController::onBackendActivated);
+    connect(m_backend, &GlobalShortcutBackend::deactivated, this,
+            &GlobalShortcutController::onBackendDeactivated);
+    connect(m_registry, &ShortcutRegistry::bindingsChanged, this,
+            &GlobalShortcutController::sync);
+    connect(m_settings, &SettingsManager::globalShortcutActionsChanged, this,
+            &GlobalShortcutController::sync);
+    if (auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        connect(gui, &QGuiApplication::focusWindowChanged, this,
+                [this] { dropHold(InApp); });
+        connect(gui, &QGuiApplication::applicationStateChanged, this,
+                [this](Qt::ApplicationState state) {
+                    if (state != Qt::ApplicationActive)
+                        dropHold(InApp);
+                });
+    }
+    sync();
+}
+
+void GlobalShortcutController::setMicrophone(Microphone microphone)
+{
+    endHold();
+    m_microphone = std::move(microphone);
+}
+
+void GlobalShortcutController::setLocked(bool locked)
+{
+    m_locked = locked;
+    if (locked)
+        endHold();
+}
+
+void GlobalShortcutController::callChanged()
+{
+    if (m_holds != 0 && m_microphone.openableCall() != m_heldCall)
+        endHold();
+}
+
+void GlobalShortcutController::shutdown()
+{
+    endHold();
+    m_stopped = true;
+    m_bindings.clear();
+    m_backend->setBindings({});
+}
+
+bool GlobalShortcutController::available() const
+{
+    return m_backend->state() != GlobalShortcutBackend::Unavailable;
+}
+
+bool GlobalShortcutController::anyGlobal() const
+{
+    return !m_bindings.isEmpty();
+}
+
+QString GlobalShortcutController::statusText() const
+{
+    return m_backend->state() == GlobalShortcutBackend::Off
+        ? QString() : m_backend->statusText();
+}
+
+bool GlobalShortcutController::eligible(const QString &actionId) const
+{
+    return eligibleActions().contains(actionId);
+}
+
+bool GlobalShortcutController::isGlobal(const QString &actionId) const
+{
+    return eligible(actionId)
+        && m_settings->globalShortcutActions().contains(actionId);
+}
+
+void GlobalShortcutController::setGlobal(const QString &actionId, bool global)
+{
+    if (!eligible(actionId) || isGlobal(actionId) == global)
+        return;
+    QStringList actions = m_settings->globalShortcutActions();
+    if (global)
+        actions.append(actionId);
+    else
+        actions.removeAll(actionId);
+    m_settings->setGlobalShortcutActions(actions);
+}
+
+QString GlobalShortcutController::noteFor(const QString &actionId) const
+{
+    if (!isGlobal(actionId))
+        return {};
+    if (m_backend->state() == GlobalShortcutBackend::Failed)
+        return m_backend->statusText();
+    if (!m_backend->desktopOwnsKeys()
+        && m_registry->sequenceFor(actionId).isEmpty())
+        return tr("This needs a key. Choose one with Change.");
+    return m_backend->problemFor(actionId);
+}
+
+void GlobalShortcutController::sync()
+{
+    if (m_stopped)
+        return;
+    QList<GlobalShortcutBackend::Binding> bindings;
+    const QStringList actions = eligibleActions();
+    for (const QString &id : actions) {
+        if (!isGlobal(id))
+            continue;
+        bindings.append(GlobalShortcutBackend::Binding{
+            id, m_registry->descriptionFor(id), m_registry->sequenceFor(id),
+            id == pushToTalkId() });
+    }
+    // The backend gives the old keys back, and with them any release event.
+    if (!GlobalShortcutBackend::sameKeys(m_bindings, bindings))
+        dropHold(Global);
+    m_bindings = bindings;
+    m_backend->setBindings(bindings);
+    ++m_revision;
+    Q_EMIT changed();
+}
+
+void GlobalShortcutController::onBackendState()
+{
+    if (m_backend->state() != GlobalShortcutBackend::Active)
+        dropHold(Global);
+    ++m_revision;
+    Q_EMIT changed();
+}
+
+void GlobalShortcutController::onBackendActivated(const QString &actionId)
+{
+    if (m_stopped || !isGlobal(actionId)
+        || (m_locked && !allowedWhileLocked(actionId)))
+        return;
+    if (actionId == pushToTalkId())
+        beginHold(Global);
+    else if (claim(actionId, Global))
+        Q_EMIT activated(actionId);
+}
+
+void GlobalShortcutController::onBackendDeactivated(const QString &actionId)
+{
+    if (actionId == pushToTalkId())
+        endHold();
+}
+
+bool GlobalShortcutController::claimInApp(const QString &actionId)
+{
+    return claim(actionId, InApp);
+}
+
+bool GlobalShortcutController::claim(const QString &actionId, Source source)
+{
+    const qint64 now = m_clock.elapsed();
+    const auto last = m_lastPress.constFind(actionId);
+    if (last != m_lastPress.constEnd() && last->source != source
+        && now - last->atMs < kSamePressMs)
+        return false;
+    m_lastPress.insert(actionId, Press{ source, now });
+    return true;
+}
+
+void GlobalShortcutController::pushToTalkPressed()
+{
+    if (!m_stopped)
+        beginHold(InApp);
+}
+
+void GlobalShortcutController::beginHold(Source source)
+{
+    if (m_locked || !m_microphone.openableCall || !m_microphone.setMuted)
+        return;
+    const bool starting = m_holds == 0;
+    if (starting) {
+        const QString call = m_microphone.openableCall();
+        if (call.isEmpty())
+            return;
+        m_heldCall = call;
+    }
+    if (source == InApp && !(m_holds & InApp)) {
+        m_otherKeys.clear();
+        m_inAppSinceMs = m_clock.elapsed();
+        const QKeySequence keys = QKeySequence::fromString(
+            m_registry->sequenceFor(pushToTalkId()),
+            QKeySequence::PortableText);
+        m_pushToTalkKey = keys.isEmpty() ? 0 : int(keys[0].key());
+        QCoreApplication::instance()->installEventFilter(this);
+    }
+    m_holds |= source;
+    if (!starting)
+        return;
+    m_holdLimit.start();
+    m_microphone.setMuted(m_heldCall, false);
+    Q_EMIT pushToTalkHeldChanged();
+}
+
+void GlobalShortcutController::dropHold(Source source)
+{
+    if (!(m_holds & source))
+        return;
+    if (m_holds == source) {
+        endHold();
+        return;
+    }
+    m_holds &= ~source;
+    if (source == InApp)
+        QCoreApplication::instance()->removeEventFilter(this);
+}
+
+void GlobalShortcutController::endHold()
+{
+    if (m_holds == 0)
+        return;
+    m_holds = 0;
+    m_holdLimit.stop();
+    m_otherKeys.clear();
+    QCoreApplication::instance()->removeEventFilter(this);
+    const QString call = std::exchange(m_heldCall, QString());
+    m_microphone.setMuted(call, true);
+    Q_EMIT pushToTalkHeldChanged();
+}
+
+quint64 GlobalShortcutController::physicalKey(const QKeyEvent &event)
+{
+    if (event.nativeScanCode() != 0)
+        return event.nativeScanCode();
+    if (event.nativeVirtualKey() != 0)
+        return (quint64(1) << 32) | event.nativeVirtualKey();
+    return (quint64(2) << 32) | quint64(event.key());
+}
+
+// An in-app hold ends on the release of any key that was not itself pressed
+// during the hold. The release of the push-to-talk key cannot be recognised by
+// name: it reports another key() once a modifier is up or the layout differs.
+bool GlobalShortcutController::eventFilter(QObject *watched, QEvent *event)
+{
+    const QEvent::Type type = event->type();
+    if ((type == QEvent::KeyPress || type == QEvent::KeyRelease)
+        && (m_holds & InApp) && watched->isWindowType()) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (!key->isAutoRepeat()) {
+            if (type == QEvent::KeyRelease) {
+                if (!m_otherKeys.remove(physicalKey(*key)))
+                    endHold();
+            } else if (key->key() != m_pushToTalkKey
+                       && m_clock.elapsed() - m_inAppSinceMs > kSettleMs) {
+                m_otherKeys.insert(physicalKey(*key));
+            }
+        }
+    }
+    return QObject::eventFilter(watched, event);
+}

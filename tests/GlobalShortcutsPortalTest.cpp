@@ -82,6 +82,7 @@ public:
         Decline,
         HoldResponses,
         BindNothing,
+        BindAllButLast,
         NoRegistry,
     };
 
@@ -136,6 +137,8 @@ public:
                 if (m_mode != Mode::BindNothing)
                     bound = qdbus_cast<QList<BoundShortcut>>(
                         message.arguments().value(1).value<QDBusArgument>());
+                if (m_mode == Mode::BindAllButLast && !bound.isEmpty())
+                    bound.removeLast();
                 results.insert("shortcuts", QVariant::fromValue(bound));
             }
             const uint response = (!create && m_mode == Mode::Decline) ? 1 : 0;
@@ -233,6 +236,24 @@ private:
     QList<Held> m_held;
 };
 
+QStringList callActions()
+{
+    return { QStringLiteral("call.toggleMute"),
+             QStringLiteral("call.toggleDeafen"),
+             QStringLiteral("call.leave") };
+}
+
+QList<GlobalShortcutBackend::Binding> callBindings(
+    const ShortcutRegistry &registry)
+{
+    QList<GlobalShortcutBackend::Binding> out;
+    const QStringList ids = callActions();
+    for (const QString &id : ids)
+        out.append(GlobalShortcutBackend::Binding{
+            id, registry.descriptionFor(id), registry.sequenceFor(id), false });
+    return out;
+}
+
 }
 
 class GlobalShortcutsPortalTest : public QObject
@@ -247,9 +268,6 @@ private Q_SLOTS:
     void portalTriggerFollowsTheShortcutsSpec();
     void portalTriggerNamesNonLetterKeysAsKeysyms();
     void aSingleKeyIsNeverProposedAsADesktopTrigger();
-    void globalShortcutsAreOffByDefault();
-    void theSettingPersistsAndSignalsOnlyOnChange();
-    void appControllerDrivesThePortalFromTheSetting();
     void theAppIdRegistrationMatchesWhatQtOwns();
     void aPortalWithoutTheRegistryStillWorks();
     void aRestartedPortalIsNoticedAndTheSessionIsMadeAgain();
@@ -266,9 +284,13 @@ private Q_SLOTS:
     void aDeclinedBindIsFailedAndRoutesNothing();
     void aSessionTheDesktopEndsIsFailed();
     void configureNeedsPortalVersionTwo();
+    void anotherSetOfKeysGetsAnotherSession();
+    void lookingForAPortalStartsNoSession();
+    void anUnboundOrKeylessShortcutSaysSo();
 
 private:
-    void enableAndWait(GlobalShortcutsPortal &portal);
+    void enableAndWait(GlobalShortcutsPortal &portal,
+                       const ShortcutRegistry &registry);
 
     QProcess m_daemon;
     QTemporaryDir m_configDir;
@@ -351,9 +373,10 @@ void GlobalShortcutsPortalTest::init()
     m_fake->reset(FakePortal::Mode::Answer);
 }
 
-void GlobalShortcutsPortalTest::enableAndWait(GlobalShortcutsPortal &portal)
+void GlobalShortcutsPortalTest::enableAndWait(
+    GlobalShortcutsPortal &portal, const ShortcutRegistry &registry)
 {
-    portal.setEnabled(true);
+    portal.setBindings(callBindings(registry));
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Active,
                               5000);
 }
@@ -401,51 +424,12 @@ void GlobalShortcutsPortalTest::aSingleKeyIsNeverProposedAsADesktopTrigger()
     QCOMPARE(t("Alt+M"), QStringLiteral("ALT+M"));
 }
 
-void GlobalShortcutsPortalTest::globalShortcutsAreOffByDefault()
-{
-    SettingsManager settings;
-    QVERIFY(!settings.globalShortcutsEnabled());
-}
-
-void GlobalShortcutsPortalTest::theSettingPersistsAndSignalsOnlyOnChange()
-{
-    {
-        SettingsManager settings;
-        QSignalSpy changed(&settings,
-                           &SettingsManager::globalShortcutsEnabledChanged);
-        settings.setGlobalShortcutsEnabled(false);
-        QCOMPARE(changed.count(), 0);
-        settings.setGlobalShortcutsEnabled(true);
-        QCOMPARE(changed.count(), 1);
-        settings.setGlobalShortcutsEnabled(true);
-        QCOMPARE(changed.count(), 1);
-        QVERIFY(settings.globalShortcutsEnabled());
-    }
-    SettingsManager reopened;
-    QVERIFY(reopened.globalShortcutsEnabled());
-}
-
-void GlobalShortcutsPortalTest::appControllerDrivesThePortalFromTheSetting()
-{
-    QFile file(QStringLiteral(LIGHTNING_SOURCE_DIR "/src/app/AppController.cpp"));
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QString text = QString::fromUtf8(file.readAll());
-    text.remove(QRegularExpression(QStringLiteral("\\s")));
-    QVERIFY(text.contains(QStringLiteral(
-        "std::make_unique<GlobalShortcutsPortal>(m_shortcuts.get(),this)")));
-    QVERIFY(text.contains(QStringLiteral(
-        "connect(m_settings.get(),&SettingsManager::globalShortcutsEnabledChanged,")));
-    QCOMPARE(text.count(QStringLiteral(
-                 "m_globalShortcuts->setEnabled(m_settings->globalShortcutsEnabled())")),
-             2);
-}
-
 void GlobalShortcutsPortalTest::theAppIdRegistrationMatchesWhatQtOwns()
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    enableAndWait(portal);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
     QCOMPARE(m_fake->count(QStringLiteral("CreateSession")), 1);
     if (qtRegistersHostPortalItself()) {
         QCOMPARE(m_fake->count(QStringLiteral("Register")), 0);
@@ -467,15 +451,15 @@ void GlobalShortcutsPortalTest::aPortalWithoutTheRegistryStillWorks()
     m_fake->reset(FakePortal::Mode::NoRegistry);
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    enableAndWait(portal);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
     QCOMPARE(m_fake->count(QStringLiteral("Register")),
              qtRegistersHostPortalItself() ? 0 : 1);
     QCOMPARE(m_fake->count(QStringLiteral("CreateSession")), 1);
     QGuiApplication::setDesktopFileName(QString());
     m_fake->reset(FakePortal::Mode::Answer);
-    GlobalShortcutsPortal bare(&registry);
-    enableAndWait(bare);
+    GlobalShortcutsPortal bare;
+    enableAndWait(bare, registry);
     QGuiApplication::setDesktopFileName(
         QStringLiteral("org.example.LightningTest"));
     QCOMPARE(m_fake->count(QStringLiteral("Register")), 0);
@@ -485,8 +469,8 @@ void GlobalShortcutsPortalTest::aRestartedPortalIsNoticedAndTheSessionIsMadeAgai
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    enableAndWait(portal);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
     QDBusConnection fakeBus(QStringLiteral("fake-portal"));
     QVERIFY(fakeBus.unregisterService(kService));
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(),
@@ -510,13 +494,13 @@ void GlobalShortcutsPortalTest::aBindThatBoundNothingIsNotActive()
     m_fake->reset(FakePortal::Mode::BindNothing);
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
+    GlobalShortcutsPortal portal;
     QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
-    portal.setEnabled(true);
+    portal.setBindings(callBindings(registry));
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("BindShortcuts")), 1,
                               5000);
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(),
-                              GlobalShortcutsPortal::Unavailable, 5000);
+                              GlobalShortcutsPortal::Failed, 5000);
     QVERIFY(portal.statusText().contains(QStringLiteral("did not bind")));
     m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle,
                     QStringLiteral("call.toggleMute"));
@@ -528,8 +512,8 @@ void GlobalShortcutsPortalTest::destroyingAnActivePortalEmitsNothing()
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    auto *portal = new GlobalShortcutsPortal(&registry);
-    enableAndWait(*portal);
+    auto *portal = new GlobalShortcutsPortal;
+    enableAndWait(*portal, registry);
     QSignalSpy states(portal, &GlobalShortcutsPortal::stateChanged);
     delete portal;
     QCOMPARE(states.count(), 0);
@@ -540,8 +524,7 @@ void GlobalShortcutsPortalTest::itIsOffAndTouchesNoBusUntilEnabled()
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    QVERIFY(!settings.globalShortcutsEnabled());
+    GlobalShortcutsPortal portal;
     QCOMPARE(portal.state(), GlobalShortcutsPortal::Off);
     QTest::qWait(300);
     QCOMPARE(m_fake->count(QStringLiteral("Get")), 0);
@@ -553,9 +536,9 @@ void GlobalShortcutsPortalTest::enablingBindsTheCallActionsWithTheRegistrysLabel
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
+    GlobalShortcutsPortal portal;
     QSignalSpy states(&portal, &GlobalShortcutsPortal::stateChanged);
-    portal.setEnabled(true);
+    portal.setBindings(callBindings(registry));
     QCOMPARE(portal.state(), GlobalShortcutsPortal::Connecting);
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Active,
                               5000);
@@ -584,7 +567,7 @@ void GlobalShortcutsPortalTest::enablingBindsTheCallActionsWithTheRegistrysLabel
                  GlobalShortcutsPortal::portalTrigger(
                      registry.sequenceFor(s.id)));
     }
-    QCOMPARE(ids, GlobalShortcutsPortal::actionIds());
+    QCOMPARE(ids, callActions());
     QVERIFY(ids.contains(QStringLiteral("call.toggleMute")));
     QVERIFY(ids.contains(QStringLiteral("call.toggleDeafen")));
     QVERIFY(ids.contains(QStringLiteral("call.leave")));
@@ -597,8 +580,8 @@ void GlobalShortcutsPortalTest::aPressedActionIsRoutedAndAnotherSessionsIsNot()
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    enableAndWait(portal);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
     QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
 
     m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle,
@@ -627,8 +610,8 @@ void GlobalShortcutsPortalTest::releaseIsForwardedToo()
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    enableAndWait(portal);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
     QSignalSpy deactivated(&portal, &GlobalShortcutsPortal::deactivated);
     m_fake->emitKey(QStringLiteral("Deactivated"), kSessionHandle,
                     QStringLiteral("call.toggleDeafen"));
@@ -641,11 +624,11 @@ void GlobalShortcutsPortalTest::disablingClosesTheSessionAndStopsRouting()
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    enableAndWait(portal);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
     QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
 
-    portal.setEnabled(false);
+    portal.setBindings({});
     QCOMPARE(portal.state(), GlobalShortcutsPortal::Off);
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("Close")), 1, 5000);
     QCOMPARE(m_fake->last(QStringLiteral("Close")).path(), kSessionHandle);
@@ -655,7 +638,7 @@ void GlobalShortcutsPortalTest::disablingClosesTheSessionAndStopsRouting()
     QTest::qWait(300);
     QCOMPARE(activated.count(), 0);
 
-    enableAndWait(portal);
+    enableAndWait(portal, registry);
     QCOMPARE(m_fake->count(QStringLiteral("CreateSession")), 2);
 }
 
@@ -664,11 +647,11 @@ void GlobalShortcutsPortalTest::turningItOffWhileTheSessionIsBeingMadeClosesIt()
     m_fake->reset(FakePortal::Mode::HoldResponses);
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    portal.setEnabled(true);
+    GlobalShortcutsPortal portal;
+    portal.setBindings(callBindings(registry));
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("CreateSession")), 1,
                               5000);
-    portal.setEnabled(false);
+    portal.setBindings({});
     m_fake->releaseHeld();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("Close")), 1, 5000);
     QCOMPARE(m_fake->last(QStringLiteral("Close")).path(), kSessionHandle);
@@ -681,8 +664,8 @@ void GlobalShortcutsPortalTest::aDesktopWithoutTheInterfaceSaysSo()
     m_fake->reset(FakePortal::Mode::NoInterface);
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    portal.setEnabled(true);
+    GlobalShortcutsPortal portal;
+    portal.setBindings(callBindings(registry));
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(),
                               GlobalShortcutsPortal::Unavailable, 5000);
     QVERIFY(portal.statusText().contains(QStringLiteral("Plasma 6")));
@@ -696,8 +679,8 @@ void GlobalShortcutsPortalTest::aMissingPortalSaysSo()
     QVERIFY(fakeBus.unregisterService(kService));
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    portal.setEnabled(true);
+    GlobalShortcutsPortal portal;
+    portal.setBindings(callBindings(registry));
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(),
                               GlobalShortcutsPortal::Unavailable, 5000);
     QVERIFY(portal.statusText().contains(QStringLiteral("xdg-desktop-portal")));
@@ -709,9 +692,9 @@ void GlobalShortcutsPortalTest::aDeclinedBindIsFailedAndRoutesNothing()
     m_fake->reset(FakePortal::Mode::Decline);
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
+    GlobalShortcutsPortal portal;
     QSignalSpy activated(&portal, &GlobalShortcutsPortal::activated);
-    portal.setEnabled(true);
+    portal.setBindings(callBindings(registry));
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Failed,
                               5000);
     QVERIFY(portal.statusText().contains(QStringLiteral("declined")));
@@ -725,8 +708,8 @@ void GlobalShortcutsPortalTest::aSessionTheDesktopEndsIsFailed()
 {
     SettingsManager settings;
     ShortcutRegistry registry(&settings);
-    GlobalShortcutsPortal portal(&registry);
-    enableAndWait(portal);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
     m_fake->emitClosed(kSessionHandle);
     QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Failed,
                               5000);
@@ -739,8 +722,8 @@ void GlobalShortcutsPortalTest::configureNeedsPortalVersionTwo()
     ShortcutRegistry registry(&settings);
     {
         m_fake->reset(FakePortal::Mode::Answer, 1);
-        GlobalShortcutsPortal portal(&registry);
-        enableAndWait(portal);
+        GlobalShortcutsPortal portal;
+        enableAndWait(portal, registry);
         QVERIFY(!portal.canConfigure());
         portal.configure();
         QTest::qWait(300);
@@ -748,8 +731,8 @@ void GlobalShortcutsPortalTest::configureNeedsPortalVersionTwo()
     }
     {
         m_fake->reset(FakePortal::Mode::Answer, 2);
-        GlobalShortcutsPortal portal(&registry);
-        enableAndWait(portal);
+        GlobalShortcutsPortal portal;
+        enableAndWait(portal, registry);
         QVERIFY(portal.canConfigure());
         portal.configure();
         QTRY_COMPARE_WITH_TIMEOUT(
@@ -758,6 +741,67 @@ void GlobalShortcutsPortalTest::configureNeedsPortalVersionTwo()
                      .arguments().value(0).value<QDBusObjectPath>().path(),
                  kSessionHandle);
     }
+}
+
+void GlobalShortcutsPortalTest::anotherSetOfKeysGetsAnotherSession()
+{
+    SettingsManager settings;
+    ShortcutRegistry registry(&settings);
+    GlobalShortcutsPortal portal;
+    enableAndWait(portal, registry);
+
+    auto bindings = callBindings(registry);
+    bindings[0].description = QStringLiteral("another language");
+    portal.setBindings(bindings);
+    QCOMPARE(portal.state(), GlobalShortcutsPortal::Active);
+    QCOMPARE(m_fake->count(QStringLiteral("CreateSession")), 1);
+
+    bindings[0].sequence = QStringLiteral("Ctrl+Alt+M");
+    portal.setBindings(bindings);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("BindShortcuts")), 2,
+                              5000);
+    QCOMPARE(m_fake->count(QStringLiteral("Close")), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Active,
+                              5000);
+}
+
+void GlobalShortcutsPortalTest::lookingForAPortalStartsNoSession()
+{
+    {
+        GlobalShortcutsPortal portal;
+        portal.refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("Get")), 1, 5000);
+        QTest::qWait(200);
+        QCOMPARE(portal.state(), GlobalShortcutsPortal::Off);
+        QCOMPARE(m_fake->count(QStringLiteral("CreateSession")), 0);
+    }
+    m_fake->reset(FakePortal::Mode::NoInterface);
+    GlobalShortcutsPortal portal;
+    portal.refresh();
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(),
+                              GlobalShortcutsPortal::Unavailable, 5000);
+    QCOMPARE(m_fake->count(QStringLiteral("CreateSession")), 0);
+    m_fake->reset(FakePortal::Mode::Answer);
+    portal.refresh();
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Off, 5000);
+}
+
+void GlobalShortcutsPortalTest::anUnboundOrKeylessShortcutSaysSo()
+{
+    m_fake->reset(FakePortal::Mode::BindAllButLast);
+    SettingsManager settings;
+    ShortcutRegistry registry(&settings);
+    GlobalShortcutsPortal portal;
+    auto bindings = callBindings(registry);
+    bindings[1].sequence.clear();
+    portal.setBindings(bindings);
+    QTRY_COMPARE_WITH_TIMEOUT(portal.state(), GlobalShortcutsPortal::Active,
+                              5000);
+    QCOMPARE(portal.problemFor(bindings.at(0).actionId), QString());
+    QVERIFY(portal.problemFor(bindings.at(1).actionId)
+                .contains(QStringLiteral("needs a key")));
+    QVERIFY(portal.problemFor(bindings.at(2).actionId)
+                .contains(QStringLiteral("did not accept")));
 }
 
 QTEST_MAIN(GlobalShortcutsPortalTest)

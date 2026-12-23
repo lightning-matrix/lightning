@@ -1,13 +1,13 @@
 #include "app/GlobalShortcutsPortal.h"
 
-#include "app/ShortcutRegistry.h"
-
 #include <QFile>
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QLoggingCategory>
 #include <QRandomGenerator>
 #include <QVersionNumber>
+
+#include <utility>
 
 #ifdef HAVE_QT_DBUS
 #include "calls/PortalRequest.h"
@@ -104,13 +104,6 @@ private:
 };
 #endif
 
-QStringList GlobalShortcutsPortal::actionIds()
-{
-    return { QStringLiteral("call.toggleMute"),
-             QStringLiteral("call.toggleDeafen"),
-             QStringLiteral("call.leave") };
-}
-
 namespace {
 QString xkbKeyName(int key)
 {
@@ -182,9 +175,8 @@ QString GlobalShortcutsPortal::portalTrigger(const QString &portableText)
     return parts.join(QLatin1Char('+'));
 }
 
-GlobalShortcutsPortal::GlobalShortcutsPortal(ShortcutRegistry *registry,
-                                             QObject *parent)
-    : QObject(parent), m_registry(registry)
+GlobalShortcutsPortal::GlobalShortcutsPortal(QObject *parent)
+    : GlobalShortcutBackend(parent)
 {
 #ifdef HAVE_QT_DBUS
     qDBusRegisterMetaType<PortalShortcut>();
@@ -196,6 +188,20 @@ GlobalShortcutsPortal::~GlobalShortcutsPortal()
 {
     teardown();
 }
+
+#ifdef HAVE_QT_DBUS
+QString GlobalShortcutsPortal::noBusText()
+{
+    return tr("There is no desktop session bus, so there is no way "
+              "to ask your desktop for global shortcuts.");
+}
+#else
+QString GlobalShortcutsPortal::noDbusText()
+{
+    return tr("This build has no D-Bus support, so it cannot use your "
+              "desktop's global shortcuts.");
+}
+#endif
 
 QString GlobalShortcutsPortal::statusText() const
 {
@@ -221,15 +227,61 @@ bool GlobalShortcutsPortal::canConfigure() const
     return m_state == Active && m_version >= 2;
 }
 
-void GlobalShortcutsPortal::setEnabled(bool enabled)
+bool GlobalShortcutsPortal::wants(const QString &actionId) const
 {
-    if (m_enabled == enabled)
+    for (const Binding &binding : m_bindings) {
+        if (binding.actionId == actionId)
+            return true;
+    }
+    return false;
+}
+
+void GlobalShortcutsPortal::setBindings(const QList<Binding> &bindings)
+{
+    const bool changed = !sameKeys(m_bindings, bindings);
+    const bool wasEnabled = enabled();
+    m_bindings = bindings;
+    if (!changed)
         return;
-    m_enabled = enabled;
-    if (enabled)
-        start();
-    else
+    // A session binds once, so another set of keys needs another session.
+    if (wasEnabled)
         stop();
+    if (enabled())
+        start();
+}
+
+void GlobalShortcutsPortal::refresh()
+{
+#ifdef HAVE_QT_DBUS
+    if (enabled())
+        return;
+    if (!QDBusConnection::sessionBus().isConnected()) {
+        setState(Unavailable, noBusText());
+        return;
+    }
+    ++m_generation;
+    probeVersion(m_generation);
+#else
+    if (!enabled())
+        setState(Unavailable, noDbusText());
+#endif
+}
+
+QString GlobalShortcutsPortal::problemFor(const QString &actionId) const
+{
+    if (m_state != Active)
+        return {};
+    const auto bound = m_bound.constFind(actionId);
+    if (bound == m_bound.constEnd())
+        return tr("Your desktop did not accept this shortcut.");
+    if (!bound->isEmpty())
+        return {};
+    for (const Binding &binding : m_bindings) {
+        if (binding.actionId == actionId
+            && portalTrigger(binding.sequence).isEmpty())
+            return tr("This needs a key. Choose one in your desktop's settings.");
+    }
+    return {};
 }
 
 void GlobalShortcutsPortal::setState(State state, const QString &detail)
@@ -246,9 +298,7 @@ void GlobalShortcutsPortal::start()
 #ifdef HAVE_QT_DBUS
     if (!QDBusConnection::sessionBus().isConnected()) {
         ++m_generation;
-        setState(Unavailable,
-                 tr("There is no desktop session bus, so there is no way "
-                    "to ask your desktop for global shortcuts."));
+        setState(Unavailable, noBusText());
         return;
     }
     if (!m_watcher) {
@@ -261,9 +311,7 @@ void GlobalShortcutsPortal::start()
     beginSession();
 #else
     qCInfo(lcGlobalShortcuts) << "built without QtDBus";
-    setState(Unavailable,
-             tr("This build has no D-Bus support, so it cannot use your "
-                "desktop's global shortcuts."));
+    setState(Unavailable, noDbusText());
 #endif
 }
 
@@ -287,6 +335,7 @@ void GlobalShortcutsPortal::teardown()
         closeSession(m_sessionHandle);
 #endif
     m_sessionHandle.clear();
+    m_bound.clear();
     m_version = 0;
 }
 
@@ -332,6 +381,10 @@ void GlobalShortcutsPortal::probeVersion(int generation)
                     return;
                 }
                 const QVariant value = reply.arguments().first();
+                if (!enabled()) {
+                    setState(Off);
+                    return;
+                }
                 m_version = qvariant_cast<QDBusVariant>(value)
                                 .variant().toUInt();
                 qCInfo(lcGlobalShortcuts)
@@ -427,14 +480,12 @@ void GlobalShortcutsPortal::createSession(int generation)
 void GlobalShortcutsPortal::bindShortcuts(int generation)
 {
     QList<PortalShortcut> shortcuts;
-    for (const QString &id : actionIds()) {
+    for (const Binding &binding : std::as_const(m_bindings)) {
         PortalShortcut shortcut;
-        shortcut.id = id;
-        shortcut.properties.insert(
-            QStringLiteral("description"),
-            m_registry ? m_registry->descriptionFor(id) : id);
-        const QString trigger = portalTrigger(
-            m_registry ? m_registry->sequenceFor(id) : QString());
+        shortcut.id = binding.actionId;
+        shortcut.properties.insert(QStringLiteral("description"),
+                                   binding.description);
+        const QString trigger = portalTrigger(binding.sequence);
         if (!trigger.isEmpty())
             shortcut.properties.insert(QStringLiteral("preferred_trigger"),
                                        trigger);
@@ -453,8 +504,14 @@ void GlobalShortcutsPortal::bindShortcuts(int generation)
                     ? qdbus_cast<QList<PortalShortcut>>(
                           bound.value<QDBusArgument>())
                     : QList<PortalShortcut>();
+            m_bound.clear();
+            for (const PortalShortcut &shortcut : list)
+                m_bound.insert(shortcut.id,
+                               shortcut.properties
+                                   .value(QStringLiteral("trigger_description"))
+                                   .toString());
             if (list.isEmpty())
-                setState(Unavailable,
+                setState(Failed,
                          tr("Your desktop did not bind any of the "
                             "shortcuts."));
             else
@@ -545,11 +602,18 @@ void GlobalShortcutsPortal::unsubscribeSession()
 
 void GlobalShortcutsPortal::onPortalActivated(const QDBusObjectPath &session,
                                               const QString &shortcutId,
-                                              qulonglong, const QVariantMap &)
+                                              qulonglong,
+                                              const QVariantMap &options)
 {
     if (m_state != Active || session.path() != m_sessionHandle
-        || !actionIds().contains(shortcutId))
+        || !wants(shortcutId))
         return;
+    // Wayland raises a window only for a client that holds a token.
+    const QString token =
+        options.value(QStringLiteral("activation_token")).toString();
+    if (shortcutId == QLatin1String("app.toggleWindow") && !token.isEmpty()
+        && QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
+        qputenv("XDG_ACTIVATION_TOKEN", token.toLatin1());
     Q_EMIT activated(shortcutId);
 }
 
@@ -559,7 +623,7 @@ void GlobalShortcutsPortal::onPortalDeactivated(const QDBusObjectPath &session,
                                                 const QVariantMap &)
 {
     if (m_state != Active || session.path() != m_sessionHandle
-        || !actionIds().contains(shortcutId))
+        || !wants(shortcutId))
         return;
     Q_EMIT deactivated(shortcutId);
 }
@@ -568,12 +632,13 @@ void GlobalShortcutsPortal::onPortalOwnerChanged(const QString &,
                                                  const QString &,
                                                  const QString &newOwner)
 {
-    if (!m_enabled)
+    if (!enabled())
         return;
     // A restarted portal keeps no sessions and sends no Session.Closed, so
     // without this the state would stay Active for ever with no key arriving.
     unsubscribeSession();
     m_sessionHandle.clear();
+    m_bound.clear();
     m_version = 0;
     if (newOwner.isEmpty()) {
         qCInfo(lcGlobalShortcuts) << "portal went away";

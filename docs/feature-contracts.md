@@ -3634,6 +3634,27 @@ from the composer. They are inert outside a call rather than absent — a key
 that quietly does nothing is better than one that takes the sequence away
 from something else while a call is up.
 
+**Global shortcuts** (`GlobalShortcutController`, GitHub #148) are a per-device
+"Global" toggle on six rows, all off by default: mute, deafen, leave call, share
+screen, push to talk, show or hide the window. The camera is deliberately not
+one. Linux uses the GlobalShortcuts portal, where the desktop owns the real key;
+Windows uses `RegisterHotKey` and macOS `RegisterEventHotKey`. Nothing reads
+other keyboard input and nothing needs an accessibility permission. Natively
+registered keys must carry Ctrl, Alt or Super, or be function keys. Without a
+backend the toggles are hidden and Settings says why. A key another application
+holds is reported on its row and keeps working inside Lightning. The old
+"call keys from any window" switch migrates once to mute, deafen and leave. One
+press that arrives both ways runs once.
+
+**Push to talk** has no default key and works in the app as well as globally.
+Holding it unmutes the live call through `setMicrophoneMuted`; letting go always
+mutes, even when the microphone was live before. It does nothing without a
+call, while deafened, while locked or during a handoff. The hold also ends when
+the app loses the focus (in-app press only), when the lock engages, the call
+ends or changes, the backend is lost, the key is rebound or turned off, on quit,
+and after five minutes. A mute asked for while deafened or during a handoff
+outlasts it, so a release then cannot be undone by the restore.
+
 **Shortcut overlaps: a key the user chose beats a key Lightning chose.** Only
 overrides are stored, so a changed default reaches everyone who never touched
 that row and nobody who did. Binding a key that another action holds only by
@@ -4936,7 +4957,8 @@ Enabling the lock locks on the next start, after the chosen idle time (0, 1,
 `lockWhenHidden`, when the main window is hidden or minimised. The lock screen
 covers the window, closes transient popups (draft-bearing dialogs are hidden
 and reopened), gives the passcode field the focus and gates every window
-shortcut except call mute/leave, lock and quit. While locked, message and
+shortcut except call mute/leave, show/hide window, lock and quit; global keys
+follow the same list. While locked, message and
 generic desktop notifications are still delivered but always use the Private
 preview: no sender, room, body or avatar, and no inline-reply or mark-read
 action. A notification click raises the window on the lock screen and the

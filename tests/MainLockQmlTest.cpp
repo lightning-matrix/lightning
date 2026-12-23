@@ -424,6 +424,7 @@ HandoffDialog { objectName: "lockHandoff" }
             QStringLiteral("appQuitShortcut"),
             QStringLiteral("callMuteShortcut"),
             QStringLiteral("callLeaveShortcut"),
+            QStringLiteral("toggleWindowShortcut"),
         };
         const auto objects = m_window->findChildren<QObject *>();
         for (QObject *object : objects) {

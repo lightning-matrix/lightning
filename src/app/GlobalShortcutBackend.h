@@ -1,0 +1,98 @@
+#pragma once
+
+#include <QHash>
+#include <QKeyCombination>
+#include <QList>
+#include <QObject>
+#include <QString>
+
+#include <optional>
+
+/// Keys that reach Lightning while another application has the focus.
+class GlobalShortcutBackend : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum State {
+        Off = 0,
+        Unavailable = 1,
+        Connecting = 2,
+        Active = 3,
+        Failed = 4,
+    };
+    Q_ENUM(State)
+
+    struct Binding {
+        QString actionId;
+        QString description;
+        /// QKeySequence::PortableText; may be empty.
+        QString sequence;
+        /// The action also needs deactivated().
+        bool hold = false;
+    };
+
+    explicit GlobalShortcutBackend(QObject *parent = nullptr);
+
+    virtual State state() const = 0;
+    virtual QString statusText() const { return {}; }
+    /// Replaces the whole set. An empty list gives every key back.
+    virtual void setBindings(const QList<Binding> &bindings) = 0;
+    /// Asked when the settings page opens: find out whether keys can work here
+    /// at all, and try again for keys another application had.
+    virtual void refresh() {}
+    virtual QString problemFor(const QString &actionId) const;
+    /// True when the desktop, not Lightning, decides which key runs an action.
+    virtual bool desktopOwnsKeys() const { return false; }
+    virtual bool canConfigure() const { return false; }
+    virtual void configure() {}
+
+    /// Whether two sets ask for the same keys; descriptions do not count.
+    static bool sameKeys(const QList<Binding> &a, const QList<Binding> &b);
+
+Q_SIGNALS:
+    void stateChanged();
+    void activated(const QString &actionId);
+    void deactivated(const QString &actionId);
+};
+
+/// The part Windows and macOS share: Lightning registers each key itself.
+class HotkeyBackend : public GlobalShortcutBackend
+{
+    Q_OBJECT
+
+public:
+    enum class Grab { Ok, Taken, Unsupported };
+
+    explicit HotkeyBackend(QObject *parent = nullptr);
+
+    State state() const override;
+    void setBindings(const QList<Binding> &bindings) override;
+    void refresh() override;
+    QString problemFor(const QString &actionId) const override;
+
+    /// Nullopt for a key that may not be taken from every other application:
+    /// it must carry Ctrl, Alt or Meta, or be a function key.
+    static std::optional<QKeyCombination> hotkeyFor(const QString &sequence);
+
+protected:
+    virtual Grab grab(int id, QKeyCombination key) = 0;
+    virtual void ungrab(int id) = 0;
+
+    /// A subclass calls this in its destructor, while ungrab() still exists.
+    void ungrabAll();
+    bool isHold(int id) const;
+    void pressed(int id);
+    void released(int id);
+
+private:
+    void tryGrab(const Binding &binding);
+
+    QList<Binding> m_bindings;
+    QHash<int, Binding> m_grabbed;
+    QHash<QString, Grab> m_failed;
+    int m_nextId = 0;
+};
+
+/// The backend for this platform. Defined in GlobalShortcutBackendFactory.cpp.
+GlobalShortcutBackend *createGlobalShortcutBackend(QObject *parent);

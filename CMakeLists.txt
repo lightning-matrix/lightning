@@ -766,6 +766,11 @@ set(APP_SOURCES
     src/app/AsyncLogSink.cpp
     src/app/RepeatLogLimiter.h
     src/app/RepeatLogLimiter.cpp
+    src/app/GlobalShortcutBackend.h
+    src/app/GlobalShortcutBackend.cpp
+    src/app/GlobalShortcutBackendFactory.cpp
+    src/app/GlobalShortcutController.h
+    src/app/GlobalShortcutController.cpp
     src/app/GlobalShortcutsPortal.h
     src/app/GlobalShortcutsPortal.cpp
     src/app/ShortcutRegistry.h
@@ -1382,7 +1387,14 @@ endif()
 if(WIN32)
     list(APPEND APP_SOURCES
         src/app/DocumentWorkerLimitsWindows.h
-        src/app/DocumentWorkerLimitsWindows.cpp)
+        src/app/DocumentWorkerLimitsWindows.cpp
+        src/app/WindowsHotkeys.h
+        src/app/WindowsHotkeys.cpp)
+endif()
+if(APPLE)
+    list(APPEND APP_SOURCES
+        src/app/MacHotkeys.h
+        src/app/MacHotkeys.cpp)
 endif()
 
 if(LIGHTNING_ENABLE_LOCAL_AI)
@@ -2065,7 +2077,8 @@ function(_lightning_configure_qml_module target _scope)
     # DeleteW/EnumerateW live in advapi32). WIN32 is true for both MSVC and the
     # MinGW cross-build; off Windows WinCredStore compiles as a no-op stub.
     if(WIN32)
-        # gdi32/user32 for WindowCaptureSrc.cpp; linked explicitly rather than
+        # gdi32/user32 for WindowCaptureSrc.cpp, and user32 for
+        # WindowsHotkeys.cpp; linked explicitly rather than
         # relying on Qt to pull them in. dwmapi is resolved at runtime with
         # GetProcAddress to avoid a new import.
         # ole32 for the share-audio session enumeration (CoCreateInstance of
@@ -2078,7 +2091,8 @@ function(_lightning_configure_qml_module target _scope)
     # Without it a macOS build silently stores tokens in plaintext QSettings.
     if(APPLE)
         target_link_libraries(${target} ${_scope}
-            "-framework Security" "-framework CoreFoundation")
+            "-framework Security" "-framework CoreFoundation"
+            "-framework Carbon")
         target_compile_definitions(${target} ${_scope} HAVE_MAC_KEYCHAIN=1)
     endif()
 
@@ -11456,6 +11470,8 @@ endif()
 if(BUILD_TESTING AND TARGET Qt6::DBus AND NOT WIN32 AND NOT APPLE)
     qt_add_executable(global-shortcuts-portal-test
         tests/GlobalShortcutsPortalTest.cpp
+        src/app/GlobalShortcutBackend.h
+        src/app/GlobalShortcutBackend.cpp
         src/app/GlobalShortcutsPortal.h
         src/app/GlobalShortcutsPortal.cpp
         src/app/ShortcutRegistry.h
@@ -11480,6 +11496,8 @@ endif()
 if(BUILD_TESTING)
     qt_add_executable(global-shortcuts-nodbus-test
         tests/GlobalShortcutsPortalNoDbusTest.cpp
+        src/app/GlobalShortcutBackend.h
+        src/app/GlobalShortcutBackend.cpp
         src/app/GlobalShortcutsPortal.h
         src/app/GlobalShortcutsPortal.cpp
         src/app/ShortcutRegistry.h
@@ -11495,6 +11513,30 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME global-shortcuts-nodbus COMMAND global-shortcuts-nodbus-test)
     set_tests_properties(global-shortcuts-nodbus PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Eligibility, migration, conflicts, double presses and every way a
+    # push-to-talk hold ends, against a fake backend (GitHub #148).
+    qt_add_executable(global-shortcut-controller-test
+        tests/GlobalShortcutControllerTest.cpp
+        src/app/GlobalShortcutBackend.h
+        src/app/GlobalShortcutBackend.cpp
+        src/app/GlobalShortcutController.h
+        src/app/GlobalShortcutController.cpp
+        src/app/ShortcutRegistry.h
+        src/app/ShortcutRegistry.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(global-shortcut-controller-test PRIVATE src)
+    target_link_libraries(global-shortcut-controller-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME global-shortcut-controller
+        COMMAND global-shortcut-controller-test)
+    set_tests_properties(global-shortcut-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 

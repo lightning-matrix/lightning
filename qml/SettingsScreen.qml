@@ -589,10 +589,10 @@ Item {
           keywords: QT_TR_NOOP("keyboard shortcut shortcuts key keys binding rebind hotkey"),
           section: "shortcuts", breadcrumb: qsTr("Keyboard shortcuts"),
           anchor: "shortcutsHeading" },
-        { title: qsTr("Use call keys from any window"),
-          keywords: QT_TR_NOOP("call keys global shortcuts mute deafen leave hotkey desktop portal"),
+        { title: qsTr("Global shortcuts"),
+          keywords: QT_TR_NOOP("call keys any window global shortcuts mute deafen leave push to talk hotkey"),
           section: "shortcuts", breadcrumb: qsTr("Keyboard shortcuts"),
-          anchor: "globalShortcutsCheck", platform: "linux" },
+          anchor: "globalShortcutsHeading" },
         { title: qsTr("Reset all shortcuts"),
           keywords: QT_TR_NOOP("reset shortcuts default keys"),
           section: "shortcuts", breadcrumb: qsTr("Keyboard shortcuts"),
@@ -6571,36 +6571,46 @@ Item {
                         }
 
                         SettingsCard {
-                            visible: Qt.platform.os === "linux"
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
+                                // Finds out whether this desktop has global keys.
+                                readonly property bool shown: root.section === "shortcuts"
+                                onShownChanged: if (shown) app.globalShortcuts.refresh()
+                                Component.onCompleted: if (shown) app.globalShortcuts.refresh()
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsSwitch {
-                                        objectName: "globalShortcutsCheck"
-                                        text: qsTr("Use call keys from any window")
-                                        checked: app.settings.globalShortcutsEnabled
-                                        onToggled: app.settings.globalShortcutsEnabled = checked
+                                    Label {
+                                        objectName: "globalShortcutsHeading"
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                        text: qsTr("Global shortcuts")
+                                        textFormat: Text.PlainText
+                                        color: AppTheme.stormTextSecondary
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
-                                        text: qsTr("Mute, deafen and leave the call while another "
-                                                   + "window has the focus. Your desktop asks "
-                                                   + "before it allows this.")
+                                        text: qsTr("Turn on Global next to a shortcut to use it "
+                                                   + "while another window has the focus. Call "
+                                                   + "keys, push to talk, screen sharing and "
+                                                   + "showing the window can be global.")
                                     }
                                 }
                                 Label {
                                     objectName: "globalShortcutsStatus"
-                                    visible: app.settings.globalShortcutsEnabled
+                                    visible: text !== ""
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
                                     textFormat: Text.PlainText
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: app.globalShortcuts.statusText
+                                    text: app.globalShortcuts.statusText !== ""
+                                        ? app.globalShortcuts.statusText
+                                        : app.globalShortcuts.anyGlobal
+                                          ? "" : qsTr("No shortcut is global yet.")
                                 }
                                 AppButton {
                                     objectName: "globalShortcutsConfigure"

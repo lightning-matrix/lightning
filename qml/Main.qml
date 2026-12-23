@@ -278,6 +278,54 @@ ApplicationWindow {
         onActivated: app.groupCall.streamInfoVisible = !app.groupCall.streamInfoVisible
     }
 
+    // Hold to talk: the shortcut starts it, the key's release ends it.
+    Shortcut {
+        enabled: !app.appLock.locked
+        objectName: "pushToTalkShortcut"
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("call.pushToTalk")]
+        }
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        onActivated: app.globalShortcuts.pushToTalkPressed()
+    }
+
+    function toggleShown() {
+        if (!window.active || window.visibility === Window.Hidden
+                || window.visibility === Window.Minimized) {
+            window.raiseIntoView()
+            return
+        }
+        if (!app.hiddenWindowCanReturn()) {
+            window.visibility = Window.Minimized
+            return
+        }
+        window.flushGeometry()
+        window.hiddenByClose = true
+        window.hide()
+    }
+    Connections {
+        target: app.globalShortcuts
+        function onActivated(actionId) {
+            if (actionId === "app.toggleWindow")
+                window.toggleShown()
+        }
+    }
+    Shortcut {
+        objectName: "toggleWindowShortcut"
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("app.toggleWindow")]
+        }
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        onActivated: {
+            if (app.globalShortcuts.claimInApp("app.toggleWindow"))
+                window.toggleShown()
+        }
+    }
+
     Shortcut {
         objectName: "appLockShortcut"
         sequences: {

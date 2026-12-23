@@ -108,6 +108,9 @@ Window {
         else
             app.groupCall.requestScreenShare()
     }
+    function claims(actionId) {
+        return !app.globalShortcuts || app.globalShortcuts.claimInApp(actionId)
+    }
     Shortcut {
         objectName: "pipMuteShortcut"
         enabled: !app.appLock.locked
@@ -115,7 +118,8 @@ Window {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleMute")]
         }
-        onActivated: root.toggleMuteAction()
+        autoRepeat: false
+        onActivated: if (root.claims("call.toggleMute")) root.toggleMuteAction()
     }
     Shortcut {
         objectName: "pipDeafenShortcut"
@@ -124,7 +128,8 @@ Window {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleDeafen")]
         }
-        onActivated: root.toggleDeafenAction()
+        autoRepeat: false
+        onActivated: if (root.claims("call.toggleDeafen")) root.toggleDeafenAction()
     }
     Shortcut {
         objectName: "pipCameraShortcut"
@@ -142,7 +147,8 @@ Window {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.leave")]
         }
-        onActivated: root.leaveCallAction()
+        autoRepeat: false
+        onActivated: if (root.claims("call.leave")) root.leaveCallAction()
     }
     Shortcut {
         objectName: "pipScreenShareShortcut"
@@ -151,7 +157,8 @@ Window {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleScreenShare")]
         }
-        onActivated: root.toggleScreenShareAction()
+        autoRepeat: false
+        onActivated: if (root.claims("call.toggleScreenShare")) root.toggleScreenShareAction()
     }
 
     // No transient parent: several compositors hide or minimise a transient
