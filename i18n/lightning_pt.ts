@@ -376,17 +376,12 @@
         <translation>Repor a cache local?</translation>
     </message>
     <message>
-        <location line="+42"/>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+13"/>
         <source>Reset cache</source>
         <translation>Repor cache</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-10"/>
         <source>This clears three things on this device: the event cache (messages stored for quick opening), the media cache, and the search index. Rooms reload from the server and media downloads again, and searching your history stops working until Lightning has indexed it again.
 
 It does not touch your encryption keys, your sign-in or any message on the server, and it does not sign you out.</source>
@@ -625,12 +620,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location line="+7"/>
-        <location line="+307"/>
+        <location line="+261"/>
         <source>Sign out</source>
         <translation>Terminar sessão</translation>
     </message>
     <message>
-        <location line="-365"/>
+        <location line="-319"/>
         <source>Edit status…</source>
         <translation>Editar estado…</translation>
     </message>
@@ -721,12 +716,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Nome e imagem</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+70"/>
         <source>Remove account?</source>
         <translation>Remover a conta?</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+13"/>
         <source>Remove %1 from this device? Its local Lightning data, encryption store, and sign-in are deleted from this computer, and this device is signed out on the server. Messages stay on the server, and other accounts are not affected.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -737,12 +732,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location line="+15"/>
-        <location line="+197"/>
+        <location line="+175"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-190"/>
+        <location line="-168"/>
         <source>Remove</source>
         <translation>Remover</translation>
     </message>
@@ -752,12 +747,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Confirmar a remoção da conta</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+28"/>
         <source>Sign out?</source>
         <translation>Terminar sessão?</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+45"/>
         <source>You will be signed out of this session. Lightning&apos;s local data for this account is removed from this computer; your messages stay on the server, and encrypted history may need your recovery key after the next sign-in.</source>
         <translation>A sessão será terminada. Os dados locais do Lightning para esta conta são removidos deste computador; as suas mensagens permanecem no servidor e o histórico encriptado poderá precisar da sua chave de recuperação no próximo início de sessão.</translation>
     </message>
@@ -1337,7 +1332,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
 <context>
     <name>AddWidgetDialog</name>
     <message>
-        <location filename="../qml/AddWidgetDialog.qml" line="+13"/>
+        <location filename="../qml/AddWidgetDialog.qml" line="+14"/>
         <source>Web page</source>
         <translation>Página web</translation>
     </message>
@@ -1397,7 +1392,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>O endereço de partilha de um painel Grafana.</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+54"/>
         <source>You do not have permission to add widgets here.</source>
         <translation>Não tem permissão para adicionar widgets aqui.</translation>
     </message>
@@ -1407,22 +1402,22 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Não foi possível adicionar o widget.</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="-73"/>
         <source>Add a widget</source>
         <translation>Adicionar um widget</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+82"/>
         <source>Kind</source>
         <translation>Tipo</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>Address</source>
         <translation>Endereço</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>https://…</source>
         <translation>https://…</translation>
     </message>
@@ -1437,12 +1432,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Nome (opcional)</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+20"/>
         <source>Everyone in the room will see this widget. Lightning opens widgets in your browser, so the page never reaches your account, keys or messages.</source>
         <translation>Todos na sala verão este widget. O Lightning abre os widgets no seu navegador, por isso a página nunca chega à sua conta, às suas chaves nem às suas mensagens.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -2538,7 +2533,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
 <context>
     <name>AppDialog</name>
     <message>
-        <location filename="../qml/AppDialog.qml" line="+70"/>
+        <location filename="../qml/AppDialog.qml" line="+71"/>
         <source>Close</source>
         <translation type="unfinished">Fechar</translation>
     </message>
@@ -3248,7 +3243,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Archive file path</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3258,7 +3253,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Archive passphrase</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3316,12 +3311,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+21"/>
         <source>Save this room as plain text?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>This writes the decrypted messages of the current room to a plain-text file that anyone who can read it can read in full. It is not encrypted. Continue only to a file you control.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3429,7 +3424,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Edite a imagem antes de enviar</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+35"/>
         <source>The image edit failed.</source>
         <translation>A edição da imagem falhou.</translation>
     </message>
@@ -3474,7 +3469,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Espelho</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Undo</source>
         <translation>Anular</translation>
     </message>
@@ -3504,7 +3499,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Fundo</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Reset</source>
         <translation>Repor</translation>
     </message>
@@ -3514,7 +3509,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Use edited image</source>
         <translation>Usar imagem editada</translation>
     </message>
@@ -3809,7 +3804,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+58"/>
         <source>The file keeps its name on this device; only what the room sees changes.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4140,33 +4135,28 @@ Orientação EXIF: %4</translation>
 <context>
     <name>AutomationPanel</name>
     <message>
-        <location filename="../qml/AutomationPanel.qml" line="+42"/>
-        <location line="+107"/>
+        <location filename="../qml/AutomationPanel.qml" line="+40"/>
+        <location line="+90"/>
         <source>Any room</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-85"/>
+        <location line="-121"/>
         <source>Automation rules</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+55"/>
         <source>Paused</source>
         <translation type="unfinished">Em pausa</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="-3"/>
         <source>Pause automation rules</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>Close</source>
-        <translation type="unfinished">Fechar</translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+14"/>
         <source>Rules only add a local mark to a message you received. They cannot send, redact, invite or contact another service. Everything here stays on this device.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4176,7 +4166,7 @@ Orientação EXIF: %4</translation>
         <translation type="unfinished">Nome</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Bugs to follow up</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4186,7 +4176,7 @@ Orientação EXIF: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Text every matching message contains</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4197,18 +4187,18 @@ Orientação EXIF: %4</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+215"/>
+        <location line="+216"/>
         <source>Needs reply</source>
         <translation type="unfinished">Precisa de resposta</translation>
     </message>
     <message>
-        <location line="-214"/>
-        <location line="+214"/>
+        <location line="-215"/>
+        <location line="+215"/>
         <source>Waiting</source>
         <translation type="unfinished">A aguardar</translation>
     </message>
     <message>
-        <location line="-208"/>
+        <location line="-209"/>
         <source>Room</source>
         <translation type="unfinished">Sala</translation>
     </message>
@@ -4273,7 +4263,7 @@ Orientação EXIF: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Paste a message to test the text above</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4771,12 +4761,12 @@ Orientação EXIF: %4</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+70"/>
+        <location line="+71"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-70"/>
+        <location line="-71"/>
         <source>Dismiss</source>
         <translation>Dispensar</translation>
     </message>
@@ -4809,7 +4799,7 @@ Orientação EXIF: %4</translation>
         <translation>Estas mensagens serão removidas para todos nesta sala. Esta ação não pode ser anulada.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Reason (optional)</source>
         <translation>Motivo (opcional)</translation>
     </message>
@@ -7372,7 +7362,7 @@ Orientação EXIF: %4</translation>
 <context>
     <name>ChatBackgroundDialog</name>
     <message>
-        <location filename="../qml/ChatBackgroundDialog.qml" line="+35"/>
+        <location filename="../qml/ChatBackgroundDialog.qml" line="+34"/>
         <source>Chat background</source>
         <translation>Fundo da conversa</translation>
     </message>
@@ -7397,12 +7387,12 @@ Orientação EXIF: %4</translation>
         <translation>Escolha uma imagem, ajuste-a e depois clique em Aplicar. As cores e gradientes de toda a janela são temas.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>One picture for every room…</source>
         <translation>Uma imagem para todas as salas…</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Themes, colours and gradients…</source>
         <translation>Temas, cores e gradientes…</translation>
     </message>
@@ -8404,12 +8394,12 @@ Orientação EXIF: %4</translation>
 <context>
     <name>CreateCardDialog</name>
     <message>
-        <location filename="../qml/CreateCardDialog.qml" line="+138"/>
+        <location filename="../qml/CreateCardDialog.qml" line="+132"/>
         <source>This could not be sent. Try again.</source>
         <translation>Não foi possível enviar. Tente novamente.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="-121"/>
         <source>Edit checklist</source>
         <translation>Editar lista de verificação</translation>
     </message>
@@ -8429,7 +8419,7 @@ Orientação EXIF: %4</translation>
         <translation>Novo evento</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+149"/>
         <source>Title (optional)</source>
         <translation>Título (opcional)</translation>
     </message>
@@ -8444,7 +8434,7 @@ Orientação EXIF: %4</translation>
         <translation>Itens, um por linha</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+31"/>
         <source>Anyone in the room can tick and add items</source>
         <translation>Qualquer pessoa na sala pode marcar e adicionar itens</translation>
     </message>
@@ -8454,7 +8444,7 @@ Orientação EXIF: %4</translation>
         <translation>Data</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>YYYY-MM-DD</source>
         <extracomment>The date format this field accepts.</extracomment>
         <translation>YYYY-MM-DD</translation>
@@ -8465,24 +8455,24 @@ Orientação EXIF: %4</translation>
         <translation>Começa</translation>
     </message>
     <message>
-        <location line="+6"/>
         <location line="+7"/>
+        <location line="+8"/>
         <source>HH:MM</source>
         <extracomment>The time format this field accepts (24-hour).</extracomment>
         <translation>HH:MM</translation>
     </message>
     <message>
-        <location line="-5"/>
+        <location line="-6"/>
         <source>Ends (optional)</source>
         <translation>Termina (opcional)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Time zone</source>
         <translation>Fuso horário</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Search time zones</source>
         <translation>Procurar fusos horários</translation>
     </message>
@@ -8492,7 +8482,7 @@ Orientação EXIF: %4</translation>
         <translation>Onde</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Place or room (optional)</source>
         <translation>Local ou sala (opcional)</translation>
     </message>
@@ -8502,7 +8492,7 @@ Orientação EXIF: %4</translation>
         <translation>Ligação</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>https:// call or page (optional)</source>
         <translation>Chamada ou página https:// (opcional)</translation>
     </message>
@@ -8517,7 +8507,7 @@ Orientação EXIF: %4</translation>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -8550,22 +8540,22 @@ Orientação EXIF: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+97"/>
         <source>Discard this poll draft?</source>
         <translation>Descartar este rascunho de sondagem?</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+1"/>
         <source>Keep editing</source>
         <translation>Continuar a editar</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+3"/>
         <source>Discard</source>
         <translation>Descartar</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+24"/>
         <source>Create a poll</source>
         <translation>Criar uma sondagem</translation>
     </message>
@@ -11186,19 +11176,19 @@ Tamanho: %3</translation>
 <context>
     <name>DiscoverJoinDialog</name>
     <message>
-        <location filename="../qml/DiscoverJoinDialog.qml" line="+183"/>
+        <location filename="../qml/DiscoverJoinDialog.qml" line="+181"/>
         <source>Public</source>
         <translation>Público</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+410"/>
+        <location line="+380"/>
         <location line="+296"/>
         <source>Ask to join</source>
         <translation>Pedir para entrar</translation>
     </message>
     <message>
-        <location line="-705"/>
+        <location line="-675"/>
         <source>Restricted</source>
         <translation>Restrito</translation>
     </message>
@@ -11208,17 +11198,12 @@ Tamanho: %3</translation>
         <translation>Apenas por convite</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="-176"/>
         <source>Discover rooms</source>
         <translation>Descobrir salas</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Close</source>
-        <translation>Fechar</translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="+286"/>
         <source>Browse</source>
         <translation>Explorar</translation>
     </message>
@@ -11545,7 +11530,7 @@ Tamanho: %3</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+53"/>
         <source>Undo is unavailable for shared documents; use Versions to restore an earlier version.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11850,18 +11835,18 @@ Tamanho: %3</translation>
 <context>
     <name>DraftShelfDialog</name>
     <message>
-        <location filename="../qml/DraftShelfDialog.qml" line="+66"/>
-        <location line="+23"/>
+        <location filename="../qml/DraftShelfDialog.qml" line="+9"/>
+        <location line="+65"/>
         <source>Draft shelf</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-16"/>
         <source>Messages you started, most recently edited first. Replaced text can be restored from its history.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>Reply draft</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11907,7 +11892,7 @@ Tamanho: %3</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Close</source>
         <translation type="unfinished">Fechar</translation>
     </message>
@@ -11915,12 +11900,12 @@ Tamanho: %3</translation>
 <context>
     <name>EditHistoryDialog</name>
     <message>
-        <location filename="../qml/EditHistoryDialog.qml" line="+87"/>
+        <location filename="../qml/EditHistoryDialog.qml" line="+9"/>
         <source>Edit history</source>
         <translation>Histórico de edições</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+70"/>
         <source>Loading revisions…</source>
         <translation>A carregar revisões…</translation>
     </message>
@@ -11960,7 +11945,7 @@ Tamanho: %3</translation>
         <translation>Esta revisão foi eliminada.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Close</source>
         <translation>Fechar</translation>
     </message>
@@ -12182,12 +12167,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Agora não</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+11"/>
         <source>Sign out and sign in again?</source>
         <translation>Terminar sessão e voltar a iniciar?</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+11"/>
         <source>Signing in again creates a NEW session with new keys, which is what repairs this. Be aware of the cost:
 
 </source>
@@ -12511,13 +12496,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>EventSourceDialog</name>
     <message>
-        <location filename="../qml/EventSourceDialog.qml" line="+99"/>
-        <location line="+131"/>
+        <location filename="../qml/EventSourceDialog.qml" line="+9"/>
+        <location line="+166"/>
         <source>Event source</source>
         <translation>Código-fonte do evento</translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="+44"/>
         <source>Show source</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12527,22 +12512,22 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Copy event ID</source>
         <translation>Copiar ID do evento</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Copy JSON</source>
         <translation>Copiar JSON</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Copy changes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-153"/>
         <source>Encrypted · %1 · sender %2 · device %3 · %4</source>
         <translation>Encriptado · %1 · remetente %2 · dispositivo %3 · %4</translation>
     </message>
@@ -12567,7 +12552,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+129"/>
         <source>Close</source>
         <translation>Fechar</translation>
     </message>
@@ -12842,7 +12827,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>FileChooserDialog</name>
     <message>
-        <location filename="../qml/FileChooserDialog.qml" line="+387"/>
+        <location filename="../qml/FileChooserDialog.qml" line="+383"/>
         <location line="+37"/>
         <source>That location isn&apos;t responding.</source>
         <translation>Essa localização não está a responder.</translation>
@@ -12874,12 +12859,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+29"/>
-        <location line="+273"/>
+        <location line="+267"/>
         <source>Home</source>
         <translation>Início</translation>
     </message>
     <message>
-        <location line="-272"/>
+        <location line="-266"/>
         <source>Desktop</source>
         <translation>Ambiente de trabalho</translation>
     </message>
@@ -12924,7 +12909,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>%1 GB</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+116"/>
         <source>Save file</source>
         <translation>Guardar ficheiro</translation>
     </message>
@@ -13010,14 +12995,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nome da nova pasta</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+386"/>
-        <location line="+65"/>
+        <location line="+5"/>
+        <location line="+385"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-444"/>
+        <location line="-378"/>
         <source>Create</source>
         <translation>Criar</translation>
     </message>
@@ -13093,7 +13077,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Tipo de ficheiro</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+15"/>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -13108,17 +13092,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Abrir</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+12"/>
         <source>Replace “%1”?</source>
         <translation>Substituir “%1”?</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+2"/>
         <source>A file with this name already exists in this folder. Replacing it overwrites its contents.</source>
         <translation>Já existe um ficheiro com este nome nesta pasta. Substituí-lo sobrescreve o seu conteúdo.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+4"/>
         <source>Replace</source>
         <translation>Substituir</translation>
     </message>
@@ -13399,17 +13383,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>ForwardMessageDialog</name>
     <message>
-        <location filename="../qml/ForwardMessageDialog.qml" line="+103"/>
+        <location filename="../qml/ForwardMessageDialog.qml" line="+8"/>
         <source>Forward message</source>
         <translation>Reencaminhar a mensagem</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Close</source>
-        <translation>Fechar</translation>
-    </message>
-    <message>
-        <location line="+21"/>
+        <location line="+99"/>
         <source>Forwarding from your account: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13478,7 +13457,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>ForwardSelectionDialog</name>
     <message numerus="yes">
-        <location filename="../qml/ForwardSelectionDialog.qml" line="+168"/>
+        <location filename="../qml/ForwardSelectionDialog.qml" line="+9"/>
         <source>Forward %n message(s)</source>
         <translation>
             <numerusform>Reencaminhar %n mensagem</numerusform>
@@ -13486,7 +13465,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         </translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+180"/>
         <source>None of these messages can be forwarded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13621,7 +13600,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Stopping…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14269,7 +14248,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>HandoffDialog</name>
     <message>
-        <location filename="../qml/HandoffDialog.qml" line="+65"/>
+        <location filename="../qml/HandoffDialog.qml" line="+62"/>
         <source>Save calendar event</source>
         <translation>Guardar evento de calendário</translation>
     </message>
@@ -14299,12 +14278,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Não foi possível guardar o ficheiro.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-56"/>
         <source>Export message</source>
         <translation>Exportar mensagem</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+69"/>
         <source>Task</source>
         <translation>Tarefa</translation>
     </message>
@@ -14381,7 +14360,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>É exatamente isto que sai do Lightning. A aplicação a que o entrega fica fora da encriptação da sala.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -14396,7 +14375,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Copiado.</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Save .ics…</source>
         <translation>Guardar .ics…</translation>
     </message>
@@ -14768,7 +14747,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Ajustar imagem</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+16"/>
         <source>That file isn&apos;t a picture Lightning can use. Choose a PNG, JPEG, GIF, WebP or BMP image.</source>
         <translation>Esse arquivo não é uma imagem que o Lightning possa usar. Escolha uma imagem PNG, JPEG, GIF, WebP ou BMP.</translation>
     </message>
@@ -14821,7 +14800,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Zoom</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+28"/>
         <source>An animation is uploaded whole and can&apos;t be cropped. Everyone sees it centred, as outlined.</source>
         <translation>Uma animação é enviada inteira e não pode ser recortada. Todos a veem centrada, como indicado no contorno.</translation>
     </message>
@@ -14947,7 +14926,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7653"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7655"/>
         <source>Image %1 of %2</source>
         <translation>Imagem %1 de %2</translation>
     </message>
@@ -15265,7 +15244,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>InvitePeopleDialog</name>
     <message>
-        <location filename="../qml/InvitePeopleDialog.qml" line="+105"/>
+        <location filename="../qml/InvitePeopleDialog.qml" line="+10"/>
         <source>Invite to %1</source>
         <translation>Convidar para %1</translation>
     </message>
@@ -15275,7 +15254,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Convidar pessoas</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+140"/>
         <source>%1 is already in this room.</source>
         <translation>%1 já está nesta sala.</translation>
     </message>
@@ -15783,12 +15762,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Deixará de receber mensagens desta sala. O histórico do servidor não é eliminado e poderá ser convidado novamente mais tarde.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+7"/>
         <source>Leave room?</source>
         <translation>Sair da sala?</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+33"/>
         <source>You are the only administrator. If you leave, nobody will be able to change this room&apos;s settings or manage its members. Make someone else an administrator first.</source>
         <translation>É o único administrador. Se sair, ninguém poderá alterar as definições desta sala nem gerir os seus membros. Torne outra pessoa administrador primeiro.</translation>
     </message>
@@ -16033,23 +16012,22 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+71"/>
         <source>Cancel</source>
         <translation type="unfinished">Cancelar</translation>
     </message>
     <message>
-        <location line="-65"/>
+        <location line="+6"/>
         <source>Retry</source>
         <translation type="unfinished">Tentar novamente</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+64"/>
+        <location line="+48"/>
         <source>Remove</source>
         <translation type="unfinished">Remover</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-42"/>
         <source>Use</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16064,12 +16042,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+2"/>
         <source>The downloaded files are deleted from this device.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+16"/>
         <source>Up to %1 models run together. Remove one to choose another.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16495,7 +16473,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+12"/>
         <source>These are the exact files the export will contain. Nothing is sent or shared until you choose Export logs… and pick a file.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16523,7 +16501,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Eliminar os registos guardados?</translation>
     </message>
     <message numerus="yes">
-        <location line="+9"/>
+        <location line="+11"/>
         <source>Deleted %n log file(s).</source>
         <translation>
             <numerusform>Eliminado %n ficheiro de registo.</numerusform>
@@ -16531,22 +16509,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         </translation>
     </message>
     <message>
-        <location line="+32"/>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="-4"/>
         <source>Delete</source>
         <translation>Eliminar</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-4"/>
         <source>This removes every diagnostic log Lightning has kept on this computer. It cannot be undone.</source>
         <translation>Isto remove todos os registos de diagnóstico que o Lightning guardou neste computador. Não pode ser anulado.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+18"/>
         <source>Save logs</source>
         <translation>Guardar registos</translation>
     </message>
@@ -16721,12 +16694,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="-207"/>
         <location line="+229"/>
-        <location line="+561"/>
+        <location line="+539"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-559"/>
+        <location line="-537"/>
         <source>Cancel browser sign-in</source>
         <translation>Cancelar o início de sessão pelo navegador</translation>
     </message>
@@ -17131,12 +17104,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Copiar o diagnóstico anonimizado</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+27"/>
         <source>Remove account?</source>
         <translation>Remover a conta?</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+20"/>
         <source>Remove %1 from this device? Its local Lightning data, encryption store, and sign-in are deleted from this computer, and this device is signed out on the server. Messages stay on the server, and other accounts are not affected.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18359,22 +18332,22 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Definir %1 como %2</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+41"/>
         <source>Ignore this person?</source>
         <translation>Ignorar esta pessoa?</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+1"/>
         <source>Ignore %1 in every room, on every device? Their existing messages are hidden too. You can undo this from their profile.</source>
         <translation>Ignorar %1 em todas as salas, em todos os dispositivos? As mensagens existentes também ficam ocultas. Pode anular isto a partir do perfil dela.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+7"/>
         <source>Ignore</source>
         <translation>Ignorar</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+15"/>
         <source>Lower your own role?</source>
         <translation>Baixar o seu próprio cargo?</translation>
     </message>
@@ -18384,7 +18357,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Alterar o cargo?</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+31"/>
         <source>Set %1 to %2 in this room?</source>
         <translation>Definir %1 como %2 nesta sala?</translation>
     </message>
@@ -18483,14 +18456,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Convidar novamente após levantar o banimento</translation>
     </message>
     <message>
-        <location line="-294"/>
-        <location line="+113"/>
+        <location line="-181"/>
         <location line="+224"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-1442"/>
+        <location line="-1399"/>
         <source>Matrix ID copied</source>
         <translation>ID Matrix copiado</translation>
     </message>
@@ -18684,8 +18656,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1169"/>
-        <location line="+33"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1131"/>
+        <location line="+55"/>
         <source>Add link</source>
         <translation>Adicionar ligação</translation>
     </message>
@@ -19232,7 +19204,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Gravar uma mensagem de voz</translation>
     </message>
     <message>
-        <location line="-4264"/>
+        <location line="-4248"/>
         <source>A recording is already in progress.</source>
         <translation>Já está em curso uma gravação.</translation>
     </message>
@@ -19252,7 +19224,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>A gravação de voz está indisponível.</translation>
     </message>
     <message>
-        <location line="+3941"/>
+        <location line="+3925"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Mais</translation>
@@ -19374,7 +19346,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5595"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5597"/>
         <source>Today</source>
         <translation>Hoje</translation>
     </message>
@@ -19423,13 +19395,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+108"/>
         <location line="+1179"/>
-        <location line="+1843"/>
+        <location line="+1845"/>
         <location line="+1876"/>
         <source>Reply</source>
         <translation>Responder</translation>
     </message>
     <message>
-        <location line="-4875"/>
+        <location line="-4877"/>
         <source>(original message not loaded)</source>
         <translation>(mensagem original não carregada)</translation>
     </message>
@@ -19525,71 +19497,71 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3543"/>
+        <location line="+3545"/>
         <location line="+1570"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation>Tentar novamente</translation>
     </message>
     <message>
-        <location line="-6455"/>
-        <location line="+1868"/>
+        <location line="-6457"/>
+        <location line="+1869"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-1863"/>
+        <location line="-1864"/>
         <source>Cancel sending this message</source>
         <translation>Cancelar o envio desta mensagem</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+2352"/>
+        <location line="+2354"/>
         <source>Hide image</source>
         <translation>Ocultar imagem</translation>
     </message>
     <message>
-        <location line="-2348"/>
+        <location line="-2350"/>
         <source>Hide</source>
         <translation>Ocultar</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3735"/>
+        <location line="+3737"/>
         <source>React to message</source>
         <translation>Reagir à mensagem</translation>
     </message>
     <message>
-        <location line="-3731"/>
-        <location line="+3732"/>
+        <location line="-3733"/>
+        <location line="+3734"/>
         <source>React</source>
         <translation>Reagir</translation>
     </message>
     <message>
-        <location line="-3709"/>
-        <location line="+3722"/>
+        <location line="-3711"/>
+        <location line="+3724"/>
         <source>Reply to message</source>
         <translation>Responder à mensagem</translation>
     </message>
     <message>
-        <location line="-3676"/>
+        <location line="-3678"/>
         <source>Edit message</source>
         <translation>Editar mensagem</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+3669"/>
+        <location line="+3671"/>
         <source>More message actions</source>
         <translation>Mais ações da mensagem</translation>
     </message>
     <message>
-        <location line="-3665"/>
-        <location line="+3666"/>
+        <location line="-3667"/>
+        <location line="+3668"/>
         <source>More</source>
         <translation>Mais</translation>
     </message>
     <message>
-        <location line="-3531"/>
+        <location line="-3533"/>
         <source>%1 and %2</source>
         <translation>%1 e %2</translation>
     </message>
@@ -19645,19 +19617,19 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Lida por %1, %2 e mais %3</translation>
     </message>
     <message>
-        <location line="+842"/>
+        <location line="+844"/>
         <source>Message · %1 · %2</source>
         <translation>Mensagem · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1641"/>
+        <location line="-1643"/>
         <location line="+4"/>
-        <location line="+1831"/>
+        <location line="+1833"/>
         <source>Reply in thread</source>
         <translation>Responder num tópico</translation>
     </message>
     <message>
-        <location line="-5873"/>
+        <location line="-5875"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19748,8 +19720,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+126"/>
-        <location line="+30"/>
+        <location line="+125"/>
+        <location line="+31"/>
         <location line="+3055"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
@@ -19847,12 +19819,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+2352"/>
+        <location line="+2354"/>
         <source>Hidden image limit reached</source>
         <translation>Limite de imagens ocultas atingido</translation>
     </message>
     <message numerus="yes">
-        <location line="-2104"/>
+        <location line="-2106"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 e mais %n</numerusform>
@@ -19861,18 +19833,18 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5903"/>
+        <location line="+5905"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5891"/>
-        <location line="+1331"/>
+        <location line="-5893"/>
+        <location line="+1333"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1251"/>
+        <location line="-1253"/>
         <source>thread (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19887,7 +19859,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished">Motivo para eliminar as mensagens</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+254"/>
         <source>Copy selection</source>
         <translation>Copiar seleção</translation>
     </message>
@@ -20299,13 +20271,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nenhuma posição recebida ainda.</translation>
     </message>
     <message>
-        <location line="-5607"/>
-        <location line="+1831"/>
+        <location line="-5609"/>
+        <location line="+1833"/>
         <source>Edit</source>
         <translation>Editar</translation>
     </message>
     <message>
-        <location line="-4962"/>
+        <location line="-4964"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -20339,24 +20311,24 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="-789"/>
         <location line="+787"/>
-        <location line="+5077"/>
+        <location line="+5079"/>
         <location line="+478"/>
         <location line="+1010"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7352"/>
+        <location line="-7354"/>
         <location line="+56"/>
         <location line="+730"/>
-        <location line="+4418"/>
+        <location line="+4420"/>
         <location line="+1713"/>
         <location line="+217"/>
         <source>Image</source>
         <translation>Imagem</translation>
     </message>
     <message>
-        <location line="-7132"/>
+        <location line="-7134"/>
         <source>Attachment</source>
         <translation>Anexo</translation>
     </message>
@@ -20424,7 +20396,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>(editada)</translation>
     </message>
     <message>
-        <location line="+2647"/>
+        <location line="+2649"/>
         <source>Add :%1: to my emoji</source>
         <translation>Adicionar :%1: aos meus emojis</translation>
     </message>
@@ -20464,14 +20436,14 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Denunciar a mensagem</translation>
     </message>
     <message>
-        <location line="-2816"/>
+        <location line="-2818"/>
         <location line="+1502"/>
-        <location line="+672"/>
+        <location line="+674"/>
         <source>Delete</source>
         <translation>Eliminar</translation>
     </message>
     <message>
-        <location line="-666"/>
+        <location line="-668"/>
         <source>Remove message?</source>
         <translation>Remover mensagem?</translation>
     </message>
@@ -20486,7 +20458,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Remover</translation>
     </message>
     <message>
-        <location line="+1381"/>
+        <location line="+1383"/>
         <source>Message details</source>
         <translation>Detalhes da mensagem</translation>
     </message>
@@ -20563,12 +20535,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Alvo da resposta</translation>
     </message>
     <message>
-        <location line="-3148"/>
+        <location line="-3150"/>
         <source>Show preview</source>
         <translation>Mostrar a pré-visualização</translation>
     </message>
     <message>
-        <location line="+2995"/>
+        <location line="+2997"/>
         <source>Remove edits?</source>
         <translation>Remover as edições?</translation>
     </message>
@@ -20588,7 +20560,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Isto fecha a votação e publica o resultado. Uma sondagem não pode ser reaberta.</translation>
     </message>
     <message>
-        <location line="-2808"/>
+        <location line="-2810"/>
         <location line="+1502"/>
         <source>Delete message?</source>
         <translation>Eliminar a mensagem?</translation>
@@ -20600,7 +20572,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Isto remove a mensagem para todos na sala. Não pode ser desfeito.</translation>
     </message>
     <message>
-        <location line="+1584"/>
+        <location line="+1586"/>
         <source>Open link in browser</source>
         <translation>Abrir a ligação no navegador</translation>
     </message>
@@ -20677,10 +20649,10 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O autocolante não carregou — clique para tentar novamente</translation>
     </message>
     <message>
-        <location line="-7815"/>
+        <location line="-7817"/>
         <location line="+60"/>
         <location line="+733"/>
-        <location line="+6129"/>
+        <location line="+6131"/>
         <location line="+1181"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20693,9 +20665,9 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-8211"/>
+        <location line="-8213"/>
         <location line="+789"/>
-        <location line="+6268"/>
+        <location line="+6270"/>
         <location line="+1353"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -20942,7 +20914,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MessageExpiryDialog</name>
     <message>
-        <location filename="../qml/MessageExpiryDialog.qml" line="+99"/>
+        <location filename="../qml/MessageExpiryDialog.qml" line="+97"/>
         <source>Scheduled %1 of %2 messages for %3.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21050,7 +21022,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Cancel</source>
         <translation type="unfinished">Cancelar</translation>
     </message>
@@ -21065,7 +21037,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Close</source>
         <translation type="unfinished">Fechar</translation>
     </message>
@@ -21168,17 +21140,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MessageSearchDialog</name>
     <message>
-        <location filename="../qml/MessageSearchDialog.qml" line="+90"/>
+        <location filename="../qml/MessageSearchDialog.qml" line="+9"/>
         <source>Search messages</source>
         <translation>Procurar mensagens</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Close</source>
-        <translation>Fechar</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+77"/>
         <source>Search your message history…</source>
         <translation>Procurar no seu histórico de mensagens…</translation>
     </message>
@@ -21525,7 +21492,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>ModerationQueueDialog</name>
     <message>
-        <location filename="../qml/ModerationQueueDialog.qml" line="+55"/>
+        <location filename="../qml/ModerationQueueDialog.qml" line="+13"/>
         <source>Moderation queue for %1</source>
         <translation>Fila de moderação de %1</translation>
     </message>
@@ -21535,29 +21502,29 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Fila de moderação</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+36"/>
         <source>People in this room who are covered by a moderation list you follow. A match is someone else&apos;s judgement: nothing is done until you confirm a ban for one person.</source>
         <translation>Pessoas desta sala abrangidas por uma lista de moderação que segue. Uma correspondência é o juízo de outra pessoa: nada é feito até confirmar o banimento de uma só pessoa.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Open cases</source>
         <translation>Casos abertos</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+68"/>
+        <location line="+69"/>
         <source>Dismissed</source>
         <translation>Dispensados</translation>
     </message>
     <message>
-        <location line="-67"/>
-        <location line="+68"/>
+        <location line="-68"/>
+        <location line="+69"/>
         <source>Banned</source>
         <translation>Banidos</translation>
     </message>
     <message>
-        <location line="-67"/>
+        <location line="-68"/>
         <source>All cases</source>
         <translation>Todos os casos</translation>
     </message>
@@ -21577,7 +21544,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Só foi possível verificar parte da sala ou das listas.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Refresh</source>
         <translation>Atualizar</translation>
     </message>
@@ -21592,12 +21559,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Lista %1: regra de %2 «%3»%4</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>Ban…</source>
         <translation>Banir…</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Reopen</source>
         <translation>Reabrir</translation>
     </message>
@@ -21612,22 +21579,22 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Sem casos para mostrar.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Close</source>
         <translation>Fechar</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+9"/>
         <source>Ban %1 from this room?</source>
         <translation>Banir %1 desta sala?</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>They are removed and cannot rejoin this room until unbanned. Other rooms are not affected. The lists and your permission are checked again before the ban is sent.</source>
         <translation>A pessoa é removida e não pode voltar a entrar nesta sala até ser desbanida. As outras salas não são afetadas. As listas e a sua permissão são verificadas de novo antes de o banimento ser enviado.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Reason (optional, visible to the room)</source>
         <translation>Motivo (opcional, visível para a sala)</translation>
     </message>
@@ -21637,7 +21604,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Ban</source>
         <translation>Banir</translation>
     </message>
@@ -21895,7 +21862,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>NewConversationDialog</name>
     <message>
-        <location filename="../qml/NewConversationDialog.qml" line="+217"/>
+        <location filename="../qml/NewConversationDialog.qml" line="+212"/>
         <source>Choose a room picture</source>
         <translation>Escolher uma imagem para a sala</translation>
     </message>
@@ -21905,7 +21872,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Imagens (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+30"/>
         <source>Create a room</source>
         <translation>Criar uma sala</translation>
     </message>
@@ -23684,7 +23651,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>PolicyListDialog</name>
     <message>
-        <location filename="../qml/PolicyListDialog.qml" line="+113"/>
+        <location filename="../qml/PolicyListDialog.qml" line="+14"/>
         <source>Moderation rules in %1</source>
         <translation>Regras de moderação em %1</translation>
     </message>
@@ -23694,7 +23661,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Regras de moderação</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+94"/>
         <source>Follow this list</source>
         <translation>Seguir esta lista</translation>
     </message>
@@ -23760,7 +23727,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Remove</source>
         <translation>Remover</translation>
     </message>
@@ -23775,7 +23742,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Adicionar uma regra</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Kind of rule</source>
         <translation>Tipo de regra</translation>
     </message>
@@ -23795,17 +23762,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Sala</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>@someone:example.org or *.example.org</source>
         <translation>@alguem:exemplo.org ou *.exemplo.org</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Reason (published with the rule)</source>
         <translation>Motivo (publicado com a regra)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Publish</source>
         <translation>Publicar</translation>
     </message>
@@ -23830,7 +23797,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>“%1” corresponde a %2. Todos os que seguem esta lista serão informados de que ela bane todos eles.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -23850,7 +23817,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Não tem permissão para publicar regras nesta sala, por isso esta é uma vista só de leitura da sua lista.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Done</source>
         <translation>Concluído</translation>
     </message>
@@ -24504,17 +24471,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>PrivateImageRepublishDialog</name>
     <message>
-        <location filename="../qml/PrivateImageRepublishDialog.qml" line="+42"/>
+        <location filename="../qml/PrivateImageRepublishDialog.qml" line="+14"/>
         <source>Add this private image to your stickers?</source>
         <translation>Adicionar esta imagem privada aos seus autocolantes?</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+24"/>
         <source>This image is from an encrypted conversation. Sticker packs hold regular, unencrypted media, so Lightning will upload a new, unencrypted copy to your server and add it to your own pack. Your server can see it, and so can anyone you share the pack with. It is added as &quot;sticker&quot;; rename it in your pack if you like.</source>
         <translation>Esta imagem é de uma conversa cifrada. Os pacotes de autocolantes contêm multimédia normal, não cifrada, por isso o Lightning vai carregar uma nova cópia não cifrada para o seu servidor e adicioná-la ao seu pacote. O seu servidor pode vê-la, e também quem tiver o pacote partilhado consigo. É adicionada como &quot;sticker&quot;; mude-lhe o nome no seu pacote se quiser.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -24871,18 +24838,18 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>QrLoginDialog</name>
     <message>
-        <location filename="../qml/QrLoginDialog.qml" line="+50"/>
-        <location line="+5"/>
+        <location filename="../qml/QrLoginDialog.qml" line="+9"/>
+        <location line="+33"/>
         <source>Sign in another device</source>
         <translation>Iniciar sessão noutro dispositivo</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+13"/>
         <source>The other device will be signed in AND verified: your cross-signing and message-backup keys are sent to it over an encrypted channel, so it can read your existing conversations straight away.</source>
         <translation>O outro dispositivo ficará com sessão iniciada E verificado: as suas chaves de certificação cruzada e de cópia de segurança de mensagens são-lhe enviadas por um canal encriptado, para que consiga ler logo as suas conversas existentes.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Show a code for the other device to scan</source>
         <translation>Mostrar um código para o outro dispositivo ler</translation>
     </message>
@@ -24892,7 +24859,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>…ou cole o código que o outro dispositivo está a mostrar</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Paste the sign-in code</source>
         <translation>Cole o código de início de sessão</translation>
     </message>
@@ -24902,7 +24869,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Código de início de sessão do outro dispositivo</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Continue</source>
         <translation>Continuar</translation>
     </message>
@@ -24917,7 +24884,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Leia isto com o outro dispositivo. Se não conseguir ler, copie para ele o texto abaixo.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>Copy</source>
         <translation>Copiar</translation>
     </message>
@@ -24932,7 +24899,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Isto prova que os dois dispositivos estão a comunicar entre si e não com algo pelo meio. Se os dígitos não coincidirem, pare.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>00</source>
         <translation>00</translation>
     </message>
@@ -24942,7 +24909,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Código de confirmação de dois dígitos</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Confirm</source>
         <translation>Confirmar</translation>
     </message>
@@ -24957,7 +24924,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Mais um passo: confirme o novo início de sessão na sua página de conta.</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Open the confirmation page</source>
         <translation>Abrir a página de confirmação</translation>
     </message>
@@ -24977,7 +24944,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O outro dispositivo tem a sessão iniciada e está verificado.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Close</source>
         <translation>Fechar</translation>
     </message>
@@ -26825,7 +26792,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>RemoveRecentMessagesDialog</name>
     <message>
-        <location filename="../qml/RemoveRecentMessagesDialog.qml" line="+17"/>
+        <location filename="../qml/RemoveRecentMessagesDialog.qml" line="+15"/>
         <source>Remove recent messages</source>
         <translation>Remover mensagens recentes</translation>
     </message>
@@ -26881,12 +26848,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Manter eventos de estado (alterações de nome/avatar, entradas)</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Look further back</source>
         <translation>Procurar mais para trás</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -26912,7 +26879,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>ReportDialog</name>
     <message>
-        <location filename="../qml/ReportDialog.qml" line="+69"/>
+        <location filename="../qml/ReportDialog.qml" line="+65"/>
         <source>Spam</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27012,7 +26979,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+123"/>
+        <location line="+118"/>
         <source>Sending report…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27052,7 +27019,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+75"/>
         <source>The reported message is always included. You may add up to four messages already loaded around it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27067,17 +27034,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+18"/>
         <source>Optional note (up to 1000 characters)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+2"/>
         <source>Report note</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+77"/>
         <source>Exactly what will be sent</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27132,12 +27099,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished">Concluído</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+14"/>
         <source>Discard report?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+4"/>
         <source>Discard this report draft? The server may still have received this report.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27147,12 +27114,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+2"/>
         <source>Keep editing</source>
         <translation type="unfinished">Continuar a editar</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+2"/>
         <source>Discard</source>
         <translation type="unfinished">Descartar</translation>
     </message>
@@ -27830,7 +27797,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>RoomCloseDialog</name>
     <message>
-        <location filename="../qml/RoomCloseDialog.qml" line="+81"/>
+        <location filename="../qml/RoomCloseDialog.qml" line="+80"/>
         <source>Leave once it is closed. If anything is left undone you stay, so you can run it again.</source>
         <translation>Sair depois de estar fechada. Se algo ficar por fazer, fica na sala, para poder executar de novo.</translation>
     </message>
@@ -30049,17 +30016,12 @@ Nota: importar chaves não verifica esta sessão.</translation>
 <context>
     <name>RoomKnowledgeDialog</name>
     <message>
-        <location filename="../qml/RoomKnowledgeDialog.qml" line="+177"/>
+        <location filename="../qml/RoomKnowledgeDialog.qml" line="+9"/>
         <source>Room knowledge</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Close</source>
-        <translation type="unfinished">Fechar</translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+157"/>
         <source>Stored only on this device. Nothing is sent to the room unless you publish it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31085,7 +31047,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
 <context>
     <name>RoomUpgradeDialog</name>
     <message>
-        <location filename="../qml/RoomUpgradeDialog.qml" line="+77"/>
+        <location filename="../qml/RoomUpgradeDialog.qml" line="+9"/>
         <source>Upgrade this space</source>
         <translation>Atualizar este espaço</translation>
     </message>
@@ -31095,7 +31057,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Atualizar esta sala</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+56"/>
         <source>Upgrading creates a NEW space on a newer room version and marks this one as replaced. Members have to join the new space; the old one stays readable but closed. The server carries the settings, permissions and addresses across. This cannot be undone.</source>
         <translation>Atualizar cria um NOVO espaço numa versão de sala mais recente e marca este como substituído. Os membros têm de entrar no novo espaço; o antigo continua legível mas fechado. O servidor transporta as definições, permissões e endereços. Isto não pode ser desfeito.</translation>
     </message>
@@ -31115,7 +31077,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Nova versão</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>New room version</source>
         <translation>Nova versão da sala</translation>
     </message>
@@ -31141,7 +31103,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Adicionar também a nova sala aos espaços em que esta está</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -32153,7 +32115,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
 <context>
     <name>SavedMessagesPanel</name>
     <message>
-        <location filename="../qml/SavedMessagesPanel.qml" line="+34"/>
+        <location filename="../qml/SavedMessagesPanel.qml" line="+32"/>
         <source>Room: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32173,28 +32135,23 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
-        <location line="+235"/>
+        <location line="-32"/>
+        <location line="+299"/>
         <source>Saved messages</source>
         <translation>Mensagens guardadas</translation>
     </message>
     <message>
-        <location line="-218"/>
+        <location line="-213"/>
         <source>Undo remove</source>
         <translation>Desfazer remoção</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Close</source>
-        <translation>Fechar</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+17"/>
         <source>Filter saved messages</source>
         <translation>Filtrar mensagens guardadas</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>All rooms</source>
         <translation>Todas as salas</translation>
     </message>
@@ -32330,7 +32287,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Cancel</source>
         <translation type="unfinished">Cancelar</translation>
     </message>
@@ -32498,7 +32455,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
 <context>
     <name>ScratchpadPanel</name>
     <message>
-        <location filename="../qml/ScratchpadPanel.qml" line="+41"/>
+        <location filename="../qml/ScratchpadPanel.qml" line="+39"/>
         <source>Moved to the draft in %1. Review it there before sending.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32523,28 +32480,23 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+36"/>
+        <location line="-38"/>
+        <location line="+65"/>
         <source>Private scratchpad</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-25"/>
-        <source>Close</source>
-        <translation type="unfinished">Fechar</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location line="-17"/>
         <source>Notes here are never sent and stay on this device, in plain text, for this account.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Half-thoughts, context for later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+22"/>
         <source>Search rooms…</source>
         <translation type="unfinished">Procurar salas…</translation>
     </message>
@@ -32572,7 +32524,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Escolha o que compartilhar</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+64"/>
         <source>Display %1</source>
         <translation>Exibir %1</translation>
     </message>
@@ -33129,7 +33081,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
 <context>
     <name>SendLaterDialog</name>
     <message>
-        <location filename="../qml/SendLaterDialog.qml" line="+205"/>
+        <location filename="../qml/SendLaterDialog.qml" line="+8"/>
         <source>Send later</source>
         <translation>Enviar mais tarde</translation>
     </message>
@@ -33139,7 +33091,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Mensagens agendadas</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+205"/>
         <source>With the attachments in the composer. They are uploaded now.</source>
         <translation>Com os anexos que estão no editor. São carregados agora.</translation>
     </message>
@@ -33234,7 +33186,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>O Lightning guardará esta mensagem e enviá-la-á a essa hora. O Lightning tem de estar em execução e ligado nesse momento.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <location line="+191"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
@@ -33330,7 +33282,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>+1 hora</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>Close</source>
         <translation>Fechar</translation>
     </message>
@@ -33728,12 +33680,11 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
     <message>
         <location line="+8"/>
         <location line="+81"/>
-        <location line="+49"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-123"/>
+        <location line="-74"/>
         <source>Import</source>
         <translation>Importar</translation>
     </message>
@@ -33811,12 +33762,12 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Remover as definições sincronizadas?</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+2"/>
         <source>This turns settings sync off for every device on this account and empties the copy on your homeserver. Every device keeps the settings it has now.</source>
         <translation>Isto desativa a sincronização de definições em todos os dispositivos desta conta e esvazia a cópia no seu servidor doméstico. Cada dispositivo mantém as definições que tem agora.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+4"/>
         <source>Turn off and remove</source>
         <translation>Desativar e remover</translation>
     </message>
@@ -41381,7 +41332,7 @@ Escape e algumas teclas que o próprio Lightning usa estão reservadas. Uma tecl
         <translation>Partilhar som de aplicações</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+13"/>
         <source>Only the apps you tick are heard in your screen share. Lightning itself is never included, so nobody hears the call back.</source>
         <translation>Só se ouvem na sua partilha de ecrã as aplicações que marcar. O próprio Lightning nunca é incluído, por isso ninguém ouve a chamada de volta.</translation>
     </message>
@@ -41399,12 +41350,12 @@ Escape e algumas teclas que o próprio Lightning usa estão reservadas. Uma tecl
 <context>
     <name>ShareTargetDialog</name>
     <message>
-        <location filename="../qml/ShareTargetDialog.qml" line="+56"/>
+        <location filename="../qml/ShareTargetDialog.qml" line="+11"/>
         <source>Share to a room</source>
         <translation>Partilhar numa sala</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+49"/>
         <source>As %1. The file is added to the room&apos;s message box and is not sent until you press Send.</source>
         <translation>Como %1. O ficheiro é adicionado à caixa de mensagem da sala e só é enviado quando premir Enviar.</translation>
     </message>
@@ -41429,7 +41380,7 @@ Escape e algumas teclas que o próprio Lightning usa estão reservadas. Uma tecl
         <translation>Anexar em %1</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -42908,17 +42859,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SnippetPicker</name>
     <message>
-        <location filename="../qml/SnippetPicker.qml" line="+68"/>
+        <location filename="../qml/SnippetPicker.qml" line="+65"/>
         <source>A snippet needs a name and some text.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="-56"/>
         <source>Snippets</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+326"/>
         <source>New</source>
         <translation type="unfinished">Novo</translation>
     </message>
@@ -42928,13 +42879,13 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-226"/>
         <location line="+2"/>
         <source>Search snippets</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+25"/>
         <source>Snippet list</source>
         <translation type="unfinished"></translation>
     </message>
@@ -43005,7 +42956,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+3"/>
         <source>Snippet text</source>
         <translation type="unfinished"></translation>
     </message>
@@ -43015,7 +42966,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+17"/>
         <source>Cancel</source>
         <translation type="unfinished">Cancelar</translation>
     </message>
@@ -43025,7 +42976,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished">Guardar</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+17"/>
         <source>Close</source>
         <translation type="unfinished">Fechar</translation>
     </message>
@@ -43674,7 +43625,7 @@ Membros presentes atualmente: %5
 <context>
     <name>SpaceMemberActionDialog</name>
     <message>
-        <location filename="../qml/SpaceMemberActionDialog.qml" line="+81"/>
+        <location filename="../qml/SpaceMemberActionDialog.qml" line="+80"/>
         <source>Reason (optional)</source>
         <translation>Motivo (opcional)</translation>
     </message>
@@ -45122,12 +45073,12 @@ Público proposto
 <context>
     <name>StatusDialog</name>
     <message>
-        <location filename="../qml/StatusDialog.qml" line="+89"/>
+        <location filename="../qml/StatusDialog.qml" line="+13"/>
         <source>Set a status</source>
         <translation>Definir um estado</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+78"/>
         <source>Status emoji</source>
         <translation>Emoji de estado</translation>
     </message>
@@ -45202,12 +45153,12 @@ Público proposto
         <translation>Todos no Matrix veem o emoji e o texto como o seu estado de presença. A hora de limpeza é gerida pelo Lightning nesta conta.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Clear status</source>
         <translation>Limpar estado</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -45220,7 +45171,7 @@ Público proposto
 <context>
     <name>StickerPackEditor</name>
     <message>
-        <location filename="../qml/StickerPackEditor.qml" line="+164"/>
+        <location filename="../qml/StickerPackEditor.qml" line="+162"/>
         <source>Export pack</source>
         <translation>Exportar pacote</translation>
     </message>
@@ -45312,23 +45263,23 @@ Público proposto
         <translation>Não foi possível guardar essa alteração.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="-237"/>
         <source>Manage pack</source>
         <translation>Gerir pacote</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+254"/>
         <source>Pack name</source>
         <translation>Nome do pacote</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+425"/>
+        <location line="+5"/>
+        <location line="+433"/>
         <source>Rename</source>
         <translation>Mudar o nome</translation>
     </message>
     <message>
-        <location line="-413"/>
+        <location line="-421"/>
         <source>Leave the name empty to use the default — for a room&apos;s pack that is the room&apos;s own name.</source>
         <translation>Deixe o nome vazio para usar o predefinido — no caso do pacote de uma sala, é o próprio nome da sala.</translation>
     </message>
@@ -45338,7 +45289,7 @@ Público proposto
         <translation>Usar como</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Emoji and stickers</source>
         <translation>Emoji e autocolantes</translation>
     </message>
@@ -45405,7 +45356,7 @@ Público proposto
         </translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Copy into standard packs</source>
         <translation>Copiar para pacotes padrão</translation>
     </message>
@@ -45415,19 +45366,19 @@ Público proposto
         <translation>Passar para pacotes padrão…</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Start a new pack room</source>
         <translation>Criar uma nova sala de pacotes</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <location line="+102"/>
-        <location line="+407"/>
+        <location line="+12"/>
+        <location line="+104"/>
+        <location line="+419"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message numerus="yes">
-        <location line="-479"/>
+        <location line="-494"/>
         <source>%n added</source>
         <translation>
             <numerusform>%n adicionada</numerusform>
@@ -45456,7 +45407,7 @@ Público proposto
         <translation>Este pacote foi alterado noutro lado enquanto o tinha aberto (%1). A lista mostra a versão mais recente; a sua próxima alteração aplica-se a ela.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Got it</source>
         <translation>Entendido</translation>
     </message>
@@ -45484,7 +45435,7 @@ Público proposto
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+129"/>
         <source>Invalid name</source>
         <translation>Nome inválido</translation>
     </message>
@@ -45494,7 +45445,7 @@ Público proposto
         <translation>Este nome não pode ser escrito como código curto. Mude o nome para o corrigir.</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+52"/>
         <source>Describe the image</source>
         <translation>Descreva a imagem</translation>
     </message>
@@ -45519,9 +45470,9 @@ Público proposto
         <translation>Autocolante</translation>
     </message>
     <message>
-        <location line="-197"/>
-        <location line="+205"/>
-        <location line="+19"/>
+        <location line="-199"/>
+        <location line="+208"/>
+        <location line="+20"/>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -45536,28 +45487,28 @@ Público proposto
         <translation>O que os leitores de ecrã e outras aplicações dizem desta imagem</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Remove</source>
         <translation>Remover</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+52"/>
+        <location line="+54"/>
         <source>Confirm remove</source>
         <translation>Confirmar remoção</translation>
     </message>
     <message>
-        <location line="-32"/>
+        <location line="-34"/>
         <source>This pack has no images.</source>
         <translation>Este pacote não tem imagens.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Confirm empty</source>
         <translation>Confirmar esvaziamento</translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+112"/>
         <source>Exporting pack (%1 of %2)</source>
         <translation>Exportando pacote (%1 de %2)</translation>
     </message>
@@ -45572,7 +45523,7 @@ Público proposto
         <translation>Isto elimina o pacote da sala para todos e desliga-o para si. As mensagens já enviadas mantêm as imagens, e as próprias imagens não são eliminadas do servidor.</translation>
     </message>
     <message>
-        <location line="-170"/>
+        <location line="-176"/>
         <source>Empty pack</source>
         <translation>Esvaziar pacote</translation>
     </message>
@@ -45582,22 +45533,22 @@ Público proposto
         <translation type="unfinished">esta sala</translation>
     </message>
     <message>
-        <location line="+704"/>
+        <location line="+705"/>
         <source>Remove pack</source>
         <translation>Remover pacote</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Add images…</source>
         <translation>Adicionar imagens…</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Retry</source>
         <translation>Tentar novamente</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Copied</source>
         <translation>Copiado</translation>
     </message>
@@ -45612,7 +45563,7 @@ Público proposto
         <translation>Copia a ligação da sala do pacote e o nome para partilhar</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Export…</source>
         <translation>Exportar…</translation>
     </message>
@@ -45622,17 +45573,17 @@ Público proposto
         <translation>sticker-pack</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Import…</source>
         <translation>Importar…</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+58"/>
         <source>Done</source>
         <translation>Concluído</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>This removes every image from the pack for everyone who uses it. Messages already sent keep their images, and the images themselves are not deleted from the server.</source>
         <translation>Isto remove todas as imagens do pacote para todos os que o usam. As mensagens já enviadas mantêm as imagens, e as próprias imagens não são apagadas do servidor.</translation>
     </message>
@@ -50156,7 +50107,7 @@ Público proposto
         <translation>Não foi possível guardar o banner (%1).</translation>
     </message>
     <message numerus="yes">
-        <location line="+501"/>
+        <location line="+487"/>
         <source>Remove %n room(s) from %1?</source>
         <translation>
             <numerusform>Remover %n sala de %1?</numerusform>
@@ -50164,7 +50115,7 @@ Público proposto
         </translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+42"/>
         <source>You are the only administrator. If you leave, nobody will be able to change this Space&apos;s settings or manage its rooms and members. Make someone else an administrator first.</source>
         <translation>É o único administrador. Se sair, ninguém poderá alterar as definições deste espaço nem gerir as suas salas e membros. Torne outra pessoa administrador primeiro.</translation>
     </message>
@@ -50178,7 +50129,7 @@ Público proposto
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/TimelinePane.qml" line="-524"/>
+        <location filename="../qml/TimelinePane.qml" line="-467"/>
         <source>%n joined room(s)</source>
         <comment>joined rooms inside a Space</comment>
         <translation>
@@ -50308,12 +50259,12 @@ Público proposto
     </message>
     <message>
         <location line="+27"/>
-        <location line="+305"/>
+        <location line="+249"/>
         <source>Leave Space</source>
         <translation>Sair do espaço</translation>
     </message>
     <message>
-        <location line="-299"/>
+        <location line="-243"/>
         <source>Leaving does not remove the rooms inside it.</source>
         <translation>Sair não remove as salas que estão dentro dele.</translation>
     </message>
@@ -50332,7 +50283,7 @@ Público proposto
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+222"/>
+        <location filename="../qml/TimelinePane.qml" line="+184"/>
         <source>Remove</source>
         <translation>Remover</translation>
     </message>
@@ -50376,9 +50327,9 @@ Público proposto
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-8038"/>
+        <location filename="../qml/TimelinePane.qml" line="-8000"/>
         <location line="+5"/>
-        <location line="+8210"/>
+        <location line="+8154"/>
         <source>Room</source>
         <translation>Sala</translation>
     </message>
@@ -50432,19 +50383,18 @@ Público proposto
         <translation>Selecionar %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-198"/>
+        <location filename="../qml/TimelinePane.qml" line="-163"/>
         <source>The rooms keep existing and you stay in them — they just leave this Space&apos;s list.</source>
         <translation>As salas continuam a existir e você continua nelas — apenas saem da lista deste espaço.</translation>
     </message>
     <message>
-        <location line="-1646"/>
-        <location line="+1660"/>
-        <location line="+77"/>
+        <location line="-1625"/>
+        <location line="+1681"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-7137"/>
+        <location line="-7081"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>Ver perfil</translation>
@@ -50465,24 +50415,24 @@ Público proposto
         <translation>Só os administradores do espaço podem alterar isto.</translation>
     </message>
     <message>
-        <location line="+352"/>
+        <location line="+299"/>
         <source>Leave %1?</source>
         <translation>Sair de %1?</translation>
     </message>
     <message>
-        <location line="-60"/>
-        <location line="+61"/>
-        <location line="+87"/>
+        <location line="-21"/>
+        <location line="+21"/>
+        <location line="+85"/>
         <source>this Space</source>
         <translation>este espaço</translation>
     </message>
     <message>
-        <location line="-79"/>
+        <location line="-80"/>
         <source>The rooms inside stay untouched.</source>
         <translation>As salas lá dentro não são afetadas.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+79"/>
         <source>Add a room to %1</source>
         <translation>Adicionar uma sala a %1</translation>
     </message>
@@ -50527,7 +50477,7 @@ Público proposto
         <translation>Largue ficheiros para os anexar</translation>
     </message>
     <message>
-        <location line="-6287"/>
+        <location line="-6231"/>
         <source>Join space</source>
         <translation>Entrar no espaço</translation>
     </message>
@@ -50735,12 +50685,12 @@ Público proposto
 <context>
     <name>UiaPromptDialog</name>
     <message>
-        <location filename="../qml/UiaPromptDialog.qml" line="+57"/>
+        <location filename="../qml/UiaPromptDialog.qml" line="+8"/>
         <source>Confirm it&apos;s you</source>
         <translation>Confirme que é você</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+42"/>
         <source>The server requires your account password to continue.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50813,12 +50763,12 @@ Público proposto
 <context>
     <name>UpdateAvailableDialog</name>
     <message>
-        <location filename="../qml/UpdateAvailableDialog.qml" line="+80"/>
+        <location filename="../qml/UpdateAvailableDialog.qml" line="+9"/>
         <source>Update available</source>
         <translation>Atualização disponível</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+68"/>
         <source>Lightning %1 is available (you have %2).</source>
         <translation>O Lightning %1 está disponível (tem a %2).</translation>
     </message>
@@ -52254,22 +52204,17 @@ Público proposto
 <context>
     <name>WorkspaceDeleteDialog</name>
     <message>
-        <location filename="../qml/WorkspaceDeleteDialog.qml" line="+12"/>
+        <location filename="../qml/WorkspaceDeleteDialog.qml" line="+8"/>
         <source>Delete workspace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+1"/>
         <source>Delete workspace “%1”? Its panes are closed; the rooms are not affected.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>Cancel</source>
-        <translation type="unfinished">Cancelar</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location line="+4"/>
         <source>Delete</source>
         <translation type="unfinished">Eliminar</translation>
     </message>
@@ -52278,7 +52223,7 @@ Público proposto
     <name>WorkspaceNameDialog</name>
     <message>
         <location filename="../qml/WorkspaceNameDialog.qml" line="+11"/>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Workspace name</source>
         <translation type="unfinished"></translation>
     </message>
