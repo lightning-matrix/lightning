@@ -49,28 +49,6 @@ Rectangle {
     implicitHeight: visible ? AppTheme.scaled(36) : 0
     color: AppTheme.timelineBackground
 
-    TapHandler {
-        objectName: "roomTabBarBackground"
-        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-        // Decided on the press: the click may close the tab it landed on.
-        property bool blankPress: false
-        onPressedChanged: {
-            if (!pressed)
-                return
-            var p = root.mapToItem(tabList.contentItem, point.position.x,
-                                   point.position.y)
-            blankPress = p.x >= tabList.contentWidth
-        }
-        onTapped: (eventPoint, button) => {
-            if (button === Qt.MiddleButton && blankPress)
-                app.roomTabs.openEmptyTab()
-        }
-        onDoubleTapped: (eventPoint, button) => {
-            if (button === Qt.LeftButton && blankPress)
-                app.roomTabs.openEmptyTab()
-        }
-    }
-
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
@@ -342,6 +320,26 @@ Rectangle {
                 width: AppTheme.scaled(3)
                 color: AppTheme.accent
                 z: 3
+            }
+        }
+    }
+
+    // Above the list: a Flickable keeps left presses from handlers beneath it.
+    Item {
+        objectName: "roomTabBarBlank"
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        width: Math.max(0, root.width - tabList.contentWidth)
+        TapHandler {
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            onTapped: (eventPoint, button) => {
+                if (button === Qt.MiddleButton)
+                    app.roomTabs.openEmptyTab()
+            }
+            onDoubleTapped: (eventPoint, button) => {
+                if (button === Qt.LeftButton)
+                    app.roomTabs.openEmptyTab()
             }
         }
     }
