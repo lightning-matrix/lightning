@@ -159,6 +159,7 @@ Item {
         rows = made
     }
     function dragManyMoves() {
+        idChanges = 0
         selection.originStable = "s0"
         hitRow = 39
         for (var i = 0; i < 30; ++i)
