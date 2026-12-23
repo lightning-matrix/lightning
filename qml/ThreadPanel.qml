@@ -985,6 +985,7 @@ Rectangle {
                     visible: pane.thread.threadList.length > 0
                     height: visible ? implicitHeight : 0
                     AppComboBox {
+                        storm: true
                         objectName: "forumSortBox"
                         textRole: "label"
                         valueRole: "value"
@@ -998,6 +999,7 @@ Rectangle {
                         Accessible.name: qsTr("Sort threads")
                     }
                     AppComboBox {
+                        storm: true
                         objectName: "forumFilterBox"
                         textRole: "label"
                         valueRole: "value"
@@ -1732,6 +1734,7 @@ Rectangle {
                 anchors.rightMargin: AppTheme.spacing12
                 visible: pane.thread.state === ThreadController.Ready
                 AppTextField {
+                    storm: true
                     id: threadSearchField
                     objectName: "threadReplySearchField"
                     Layout.fillWidth: true
