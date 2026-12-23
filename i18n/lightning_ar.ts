@@ -30869,7 +30869,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomListCompactPresenter</name>
     <message>
-        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+60"/>
         <source>Create Room</source>
         <translation type="unfinished">إنشاء غرفة</translation>
     </message>

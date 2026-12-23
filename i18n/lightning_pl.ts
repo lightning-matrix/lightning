@@ -30489,7 +30489,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
 <context>
     <name>RoomListCompactPresenter</name>
     <message>
-        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+60"/>
         <source>Create Room</source>
         <translation type="unfinished">Utwórz pokój</translation>
     </message>

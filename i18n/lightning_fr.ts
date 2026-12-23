@@ -30357,7 +30357,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
 <context>
     <name>RoomListCompactPresenter</name>
     <message>
-        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+60"/>
         <source>Create Room</source>
         <translation type="unfinished">Créer une salle</translation>
     </message>

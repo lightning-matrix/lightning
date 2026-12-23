@@ -30357,7 +30357,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
 <context>
     <name>RoomListCompactPresenter</name>
     <message>
-        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+60"/>
         <source>Create Room</source>
         <translation type="unfinished">Crear sala</translation>
     </message>
