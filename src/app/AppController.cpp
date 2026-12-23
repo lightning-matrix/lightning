@@ -5842,6 +5842,8 @@ QSet<quint64> AppController::sendsInPreparation() const
     QSet<quint64> serials;
     if (m_gifSend)
         serials = m_gifSend->unstoredSends();
+    if (m_forward)
+        serials.unite(m_forward->unstoredSends());
     const auto add = [&serials](ConversationPane *pane) {
         if (pane && pane->composer())
             serials.unite(pane->composer()->unstoredSends());
