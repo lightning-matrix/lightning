@@ -1335,7 +1335,9 @@ Item {
                                     implicitWidth: 44
                                     implicitHeight: 22
                                     radius: AppTheme.radiusPill
-                                    color: root.c("reactionBorder", "border")
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: root.c("reactionBorder", "border")
                                     Region { role: "reactionBorder"; pad: 2 }
                                     Rectangle {
                                         anchors.fill: parent
@@ -1358,7 +1360,9 @@ Item {
                                     implicitWidth: 44
                                     implicitHeight: 22
                                     radius: AppTheme.radiusPill
-                                    color: root.c("reactionSelectedBorder", "accent")
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: root.c("reactionSelectedBorder", "accent")
                                     Region { role: "reactionSelectedBorder"; pad: 2 }
                                     Rectangle {
                                         anchors.fill: parent
