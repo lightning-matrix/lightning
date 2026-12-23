@@ -7120,7 +7120,10 @@ Rectangle {
                     kind: "primary"
                     size: "sm"
                     enabled: app.forward.selectedCount > 0
-                    onClicked: forwardSelectionDialog.openDialog()
+                    onClicked: {
+                        if (!app.forward.forwardSelectedAttachment())
+                            forwardSelectionDialog.openDialog()
+                    }
                 }
             }
             Component {

@@ -379,7 +379,7 @@ Dialog {
             // RowLayout wider than the dialog drags the whole column past it.
             ConversationChip {
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 objectName: "newConversationDmChip"
                 visible: root.mode !== "dm"
                 text: qsTr("New DM")
@@ -388,7 +388,7 @@ Dialog {
             }
             ConversationChip {
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 objectName: "newConversationRoomChip"
                 visible: root.mode !== "room"
                 text: qsTr("New room")
@@ -397,7 +397,7 @@ Dialog {
             }
             ConversationChip {
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 objectName: "newConversationSpaceChip"
                 visible: root.mode !== "space"
                 text: qsTr("New space")
@@ -419,7 +419,7 @@ Dialog {
                 objectName: "creationBusyLabel"
                 visible: root.busy
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 elide: Text.ElideRight
                 text: qsTr("Working…")
                 color: AppTheme.stormTextMuted

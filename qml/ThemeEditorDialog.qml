@@ -2505,7 +2505,7 @@ Popup {
                                                                          : AppTheme.monoFont
                                                             font.pixelSize: AppTheme.menuSectionSize
                                                             elide: Label.ElideRight
-                                                            Layout.maximumWidth: implicitWidth
+                                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                                             Layout.minimumWidth: 0
                                                         }
                                                         Label {

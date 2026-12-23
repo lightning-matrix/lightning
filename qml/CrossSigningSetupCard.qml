@@ -55,7 +55,7 @@ Rectangle {
             spacing: AppTheme.spacing8
             MenuSectionLabel {
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 text: qsTr("Cross-signing")
             }
             InfoTip {

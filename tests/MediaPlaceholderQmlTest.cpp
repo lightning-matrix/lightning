@@ -1480,6 +1480,18 @@ QtObject {
                                            "caption: %1")
                                 .arg(fileTitle->property("text").toString())));
 
+        QVariantMap named = file;
+        named.insert(QStringLiteral("body"), QStringLiteral("send failures.log"));
+        Delegate n;
+        QVERIFY(createDelegate(controller, named, n));
+        auto *namedTitle = n.root->findChild<QQuickItem *>(
+            QStringLiteral("fileCardTitle"));
+        QVERIFY(namedTitle);
+        QCOMPARE(namedTitle->property("text").toString(),
+                 QStringLiteral("send failures.log"));
+        QCOMPARE(QQmlProperty::read(n.root, QStringLiteral("mediaCaptionBody"))
+                     .toBool(), false);
+
         QVariantMap audio = baseFixture(controller);
         audio.insert(QStringLiteral("isAudio"), true);
         audio.insert(QStringLiteral("mediaDurationMs"), 4000);

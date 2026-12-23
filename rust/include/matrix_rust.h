@@ -1692,6 +1692,11 @@ char *mx_rust_media_cache_clear(void *client, unsigned long long op_id);
  * answers `outbox_update` with the current rows, a monotonic revision and
  * health healthy/partial/unavailable. It never sends, retries or cancels. */
 char *mx_rust_outbox_snapshot(void *client, unsigned long long op_id);
+/* Send queue counts for the support diagnostics as JSON, "" when unavailable:
+ * {"rooms_waiting","items_waiting","items_refused","queues_disabled",
+ * "oldest_minutes" (null when empty),"refusals":{class: count}}. Carries no
+ * identifier or content. Blocks for at most one second. */
+char *mx_rust_send_queue_stats(void *client);
 /* Retry (unwedge) the existing queued request (room_id, transaction_id). It
  * never creates a new send; answers `outbox_update` with category
  * retried/too_late/not_found/unknown. */

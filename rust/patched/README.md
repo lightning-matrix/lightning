@@ -79,6 +79,11 @@ which cannot be recreated afterwards.
 
 `send_queue/mod.rs` retains `SendHandle::abort_if_unsent` so cancelling an
 unsent queue item never schedules a redaction after the send has started.
+Its `peek_next_to_send` skips a wedged request, as 0.18 did, instead of holding
+every later request in the room behind it: stores written by 0.18 can hold
+wedged requests that never blocked anything, and upstream's strict order would
+silence such a room for good. A request wedged by a rejected access token still
+blocks, because all of them resume in order once the token is refreshed.
 `test_utils/mocks/mod.rs` retains the account-data and Matrix 404 fixtures.
 
 `matrix-sdk-sqlite-0.20.0-lightning/` carries the SQLCipher connection-key and

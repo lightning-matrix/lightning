@@ -376,6 +376,32 @@ QString renderReport(const Report &report)
                 report.storeCloseUnconfirmed);
     out += line(QStringLiteral("next_step"), nextStep);
 
+    out += QLatin1String("\n[sending]\n");
+    if (report.sending.isEmpty()) {
+        out += line(QStringLiteral("send_queue"), QStringLiteral("unknown"));
+    } else {
+        for (const char *key : {"rooms_waiting", "items_waiting",
+                                "items_refused", "queues_disabled"}) {
+            out += line(QString::fromLatin1(key),
+                        report.sending.value(QLatin1String(key)).toInt());
+        }
+        const QJsonValue oldest =
+            report.sending.value(QStringLiteral("oldest_minutes"));
+        out += line(QStringLiteral("oldest_minutes"),
+                    oldest.isDouble()
+                        ? QString::number(qint64(oldest.toDouble()))
+                        : QString());
+        QStringList refusals;
+        const QJsonObject classes =
+            report.sending.value(QStringLiteral("refusals")).toObject();
+        for (auto it = classes.begin(); it != classes.end(); ++it) {
+            refusals.append(
+                QStringLiteral("%1 (%2)").arg(it.key()).arg(it.value().toInt()));
+        }
+        out += line(QStringLiteral("refusals"),
+                    refusals.join(QStringLiteral(", ")));
+    }
+
     out += QLatin1String("\n[encryption]\n");
     out += line(QStringLiteral("session_trust"), report.sessionTrustState);
     out += line(QStringLiteral("verification_state"),
