@@ -180,6 +180,7 @@ mod playback;
 mod productevents;
 mod push_verdict;
 mod rooms;
+mod roster;
 mod route;
 mod roomaction;
 mod roomexport;
@@ -10925,6 +10926,46 @@ pub unsafe extern "C" fn mx_rust_room_members(
         let bridge = unsafe { bridge(ptr)? };
         let room_id = unsafe { cstr_arg(room_id) }?;
         rooms::room_members(bridge, room_id, op_id).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_room_members_by_join(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    newest: c_int,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        roster::members_by_join(bridge, room_id, newest != 0, op_id).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_withdraw_invites(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    users_json: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let users = unsafe { cstr_arg(users_json) }?;
+        roster::withdraw_invites(bridge, room_id, users, op_id).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_withdraw_invites_stop(
+    ptr: *mut c_void,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        roster::withdraw_invites_stop(unsafe { bridge(ptr)? }, op_id);
+        Ok(String::new())
     })
 }
 

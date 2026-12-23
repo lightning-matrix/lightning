@@ -7565,6 +7565,8 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "space_child_order_result", matrix::operations::Family::Rooms, "space_child_order" },
         { "space_child_suggested_result", matrix::operations::Family::Rooms, "space_child_suggested" },
         { "room_members", matrix::operations::Family::Rooms, "room_members" },
+        { "room_members_by_join", matrix::operations::Family::Rooms, "room_members_by_join" },
+        { "invite_withdraw_result", matrix::operations::Family::Rooms, "invite_withdraw" },
         { "room_member_check", matrix::operations::Family::Rooms, "room_member_check" },
         { "room_own_permissions", matrix::operations::Family::Rooms, "room_own_permissions" },
         { "space_child_removed_result", matrix::operations::Family::Rooms, "space_child_removed" },
@@ -7914,7 +7916,13 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
             snapshot.insert(QStringLiteral("ok"), false);
             snapshot.insert(QStringLiteral("category"), error);
             Q_EMIT roomMembersReceived(opId, settled.context.roomId, snapshot);
-        } else if (kind == QLatin1String("room_member_check"))
+        } else if (kind == QLatin1String("room_members_by_join"))
+            Q_EMIT roomMembersByJoinReceived(opId, settled.context.roomId,
+                                             { { QStringLiteral("ok"), false } });
+        else if (kind == QLatin1String("invite_withdraw"))
+            Q_EMIT inviteWithdrawFinished(opId, settled.context.roomId,
+                                          { { QStringLiteral("unknown"), true } });
+        else if (kind == QLatin1String("room_member_check"))
             Q_EMIT roomMemberCheckFinished(opId, settled.context.roomId, {}, {});
         else if (kind == QLatin1String("room_own_permissions")) {
             QVariantMap facts;
@@ -11862,6 +11870,65 @@ quint64 RustSdkMatrixClient::requestRoomMembers(const QString &roomId)
     }
     m_operations.accept(opId);
     return opId;
+}
+
+quint64 RustSdkMatrixClient::requestRoomMembersByJoin(const QString &roomId,
+                                                      bool newest)
+{
+    if (!m_rustHandle || roomId.isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("room_members_by_join"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
+    const QByteArray room = roomId.toUtf8();
+    const QString result = takeRustString(mx_rust_room_members_by_join(
+        m_rustHandle, room.constData(), newest ? 1 : 0, opId));
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "join order rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
+}
+
+quint64 RustSdkMatrixClient::withdrawInvites(const QString &roomId,
+                                             const QStringList &userIds)
+{
+    if (!m_rustHandle || roomId.isEmpty() || userIds.isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("invite_withdraw"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray users =
+        QJsonDocument(QJsonArray::fromStringList(userIds))
+            .toJson(QJsonDocument::Compact);
+    const QString result = takeRustString(mx_rust_withdraw_invites(
+        m_rustHandle, room.constData(), users.constData(), opId));
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "invite withdrawal rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
+}
+
+void RustSdkMatrixClient::stopWithdrawingInvites(quint64 opId)
+{
+    if (!m_rustHandle || opId == 0)
+        return;
+    const QString result =
+        takeRustString(mx_rust_withdraw_invites_stop(m_rustHandle, opId));
+    if (!result.isEmpty())
+        qCWarning(lcRust) << "invite withdrawal stop rejected";
 }
 
 quint64 RustSdkMatrixClient::requestRoomMemberCheck(const QString &roomId,
@@ -17598,6 +17665,31 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             members.append(entry);
         }
         snapshot.insert(QStringLiteral("members"), members);
+        if (const QJsonValue v = event.value(QStringLiteral("invites")); v.isArray()) {
+            const QJsonArray pending = v.toArray();
+            QVariantList invites;
+            invites.reserve(pending.size());
+            for (const QJsonValue &value : pending) {
+                const QJsonObject row = value.toObject();
+                invites.append(QVariantMap{
+                    { QStringLiteral("userId"),
+                      row.value(QStringLiteral("user_id")).toString() },
+                    { QStringLiteral("displayName"),
+                      row.value(QStringLiteral("display_name")).toString().trimmed() },
+                    { QStringLiteral("avatarUrl"),
+                      row.value(QStringLiteral("avatar_url")).toString() },
+                    { QStringLiteral("powerLevel"),
+                      row.value(QStringLiteral("power_level")).toInteger() },
+                    { QStringLiteral("invitedBy"),
+                      row.value(QStringLiteral("invited_by")).toString() },
+                    { QStringLiteral("invitedByName"),
+                      row.value(QStringLiteral("invited_by_name")).toString().trimmed() },
+                    { QStringLiteral("invitedAtMs"),
+                      row.value(QStringLiteral("invited_at_ms")).toDouble() },
+                });
+            }
+            snapshot.insert(QStringLiteral("invites"), invites);
+        }
         const QString membersRoomId =
             event.value(QStringLiteral("room_id")).toString();
         if (event.value(QStringLiteral("ok")).toBool()) {
@@ -18836,6 +18928,69 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT mutualRoomsReceived(
             opId(), event.value(QStringLiteral("user_id")).toString(), rooms,
             event.value(QStringLiteral("complete")).toBool(false));
+        return true;
+    }
+
+    if (type == QLatin1String("room_members_by_join")) {
+        QVariantList members;
+        for (const QJsonValue &value : event.value(QStringLiteral("members")).toArray()) {
+            const QJsonObject row = value.toObject();
+            members.append(QVariantMap{
+                { QStringLiteral("userId"),
+                  row.value(QStringLiteral("user_id")).toString() },
+                { QStringLiteral("displayName"),
+                  row.value(QStringLiteral("display_name")).toString().trimmed() },
+                { QStringLiteral("avatarUrl"),
+                  row.value(QStringLiteral("avatar_url")).toString() },
+                { QStringLiteral("membership"),
+                  row.value(QStringLiteral("membership")).toString() },
+                { QStringLiteral("powerLevel"),
+                  row.value(QStringLiteral("power_level")).toInteger() },
+                { QStringLiteral("ambiguous"),
+                  row.value(QStringLiteral("ambiguous")).toBool() },
+                { QStringLiteral("isOwn"),
+                  row.value(QStringLiteral("is_own")).toBool() },
+                { QStringLiteral("joinedAtMs"),
+                  row.value(QStringLiteral("joined_at_ms")).toDouble() },
+                { QStringLiteral("joinedExact"),
+                  row.value(QStringLiteral("joined_exact")).toBool() },
+            });
+        }
+        Q_EMIT roomMembersByJoinReceived(
+            opId(), event.value(QStringLiteral("room_id")).toString(),
+            { { QStringLiteral("ok"), event.value(QStringLiteral("ok")).toBool() },
+              { QStringLiteral("newest"),
+                event.value(QStringLiteral("newest")).toBool() },
+              { QStringLiteral("total"),
+                event.value(QStringLiteral("total")).toInt() },
+              { QStringLiteral("members"), members } });
+        return true;
+    }
+
+    if (type == QLatin1String("invite_withdraw_progress")) {
+        Q_EMIT inviteWithdrawProgress(
+            opId(), event.value(QStringLiteral("room_id")).toString(),
+            event.value(QStringLiteral("done")).toInt(),
+            event.value(QStringLiteral("total")).toInt());
+        return true;
+    }
+
+    if (type == QLatin1String("invite_withdraw_result")) {
+        const auto ids = [&event](const QString &key) {
+            QStringList out;
+            for (const QJsonValue &v : event.value(key).toArray())
+                out.append(v.isObject()
+                               ? v.toObject().value(QStringLiteral("user_id")).toString()
+                               : v.toString());
+            return out;
+        };
+        Q_EMIT inviteWithdrawFinished(
+            opId(), event.value(QStringLiteral("room_id")).toString(),
+            { { QStringLiteral("withdrawn"), ids(QStringLiteral("withdrawn")) },
+              { QStringLiteral("skipped"), ids(QStringLiteral("skipped")) },
+              { QStringLiteral("failed"), ids(QStringLiteral("failed")) },
+              { QStringLiteral("stopped"),
+                event.value(QStringLiteral("stopped")).toBool() } });
         return true;
     }
 

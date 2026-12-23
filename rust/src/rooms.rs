@@ -3332,6 +3332,8 @@ async fn members_snapshot_json(
         let can_unban = own_member
             .as_ref()
             .is_some_and(|m| m.can_do(PowerLevelAction::Unban));
+        // Their own list: the roster cap cuts invites off in a big room.
+        let invites = (!partial && can_kick).then(|| invite_rows(members));
         let own_power_level = own_member
             .as_ref()
             .map(|m| power_level_int(m.power_level()))
@@ -3485,9 +3487,39 @@ async fn members_snapshot_json(
             "canonical_space_parent": canonical_space_parent,
             "access": access_json,
             "members": rows,
+            "invites": invites,
             "via": via,
         })
     }
+}
+
+/// Pending invites, newest first, with who sent each and when.
+fn invite_rows(members: &[matrix_sdk::room::RoomMember]) -> Vec<serde_json::Value> {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    let names: std::collections::HashMap<&UserId, &str> =
+        members.iter().map(|m| (m.user_id(), m.name())).collect();
+    let mut invited: Vec<_> = members
+        .iter()
+        .filter(|m| *m.membership() == MembershipState::Invite)
+        .map(|m| (m.event().timestamp().map(u64::from).unwrap_or(0), m))
+        .collect();
+    invited.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.user_id().cmp(b.1.user_id())));
+    invited
+        .into_iter()
+        .take(crate::roster::WITHDRAW_CAP)
+        .map(|(at, member)| {
+            let inviter = member.event().sender();
+            json!({
+                "user_id": member.user_id().to_string(),
+                "display_name": member.display_name().unwrap_or_default(),
+                "avatar_url": member.avatar_url().map(|a| a.to_string()).unwrap_or_default(),
+                "power_level": power_level_int(member.power_level()),
+                "invited_by": inviter.to_string(),
+                "invited_by_name": names.get(inviter).copied().unwrap_or(inviter.as_str()),
+                "invited_at_ms": at,
+            })
+        })
+        .collect()
 }
 
 pub(crate) async fn canonical_space_parent_json(
@@ -3525,7 +3557,7 @@ pub(crate) async fn canonical_space_parent_json(
 /// kCreatorPowerLevel in RoomInfoController.cpp.
 pub(crate) const CREATOR_POWER_LEVEL: i64 = 1 << 53;
 
-fn power_level_int(
+pub(crate) fn power_level_int(
     level: matrix_sdk::ruma::events::room::power_levels::UserPowerLevel,
 ) -> i64 {
     use matrix_sdk::ruma::events::room::power_levels::UserPowerLevel;
@@ -9415,6 +9447,65 @@ mod member_freshness_tests {
         assert!(none.is_null());
         drop(server);
         drop(rt);
+    }
+
+    #[test]
+    fn a_moderators_snapshot_lists_who_invited_whom_and_when() {
+        let room = room_id!("!invited:example.org");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let (_server, client) = rt.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            let me = client.user_id().unwrap().to_string();
+            let invite = |user: &str, by: &str, ts: u64| json!({
+                "type": "m.room.member", "state_key": user, "sender": by,
+                "event_id": format!("$i{ts}"), "origin_server_ts": ts,
+                "content": { "membership": "invite" },
+            });
+            let alice = "@alice:example.org";
+            let members = vec![
+                member(&me, "join", "Me", "$m0"),
+                member(alice, "join", "Alice", "$a0"),
+                invite("@old:example.org", alice, 1_000),
+                invite("@new:example.org", "@gone:example.org", 2_000),
+            ];
+            server
+                .mock_get_members()
+                .ok(members.iter().cloned().map(|m| in_room(m, room)).collect())
+                .mount()
+                .await;
+            let mut state = vec![
+                json!({
+                    "type": "m.room.create", "state_key": "", "sender": me,
+                    "event_id": "$create", "origin_server_ts": 1u64,
+                    "content": { "room_version": "11" },
+                }),
+                json!({
+                    "type": "m.room.power_levels", "state_key": "", "sender": me,
+                    "event_id": "$levels", "origin_server_ts": 2u64,
+                    "content": { "users": { (me.clone()): 100 }, "kick": 50 },
+                }),
+            ];
+            state.extend(members);
+            sync(&client, room, "pos-1", state, vec![]).await;
+            (server, client)
+        });
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-invite-rows-{}", std::process::id()));
+        let bridge = crate::RustClient::new(dir).expect("bridge");
+        *bridge.client.lock().unwrap() = Some(client);
+        room_members(&bridge, room.to_string(), 1).expect("joined room");
+        let snapshot = final_snapshot(&bridge, 1);
+        let rows: Vec<_> = snapshot["invites"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no invites: {snapshot}"))
+            .iter()
+            .map(|r| (r["user_id"].clone(), r["invited_by_name"].clone(), r["invited_at_ms"].clone()))
+            .collect();
+        assert_eq!(rows, vec![
+            (json!("@new:example.org"), json!("@gone:example.org"), json!(2_000)),
+            (json!("@old:example.org"), json!("Alice"), json!(1_000)),
+        ]);
     }
 
     #[test]

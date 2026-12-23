@@ -1843,6 +1843,25 @@ char *mx_rust_invite_users(void *client,
 char *mx_rust_room_members(void *client,
                            const char *room_id,
                            unsigned long long op_id);
+/* The joined members by when they joined, from the local store, at most 500.
+ * Result: room_members_by_join { op_id, room_id, ok, newest, total, members:
+ * [room_members row + joined_at_ms, joined_exact] }; joined_exact false means
+ * the join was at that time or earlier. */
+char *mx_rust_room_members_by_join(void *client,
+                                   const char *room_id,
+                                   int newest,
+                                   unsigned long long op_id);
+/* Withdraws the invites of the users in the JSON array, one after another,
+ * each only if the server still has the person as invited. Results:
+ * invite_withdraw_progress { op_id, room_id, done, total },
+ * invite_withdraw_result { op_id, room_id, withdrawn, skipped, failed:
+ * [{ user_id, category }], stopped }. */
+char *mx_rust_withdraw_invites(void *client,
+                               const char *room_id,
+                               const char *users_json,
+                               unsigned long long op_id);
+/* Starts no further withdrawal of that run; its result still comes. */
+char *mx_rust_withdraw_invites_stop(void *client, unsigned long long op_id);
 /* Asks whether each user in the JSON array is a member of the room, by store
  * or targeted state request; answered as `room_member_check`. */
 char *mx_rust_room_member_check(void *client,
