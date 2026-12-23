@@ -7,18 +7,15 @@ import MatrixClient
 // the presence status_msg (the emoji first, so every client sees it). The
 // expiry is Lightning-side: PresenceManager clears the status at the deadline
 // (on a timer, or at the next start); it does not federate.
-Dialog {
+AppDialog {
     id: root
     objectName: "statusDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Set a status")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(440, parent ? parent.width - AppTheme.spacing24 * 2 : 440)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property var presence: app.presence
     property string expiryChoice: "none"
@@ -76,22 +73,9 @@ Dialog {
     readonly property bool customInvalid: root.expiryChoice === "custom"
                                           && root.expiresAtMs() < 0
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
-    contentItem: ColumnLayout {
+    contentItem: DialogBody {
         spacing: AppTheme.spacing12
-        Label {
-            text: qsTr("Set a status")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
@@ -120,7 +104,7 @@ Dialog {
         Label {
             text: qsTr("Clear after (your local time)")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         SegmentedControl {
             id: expirySegments
@@ -173,13 +157,13 @@ Dialog {
                   ? qsTr("That is not a valid date and time (yyyy-mm-dd hh:mm).")
                   : qsTr("Pick a date and time in the future.")
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Everyone on Matrix sees the emoji and text as your "
                        + "presence status. The clear-after time is handled by "
                        + "Lightning on this account.")
@@ -187,6 +171,7 @@ Dialog {
         RowLayout {
             Layout.fillWidth: true
             AppButton {
+                storm: true
                 objectName: "statusClearButton"
                 text: qsTr("Clear status")
                 kind: "ghost"
@@ -198,11 +183,12 @@ Dialog {
             }
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.close()
             }
             AppButton {
+                storm: true
                 id: setButton
                 objectName: "statusSetButton"
                 text: qsTr("Set status")

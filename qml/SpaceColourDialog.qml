@@ -106,9 +106,9 @@ AppDialog {
             Layout.maximumWidth: 280
             wrapMode: Text.WordWrap
             text: qsTr("The colour marks this Space's row in the room list.")
-            color: AppTheme.textSecondary
+            color: AppTheme.stormTextSecondary
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
     }
 }

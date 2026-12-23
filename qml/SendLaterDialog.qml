@@ -3,19 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
+    title: root.hasMessage ? qsTr("Send later") : qsTr("Scheduled messages")
     property ConversationPane pane: app.focusedPane
     objectName: "sendLaterDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property var scheduler: app.scheduledSends
     property var message: ({})
@@ -192,23 +189,9 @@ Dialog {
                                                   + " t")
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
-        Label {
-            text: root.hasMessage ? qsTr("Send later") : qsTr("Scheduled messages")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
-
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.hasMessage
@@ -229,7 +212,7 @@ Dialog {
                 Layout.fillWidth: true
                 text: qsTr("With the attachments in the composer. They are uploaded now.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 wrapMode: Text.WordWrap
             }
             SegmentedControl {
@@ -274,7 +257,7 @@ Dialog {
                 visible: root.customInvalid
                 text: qsTr("Pick a date and time in the future.")
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 objectName: "sendLaterError"
@@ -282,7 +265,7 @@ Dialog {
                 visible: root.scheduleError.length > 0
                 text: root.scheduleError
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 wrapMode: Text.WordWrap
             }
             Label {
@@ -293,7 +276,7 @@ Dialog {
                                                ? root.scheduler.localTimeZone()
                                                : "")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -302,7 +285,7 @@ Dialog {
                 Label {
                     text: qsTr("Repeat")
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 AppComboBox {
                     id: repeatCombo
@@ -333,7 +316,7 @@ Dialog {
                          && root.message.withAttachments !== true
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Repeats in Lightning's own queue at the same local "
                            + "time; a missed occurrence is skipped, not sent late.")
             }
@@ -342,7 +325,7 @@ Dialog {
                 visible: root.repeatNextMs >= 0
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Next occurrence: %1 (%2).")
                       .arg(root.whenLabel(root.repeatNextMs))
                       .arg(root.scheduler ? root.scheduler.localTimeZone() : "")
@@ -352,7 +335,7 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: root.serverMode ? AppTheme.stormTextMuted : AppTheme.stormText
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.serverMode
                       ? qsTr("Your homeserver will hold this message and send it at that time, even if Lightning is closed.")
                       : root.encryptedRoom
@@ -363,11 +346,12 @@ Dialog {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 AppButton {
+                    storm: true
                     text: qsTr("Cancel")
-                    kind: "ghost"
                     onClicked: root.close()
                 }
                 AppButton {
+                    storm: true
                     objectName: "sendLaterConfirm"
                     text: qsTr("Schedule")
                     kind: "primary"
@@ -381,7 +365,7 @@ Dialog {
             visible: pendingRepeater.count > 0
             text: qsTr("Pending in this room")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             visible: !root.hasMessage && pendingRepeater.count === 0
@@ -399,7 +383,7 @@ Dialog {
                        + "must be running and connected for its own schedule; "
                        + "a repeating message never uses the server.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Repeater {
             id: pendingRepeater
@@ -425,13 +409,13 @@ Dialog {
                             text: root.whenLabel(modelData.sendAtMs)
                             color: AppTheme.stormText
                             font.family: AppTheme.monoFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                         Label {
                             visible: !root.hasMessage && modelData.roomId !== root.roomId
                             text: qsTr("in %1").arg(modelData.roomName || modelData.roomId)
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             elide: Text.ElideRight
                             Layout.maximumWidth: 160
                         }
@@ -466,7 +450,7 @@ Dialog {
                                          || modelData.repeat === "weekly")
                             text: qsTr("Next in %1").arg(modelData.timeZone || "")
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             elide: Text.ElideRight
                             Layout.maximumWidth: 220
                         }
@@ -479,7 +463,7 @@ Dialog {
                               ? qsTr("Uploading %1…").arg(modelData.media)
                               : qsTr("Attachment: %1").arg(modelData.media)
                         color: AppTheme.stormText
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         elide: Text.ElideMiddle
                         textFormat: Text.PlainText
                     }
@@ -510,7 +494,7 @@ Dialog {
                         wrapMode: Text.WordWrap
                         text: modelData.error || ""
                         color: AppTheme.stormDanger
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
                     Flow {
                         Layout.fillWidth: true
@@ -567,8 +551,8 @@ Dialog {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Close")
-                kind: "primary"
                 onClicked: root.close()
             }
         }

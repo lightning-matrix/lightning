@@ -26,6 +26,7 @@ AppDialog {
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
         AppTextField {
+            storm: true
             id: nameField
             objectName: "workspaceNameField"
             Layout.fillWidth: true

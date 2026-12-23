@@ -6,7 +6,6 @@ import MatrixClient
 AppDialog {
     id: root
     objectName: "chatBackgroundDialog"
-    storm: false
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
     standardButtons: Dialog.Close
@@ -89,7 +88,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 text: qsTr("Chat backgrounds aren't available with this "
                            + "account.")
-                color: AppTheme.textSecondary
+                color: AppTheme.stormTextSecondary
                 font.pixelSize: AppTheme.textBody
             }
 
@@ -112,8 +111,8 @@ AppDialog {
                 textFormat: Text.PlainText
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.scopeKind === "default"
                       ? qsTr("Shown behind every conversation, only to you. A "
                              + "room can still have a background of its own.")
@@ -125,6 +124,7 @@ AppDialog {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 AppButton {
+                    storm: true
                     objectName: "chatBackgroundDialogEveryRoom"
                     visible: root.scopeKind === "room"
                     kind: "ghost"
@@ -134,6 +134,7 @@ AppDialog {
                     onClicked: root.openForDefault()
                 }
                 AppButton {
+                    storm: true
                     objectName: "chatBackgroundDialogThemes"
                     kind: "ghost"
                     size: "sm"

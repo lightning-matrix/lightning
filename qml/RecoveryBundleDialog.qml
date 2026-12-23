@@ -324,7 +324,7 @@ AppDialog {
             lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Only the room keys are encrypted, with the passphrase you "
                        + "choose. The manifest and the portable settings in the "
                        + "bundle are readable by anyone who opens the file.")
@@ -339,7 +339,7 @@ AppDialog {
             lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormText
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Anyone with the bundle and its passphrase can read your "
                        + "encrypted messages. Keep the file private, never send it "
                        + "in a chat, and store the passphrase apart from it. There "
@@ -436,7 +436,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: root.selectedEmpty ? AppTheme.stormDanger : AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("%n room(s) selected.", "", root.selectedRooms.length)
                 Accessible.name: text
             }
@@ -447,7 +447,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Choose at least one room. An empty selection does not "
                            + "export everything.")
                 Accessible.name: text
@@ -504,7 +504,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.problem === "mismatch"
                       ? qsTr("The passphrases do not match.")
                       : root.problem === "too_short"
@@ -558,7 +558,7 @@ AppDialog {
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                     color: AppTheme.stormDanger
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("A file with that name already exists and was left "
                                + "untouched. Replacing it overwrites \"%1\" only "
                                + "after you confirm here.")
@@ -613,7 +613,7 @@ AppDialog {
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: root.chosenFileName
                 }
             }
@@ -624,7 +624,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.fileError
                 Accessible.name: text
             }
@@ -659,7 +659,7 @@ AppDialog {
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: root.restore
                           ? qsTr("The bundle also carries portable settings; they "
                                  + "are readable without the passphrase. %n "
@@ -686,7 +686,7 @@ AppDialog {
                         wrapMode: Text.WordWrap
                         textFormat: Text.PlainText
                         color: AppTheme.stormText
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         text: qsTr("%1 · %2: %3 → %4")
                               .arg(modelData.group ? modelData.group : "")
                               .arg(modelData.name)
@@ -726,7 +726,7 @@ AppDialog {
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("Room keys and settings are restored as separate "
                                + "operations. If one fails, the other result is "
                                + "reported on its own; nothing is rolled back.")
@@ -760,7 +760,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: {
                     if (root.mode === "export" && root.bundle) {
                         if (root.bundle.collected > 0)
@@ -817,7 +817,7 @@ AppDialog {
                 textFormat: Text.PlainText
                 color: root.restore && root.restore.keyState === "success"
                        ? AppTheme.stormSuccess : AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.restore ? root.restore.keyMessage : ""
                 Accessible.name: text
             }
@@ -829,7 +829,7 @@ AppDialog {
                 textFormat: Text.PlainText
                 color: root.restore && root.restore.settingsState === "applied"
                        ? AppTheme.stormSuccess : AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.restore ? root.restore.settingsMessage : ""
                 Accessible.name: text
             }

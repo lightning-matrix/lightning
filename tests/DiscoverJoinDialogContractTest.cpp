@@ -171,12 +171,16 @@ private slots:
 
     void theCloseButtonsHaveATooltip()
     {
-        for (const QString &name : {QStringLiteral("DiscoverJoinDialog.qml"),
-                                    QStringLiteral("NewConversationDialog.qml")}) {
+        QVERIFY(read(QStringLiteral("DiscoverJoinDialog.qml"))
+                    .contains(QStringLiteral("showClose: true")));
+        const QMap<QString, QString> closes = {
+            {QStringLiteral("AppDialog.qml"), QStringLiteral("onClicked: root.reject()")},
+            {QStringLiteral("NewConversationDialog.qml"), QStringLiteral("onClicked: root.close()")}};
+        for (auto entry = closes.cbegin(); entry != closes.cend(); ++entry) {
+            const QString name = entry.key();
             const QString src = read(name);
             QVERIFY(!src.isEmpty());
-            const QString body = block(src, QStringLiteral("iconName: \"close\""),
-                                       QStringLiteral("onClicked: root.close()"));
+            const QString body = block(src, QStringLiteral("iconName: \"close\""), entry.value());
             QVERIFY2(body.contains(QStringLiteral("ToolTip.visible: hovered")),
                      qPrintable(name + ": close X needs a hover tooltip"));
             QVERIFY(body.contains(QStringLiteral("ToolTip.text: Accessible.name")));

@@ -4,9 +4,12 @@ import QtQuick.Layouts
 import MatrixClient
 
 // Creates or edits a shared checklist or community event in the open room.
-Dialog {
+AppDialog {
     id: root
     objectName: "createCardDialog"
+    title: root.kind === "checklist"
+           ? (root.editing ? qsTr("Edit checklist") : qsTr("New checklist"))
+           : (root.editing ? qsTr("Edit event") : qsTr("New event"))
 
     property string kind: "checklist"
     property string roomId: ""
@@ -16,20 +19,11 @@ Dialog {
     property bool sending: false
     readonly property bool editing: editEventId !== ""
 
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
-    padding: AppTheme.spacing16
-    background: Rectangle {
-        color: AppTheme.surface
-        border.color: AppTheme.border
-        radius: AppTheme.radiusLg
-    }
 
     function pad(n) { return (n < 10 ? "0" : "") + n }
     function isoDate(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) }
@@ -156,18 +150,10 @@ Dialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    contentItem: DialogBody {
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            text: root.kind === "checklist"
-                  ? (root.editing ? qsTr("Edit checklist") : qsTr("New checklist"))
-                  : (root.editing ? qsTr("Edit event") : qsTr("New event"))
-            color: AppTheme.textPrimary
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-        }
         AppTextField {
+            storm: true
             id: titleField
             objectName: "createCardTitle"
             Layout.fillWidth: true
@@ -181,18 +167,17 @@ Dialog {
             spacing: AppTheme.spacing8
             Label {
                 text: qsTr("Items, one per line")
-                color: AppTheme.textSecondary
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextSecondary
+                font.pixelSize: AppTheme.settingsHintSize
             }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 140
-                TextArea {
+                AppTextArea {
                     id: itemsArea
                     objectName: "createCardItems"
                     wrapMode: TextArea.Wrap
                     textFormat: TextEdit.PlainText
-                    color: AppTheme.textPrimary
                     Keys.onPressed: (event) => {
                         if (!event.matches(StandardKey.Copy)
                                 && !event.matches(StandardKey.Cut))
@@ -222,8 +207,9 @@ Dialog {
             columns: 2
             columnSpacing: AppTheme.spacing8
             rowSpacing: AppTheme.spacing8
-            Label { text: qsTr("Date"); color: AppTheme.textSecondary }
+            Label { text: qsTr("Date"); color: AppTheme.stormTextSecondary }
             AppTextField {
+                storm: true
                 id: dateField
                 objectName: "createCardDate"
                 Layout.fillWidth: true
@@ -231,38 +217,43 @@ Dialog {
                 placeholderText: qsTr("YYYY-MM-DD")
                 inputMethodHints: Qt.ImhDate
             }
-            Label { text: qsTr("Starts"); color: AppTheme.textSecondary }
+            Label { text: qsTr("Starts"); color: AppTheme.stormTextSecondary }
             AppTextField {
+                storm: true
                 id: startField
                 objectName: "createCardStart"
                 Layout.fillWidth: true
                 //: The time format this field accepts (24-hour).
                 placeholderText: qsTr("HH:MM")
             }
-            Label { text: qsTr("Ends (optional)"); color: AppTheme.textSecondary }
+            Label { text: qsTr("Ends (optional)"); color: AppTheme.stormTextSecondary }
             AppTextField {
+                storm: true
                 id: endField
                 Layout.fillWidth: true
                 //: The time format this field accepts (24-hour).
                 placeholderText: qsTr("HH:MM")
             }
-            Label { text: qsTr("Time zone"); color: AppTheme.textSecondary }
+            Label { text: qsTr("Time zone"); color: AppTheme.stormTextSecondary }
             AppComboBox {
+                storm: true
                 id: tzBox
                 Layout.fillWidth: true
                 filterable: true
                 filterPlaceholder: qsTr("Search time zones")
                 model: app.roomCards.timeZones()
             }
-            Label { text: qsTr("Where"); color: AppTheme.textSecondary }
+            Label { text: qsTr("Where"); color: AppTheme.stormTextSecondary }
             AppTextField {
+                storm: true
                 id: locationField
                 Layout.fillWidth: true
                 maximumLength: 300
                 placeholderText: qsTr("Place or room (optional)")
             }
-            Label { text: qsTr("Link"); color: AppTheme.textSecondary }
+            Label { text: qsTr("Link"); color: AppTheme.stormTextSecondary }
             AppTextField {
+                storm: true
                 id: linkField
                 Layout.fillWidth: true
                 maximumLength: 512
@@ -274,8 +265,8 @@ Dialog {
             visible: root.kind === "event"
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: root.startMs > 0 ? AppTheme.textMuted : AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: root.startMs > 0 ? AppTheme.stormTextMuted : AppTheme.danger
+            font.pixelSize: AppTheme.settingsHintSize
             text: root.startMs > 0
                   ? app.roomCards.formatWhen(root.startMs, root.endMs, root.tz)
                   : qsTr("Enter a date and a time that exists in this time zone.")
@@ -285,18 +276,19 @@ Dialog {
             visible: root.failure.length > 0
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             text: root.failure
         }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
-                kind: "ghost"
+                storm: true
                 text: qsTr("Cancel")
                 onClicked: root.close()
             }
             AppButton {
+                storm: true
                 objectName: "createCardSubmit"
                 kind: "primary"
                 text: root.editing ? qsTr("Save") : qsTr("Send")

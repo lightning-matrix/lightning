@@ -3,19 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "editHistoryDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Edit history")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
     height: Math.min(520, parent ? parent.height - AppTheme.spacing24 * 2 : 520)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property var timelineModel: null
     property string eventId: ""
@@ -72,24 +69,11 @@ Dialog {
         return Qt.locale(AppLocale.name).toString(ts, "d MMM yyyy " + app.settings.clockTimeFormat)
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
         Keys.onReturnPressed: root.close()
         Keys.onEnterPressed: root.close()
-        Label {
-            text: qsTr("Edit history")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
         Label {
             visible: root.loading
             text: qsTr("Loading revisions…")
@@ -111,7 +95,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("This may be incomplete. Older revisions could not be "
                        + "loaded, so the earliest versions of this message "
                        + "may be missing.")
@@ -174,14 +158,14 @@ Dialog {
                                                            : root.timeLabel(modelData.timestamp)
                                 color: AppTheme.stormTextMuted
                                 font.family: AppTheme.monoFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                             Label {
                                 visible: modelData.isOriginal
                                 text: root.timeLabel(modelData.timestamp)
                                 color: AppTheme.stormTextMuted
                                 font.family: AppTheme.monoFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                             Item { Layout.fillWidth: true }
                             StatusChip {
@@ -234,8 +218,8 @@ Dialog {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Close")
-                kind: "primary"
                 onClicked: root.close()
             }
         }

@@ -44,11 +44,12 @@ Dialog {
             // header to be laid out is a binding loop.
             readonly property real closeSpace:
                 root.showClose ? headerClose.width + AppTheme.spacing8 : 0
-            x: AppTheme.dialogInset + (mirrored ? closeSpace : 0)
+            x: AppTheme.dialogInset + (root.mirrored ? closeSpace : 0)
             y: AppTheme.dialogInset
                + (root.showClose && lineCount < 2
                   ? Math.round((headerClose.height - height) / 2) : 0)
             width: Math.max(0, root.width - AppTheme.dialogInset * 2 - closeSpace)
+            horizontalAlignment: Text.AlignLeft
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Label.ElideRight
@@ -61,13 +62,16 @@ Dialog {
             id: headerClose
             objectName: "dialogCloseButton"
             visible: root.showClose
-            x: headerLabel.mirrored ? AppTheme.dialogInset
+            x: root.mirrored ? AppTheme.dialogInset
                                     : root.width - AppTheme.dialogInset - width
             y: AppTheme.dialogInset
             storm: root.storm
             size: "sm"
             iconName: "close"
             Accessible.name: qsTr("Close")
+            ToolTip.text: Accessible.name
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
             onClicked: root.reject()
         }
     }

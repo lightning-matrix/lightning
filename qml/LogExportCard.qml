@@ -215,33 +215,13 @@ ColumnLayout {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: reviewDialog
         objectName: "logExportReviewDialog"
         title: qsTr("Review the bundle")
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
         width: Math.min(760, parent ? parent.width - AppTheme.spacing24 * 2 : 760)
-        padding: AppTheme.spacing20
         closePolicy: Popup.CloseOnEscape
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            border.width: 1
-            radius: AppTheme.radiusLg
-        }
-        header: Label {
-            text: reviewDialog.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            leftPadding: AppTheme.spacing20
-            rightPadding: AppTheme.spacing20
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
         contentItem: ColumnLayout {
             spacing: AppTheme.settingsRowGap
             Label {
@@ -325,70 +305,21 @@ ColumnLayout {
         }
     }
 
-    Dialog {
+    ConfirmDialog {
         id: logDeleteConfirm
         objectName: "logExportDeleteConfirm"
         title: qsTr("Delete saved logs?")
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: 360
-        padding: AppTheme.spacing20
         closePolicy: Popup.CloseOnEscape
+        message: qsTr("This removes every diagnostic log Lightning has kept on "
+                 + "this computer. It cannot be undone.")
+        cancelName: "logExportDeleteCancel"
+        confirmName: "logExportDeleteConfirmButton"
+        confirmText: qsTr("Delete")
+        confirmKind: "dangerPrimary"
         onAccepted: {
             var n = root.exporter.deleteSavedLogs()
             root.statusText = qsTr("Deleted %n log file(s).", "", n)
-        }
-        onOpened: logDeleteCancel.forceActiveFocus(Qt.TabFocusReason)
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            border.width: 1
-            radius: AppTheme.radiusLg
-        }
-        header: Label {
-            text: logDeleteConfirm.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-            leftPadding: AppTheme.spacing20
-            rightPadding: AppTheme.spacing20
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
-        footer: Item {
-            implicitHeight: deleteFooter.implicitHeight + AppTheme.spacing20 * 2
-            RowLayout {
-                id: deleteFooter
-                anchors.right: parent.right
-                anchors.rightMargin: AppTheme.spacing20
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: AppTheme.spacing8
-                SettingsButton {
-                    id: logDeleteCancel
-                    objectName: "logExportDeleteCancel"
-                    text: qsTr("Cancel")
-                    onClicked: logDeleteConfirm.reject()
-                }
-                SettingsButton {
-                    objectName: "logExportDeleteConfirmButton"
-                    kind: "dangerPrimary"
-                    text: qsTr("Delete")
-                    onClicked: logDeleteConfirm.accept()
-                }
-            }
-        }
-        Label {
-            width: 300
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightCompact
-            lineHeightMode: Text.ProportionalHeight
-            text: qsTr("This removes every diagnostic log Lightning has kept on "
-                       + "this computer. It cannot be undone.")
         }
     }
 

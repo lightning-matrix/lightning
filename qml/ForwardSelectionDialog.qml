@@ -3,12 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "forwardSelectionDialog"
+    title: qsTr("Forward %n message(s)", "", app.forward.selectedCount)
 
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: sending && !stopping ? Popup.NoAutoClose : Popup.CloseOnEscape
@@ -27,14 +26,12 @@ Dialog {
         }
     }
     parent: Overlay.overlay
-    anchors.centerIn: parent
     // Fixed while picking, so choosing a room never moves the rows under the pointer.
     readonly property real wantedHeight: picking ? AppTheme.scaled(620) : implicitHeight
     width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
     height: Math.min(wantedHeight,
                      parent ? parent.height - AppTheme.spacing24 * 2
                             : wantedHeight)
-    padding: AppTheme.spacing16
 
     property var targets: []
     property string filter: ""
@@ -149,11 +146,6 @@ Dialog {
         rooms: destList.model
     }
 
-    background: Rectangle {
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        radius: AppTheme.radiusLg
-    }
 
     contentItem: ColumnLayout {
         Keys.onShortcutOverride: (event) => {
@@ -165,23 +157,13 @@ Dialog {
 
         Label {
             Layout.fillWidth: true
-            text: qsTr("Forward %n message(s)", "", app.forward.selectedCount)
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            wrapMode: Text.WordWrap
-        }
-
-        Label {
-            Layout.fillWidth: true
             visible: root.rangeSelection && !app.forward.selectionActive
                      && app.forward.error.length > 0
             text: visible ? app.forward.error : ""
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         ColumnLayout {
@@ -209,7 +191,7 @@ Dialog {
                                  root.blocked.length)
                     color: root.nothingToSend ? AppTheme.stormText
                                               : AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 AppButton {
                     objectName: "forwardBlockedToggle"
@@ -263,7 +245,7 @@ Dialog {
                       : qsTr("A clean copy, with nothing identifying where it "
                              + "came from.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
@@ -357,7 +339,7 @@ Dialog {
                     wrapMode: Text.Wrap
                     text: qsTr("%n room(s) selected", "", root.targets.length)
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 AppButton {
                     objectName: "forwardClearSelection"
@@ -395,7 +377,7 @@ Dialog {
                     FontMetrics {
                         id: chipMetrics
                         font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
                     Repeater {
                         model: root.targets
@@ -447,7 +429,7 @@ Dialog {
                                     horizontalAlignment: Text.AlignLeft
                                     color: chip.gone ? AppTheme.stormDanger : AppTheme.stormText
                                     font.family: AppTheme.menuFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     font.weight: AppTheme.weightMedium
                                     elide: Label.ElideRight
                                 }
@@ -535,7 +517,7 @@ Dialog {
                 text: qsTr("%n copy(ies) not confirmed — check the room before "
                            + "sending again.", "", app.forward.unconfirmedCount)
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 wrapMode: Text.WordWrap
             }
             ForwardProblemList {
@@ -560,7 +542,6 @@ Dialog {
                 visible: !root.sending || root.stopping
                 text: root.stopping ? qsTr("Close")
                     : root.finished ? qsTr("Done") : qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.dismiss()
             }
             AppButton {

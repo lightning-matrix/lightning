@@ -3,19 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "eventSourceDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Event source")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(680, parent ? parent.width - AppTheme.spacing24 * 2 : 680)
     height: Math.min(600, parent ? parent.height - AppTheme.spacing24 * 2 : 600)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property var timelineModel: null
     property string eventId: ""
@@ -84,61 +81,9 @@ Dialog {
         }
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                text: qsTr("Event source")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
-            Item { Layout.fillWidth: true }
-            AppButton {
-                objectName: "eventSourceChanges"
-                kind: "secondary"
-                size: "sm"
-                visible: root.stateChanges.state === true
-                text: root.showChanges ? qsTr("Show source")
-                                       : qsTr("Show changes")
-                onClicked: root.showChanges = !root.showChanges
-            }
-            AppButton {
-                objectName: "eventSourceCopyId"
-                kind: "ghost"
-                size: "sm"
-                text: qsTr("Copy event ID")
-                onClicked: root.copyText(root.eventId)
-            }
-            AppButton {
-                objectName: "eventSourceCopyJson"
-                kind: "secondary"
-                size: "sm"
-                visible: !root.showChanges
-                enabled: root.json.length > 0
-                text: qsTr("Copy JSON")
-                onClicked: root.copyText(root.json)
-            }
-            AppButton {
-                objectName: "eventSourceCopyChanges"
-                kind: "secondary"
-                size: "sm"
-                visible: root.showChanges
-                enabled: root.changeRows.length > 0
-                text: qsTr("Copy changes")
-                onClicked: root.copyText(
-                    root.changeRows.map(root.changeText).join("\n"))
-            }
-        }
         Label {
             textFormat: Text.PlainText
             Layout.fillWidth: true
@@ -146,7 +91,7 @@ Dialog {
             wrapMode: Text.WrapAnywhere
             color: AppTheme.stormTextMuted
             font.family: AppTheme.monoFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Encrypted · %1 · sender %2 · device %3 · %4")
                       .arg(root.encryption.algorithm || "")
                       .arg(root.encryption.sender || "")
@@ -203,7 +148,7 @@ Dialog {
                      : modelData.kind === "removed" ? AppTheme.stormDanger
                      : AppTheme.stormText
                 font.family: AppTheme.monoFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Item {
@@ -253,7 +198,7 @@ Dialog {
                     textFormat: TextEdit.PlainText
                     color: AppTheme.stormText
                     font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: root.json
                 }
             }
@@ -265,10 +210,49 @@ Dialog {
         }
         RowLayout {
             Layout.fillWidth: true
+            AppButton {
+                storm: true
+                objectName: "eventSourceChanges"
+                kind: "secondary"
+                size: "sm"
+                visible: root.stateChanges.state === true
+                text: root.showChanges ? qsTr("Show source")
+                                       : qsTr("Show changes")
+                onClicked: root.showChanges = !root.showChanges
+            }
+            AppButton {
+                storm: true
+                objectName: "eventSourceCopyId"
+                kind: "ghost"
+                size: "sm"
+                text: qsTr("Copy event ID")
+                onClicked: root.copyText(root.eventId)
+            }
+            AppButton {
+                storm: true
+                objectName: "eventSourceCopyJson"
+                kind: "secondary"
+                size: "sm"
+                visible: !root.showChanges
+                enabled: root.json.length > 0
+                text: qsTr("Copy JSON")
+                onClicked: root.copyText(root.json)
+            }
+            AppButton {
+                storm: true
+                objectName: "eventSourceCopyChanges"
+                kind: "secondary"
+                size: "sm"
+                visible: root.showChanges
+                enabled: root.changeRows.length > 0
+                text: qsTr("Copy changes")
+                onClicked: root.copyText(
+                    root.changeRows.map(root.changeText).join("\n"))
+            }
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Close")
-                kind: "primary"
                 onClicked: root.close()
             }
         }

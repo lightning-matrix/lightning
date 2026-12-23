@@ -3,11 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "savedMessagesDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Saved messages")
+    showClose: true
     focus: true
     standardButtons: Dialog.NoButton
     property int editingRows: 0
@@ -15,8 +15,6 @@ Dialog {
     parent: Overlay.overlay
     width: Math.min(620, parent ? parent.width - AppTheme.spacing24 * 2 : 620)
     height: Math.min(640, parent ? parent.height - AppTheme.spacing24 * 2 : 640)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property var saved: app.savedMessages
     readonly property bool hasFilters: !!saved
@@ -79,29 +77,16 @@ Dialog {
                 root.scheduleResolve()
         }
     }
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
         RowLayout {
             Layout.fillWidth: true
             Label {
-                text: qsTr("Saved messages")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
-            Item { Layout.fillWidth: true }
-            Label {
                 text: root.saved ? String(root.saved.count) : ""
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
+            Item { Layout.fillWidth: true }
             AppButton {
                 objectName: "undoSavedMessageRemoval"
                 storm: true
@@ -111,13 +96,6 @@ Dialog {
                 visible: root.saved && root.saved.undoAvailable
                 onClicked: root.saved.undoRemove()
             }
-            IconButton {
-                storm: true
-                iconName: "close"
-                size: "sm"
-                Accessible.name: qsTr("Close")
-                onClicked: root.close()
-            }
         }
         Label {
             Layout.fillWidth: true
@@ -126,7 +104,8 @@ Dialog {
             wrapMode: Text.Wrap
             color: AppTheme.stormTextMuted
         }
-        TextField {
+        AppTextField {
+            storm: true
             id: searchField
             objectName: "savedMessagesSearch"
             Layout.fillWidth: true
@@ -153,6 +132,7 @@ Dialog {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
             AppComboBox {
+                storm: true
                 objectName: "savedMessagesRoomFilter"
                 Layout.fillWidth: true
                 textRole: "name"
@@ -215,7 +195,7 @@ Dialog {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             AppButton {
                 objectName: "savedMessagesResetFilters"
@@ -230,7 +210,7 @@ Dialog {
             objectName: "savedMessagesError"
             visible: root.saved && root.saved.error !== ""
             text: root.saved ? root.saved.error : ""
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
@@ -238,7 +218,7 @@ Dialog {
             objectName: "savedMessagesMetaError"
             visible: text.length > 0
             text: root.saved ? root.saved.metaError : ""
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
@@ -286,7 +266,7 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: !root.saved ? ""
                       : root.saved.searchLoading
                         ? qsTr("Loading %n more saved message(s) to search…", "",
@@ -331,7 +311,7 @@ Dialog {
             function openCurrent() {
                 if (currentItem) currentItem.openEvent()
             }
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: AppScrollBar { }
             onContentYChanged: root.scheduleResolve()
             onHeightChanged: root.scheduleResolve()
             delegate: Rectangle {
@@ -383,7 +363,7 @@ Dialog {
                                     new Date(modelData.savedAtMs), Locale.ShortFormat)
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                         }
                         Label {
@@ -406,7 +386,7 @@ Dialog {
                             visible: modelData.threadRootId !== ""
                             text: qsTr("In a thread")
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -429,7 +409,7 @@ Dialog {
                                         text: modelData
                                         textFormat: Text.PlainText
                                         color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.textMeta
+                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                 }
                             }
@@ -438,7 +418,7 @@ Dialog {
                                 text: modelData.note
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 elide: Text.ElideRight
                                 maximumLineCount: 2
                                 Layout.fillWidth: true
@@ -467,7 +447,6 @@ Dialog {
                                 Item { Layout.fillWidth: true }
                                 AppButton {
                                     storm: true
-                                    kind: "ghost"
                                     size: "sm"
                                     text: qsTr("Cancel")
                                     onClicked: savedRow.editing = false
@@ -502,13 +481,13 @@ Dialog {
                                       ? qsTr("Read") : qsTr("Unread")
                                 color: modelData.linkRead
                                        ? AppTheme.stormTextMuted : AppTheme.link
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                             Label {
                                 text: modelData.linkUrl || ""
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }

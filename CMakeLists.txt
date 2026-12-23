@@ -1473,6 +1473,7 @@ set(APP_QML_FILES
     qml/AppDialog.qml
     qml/DialogBody.qml
     qml/FieldFrame.qml
+    qml/AppTextArea.qml
     qml/ImageCropDialog.qml
     qml/AttachmentReviewDialogs.qml
     qml/AttachmentImageEditDialog.qml

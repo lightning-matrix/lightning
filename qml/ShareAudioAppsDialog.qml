@@ -9,7 +9,6 @@ AppDialog {
     objectName: "shareAudioAppsDialog"
     title: qsTr("Share sound from apps")
     parent: Overlay.overlay
-    anchors.centerIn: parent
     standardButtons: Dialog.NoButton
     width: Math.min(440, parent ? parent.width - 64 : 440)
 
@@ -25,7 +24,7 @@ AppDialog {
                        + "share. Lightning itself is never included, so "
                        + "nobody hears the call back.")
             color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         ScrollView {
@@ -49,7 +48,7 @@ AppDialog {
             textFormat: Text.PlainText
             text: app.groupCall ? app.groupCall.shareAudioStatus : ""
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         RowLayout {

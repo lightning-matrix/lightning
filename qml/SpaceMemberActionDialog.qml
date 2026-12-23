@@ -14,7 +14,6 @@ AppDialog {
 
     title: ctl ? ctl.title : ""
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(520, parent ? parent.width - 64 : 520)
     standardButtons: Dialog.NoButton
     // Steps already sent keep running on the server; the dialog stays until
@@ -56,9 +55,9 @@ AppDialog {
             wrapMode: Text.WordWrap
             text: root.ctl ? root.ctl.notice : ""
             color: AppTheme.stormText
-            font.weight: AppTheme.weightBold
+            font.weight: AppTheme.weightStrong
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
@@ -89,7 +88,7 @@ AppDialog {
                        + "where its members can read it.")
             color: AppTheme.stormTextMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         RowLayout {
@@ -216,7 +215,7 @@ AppDialog {
                        + "left unchanged.")
             color: AppTheme.stormTextMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         RowLayout {
@@ -238,7 +237,7 @@ AppDialog {
                                     || root.phase === "failed")
                        ? AppTheme.stormDanger : AppTheme.stormTextMuted
                 font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
@@ -305,7 +304,7 @@ AppDialog {
             color: outcome.status === "failed" || outcome.status === "unknown"
                    ? AppTheme.stormDanger : AppTheme.stormTextMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
     }
 }

@@ -6,19 +6,17 @@ import MatrixClient
 // Private account-scoped notes. The editor is deliberately not the composer:
 // Enter makes a newline and nothing here has a send path; the only way out is
 // an explicit move, which stages the text as a room's draft for review.
-Dialog {
+AppDialog {
     id: root
     objectName: "scratchpadDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Private scratchpad")
+    showClose: true
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
     height: Math.min(620, parent ? parent.height - AppTheme.spacing24 * 2 : 620)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string moveNotice: ""
 
@@ -52,40 +50,16 @@ Dialog {
             root.moveNotice = qsTr("The note could not be moved.")
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
 
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                text: qsTr("Private scratchpad")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
-            Item { Layout.fillWidth: true }
-            IconButton {
-                storm: true
-                iconName: "close"
-                size: "sm"
-                Accessible.name: qsTr("Close")
-                onClicked: root.close()
-            }
-        }
         Label {
             Layout.fillWidth: true
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             text: qsTr("Notes here are never sent and stay on this device, in plain text, for this account.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             objectName: "scratchpadNotice"
@@ -97,7 +71,7 @@ Dialog {
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
         }
-        TextArea {
+        AppTextArea {
             id: editor
             objectName: "scratchpadEditor"
             Accessible.name: qsTr("Private scratchpad")
@@ -105,11 +79,8 @@ Dialog {
             Layout.fillHeight: true
             Layout.preferredHeight: 180
             wrapMode: TextArea.Wrap
-            color: AppTheme.stormText
             placeholderText: qsTr("Half-thoughts, context for later…")
             font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textBody
-            selectionColor: AppTheme.stormSelection
             onTextChanged: {
                 root.moveNotice = ""
                 if (app.scratchpad && text !== app.scratchpad.scratchpadText)

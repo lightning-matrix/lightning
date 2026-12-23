@@ -88,14 +88,15 @@ AppDialog {
             Layout.fillWidth: true
             text: qsTr("Choose an encrypted Lightning archive. It opens offline into a temporary encrypted index; nothing is sent to a server.")
             wrapMode: Text.Wrap
-            color: AppTheme.textSecondary
+            color: AppTheme.stormTextSecondary
         }
 
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing12
 
-            TextField {
+            AppTextField {
+                storm: true
                 id: pathField
                 objectName: "archivePathField"
                 Layout.fillWidth: true
@@ -114,7 +115,8 @@ AppDialog {
             }
         }
 
-        TextField {
+        AppTextField {
+            storm: true
             id: passphraseField
             objectName: "archivePassphraseField"
             Layout.fillWidth: true
@@ -131,7 +133,7 @@ AppDialog {
             visible: root.archiveOpen && root.archiveOpen.error !== ""
             text: root.archiveOpen ? root.archiveOpen.error : ""
             wrapMode: Text.Wrap
-            color: AppTheme.textPrimary
+            color: AppTheme.stormText
         }
     }
 

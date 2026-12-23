@@ -107,7 +107,7 @@ AppDialog {
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("If you forget this passphrase, the local data it "
                            + "protects may become unreadable. Lightning "
                            + "cannot recover it for you.")
@@ -122,7 +122,7 @@ AppDialog {
                 lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("When your system offers a secure credential "
                            + "store (keyring), using it is the recommended "
                            + "option. This passphrase route is for systems "
@@ -188,7 +188,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.problem === "mismatch"
                       ? qsTr("The passphrases do not match.")
                       : root.problem === "too_short"
@@ -209,7 +209,7 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Passphrase storage is not available here. Your "
                            + "system credential store is unchanged.")
                 Accessible.name: text
@@ -231,7 +231,7 @@ AppDialog {
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("Working… this can take a moment.")
                 }
             }

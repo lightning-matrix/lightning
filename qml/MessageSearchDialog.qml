@@ -3,18 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "messageSearchDialog"
-    modal: true
+    title: qsTr("Search messages")
+    showClose: true
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
     height: Math.min(620,
                      parent ? parent.height - AppTheme.spacing24 * 2 : 620)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property bool savingView: false
     readonly property var savedViewNames: {
@@ -73,36 +72,9 @@ Dialog {
         root.close()
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Search messages")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-                Layout.fillWidth: true
-            }
-            IconButton {
-                storm: true
-                iconName: "close"
-                iconSize: 18
-                implicitWidth: 28; implicitHeight: 28
-                Accessible.name: qsTr("Close")
-                onClicked: root.close()
-            }
-        }
 
         AppTextField {
             id: globalSearchField
@@ -174,7 +146,7 @@ Dialog {
             Layout.fillWidth: true
             visible: text.length > 0
             text: app.messageSearch.savedViewsError
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             wrapMode: Text.Wrap
         }
 
@@ -207,7 +179,7 @@ Dialog {
                 : qsTr("Server-side search — messages in end-to-end "
                        + "encrypted rooms are not included.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
@@ -308,7 +280,7 @@ Dialog {
                                       : resultRow.sender
                                 color: AppTheme.userColor(resultRow.sender)
                                 font.family: AppTheme.menuFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 font.weight: AppTheme.weightStrong
                                 elide: Label.ElideRight
                                 Layout.maximumWidth: 180
@@ -318,7 +290,7 @@ Dialog {
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormTextMuted
                                 font.family: AppTheme.menuFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 elide: Label.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -331,7 +303,7 @@ Dialog {
                                 }
                                 color: AppTheme.stormTextMuted
                                 font.family: AppTheme.menuFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                         }
                         Label {
@@ -340,7 +312,7 @@ Dialog {
                             text: resultRow.body
                             color: AppTheme.stormTextSecondary
                             font.family: AppTheme.menuFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.Wrap
@@ -445,7 +417,7 @@ Dialog {
             visible: app.messageSearch.state === "loading_more"
             text: qsTr("Loading more…")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
     }
 }

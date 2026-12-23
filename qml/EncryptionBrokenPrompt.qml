@@ -103,35 +103,14 @@ Rectangle {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: signOutConfirm
         objectName: "encryptionBrokenSignOutDialog"
         parent: Overlay.overlay
-        anchors.centerIn: parent
         width: Math.max(240, Math.min(460, parent ? parent.width - 32 : 460))
-        modal: true
         title: qsTr("Sign out and sign in again?")
         standardButtons: Dialog.NoButton
         closePolicy: Popup.CloseOnEscape
-
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            radius: AppTheme.radiusLg
-        }
-
-        header: Label {
-            text: signOutConfirm.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-            leftPadding: AppTheme.spacing16
-            rightPadding: AppTheme.spacing16
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
 
         contentItem: ColumnLayout {
             spacing: AppTheme.spacing12
@@ -177,7 +156,7 @@ Rectangle {
                 AppButton {
                     objectName: "encryptionBrokenSignOutConfirm"
                     storm: true
-                    kind: "danger"
+                    kind: "dangerPrimary"
                     text: qsTr("Sign out")
                     Accessible.name: qsTr("Confirm sign out")
                     onClicked: {

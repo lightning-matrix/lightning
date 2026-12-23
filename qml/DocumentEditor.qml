@@ -548,7 +548,7 @@ AppDialog {
             font.family: AppTheme.menuFont
             font.pixelSize: AppTheme.settingsHintSize
         }
-        TextArea {
+        AppTextArea {
             id: area
             objectName: "documentEditorArea"
             Layout.fillWidth: true
@@ -559,11 +559,7 @@ AppDialog {
             readOnly: !root._canEdit
             Accessible.name: qsTr("Document text")
             placeholderText: qsTr("Start writing…")
-            color: AppTheme.stormText
-            selectionColor: AppTheme.stormSelection
             font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textBody
-            background: FieldFrame { control: area }
             Keys.onShortcutOverride: (event) => {
                 if ((event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0
                         && (event.key === Qt.Key_Z || event.key === Qt.Key_Y))

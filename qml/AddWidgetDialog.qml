@@ -3,9 +3,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "addWidgetDialog"
+    title: qsTr("Add a widget")
 
     readonly property var widgets: typeof app !== "undefined" ? app.widgets : null
 
@@ -34,15 +35,11 @@ Dialog {
     readonly property bool urlOk:
         widgets ? widgets.urlIsAcceptable(urlField.text) : false
 
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
-    padding: AppTheme.spacing16
 
     onClosed: {
         Qt.callLater(function() {
@@ -86,39 +83,17 @@ Dialog {
         }
     }
 
-    background: Rectangle {
-        color: AppTheme.surface
-        border.color: AppTheme.border
-        radius: AppTheme.radiusLg
-    }
 
-    contentItem: Flickable {
-        id: bodyScroll
-        clip: true
-        contentWidth: width
-        contentHeight: bodyColumn.implicitHeight
-        implicitHeight: bodyColumn.implicitHeight
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: AppScrollBar {}
-        ColumnLayout {
-            id: bodyColumn
-            width: bodyScroll.width
+    contentItem: DialogBody {
         spacing: AppTheme.spacing12
 
         Label {
-            Layout.fillWidth: true
-            text: qsTr("Add a widget")
-            color: AppTheme.textPrimary
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-        }
-
-        Label {
             text: qsTr("Kind")
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppComboBox {
+            storm: true
             id: kindBox
             objectName: "addWidgetKind"
             Layout.fillWidth: true
@@ -129,16 +104,17 @@ Dialog {
             wrapMode: Text.WordWrap
             text: root.kinds[kindBox.currentIndex]
                   ? root.kinds[kindBox.currentIndex].hint : ""
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
             text: qsTr("Address")
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppTextField {
+            storm: true
             id: urlField
             objectName: "addWidgetUrl"
             Layout.fillWidth: true
@@ -153,16 +129,17 @@ Dialog {
             visible: urlField.text.trim().length > 0 && !root.urlOk
             text: qsTr("The address must start with https:// and carry no "
                        + "username or password.")
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
             text: qsTr("Name (optional)")
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppTextField {
+            storm: true
             id: nameField
             objectName: "addWidgetName"
             Layout.fillWidth: true
@@ -175,8 +152,8 @@ Dialog {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Everyone in the room will see this widget. Lightning "
                        + "opens widgets in your browser, so the page never "
                        + "reaches your account, keys or messages.")
@@ -189,8 +166,8 @@ Dialog {
             textFormat: Text.PlainText
             visible: root.errorText.length > 0
             text: root.errorText
-            color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormDanger
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         RowLayout {
@@ -198,11 +175,12 @@ Dialog {
             spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.close()
             }
             AppButton {
+                storm: true
                 objectName: "addWidgetSubmit"
                 text: qsTr("Add")
                 kind: "primary"
@@ -211,6 +189,5 @@ Dialog {
                 onClicked: root.submit()
             }
         }
-    }
     }
 }

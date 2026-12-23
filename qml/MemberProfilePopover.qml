@@ -1554,69 +1554,31 @@ Popup {
                     }
                 }
 
-                Dialog {
+                ConfirmDialog {
                     id: ignoreConfirm
                     objectName: "profileIgnoreConfirmDialog"
                     parent: Overlay.overlay
-                    anchors.centerIn: parent
-                    width: Math.max(240,
-                                    Math.min(400,
-                                             parent ? parent.width - 32 : 400))
-                    modal: true
-                    standardButtons: Dialog.NoButton
                     closePolicy: Popup.CloseOnEscape
                     title: qsTr("Ignore this person?")
-                    background: Rectangle {
-                        color: AppTheme.surface
-                        border.color: AppTheme.border
-                        radius: AppTheme.radiusLg
-                    }
-                    contentItem: ColumnLayout {
-                        spacing: AppTheme.spacing12
-                        Label {
-                            Layout.fillWidth: true
-                            textFormat: Text.PlainText
-                            wrapMode: Text.WordWrap
-                            text: qsTr("Ignore %1 in every room, on every "
-                                       + "device? Their existing messages "
-                                       + "are hidden too. You can undo this "
-                                       + "from their profile.")
-                                    .arg(root.visibleName)
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: AppTheme.spacing8
-                            Item { Layout.fillWidth: true }
-                            AppButton {
-                                objectName: "profileIgnoreConfirmCancel"
-                                storm: true
-                                kind: "secondary"
-                                text: qsTr("Cancel")
-                                onClicked: ignoreConfirm.close()
-                            }
-                            AppButton {
-                                objectName: "profileIgnoreConfirmAccept"
-                                storm: true
-                                kind: "danger"
-                                text: qsTr("Ignore")
-                                onClicked: {
-                                    ignoreConfirm.close()
-                                    app.moderation.ignoreUser(root.userId)
-                                }
-                            }
-                        }
-                    }
+                    message: qsTr("Ignore %1 in every room, on every "
+                                  + "device? Their existing messages "
+                                  + "are hidden too. You can undo this "
+                                  + "from their profile.")
+                             .arg(root.visibleName)
+                    cancelName: "profileIgnoreConfirmCancel"
+                    confirmName: "profileIgnoreConfirmAccept"
+                    confirmText: qsTr("Ignore")
+                    confirmKind: "dangerPrimary"
+                    onAccepted: app.moderation.ignoreUser(root.userId)
                 }
 
-                Dialog {
+                AppDialog {
                     id: roleConfirm
                     objectName: "profileRoleConfirmDialog"
                     parent: Overlay.overlay
-                    anchors.centerIn: parent
                     width: Math.max(240,
                                     Math.min(400,
                                              parent ? parent.width - 32 : 400))
-                    modal: true
                     standardButtons: Dialog.NoButton
                     closePolicy: Popup.CloseOnEscape
                     title: roleConfirm.selfDemotion
@@ -1646,11 +1608,6 @@ Popup {
                         open()
                     }
 
-                    background: Rectangle {
-                        color: AppTheme.surface
-                        border.color: AppTheme.border
-                        radius: AppTheme.radiusLg
-                    }
                     contentItem: ColumnLayout {
                         spacing: AppTheme.spacing12
                         Label {
@@ -1666,7 +1623,7 @@ Popup {
                             visible: roleConfirm.irreversible
                             wrapMode: Text.WordWrap
                             color: AppTheme.danger
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("This gives them your own level or "
                                        + "higher. You will not be able to "
                                        + "change it back.")
@@ -1677,7 +1634,7 @@ Popup {
                             visible: roleConfirm.selfDemotion
                             wrapMode: Text.WordWrap
                             color: AppTheme.danger
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("You are lowering your own role. You "
                                        + "will not be able to raise it back "
                                        + "yourself: only someone whose role "
@@ -1691,7 +1648,7 @@ Popup {
                             visible: roleConfirm.losesRoleControl
                             wrapMode: Text.WordWrap
                             color: AppTheme.danger
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("You will also no longer be able to "
                                        + "change roles or permissions in "
                                        + "this room.")

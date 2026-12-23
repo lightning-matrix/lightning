@@ -3,18 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "invitePeopleDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: root.roomDisplayName.length > 0
+           ? qsTr("Invite to %1").arg(root.roomDisplayName)
+           : qsTr("Invite people")
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
-    height: Math.min(implicitHeight,
-                     parent ? parent.height - AppTheme.spacing24 * 2 : implicitHeight)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string roomId: ""
     property var selectedUsers: []
@@ -71,11 +68,6 @@ Dialog {
         }
     }
 
-    background: Rectangle {
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        radius: AppTheme.radiusLg
-    }
 
     function membershipOf(userId) {
         if (!app.roomInfo || app.roomInfo.roomId !== root.roomId)
@@ -97,19 +89,6 @@ Dialog {
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
-
-        Label {
-            textFormat: Text.PlainText
-            Layout.fillWidth: true
-            text: root.roomDisplayName.length > 0
-                  ? qsTr("Invite to %1").arg(root.roomDisplayName)
-                  : qsTr("Invite people")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-        }
 
         Label {
             textFormat: Text.PlainText

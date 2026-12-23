@@ -7,25 +7,22 @@ import MatrixClient
 // does not make Lightning act on it; the app tells you a followed list covers
 // someone and you decide, and the dialog says so. Publishing a rule needs the
 // room's power level and writes to the room this dialog opened on.
-Dialog {
+AppDialog {
     id: root
     objectName: "policyListDialog"
+    title: root.roomName.length > 0
+           ? qsTr("Moderation rules in %1").arg(root.roomName)
+           : qsTr("Moderation rules")
 
     readonly property var policy: app.policy
     property string roomId: ""
     property string roomName: ""
 
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: (entityField.text.length > 0 || reasonField.text.length > 0) ? Popup.CloseOnEscape : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    padding: AppTheme.spacing16
-    height: Math.min(implicitHeight, parent ? parent.height - AppTheme.spacing24 * 2
-                                              : implicitHeight)
 
     property string pendingBroadEntity: ""
 
@@ -65,11 +62,6 @@ Dialog {
         open()
     }
 
-    background: Rectangle {
-        color: AppTheme.surface
-        border.color: AppTheme.border
-        radius: AppTheme.radiusLg
-    }
 
     function ensureVisible(item) {
         var flick = scroller.contentItem
@@ -106,18 +98,6 @@ Dialog {
         width: scroller.availableWidth
         spacing: AppTheme.spacing12
 
-        Label {
-            Layout.fillWidth: true
-            textFormat: Text.PlainText
-            text: root.roomName.length > 0
-                  ? qsTr("Moderation rules in %1").arg(root.roomName)
-                  : qsTr("Moderation rules")
-            color: AppTheme.textPrimary
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-            elide: Label.ElideRight
-        }
-
         ColumnLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing4
@@ -143,8 +123,8 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Following a list does not block anyone by itself. "
                            + "Lightning will tell you when someone is covered "
                            + "by a list you follow, and you decide what to do "
@@ -157,8 +137,8 @@ Dialog {
             objectName: "policyCoverageLine"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
             text: {
                 if (!root.policy)
                     return ""
@@ -211,7 +191,7 @@ Dialog {
                                 Layout.fillWidth: true
                                 textFormat: Text.PlainText
                                 text: ruleRow.entity
-                                color: AppTheme.textPrimary
+                                color: AppTheme.stormText
                                 elide: Label.ElideRight
                             }
                             Label {
@@ -229,12 +209,13 @@ Dialog {
                                               .arg(ruleRow.reason)
                                         : qsTr("%1 · %2").arg(what).arg(rec)
                                 }
-                                color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.textMeta
+                                color: AppTheme.stormTextMuted
+                                font.pixelSize: AppTheme.settingsHintSize
                                 elide: Label.ElideRight
                             }
                         }
                         AppButton {
+                            storm: true
                             objectName: "policyRemoveButton"
                             text: qsTr("Remove")
                             kind: "ghost"
@@ -266,7 +247,7 @@ Dialog {
 
             Label {
                 text: qsTr("Add a rule")
-                color: AppTheme.textPrimary
+                color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
                 font.weight: AppTheme.weightStrong
             }
@@ -274,12 +255,14 @@ Dialog {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 AppComboBox {
+                    storm: true
                     id: kindBox
                     Accessible.name: qsTr("Kind of rule")
                     Layout.preferredWidth: 130
                     model: [qsTr("User"), qsTr("Server"), qsTr("Room")]
                 }
                 AppTextField {
+                    storm: true
                     id: entityField
                     objectName: "policyEntityField"
                     Layout.fillWidth: true
@@ -294,12 +277,14 @@ Dialog {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 AppTextField {
+                    storm: true
                     id: reasonField
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     placeholderText: qsTr("Reason (published with the rule)")
                 }
                 AppButton {
+                    storm: true
                     text: qsTr("Publish")
                     kind: "primary"
                     size: "sm"
@@ -321,8 +306,8 @@ Dialog {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
-                    color: AppTheme.danger
-                    font.pixelSize: AppTheme.textMeta
+                    color: AppTheme.stormDanger
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: {
                         var what = kindBox.currentIndex === 1
                             ? qsTr("every server")
@@ -338,12 +323,13 @@ Dialog {
                     spacing: AppTheme.spacing8
                     Item { Layout.fillWidth: true }
                     AppButton {
+                        storm: true
                         text: qsTr("Cancel")
-                        kind: "ghost"
                         size: "sm"
                         onClicked: root.pendingBroadEntity = ""
                     }
                     AppButton {
+                        storm: true
                         objectName: "policyBroadPublish"
                         text: qsTr("Publish anyway")
                         kind: "danger"
@@ -355,8 +341,8 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("`*` matches any run of characters and `?` matches "
                            + "one. A rule and its reason are public to "
                            + "everyone who can read this room.")
@@ -368,8 +354,8 @@ Dialog {
             wrapMode: Text.WordWrap
             visible: root.policy && !root.policy.canWrite
                      && !root.policy.loading
-            color: AppTheme.textMuted
-            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("You do not have permission to publish rules in this "
                        + "room, so this is a read-only view of its list.")
         }
@@ -379,8 +365,8 @@ Dialog {
             spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Done")
-                kind: "ghost"
                 onClicked: root.close()
             }
         }

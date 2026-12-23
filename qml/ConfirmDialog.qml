@@ -27,7 +27,7 @@ AppDialog {
         var win = dialog.parent ? dialog.parent.Window.window : null
         focusBeforeOpen = win ? win.activeFocusItem : null
     }
-    onOpened: cancelButton.forceActiveFocus(Qt.PopupFocusReason)
+    onOpened: cancelButton.forceActiveFocus(Qt.TabFocusReason)
     onClosed: {
         if (focusBeforeOpen && focusBeforeOpen.visible)
             focusBeforeOpen.forceActiveFocus(Qt.PopupFocusReason)

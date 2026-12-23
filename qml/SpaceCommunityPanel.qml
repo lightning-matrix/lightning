@@ -234,7 +234,7 @@ ColumnLayout {
                     color: AppTheme.stormTextSecondary
                 }
                 Label { textFormat: Text.PlainText; text: qsTr("Welcome (up to 4000 characters)"); color: AppTheme.stormText }
-                TextArea {
+                AppTextArea {
                     id: welcomeField; objectName: "spaceGuideWelcome"
                     Layout.fillWidth: true; implicitHeight: 90
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
@@ -256,7 +256,7 @@ ColumnLayout {
                     }
                 }
                 Label { textFormat: Text.PlainText; text: qsTr("Rules (up to 4000 characters)"); color: AppTheme.stormText }
-                TextArea {
+                AppTextArea {
                     id: rulesField; Layout.fillWidth: true; implicitHeight: 90
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                     Accessible.name: qsTr("Rules")
@@ -281,7 +281,7 @@ ColumnLayout {
                     text: qsTr("Recommended room IDs in order (one per line, up to 12). Readers see only rooms already visible in their lobby.")
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; color: AppTheme.stormText
                 }
-                TextArea {
+                AppTextArea {
                     id: roomsField; Layout.fillWidth: true; implicitHeight: 70
                     textFormat: TextEdit.PlainText; Accessible.name: qsTr("Recommended rooms")
                     Keys.onPressed: (event) => {
@@ -301,7 +301,7 @@ ColumnLayout {
                     }
                 }
                 Label { textFormat: Text.PlainText; text: qsTr("HTTPS links (one per line, up to 8)"); color: AppTheme.stormText }
-                TextArea {
+                AppTextArea {
                     id: linksField; Layout.fillWidth: true; implicitHeight: 70
                     textFormat: TextEdit.PlainText; Accessible.name: qsTr("Important links")
                     Keys.onPressed: (event) => {
@@ -394,7 +394,7 @@ ColumnLayout {
                     model: targets
                     textRole: "name"
                 }
-                TextArea {
+                AppTextArea {
                     id: proposalBody; objectName: "spaceAnnouncementDraft"
                     Layout.fillWidth: true; implicitHeight: 100
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
@@ -459,7 +459,7 @@ ColumnLayout {
                         }
                     }
                 }
-                TextArea {
+                AppTextArea {
                     id: reviewBody; objectName: "spaceAnnouncementFinalText"
                     Layout.fillWidth: true; implicitHeight: 100
                     visible: announcements.proposalId.length > 0

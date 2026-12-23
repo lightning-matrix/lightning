@@ -5,14 +5,12 @@ import MatrixClient
 
 // Guided report: one dialog, C++ owns the draft. Nothing is sent before the
 // review step's Send.
-Dialog {
+AppDialog {
     id: root
     objectName: "reportDialog"
     property bool lockPreserveDraft: false
     property bool lockHidden: false
     readonly property bool lockRequestActive: active
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: root.dirty ? Popup.NoAutoClose
@@ -20,8 +18,6 @@ Dialog {
                                                         : Popup.CloseOnEscape)
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
     height: Math.min(620, parent ? parent.height - AppTheme.spacing24 * 2 : 620)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property var draft: app.moderation.reportDraft
     readonly property bool active: !!draft && (draft.kind || "").length > 0
@@ -216,18 +212,13 @@ Dialog {
         }
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
         Keys.onEscapePressed: root.requestClose()
 
         Label {
+            id: reportTitle
             objectName: "reportStepTitle"
             Layout.fillWidth: true
             text: {
@@ -247,8 +238,8 @@ Dialog {
             }
             color: AppTheme.stormText
             font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
+            font.pixelSize: AppTheme.settingsHeadingSize
+            font.weight: AppTheme.weightStrong
             wrapMode: Text.Wrap
             Accessible.name: text
         }
@@ -287,7 +278,7 @@ Dialog {
                      && (root.draft.targetPreview || "").length > 0
             text: root.active ? root.draft.targetPreview : ""
             color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             wrapMode: Text.NoWrap
             maximumLineCount: 1
             elide: Text.ElideRight
@@ -315,37 +306,13 @@ Dialog {
                 Layout.fillWidth: true
                 visible: root.step === 0
                 spacing: AppTheme.spacing8
-                Repeater {
-                    id: categoryList
+                SettingsRadioGroup {
                     objectName: "reportCategoryList"
-                    model: root.categories
-                    delegate: ColumnLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 0
-                        RadioButton {
-                            Layout.fillWidth: true
-                            text: modelData.label
-                            checked: root.active && root.draft.category === modelData.id
-                            font.pixelSize: AppTheme.textBody
-                            palette.windowText: AppTheme.stormText
-                            Accessible.name: modelData.label
-                            Accessible.description: modelData.help
-                            onClicked: {
-                                app.moderation.setCategory(modelData.id)
-                                forceActiveFocus()
-                            }
-                        }
-                        Label {
-                            Layout.leftMargin: AppTheme.spacing24
-                            Layout.fillWidth: true
-                            text: modelData.help
-                            color: AppTheme.stormTextSecondary
-                            font.pixelSize: AppTheme.textMeta
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                        }
-                    }
+                    Accessible.name: reportTitle.text
+                    model: root.categories.map((c) => ({ value: c.id, label: c.label,
+                                                         tip: c.help }))
+                    current: root.active ? root.draft.category : ""
+                    onActivated: (value) => app.moderation.setCategory(value)
                 }
             }
 
@@ -375,7 +342,7 @@ Dialog {
                     contentWidth: width
                     contentHeight: evidenceColumn.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {
+                    ScrollBar.vertical: AppScrollBar {
                         policy: evidenceScroll.contentHeight
                                     > evidenceScroll.height + 1
                                 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
@@ -460,23 +427,13 @@ Dialog {
                 Layout.fillWidth: true
                 visible: root.step === 3
                 spacing: AppTheme.spacing8
-                TextArea {
+                AppTextArea {
                     id: noteField
                     objectName: "reportNoteField"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 120
-                    font.pixelSize: AppTheme.textBody
-                    color: AppTheme.stormFieldText
                     placeholderText: qsTr("Optional note (up to 1000 characters)")
-                    placeholderTextColor: AppTheme.placeholderInk
                     wrapMode: TextArea.Wrap
-                    background: Rectangle {
-                        radius: AppTheme.radiusMd
-                        color: AppTheme.stormInset
-                        border.width: noteField.activeFocus ? 2 : 1
-                        border.color: noteField.activeFocus ? AppTheme.bolt
-                                                            : AppTheme.stormFieldBorder
-                    }
                     Accessible.name: qsTr("Report note")
                     onTextChanged: {
                         if (text.length > 1000) {
@@ -513,7 +470,7 @@ Dialog {
                             Layout.fillWidth: true
                             text: modelData.label || ""
                             color: AppTheme.stormTextSecondary
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             font.weight: AppTheme.weightStrong
                             textFormat: Text.PlainText
                         }
@@ -536,7 +493,7 @@ Dialog {
                     Layout.fillWidth: true
                     text: root.reasonLabel
                     color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     font.weight: AppTheme.weightStrong
                     textFormat: Text.PlainText
                 }
@@ -545,7 +502,7 @@ Dialog {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 200
                     clip: true
-                    TextArea {
+                    AppTextArea {
                         id: reasonArea
                         objectName: "reportReasonText"
                         width: parent ? parent.width : 0
@@ -554,14 +511,6 @@ Dialog {
                         selectByMouse: true
                         textFormat: TextEdit.PlainText
                         wrapMode: TextEdit.Wrap
-                        color: AppTheme.stormText
-                        font.pixelSize: AppTheme.textBody
-                        background: Rectangle {
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.width: 1
-                            border.color: AppTheme.stormFieldBorder
-                        }
                         Accessible.name: qsTr("Exactly what will be sent")
                     }
                 }
@@ -718,59 +667,27 @@ Dialog {
         }
     }
 
-    Dialog {
+    ConfirmDialog {
         id: discardDialog
         objectName: "reportDiscardDialog"
         readonly property bool lockPreserveDraft: root.lockPreserveDraft
         property bool lockHidden: false
         readonly property bool lockRequestActive: root.active
-        modal: true
         title: qsTr("Discard report?")
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(400, root.width)
-        standardButtons: Dialog.NoButton
         closePolicy: Popup.CloseOnEscape
+        message: root.sendAttempted
+                 ? qsTr("Discard this report draft? The server may still have received this report.")
+                 : qsTr("Discard this report draft? Nothing has been sent.")
+        messageName: "reportDiscardMessage"
+        cancelText: qsTr("Keep editing")
+        cancelName: "reportKeepEditingButton"
+        confirmText: qsTr("Discard")
+        confirmName: "reportDiscardButton"
+        confirmKind: "dangerPrimary"
         onClosed: if (!lockHidden && !app.appLock.locked && root.active && !root.opened)
                       root.open()
-        contentItem: ColumnLayout {
-            spacing: AppTheme.spacing12
-            Label {
-                objectName: "reportDiscardMessage"
-                Layout.fillWidth: true
-                text: root.sendAttempted
-                      ? qsTr("Discard this report draft? The server may still have received this report.")
-                      : qsTr("Discard this report draft? Nothing has been sent.")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                AppButton {
-                    objectName: "reportKeepEditingButton"
-                    storm: true
-                    text: qsTr("Keep editing")
-                    onClicked: {
-                        discardDialog.close()
-                        if (root.active)
-                            root.open()
-                    }
-                }
-                AppButton {
-                    objectName: "reportDiscardButton"
-                    storm: true
-                    kind: "danger"
-                    text: qsTr("Discard")
-                    onClicked: {
-                        root.closeAccepted = true
-                        discardDialog.close()
-                        app.moderation.cancelReport()
-                    }
-                }
-            }
-        }
+        onConfirmed: root.closeAccepted = true
+        onAccepted: app.moderation.cancelReport()
     }
 }

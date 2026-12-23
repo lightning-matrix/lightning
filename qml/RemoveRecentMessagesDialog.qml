@@ -10,9 +10,7 @@ AppDialog {
     property ConversationPane pane: app.focusedPane
     objectName: "removeRecentDialog"
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(440, parent ? parent.width - 64 : 440)
-    modal: true
     destructive: true
     title: qsTr("Remove recent messages")
     standardButtons: Dialog.NoButton
@@ -109,6 +107,7 @@ AppDialog {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 objectName: "removeRecentLookFurther"
                 visible: !root.counting && root.count === 0
                          && app.bulkRedaction.purgeCanLookFurther
@@ -117,12 +116,13 @@ AppDialog {
                 onClicked: app.bulkRedaction.continuePurge(root.canRedactOthers)
             }
             AppButton {
+                storm: true
                 objectName: "removeRecentCancel"
                 text: qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.close()
             }
             AppButton {
+                storm: true
                 objectName: "removeRecentConfirm"
                 text: qsTr("Remove")
                 kind: "danger"

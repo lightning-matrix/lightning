@@ -7,10 +7,8 @@ AppDialog {
     id: root
 
     title: qsTr("Choose what to share")
-    modal: true
     focus: true
     parent: Overlay.overlay
-    anchors.centerIn: parent
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     width: Math.min(920, parent ? parent.width - 64 : 920)
@@ -369,7 +367,7 @@ AppDialog {
         FontMetrics {
             id: metaMetrics
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
@@ -378,7 +376,7 @@ AppDialog {
             lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: root.windowCount === 0
                 ? qsTr("Everyone in the call sees the whole display you pick.")
                 : qsTr("A screen shares everything on it. A window shares only that window, even if something is in front of it.")
@@ -553,7 +551,7 @@ AppDialog {
                                 text: root.secondaryLabel(tile.row)
                                 color: AppTheme.stormTextMuted
                                 font.pixelSize:
-                                    AppTheme.textMeta
+                                    AppTheme.settingsHintSize
                             }
                         }
                         Item {
@@ -594,7 +592,7 @@ AppDialog {
                 Label {
                     text: qsTr("Sound")
                     color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 AppComboBox {
                     id: shareAudioCombo
@@ -644,7 +642,7 @@ AppDialog {
                     textFormat: Text.PlainText
                     text: app.groupCall ? app.groupCall.shareAudioStatus : ""
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
             }
 
@@ -671,7 +669,7 @@ AppDialog {
                       : qsTr("This window's app isn't playing any sound right "
                              + "now, so its sound isn't chosen automatically.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
 
             ScrollView {
@@ -700,7 +698,7 @@ AppDialog {
             Label {
                 text: qsTr("Quality")
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             AppComboBox {
                 id: shareResCombo
@@ -760,7 +758,7 @@ AppDialog {
                 visible: app.settings.shareQualityDemanding
                 text: qsTr("slow")
                 color: AppTheme.warning
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
 
             Item { Layout.fillWidth: true }

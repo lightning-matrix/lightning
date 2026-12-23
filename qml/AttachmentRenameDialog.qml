@@ -13,10 +13,8 @@ AppDialog {
     property string errorText: ""
 
     title: qsTr("Rename before sending")
-    modal: true
     focus: true
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(460, parent ? parent.width - AppTheme.spacing24 * 2 : 460)
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape

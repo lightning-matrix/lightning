@@ -5,18 +5,15 @@ import MatrixClient
 
 // Hands ONE message to a task or calendar app. Nothing leaves until the user
 // copies or saves, and the preview is exactly what leaves.
-Dialog {
+AppDialog {
     id: root
     objectName: "handoffDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Export message")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string kind: "task"
     property string permalink: ""
@@ -70,22 +67,9 @@ Dialog {
                     : qsTr("The file could not be saved.")
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
-    contentItem: ColumnLayout {
+    contentItem: DialogBody {
         spacing: AppTheme.spacing12
-        Label {
-            text: qsTr("Export message")
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-        }
         SegmentedControl {
             objectName: "handoffKind"
             storm: true
@@ -146,12 +130,12 @@ Dialog {
             visible: root.kind === "event" && !root.fileReady
             text: qsTr("Enter a valid date and time.")
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: 110
-            TextArea {
+            AppTextArea {
                 id: notesField
                 objectName: "handoffNotes"
                 textFormat: TextEdit.PlainText
@@ -190,7 +174,7 @@ Dialog {
                 wrapMode: Text.WordWrap
                 text: qsTr("Include a link to this message. Only people in the room can open it.")
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Label {
@@ -198,7 +182,7 @@ Dialog {
             wrapMode: Text.WordWrap
             text: qsTr("Exactly this leaves Lightning. The app you hand it to is outside the room's encryption.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             objectName: "handoffPreview"
@@ -209,7 +193,7 @@ Dialog {
             elide: Text.ElideRight
             text: root.previewText
             color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             objectName: "handoffStatus"
@@ -218,17 +202,18 @@ Dialog {
             wrapMode: Text.WordWrap
             text: root.status
             color: AppTheme.stormText
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.close()
             }
             AppButton {
+                storm: true
                 objectName: "handoffCopy"
                 text: qsTr("Copy as text")
                 kind: "secondary"
@@ -241,6 +226,7 @@ Dialog {
                 }
             }
             AppButton {
+                storm: true
                 objectName: "handoffSave"
                 text: qsTr("Save .ics…")
                 kind: "primary"

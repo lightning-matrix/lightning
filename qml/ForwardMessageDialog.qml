@@ -3,13 +3,13 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
+    title: qsTr("Forward message")
+    showClose: true
     property bool lockPreserveDraft: false
     property bool lockHidden: false
     objectName: "forwardMessageDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
@@ -17,8 +17,6 @@ Dialog {
     width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
     height: Math.min(wantedHeight,
                      parent ? parent.height - AppTheme.spacing24 * 2 : wantedHeight)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string searchText: ""
     onOpened: searchField.forceActiveFocus()
@@ -81,12 +79,6 @@ Dialog {
         rooms: targetList.model
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         Keys.onShortcutOverride: (event) => {
@@ -95,27 +87,6 @@ Dialog {
         }
         Keys.onPressed: (event) => pickerKeys.handle(event, false)
         spacing: AppTheme.spacing12
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Forward message")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-                Layout.fillWidth: true
-            }
-            IconButton {
-                storm: true
-                iconName: "close"
-                iconSize: 18
-                implicitWidth: 28; implicitHeight: 28
-                Accessible.name: qsTr("Close")
-                onClicked: root.close()
-            }
-        }
 
         RowLayout {
             objectName: "forwardIdentityRow"
@@ -136,7 +107,7 @@ Dialog {
                           ? "" : qsTr("Forwarding from your account: %1")
                                      .arg(root.sendingAsLabel)
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 elide: Label.ElideMiddle
                 Accessible.name: text
             }
@@ -166,7 +137,7 @@ Dialog {
                     Layout.fillWidth: true
                     text: app.forward.previewText
                     color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight
@@ -182,7 +153,7 @@ Dialog {
             visible: app.forward.error.length > 0
             text: app.forward.error
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap

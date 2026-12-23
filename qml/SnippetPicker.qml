@@ -3,18 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "snippetPicker"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Snippets")
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: root.editing ? Popup.CloseOnEscape : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property Item composer: null
     property string query: ""
@@ -101,35 +98,9 @@ Dialog {
         close()
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing12
-
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Snippets")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
-            AppButton {
-                storm: true
-                kind: "ghost"
-                size: "sm"
-                text: qsTr("New")
-                Accessible.name: qsTr("New snippet")
-                onClicked: root.startNew()
-            }
-        }
 
         AppTextField {
             id: search
@@ -158,6 +129,8 @@ Dialog {
             id: list
             objectName: "snippetList"
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: Math.min(48, contentHeight)
             Layout.preferredHeight: Math.min(180, contentHeight)
             clip: true
             model: root.filtered
@@ -187,7 +160,7 @@ Dialog {
                         visible: (modelData.body || "").indexOf("{{") >= 0
                         text: qsTr("Fields")
                         color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
                 }
                 MouseArea {
@@ -205,7 +178,7 @@ Dialog {
             wrapMode: Text.WordWrap
             text: qsTr("No snippets yet. Save the messages you type again and again.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         ColumnLayout {
@@ -236,7 +209,7 @@ Dialog {
                     Label {
                         text: modelData
                         color: AppTheme.stormText
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
                     AppTextField {
                         objectName: "snippetPlaceholder_" + modelData
@@ -309,23 +282,12 @@ Dialog {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 140
                 clip: true
-                TextArea {
+                AppTextArea {
                     id: editBody
                     objectName: "snippetBody"
                     placeholderText: qsTr("Text, with {{name}} placeholders")
                     wrapMode: TextArea.Wrap
                     textFormat: TextEdit.PlainText
-                    color: AppTheme.stormText
-                    placeholderTextColor: AppTheme.stormTextMuted
-                    selectionColor: AppTheme.selectedBg
-                    selectedTextColor: AppTheme.selectedText
-                    font.pixelSize: AppTheme.textBody
-                    background: Rectangle {
-                        radius: AppTheme.radiusTile
-                        color: AppTheme.stormInset
-                        border.width: 1
-                        border.color: AppTheme.stormBorder
-                    }
                     Accessible.name: qsTr("Snippet text")
                 }
             }
@@ -334,21 +296,20 @@ Dialog {
                 wrapMode: Text.WordWrap
                 text: qsTr("Type {{name}} where the same message needs a different word each time.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 Layout.fillWidth: true
                 visible: root.saveError.length > 0
                 text: root.saveError
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 AppButton {
                     storm: true
-                    kind: "ghost"
                     size: "sm"
                     text: qsTr("Cancel")
                     onClicked: {
@@ -369,10 +330,16 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
+            AppButton {
+                storm: true
+                text: qsTr("New")
+                Accessible.name: qsTr("New snippet")
+                onClicked: root.startNew()
+            }
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 text: qsTr("Close")
-                kind: "ghost"
                 onClicked: root.close()
             }
         }

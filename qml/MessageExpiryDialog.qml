@@ -9,8 +9,6 @@ AppDialog {
     id: root
     objectName: "messageExpiryDialog"
     parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
     standardButtons: Dialog.NoButton
     width: Math.min(460, parent ? parent.width - AppTheme.spacing24 * 2 : 460)
 
@@ -222,7 +220,7 @@ AppDialog {
             text: qsTr("Pick a real future date and time.")
             wrapMode: Text.WordWrap
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             objectName: "messageExpiryAbsolute"
@@ -242,7 +240,7 @@ AppDialog {
             textFormat: Text.PlainText
             text: root.limitation
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             objectName: "messageExpiryResult"
@@ -262,13 +260,14 @@ AppDialog {
             spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
+                storm: true
                 objectName: "messageExpiryCancel"
                 visible: !root.submitted
                 text: qsTr("Cancel")
-                kind: "ghost"
                 onClicked: root.close()
             }
             AppButton {
+                storm: true
                 objectName: "messageExpirySchedule"
                 visible: !root.submitted
                 text: qsTr("Schedule")
@@ -278,10 +277,10 @@ AppDialog {
                 onClicked: root.submit()
             }
             AppButton {
+                storm: true
                 objectName: "messageExpiryClose"
                 visible: root.submitted
                 text: qsTr("Close")
-                kind: "primary"
                 onClicked: root.close()
             }
         }

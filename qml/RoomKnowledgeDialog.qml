@@ -3,19 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "roomKnowledgeDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+    title: qsTr("Room knowledge")
+    showClose: true
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(680, parent ? parent.width - AppTheme.spacing24 * 2 : 680)
-    height: Math.min(620, parent ? parent.height - AppTheme.spacing24 * 2 : 620)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string roomId: ""
     property string mode: "decisions"
@@ -160,37 +157,15 @@ Dialog {
         return out.join("\n")
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         spacing: AppTheme.spacing8
 
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Room knowledge")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
-            AppButton {
-                objectName: "roomKnowledgeClose"
-                storm: true
-                text: qsTr("Close")
-                onClicked: root.close()
-            }
-        }
         Label {
             Layout.fillWidth: true
             text: qsTr("Stored only on this device. Nothing is sent to the room unless you publish it.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             wrapMode: Text.WordWrap
         }
         Label {
@@ -198,7 +173,7 @@ Dialog {
             visible: text.length > 0
             text: root.knowledge ? root.knowledge.error : ""
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
         }
@@ -305,7 +280,7 @@ Dialog {
                         visible: root.decisions.length === 0
                         text: qsTr("No decisions are recorded for this room yet.")
                         color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         wrapMode: Text.WordWrap
                     }
                     Repeater {
@@ -341,7 +316,7 @@ Dialog {
                                         .arg(modelData.revisionCount)
                                     textFormat: Text.PlainText
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     wrapMode: Text.WordWrap
                                 }
                                 Label {
@@ -351,7 +326,7 @@ Dialog {
                                           : qsTr("Private")
                                     color: modelData.published
                                            ? AppTheme.accent : AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -400,7 +375,7 @@ Dialog {
                                     text: root.historyText(modelData.id)
                                     textFormat: Text.PlainText
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     wrapMode: Text.WordWrap
                                 }
                             }
@@ -447,7 +422,7 @@ Dialog {
                         visible: root.pages.length === 0
                         text: qsTr("No knowledge pages for this room yet.")
                         color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
                     Repeater {
                         model: root.pages
@@ -506,7 +481,7 @@ Dialog {
                             Layout.fillWidth: true
                             text: qsTr("Entries keep a source link and an edit history. Nothing is sent to the room.")
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             wrapMode: Text.WordWrap
                         }
                         RowLayout {
@@ -572,7 +547,7 @@ Dialog {
                                                   modelData.revisionCount)
                                         textFormat: Text.PlainText
                                         color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.textMeta
+                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -611,7 +586,7 @@ Dialog {
                                                   modelData.id)
                                         textFormat: Text.PlainText
                                         color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.textMeta
+                                        font.pixelSize: AppTheme.settingsHintSize
                                         wrapMode: Text.WordWrap
                                     }
                                 }
