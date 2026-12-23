@@ -989,4 +989,105 @@ mod tests {
         assert_eq!(result["category"], json!("rejected"), "{result}");
         drop(server);
     }
+
+    #[test]
+    fn audio_with_cover_carries_plain_and_encrypted_thumbnail_in_info() {
+        let mut audio = spec("audio/mpeg", None);
+        audio.spoiler = false;
+        let plain_thumb = SpoilerThumb {
+            source: UploadedSource { key: "url", value: "mxc://hs/cover".into() },
+            mimetype: "image/jpeg".to_owned(),
+            size: 1200,
+            width: 320,
+            height: 320,
+        };
+        let plain = spoiler_media_content(
+            &audio,
+            UploadedSource { key: "url", value: "mxc://hs/song".into() },
+            Some(plain_thumb),
+        )
+        .unwrap();
+        assert_eq!(plain["msgtype"], "m.audio");
+        assert_eq!(spoiler_of(&plain), None);
+        assert_eq!(plain["info"]["duration"], 5000);
+        assert_eq!(plain["info"]["thumbnail_url"], "mxc://hs/cover");
+        assert!(plain["info"].get("thumbnail_file").is_none());
+        assert_eq!(plain["info"]["thumbnail_info"]["w"], 320);
+        assert!(matches!(
+            crate::timeline::audio_thumbnail_from_content(&plain),
+            Some(matrix_sdk::ruma::events::room::MediaSource::Plain(m))
+                if m.as_str() == "mxc://hs/cover"
+        ));
+
+        let enc_file = json!({
+            "url": "mxc://hs/enccover",
+            "key": { "kty": "oct", "key_ops": ["encrypt","decrypt"], "alg": "A256CTR",
+                     "k": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "ext": true },
+            "iv": "AAAAAAAAAAAAAAAAAAAAAA",
+            "hashes": { "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+            "v": "v2"
+        });
+        let enc_thumb = SpoilerThumb {
+            source: UploadedSource { key: "file", value: enc_file.clone() },
+            mimetype: "image/jpeg".to_owned(),
+            size: 1200,
+            width: 320,
+            height: 320,
+        };
+        let enc = spoiler_media_content(
+            &audio,
+            UploadedSource { key: "file", value: json!({ "url": "mxc://hs/encsong", "v": "v2" }) },
+            Some(enc_thumb),
+        )
+        .unwrap();
+        assert_eq!(enc["info"]["thumbnail_file"], enc_file);
+        assert!(enc["info"].get("thumbnail_url").is_none());
+        assert!(matches!(
+            crate::timeline::audio_thumbnail_from_content(&enc),
+            Some(matrix_sdk::ruma::events::room::MediaSource::Encrypted(_))
+        ));
+    }
+
+    #[test]
+    fn audio_reply_round_trip_preserves_info_thumbnail() {
+        let mut audio = spec("audio/flac", None);
+        audio.spoiler = false;
+        let thumb = SpoilerThumb {
+            source: UploadedSource { key: "url", value: "mxc://hs/replycover".into() },
+            mimetype: "image/jpeg".to_owned(),
+            size: 900,
+            width: 200,
+            height: 200,
+        };
+        let content = spoiler_media_content(
+            &audio,
+            UploadedSource { key: "url", value: "mxc://hs/replysong".into() },
+            Some(thumb),
+        )
+        .unwrap();
+        let saved = extract_audio_thumbnail_fields(&content);
+        let typed: RoomMessageEventContentWithoutRelation =
+            serde_json::from_value(content).unwrap();
+        let dropped = serde_json::to_value(&typed).unwrap();
+        assert!(dropped["info"].get("thumbnail_url").is_none());
+        let restored = with_audio_thumbnail(dropped, &saved);
+        assert_eq!(restored["info"]["thumbnail_url"], "mxc://hs/replycover");
+        assert_eq!(restored["info"]["thumbnail_info"]["h"], 200);
+    }
+
+    #[test]
+    fn queued_audio_cover_is_remembered_for_local_echo() {
+        let uri = "mxc://example.org/local-echo-audio-cover";
+        let plain = json!({
+            "msgtype": "m.audio",
+            "url": uri,
+            "info": { "thumbnail_url": "mxc://example.org/local-thumb" }
+        });
+        remember_local_audio_thumbnail(&plain);
+        assert!(matches!(
+            local_audio_thumbnail(uri),
+            Some(matrix_sdk::ruma::events::room::MediaSource::Plain(m))
+                if m.as_str() == "mxc://example.org/local-thumb"
+        ));
+    }
 }
