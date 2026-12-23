@@ -2329,6 +2329,22 @@ private slots:
         QVERIFY(outlineEntry(QStringLiteral("account"), 0)->isVisible());
     }
 
+    void enterOpensAFocusedSubSection()
+    {
+        openSection(QStringLiteral("account"));
+        callScreen("setOutlineExpanded", QStringLiteral("layout"), true);
+        QTRY_VERIFY(outlineEntry(QStringLiteral("layout"), 0));
+        auto *entry = outlineEntry(QStringLiteral("layout"), 0);
+        QTRY_VERIFY(entry->isVisible());
+        entry->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(entry->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(item("settingsScreenRoot")->property("section").toString(),
+                     QStringLiteral("layout"));
+        callScreen("setOutlineExpanded", QStringLiteral("layout"), false);
+        openSection(QStringLiteral("appearance"));
+    }
+
     void severalBranchesStayOpenAndAChevronDoesNotChangeThePage()
     {
         openSection(QStringLiteral("appearance"));

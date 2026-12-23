@@ -86,6 +86,10 @@ Item {
                     if (event.key === (entryRow.mirrored ? Qt.Key_Right : Qt.Key_Left)) {
                         outline.parentRequested()
                         event.accepted = true
+                    } else if (event.key === Qt.Key_Return
+                               || event.key === Qt.Key_Enter) {
+                        entryRow.click()
+                        event.accepted = true
                     }
                 }
                 onActiveFocusChanged: if (activeFocus) outline.entryFocused(entryRow)
