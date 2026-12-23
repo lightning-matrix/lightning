@@ -47,8 +47,7 @@ Popup {
             root.createdBase = root.store.baseTheme
         }
         if (!root.levelChosen)
-            root.level = root.store.overrideCount > 0 || root.gradientCount > 0
-                         ? 2 : 0
+            root.level = root.hasChanges ? 2 : 0
         if (root.initialRole.length > 0) {
             root.beginEdit(root.initialRole, root.labelForRole(root.initialRole))
             // The row's own reveal ran before the list was laid out and
@@ -64,7 +63,7 @@ Popup {
         root.confirmingReset || root.confirmingDelete
         || root.editingRole.length > 0
         || root.reportOpen || root.menuOpen || root.shareOpen
-        || root.pendingBase >= 0 || root.selectingRoles
+        || root.pendingBase >= 0 || root.selectingRoles || root.basesExpanded
 
     function peelEscape() {
         if (root.hasTransientState) {
@@ -87,6 +86,8 @@ Popup {
             root.menuOpen = false
         else if (root.pendingBase >= 0)
             root.pendingBase = -1
+        else if (root.basesExpanded)
+            root.basesExpanded = false
         else if (root.confirmingReset)
             root.confirmingReset = false
         else if (root.confirmingDelete)
@@ -136,15 +137,22 @@ Popup {
                ? stops[stop] : root.effectiveColor(key)
     }
 
-    readonly property bool narrowHeader: root.width < 1100
-    readonly property int headerHeight: root.narrowHeader ? 112 : 68
+    readonly property bool narrowHeader: root.width < root.headerNeeds
+    readonly property real headerNeeds:
+        themeMenuButton.implicitWidth + titleLabel.implicitWidth
+        + readabilityBadge.implicitWidth + levelSwitch.implicitWidth
+        + headerActionRow.implicitWidth + AppTheme.spacing12 * 7
+    readonly property int headerHeight:
+        AppTheme.settingsButtonHeight * (root.narrowHeader ? 2 : 1)
+        + (root.narrowHeader ? AppTheme.spacing20 : AppTheme.spacing16)
     readonly property bool compact: root.width < 1380
     readonly property int workColumnWidth:
-        Math.max(268, Math.min(330, Math.round(root.width * 0.235)))
+        Math.max(root.width < 900 ? 240 : 268,
+                 Math.min(330, Math.round(root.width * 0.235)))
     readonly property int pickerColumnWidth:
         Math.max(272, Math.min(304, Math.round(root.width * 0.222)))
     readonly property int pickerPanelX:
-        root.compact ? 0 : root.width - root.pickerColumnWidth
+        root.compact !== root.mirrored ? 0 : root.width - root.pickerPanelWidth
     readonly property int pickerPanelWidth:
         root.compact ? root.workColumnWidth : root.pickerColumnWidth
     property bool reportOpen: false
@@ -190,6 +198,8 @@ Popup {
     readonly property var storeGradients: root.store.gradients
     readonly property int gradientCount:
         root.storeGradients ? Object.keys(root.storeGradients).length : 0
+    readonly property bool hasChanges:
+        root.store.overrideCount > 0 || root.gradientCount > 0
     property string hoverRole: ""
 
     property bool selectingRoles: false
@@ -307,7 +317,7 @@ Popup {
     function requestBase(id) {
         if (id === root.store.baseTheme)
             return
-        if (root.store.overrideCount > 0 || root.gradientCount > 0)
+        if (root.hasChanges)
             root.pendingBase = id
         else
             root.store.baseTheme = id
@@ -875,10 +885,6 @@ Popup {
         return overrides !== undefined && overrides[rolekey] !== undefined
     }
 
-    function openReport() {
-        root.reportOpen = true
-    }
-
     function beginEdit(key, label) {
         root.store.sealUndoStep()
         if (root.spotRoles.indexOf(key) < 0)
@@ -889,6 +895,7 @@ Popup {
         root.editingLabel = label
         root.reportOpen = false
         picker.load(root.pickerColourFor(key, root.editingStop))
+        preview.reveal(key, root.dependentsOf(key))
     }
 
     function openFromPreview(role, stack) {
@@ -1079,54 +1086,17 @@ Popup {
         return out
     }
 
-    component EditorButton: AbstractButton {
-        id: btn
-        property bool primary: false
-        property bool danger: false
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-        implicitHeight: 34
-        implicitWidth: btnLabel.implicitWidth + AppTheme.spacing20 * 2
-        Accessible.role: Accessible.Button
-        Accessible.name: text
+    component EditorButton: ThemeEditorButton {}
 
-        background: Rectangle {
-            radius: AppTheme.radiusMd
-            color: btn.primary
-                   ? (btn.down || btn.hovered ? Qt.lighter(AppTheme.editorAccent, 1.08)
-                                              : AppTheme.editorAccent)
-                   : btn.down ? AppTheme.editorSelection
-                   : btn.hovered ? AppTheme.editorInset : "transparent"
-            border.width: btn.primary ? 0 : 1
-            border.color: btn.danger ? AppTheme.editorDanger
-                                     : AppTheme.editorBorderStrong
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 2
-                visible: btn.visualFocus
-                radius: AppTheme.radiusSm
-                color: "transparent"
-                border.width: 2
-                border.color: btn.primary ? AppTheme.editorAccentInk
-                                          : AppTheme.editorAccent
-            }
-        }
-        Keys.onReturnPressed: (e) => { btn.click(); e.accepted = true }
-        Keys.onEnterPressed: (e) => { btn.click(); e.accepted = true }
-        contentItem: Label {
-            id: btnLabel
-            text: btn.text
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            color: btn.primary ? AppTheme.editorAccentInk
-                 : btn.danger ? AppTheme.editorDanger
-                              : AppTheme.editorText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-            font.weight: AppTheme.weightStrong
-            opacity: btn.enabled ? 1.0 : 0.45
-        }
+    component SectionHeading: Label {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        color: AppTheme.editorText
+        font.family: AppTheme.uiFont
+        font.pixelSize: AppTheme.settingsHintSize
+        font.weight: AppTheme.weightStrong
+        elide: Label.ElideRight
+        Accessible.role: Accessible.Heading
     }
 
     component RoleChip: Rectangle {
@@ -1268,9 +1238,11 @@ Popup {
                 id: headerGrid
                 objectName: "themeEditorHeader"
                 anchors.fill: parent
-                anchors.leftMargin: AppTheme.spacing24
-                anchors.rightMargin: AppTheme.spacing24
-                columnSpacing: AppTheme.spacing16
+                anchors.leftMargin: AppTheme.spacing12
+                anchors.rightMargin: AppTheme.spacing12
+                anchors.topMargin: root.narrowHeader ? AppTheme.spacing8 : 0
+                anchors.bottomMargin: root.narrowHeader ? AppTheme.spacing8 : 0
+                columnSpacing: AppTheme.spacing12
                 rowSpacing: AppTheme.spacing4
                 columns: root.narrowHeader ? 3 : 4
 
@@ -1278,18 +1250,20 @@ Popup {
                     id: themeMenuButton
                     objectName: "themeMenuButton"
                     Layout.alignment: Qt.AlignVCenter
-                    implicitWidth: Math.min(240, menuNameLabel.implicitWidth
+                    Layout.minimumWidth: 80
+                    implicitWidth: Math.min(220, menuNameLabel.implicitWidth
                                                  + menuChevron.width
                                                  + AppTheme.spacing12 * 2
                                                  + AppTheme.spacing8)
-                    implicitHeight: 34
+                    implicitHeight: AppTheme.settingsButtonHeight
                     radius: AppTheme.radiusMd
                     color: root.menuOpen ? AppTheme.editorSelection
-                         : menuButtonHover.containsMouse ? AppTheme.editorInset
-                                                         : "transparent"
-                    border.width: root.menuOpen ? 2 : 1
+                                         : AppTheme.editorInset
+                    border.width: 1
                     border.color: root.menuOpen ? AppTheme.editorAccent
-                                                : AppTheme.editorBorderStrong
+                                : menuButtonHover.containsMouse
+                                  ? AppTheme.editorTextSecondary
+                                  : AppTheme.editorBorderStrong
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
                     Accessible.name: qsTr("Theme: %1. Open the theme menu")
@@ -1303,11 +1277,11 @@ Popup {
                     }
                     Rectangle {
                         anchors.fill: parent
-                        anchors.margins: 2
+                        anchors.margins: -(AppTheme.focusRingWidth + 1)
                         visible: themeMenuButton.activeFocus
-                        radius: AppTheme.radiusSm
+                        radius: AppTheme.radiusMd + AppTheme.focusRingWidth + 1
                         color: "transparent"
-                        border.width: 2
+                        border.width: AppTheme.focusRingWidth
                         border.color: AppTheme.editorAccent
                     }
                     Label {
@@ -1322,7 +1296,7 @@ Popup {
                                                          : qsTr("Untitled")
                         color: AppTheme.editorText
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         font.weight: AppTheme.weightStrong
                         elide: Label.ElideRight
                     }
@@ -1344,60 +1318,32 @@ Popup {
                     }
                 }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: 0
-                    Label {
-                        objectName: "themeEditorTitle"
-                        Layout.fillWidth: true
-                        text: qsTr("Custom theme")
-                        color: AppTheme.editorText
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
-                        elide: Label.ElideRight
-                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.spacing12
                         Label {
-                            objectName: "themeEditorSubtitle"
-                            textFormat: Text.PlainText
+                            id: titleLabel
+                            objectName: "themeEditorTitle"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            readonly property bool previewOnly:
-                                app.settings.theme !== 12
-                                && (root.store.overrideCount > 0
-                                    || root.gradientCount > 0)
-                            text: previewOnly
-                                  ? qsTr("Preview only: choose Use this theme to see it everywhere.")
-                                  : root.store.overrideCount === 0
-                                    ? qsTr("Click any part of the sample window, or a role on the left.")
-                                    : qsTr("%n colour(s) changed.",
-                                           "custom theme, count of edited roles",
-                                           root.store.overrideCount)
-                            color: previewOnly ? AppTheme.editorText
-                                               : AppTheme.editorTextMuted
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            visible: !root.narrowHeader
+                            text: qsTr("Custom theme")
+                            color: AppTheme.editorText
+                            font.family: AppTheme.menuFont
+                            font.pixelSize: AppTheme.settingsHeadingSize
+                            font.weight: AppTheme.weightStrong
                             elide: Label.ElideRight
-                            Accessible.name: text
-                            HoverHandler { id: subtitleHover }
-                            ToolTip.visible: subtitleHover.hovered && truncated
-                            ToolTip.delay: 400
-                            ToolTip.text: text
+                            Accessible.role: Accessible.Heading
                         }
-
                         Rectangle {
                             id: readabilityBadge
                             objectName: "themeReadabilityBadge"
                             implicitWidth: verdictLabel.implicitWidth
                                            + AppTheme.spacing8 * 2
-                            implicitHeight: 22
-                            radius: AppTheme.radiusPill
-                            visible: true
+                            implicitHeight: AppTheme.settingsButtonHeightSm
+                            radius: height / 2
                             color: verdictHover.containsMouse
                                    ? AppTheme.editorSelection
                                    : AppTheme.editorInset
@@ -1434,8 +1380,7 @@ Popup {
                                              "custom theme readability",
                                              root.readabilityProblems)
                                       : root.readabilityUnchecked > 0
-                                        && (root.store.overrideCount > 0
-                                            || root.gradientCount > 0)
+                                        && root.hasChanges
                                         ? qsTr("Readable, %n not checked",
                                                "custom theme readability",
                                                root.readabilityUnchecked)
@@ -1455,10 +1400,11 @@ Popup {
                                 onClicked: root.reportOpen = !root.reportOpen
                             }
                         }
+                        Item { Layout.fillWidth: true }
                     }
-                }
 
                 ThemeLevelSwitch {
+                    id: levelSwitch
                     Layout.alignment: Qt.AlignVCenter
                     level: root.level
                     onLevelRequested: (n) => root.setLevel(n)
@@ -1469,14 +1415,18 @@ Popup {
                     objectName: "themeHeaderActions"
                     Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                     Layout.columnSpan: root.narrowHeader ? 3 : 1
-                    Layout.minimumWidth: Math.min(headerActionRow.implicitWidth, 200)
+                    Layout.minimumWidth: Math.min(headerActionRow.implicitWidth,
+                                                  headerGrid.width)
                     Layout.preferredWidth: headerActionRow.implicitWidth
-                    implicitHeight: headerActionRow.implicitHeight
+                    implicitHeight: AppTheme.settingsButtonHeight
                     contentWidth: headerActionRow.implicitWidth
                     contentHeight: headerActionRow.implicitHeight
                     flickableDirection: Flickable.HorizontalFlick
                     boundsBehavior: Flickable.StopAtBounds
-                    clip: true
+                    interactive: overflows
+                    clip: overflows
+                    readonly property bool overflows: contentWidth > width + 1
+                    ScrollBar.horizontal: ThemeEditorScrollBar {}
 
                     Connections {
                         target: headerActions.Window.window
@@ -1503,36 +1453,29 @@ Popup {
 
                     Row {
                         id: headerActionRow
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.spacing12
 
                         EditorButton {
                             objectName: "themeUndoButton"
                             visible: !root.confirmingReset
                             enabled: root.store.canUndo
+                            iconName: "undo"
                             text: qsTr("Undo")
+                            tip: root.undoTip
                             Accessible.description: root.undoTip
-                            ToolTip.visible: hovered
-                            ToolTip.delay: 500
-                            ToolTip.text: root.undoTip
                             onClicked: root.undoEdit()
                         }
                         EditorButton {
                             objectName: "themeRedoButton"
                             visible: !root.confirmingReset
                             enabled: root.store.canRedo
+                            // The icon font carries no redo glyph.
+                            iconName: "undo"
+                            mirrorIcon: true
                             text: qsTr("Redo")
+                            tip: root.redoTip
                             Accessible.description: root.redoTip
-                            ToolTip.visible: hovered
-                            ToolTip.delay: 500
-                            ToolTip.text: root.redoTip
                             onClicked: root.redoEdit()
-                        }
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: !root.confirmingReset
-                            width: 1
-                            height: 20
-                            color: AppTheme.editorBorder
                         }
 
                         Label {
@@ -1564,7 +1507,8 @@ Popup {
                         EditorButton {
                             objectName: "themeResetAllButton"
                             visible: !root.confirmingReset
-                            enabled: root.store.overrideCount > 0
+                            enabled: root.hasChanges
+                            link: true
                             text: qsTr("Reset to default")
                             onClicked: root.confirmingReset = true
                         }
@@ -1618,34 +1562,34 @@ Popup {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: AppTheme.spacing16
+                    anchors.margins: AppTheme.spacing12
                     spacing: AppTheme.spacing8
 
                     RowLayout {
                         Layout.fillWidth: true
-                        visible: root.level > 0
                         spacing: AppTheme.spacing8
                         Label {
                             text: qsTr("Start from")
-                            color: AppTheme.editorTextSecondary
+                            color: AppTheme.editorText
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
-                            font.weight: AppTheme.weightStrong
+                            font.pixelSize: AppTheme.settingsHintSize
+                            font.weight: AppTheme.weightMedium
                         }
                         Rectangle {
                             id: baseToggle
                             objectName: "themeBasesToggleButton"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            implicitHeight: 32
+                            implicitHeight: AppTheme.settingsButtonHeight
                             radius: AppTheme.radiusMd
-                            color: baseToggleHover.containsMouse
-                                   ? AppTheme.editorSelection
-                                   : AppTheme.editorInset
+                            color: root.basesExpanded ? AppTheme.editorSelection
+                                                      : AppTheme.editorInset
                             border.width: 1
                             border.color: root.basesExpanded
                                           ? AppTheme.editorAccent
-                                          : AppTheme.editorBorder
+                                          : baseToggleHover.containsMouse
+                                            ? AppTheme.editorTextSecondary
+                                            : AppTheme.editorBorderStrong
                             activeFocusOnTab: true
                             Accessible.role: Accessible.Button
                             Accessible.name: qsTr("Base theme: %1. Change")
@@ -1660,11 +1604,11 @@ Popup {
                             }
                             Rectangle {
                                 anchors.fill: parent
-                                anchors.margins: 2
+                                anchors.margins: -(AppTheme.focusRingWidth + 1)
                                 visible: baseToggle.activeFocus
-                                radius: AppTheme.radiusSm
+                                radius: AppTheme.radiusMd + AppTheme.focusRingWidth + 1
                                 color: "transparent"
-                                border.width: 2
+                                border.width: AppTheme.focusRingWidth
                                 border.color: AppTheme.editorAccent
                             }
                             RowLayout {
@@ -1691,7 +1635,7 @@ Popup {
                                     text: root.baseThemeName
                                     color: AppTheme.editorText
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     elide: Label.ElideRight
                                 }
                                 Icon {
@@ -1711,131 +1655,16 @@ Popup {
                         }
                     }
 
-                    Flow {
+                    RowLayout {
                         Layout.fillWidth: true
-                        visible: root.basesExpanded && root.level > 0
-                        spacing: AppTheme.spacing6
-
-                        Repeater {
-                            // 12 is this theme itself; a cycle resolves as an
-                            // undefined palette.
-                            model: AppTheme.themeList.filter((t) => t.id !== 12
-                                                             && t.id !== 0)
-                            delegate: Rectangle {
-                                id: baseChip
-                                required property var modelData
-                                readonly property bool current:
-                                    root.store.baseTheme === modelData.id
-                                readonly property var chipPal:
-                                    AppTheme.paletteForTheme(modelData.id)
-                                objectName: "themeBaseChip_" + modelData.id
-                                width: 130
-                                height: 34
-                                radius: AppTheme.radiusMd
-                                color: current ? AppTheme.editorSelection
-                                     : chipHover.containsMouse ? AppTheme.editorInset
-                                                               : "transparent"
-                                border.width: current ? 2 : 1
-                                border.color: current ? AppTheme.editorAccent
-                                                      : AppTheme.editorBorder
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: AppTheme.spacing6
-                                    anchors.rightMargin: AppTheme.spacing6
-                                    spacing: AppTheme.spacing6
-
-                                    Row {
-                                        spacing: 1
-                                        Repeater {
-                                            model: ["sidebar", "background", "accent"]
-                                            delegate: Rectangle {
-                                                required property string modelData
-                                                width: 8
-                                                height: 20
-                                                radius: 2
-                                                color: baseChip.chipPal[modelData]
-                                            }
-                                        }
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: baseChip.modelData.name
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.editorText
-                                        font.family: AppTheme.uiFont
-                                        font.pixelSize: AppTheme.textMeta
-                                        elide: Label.ElideRight
-                                    }
-                                }
-
-                                activeFocusOnTab: true
-                                Accessible.role: Accessible.RadioButton
-                                Accessible.name: baseChip.modelData.name
-                                Accessible.checked: baseChip.current
-                                Keys.onPressed: (e) => {
-                                    if (e.key === Qt.Key_Return
-                                        || e.key === Qt.Key_Enter
-                                        || e.key === Qt.Key_Space) {
-                                        root.requestBase(baseChip.modelData.id)
-                                        e.accepted = true
-                                    }
-                                }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    anchors.margins: 2
-                                    visible: baseChip.activeFocus
-                                    radius: AppTheme.radiusSm
-                                    color: "transparent"
-                                    border.width: 2
-                                    border.color: AppTheme.editorAccent
-                                }
-
-                                MouseArea {
-                                    id: chipHover
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.requestBase(baseChip.modelData.id)
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.topMargin: AppTheme.spacing6
-                        implicitHeight: 1
-                        color: AppTheme.editorBorder
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 30
-                        radius: AppTheme.radiusMd
-                        color: AppTheme.editorInset
-                        border.width: filterField.activeFocus ? 2 : 1
-                        border.color: filterField.activeFocus
-                                      ? AppTheme.editorAccent
-                                      : AppTheme.editorBorderStrong
-
-                        TextInput {
+                        spacing: AppTheme.spacing8
+                        ThemeEditorField {
                             id: filterField
                             objectName: "themeRoleFilterField"
-                            anchors.fill: parent
-                            anchors.leftMargin: AppTheme.spacing8
-                            anchors.rightMargin: AppTheme.spacing8
-                            verticalAlignment: TextInput.AlignVCenter
-                            clip: true
-                            activeFocusOnTab: true
-                            color: AppTheme.editorText
-                            selectionColor: AppTheme.editorAccent
-                            selectedTextColor: AppTheme.editorAccentInk
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            Layout.fillWidth: true
+                            iconName: "search"
                             maximumLength: 48
-                            Accessible.role: Accessible.EditableText
-                            Accessible.name: qsTr("Find a colour")
+                            placeholderText: qsTr("Find a colour")
                             onTextEdited: root.roleFilter = text
                             // Escape must still close the editor: Keys accepts
                             // the event before a named handler runs, so an
@@ -1850,14 +1679,19 @@ Popup {
                                 text = ""
                                 root.roleFilter = ""
                             }
-                            Label {
-                                anchors.fill: parent
-                                verticalAlignment: Text.AlignVCenter
-                                visible: filterField.text.length === 0
-                                text: qsTr("Find a colour")
-                                color: AppTheme.editorTextMuted
-                                font: filterField.font
-                            }
+                        }
+                        EditorButton {
+                            objectName: "themeSelectRolesButton"
+                            iconName: "link"
+                            selected: root.selectingRoles
+                            text: root.selectingRoles ? qsTr("Done selecting")
+                                                      : qsTr("Select elements to link")
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.checkable: true
+                            Accessible.checked: root.selectingRoles
+                            Accessible.description:
+                                qsTr("Choose two or more elements and give them one shared colour")
+                            onClicked: root.setSelecting(!root.selectingRoles)
                         }
                     }
 
@@ -1871,23 +1705,6 @@ Popup {
                         font.pixelSize: AppTheme.textMeta
                     }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: AppTheme.spacing6
-                        EditorButton {
-                            objectName: "themeSelectRolesButton"
-                            Layout.fillWidth: true
-                            text: root.selectingRoles ? qsTr("Done selecting")
-                                                      : qsTr("Select elements to link")
-                            checkable: true
-                            checked: root.selectingRoles
-                            Accessible.role: Accessible.CheckBox
-                            Accessible.checked: root.selectingRoles
-                            Accessible.description:
-                                qsTr("Choose two or more elements and give them one shared colour")
-                            onClicked: root.setSelecting(!root.selectingRoles)
-                        }
-                    }
                     Rectangle {
                         objectName: "themeGroupSelectionBar"
                         visible: root.selectingRoles
@@ -1971,56 +1788,24 @@ Popup {
                                     font.pixelSize: AppTheme.menuSectionSize
                                 }
                             }
-                            SettingsSwitch {
-                                id: moveCheck
+                            ThemeEditorCheckBox {
                                 objectName: "themeGroupMoveCheck"
+                                Layout.fillWidth: true
                                 visible: root.selectionInGroups > 0
                                 checked: root.moveIntoGroup
                                 onToggled: root.moveIntoGroup = checked
                                 text: qsTr("Move %n element(s) out of their current group",
                                            "custom theme colour group",
                                            root.selectionInGroups)
-                                palette.windowText: AppTheme.editorText
-                                font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.menuSectionSize
                             }
-                            Rectangle {
+                            ThemeEditorField {
+                                id: groupNameField
+                                objectName: "themeGroupNameField"
                                 visible: root.selectedRoles.length >= 2
                                 Layout.fillWidth: true
-                                implicitHeight: 30
-                                radius: AppTheme.radiusMd
-                                color: AppTheme.editorPanel
-                                border.width: groupNameField.activeFocus ? 2 : 1
-                                border.color: groupNameField.activeFocus
-                                              ? AppTheme.editorAccent
-                                              : AppTheme.editorBorderStrong
-                                TextInput {
-                                    id: groupNameField
-                                    objectName: "themeGroupNameField"
-                                    anchors.fill: parent
-                                    anchors.leftMargin: AppTheme.spacing8
-                                    anchors.rightMargin: AppTheme.spacing8
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    clip: true
-                                    activeFocusOnTab: true
-                                    color: AppTheme.editorText
-                                    selectionColor: AppTheme.editorAccent
-                                    selectedTextColor: AppTheme.editorAccentInk
-                                    font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
-                                    maximumLength: 48
-                                    Accessible.role: Accessible.EditableText
-                                    Accessible.name: qsTr("Group name")
-                                    onAccepted: if (root.groupSelection(text)) text = ""
-                                    Label {
-                                        anchors.fill: parent
-                                        verticalAlignment: Text.AlignVCenter
-                                        visible: groupNameField.text.length === 0
-                                        text: qsTr("Group name")
-                                        color: AppTheme.editorTextMuted
-                                        font: groupNameField.font
-                                    }
-                                }
+                                maximumLength: 48
+                                placeholderText: qsTr("Group name")
+                                onAccepted: if (root.groupSelection(text)) text = ""
                             }
                             EditorButton {
                                 objectName: "themeGroupCreateButton"
@@ -2057,19 +1842,9 @@ Popup {
                                  && !root.selectingRoles
                         swatches: root.simpleSwatches
                         gradientRoles: root.simpleGradientRoles
-                        baseTheme: root.store.baseTheme
-                        bases: AppTheme.themeList.filter(
-                                   (t) => t.id !== 12 && t.id !== 0)
-                        problems: root.readabilityProblems
-                        unchecked: root.readabilityTranslucent
-                        dark: AppTheme.relativeLuminance(
-                                  AppTheme._asColor(
-                                      root.previewPalette.background)) < 0.18
                         openRole: root.editingRole
                         onRoleRequested: (key) =>
                             root.beginEdit(key, root.labelForRole(key))
-                        onBaseRequested: (id) => root.requestBase(id)
-                        onReportRequested: root.openReport()
                     }
 
                     Flickable {
@@ -2086,35 +1861,21 @@ Popup {
                         contentHeight: roleColumn.implicitHeight
                         boundsBehavior: Flickable.StopAtBounds
 
-                        ScrollBar.vertical: ScrollBar {
-                            policy: roleScroll.contentHeight > roleScroll.height + 1
-                                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                            contentItem: Rectangle {
-                                implicitWidth: 5
-                                radius: 2.5
-                                color: AppTheme.editorBorderStrong
-                            }
-                        }
+                        ScrollBar.vertical: ThemeEditorScrollBar { id: roleBar }
 
                         ColumnLayout {
                             id: roleColumn
+                            x: root.mirrored && roleBar.visible ? roleBar.width : 0
                             width: roleScroll.width
-                            spacing: AppTheme.spacing8
+                                   - (roleBar.visible ? roleBar.width : 0)
+                            spacing: AppTheme.settingsGroupGap
 
                             ColumnLayout {
                                 objectName: "themeColorGroups"
                                 visible: root.colorGroups.length > 0
                                 Layout.fillWidth: true
                                 spacing: 2
-                                Label {
-                                    Layout.topMargin: AppTheme.spacing6
-                                    text: qsTr("Colour groups")
-                                    textFormat: Text.PlainText
-                                    color: AppTheme.editorTextSecondary
-                                    font.family: AppTheme.menuSectionFont
-                                    font.pixelSize: AppTheme.menuSectionSize
-                                    font.weight: AppTheme.menuSectionWeight
-                                }
+                                SectionHeading { text: qsTr("Colour groups") }
                                 Repeater {
                                     model: root.colorGroups
                                     delegate: Rectangle {
@@ -2123,7 +1884,7 @@ Popup {
                                         objectName: "themeColorGroup_" + modelData.id
                                         property bool renaming: false
                                         Layout.fillWidth: true
-                                        implicitHeight: Math.max(38, groupRowLayout.implicitHeight + 8)
+                                        implicitHeight: groupRowLayout.implicitHeight + AppTheme.spacing4
                                         radius: AppTheme.radiusSm
                                         color: groupHover.containsMouse ? AppTheme.editorInset
                                                                         : "transparent"
@@ -2162,13 +1923,13 @@ Popup {
                                             anchors.verticalCenter: parent.verticalCenter
                                             anchors.leftMargin: AppTheme.spacing8
                                             anchors.rightMargin: AppTheme.spacing6
-                                            spacing: AppTheme.spacing4
+                                            spacing: 0
                                           RowLayout {
                                             Layout.fillWidth: true
                                             spacing: AppTheme.spacing8
                                             Rectangle {
-                                                implicitWidth: 26
-                                                implicitHeight: 26
+                                                implicitWidth: 22
+                                                implicitHeight: 22
                                                 radius: AppTheme.radiusSm
                                                 color: groupRow.modelData.color
                                                 border.width: 1
@@ -2201,6 +1962,8 @@ Popup {
                                                     visible: groupRow.renaming
                                                     Layout.fillWidth: true
                                                     color: AppTheme.editorText
+                                                    selectionColor: AppTheme.editorAccent
+                                                    selectedTextColor: AppTheme.editorAccentInk
                                                     font.family: AppTheme.uiFont
                                                     font.pixelSize: AppTheme.textMeta
                                                     maximumLength: 48
@@ -2227,12 +1990,12 @@ Popup {
                                           }
                                           RowLayout {
                                             Layout.fillWidth: true
-                                            Layout.leftMargin: 26 + AppTheme.spacing8
-                                            spacing: AppTheme.spacing6
+                                            Layout.leftMargin: 22 + AppTheme.spacing8
+                                            spacing: AppTheme.spacing16
                                             EditorButton {
                                                 objectName: "themeColorGroupRenameButton_" + groupRow.modelData.id
-                                                implicitHeight: 26
-                                                implicitWidth: implicitContentWidth + AppTheme.spacing8 * 2
+                                                small: true
+                                                link: true
                                                 text: qsTr("Rename")
                                                 Accessible.name: qsTr("Rename %1").arg(groupRow.modelData.name)
                                                 onClicked: {
@@ -2243,8 +2006,8 @@ Popup {
                                             }
                                             EditorButton {
                                                 objectName: "themeColorGroupUngroup_" + groupRow.modelData.id
-                                                implicitHeight: 26
-                                                implicitWidth: implicitContentWidth + AppTheme.spacing8 * 2
+                                                small: true
+                                                link: true
                                                 text: qsTr("Ungroup")
                                                 Accessible.name: qsTr("Ungroup %1, keeping its colours")
                                                                  .arg(groupRow.modelData.name)
@@ -2269,15 +2032,7 @@ Popup {
                                     Layout.fillWidth: true
                                     spacing: 2
 
-                                    Label {
-                                        Layout.topMargin: AppTheme.spacing6
-                                        text: modelData.name
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.editorTextSecondary
-                                        font.family: AppTheme.menuSectionFont
-                                        font.pixelSize: AppTheme.menuSectionSize
-                                        font.weight: AppTheme.menuSectionWeight
-                                    }
+                                    SectionHeading { text: roleGroup.modelData.name }
 
                                     Repeater {
                                         model: modelData.items
@@ -2310,7 +2065,7 @@ Popup {
                                             Layout.leftMargin:
                                                 Math.min(3, modelData.depth || 0)
                                                 * AppTheme.spacing12
-                                            implicitHeight: 38
+                                            implicitHeight: AppTheme.settingsControlMinHeight + 4
                                             radius: AppTheme.radiusSm
                                             color: editing ? AppTheme.editorSelection
                                                  : roleHover.containsMouse
@@ -2403,37 +2158,38 @@ Popup {
                                                     objectName: "themeRoleSelect_"
                                                         + roleRow.modelData.key
                                                     visible: root.selectingRoles
-                                                    implicitWidth: 16
-                                                    implicitHeight: 16
-                                                    radius: 3
+                                                    implicitWidth: AppTheme.scaled(18)
+                                                    implicitHeight: AppTheme.scaled(18)
+                                                    radius: AppTheme.radiusSm
                                                     color: root.isSelected(roleRow.modelData.key)
                                                            ? AppTheme.editorAccent : "transparent"
                                                     border.width: 1
                                                     border.color: root.isSelected(roleRow.modelData.key)
                                                                   ? AppTheme.editorAccent
-                                                                  : AppTheme.editorBorderStrong
+                                                                  : AppTheme.editorTextSecondary
                                                     Icon {
                                                         anchors.centerIn: parent
                                                         visible: root.isSelected(roleRow.modelData.key)
                                                         name: "check"
-                                                        size: 12
+                                                        size: parent.height - 2
                                                         color: AppTheme.editorAccentInk
                                                     }
                                                 }
 
                                                 Item {
-                                                    implicitWidth: 30
-                                                    implicitHeight: 30
+                                                    implicitWidth: 24
+                                                    implicitHeight: 24
                                                     Rectangle {
                                                         objectName: "themeSwatch_"
                                                             + roleRow.modelData.key
                                                         x: 0
-                                                        y: 4
-                                                        width: 26
-                                                        height: 26
+                                                        y: 2
+                                                        width: 20
+                                                        height: 20
                                                         radius: AppTheme.radiusSm
-                                                        color: root.effectiveColor(
-                                                            roleRow.modelData.key)
+                                                        color: AppTheme._over(
+                                                            roleRow.resolved,
+                                                            root.previewPalette.surface)
                                                         border.width: 1
                                                         border.color:
                                                             AppTheme.editorBorderStrong
@@ -2612,8 +2368,48 @@ Popup {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: AppTheme.spacing20
+                    anchors.margins: AppTheme.spacing12
                     spacing: AppTheme.spacing8
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: previewFrame.width < 520 ? 1 : 2
+                        columnSpacing: AppTheme.spacing12
+                        rowSpacing: AppTheme.spacing4
+                        ThemeEditorSegments {
+                            objectName: "themePreviewPages"
+                            title: qsTr("Sample window")
+                            options: [
+                                { text: qsTr("Chat"), objectName: "themePreviewPage_0" },
+                                { text: qsTr("Call"), objectName: "themePreviewPage_1" },
+                                { text: qsTr("Settings"), objectName: "themePreviewPage_2" }
+                            ]
+                            current: preview.page
+                            onChosen: (index) => preview.page = index
+                        }
+                        Label {
+                            objectName: "themeEditorSubtitle"
+                            readonly property bool previewOnly:
+                                app.settings.theme !== 12 && root.hasChanges
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            horizontalAlignment: Text.AlignLeft
+                            wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
+                            text: previewOnly
+                                  ? qsTr("Preview only: choose Use this theme to see it everywhere.")
+                                  : root.hasChanges
+                                    ? qsTr("Changed: %1")
+                                      .arg(AppTheme.customChangeText(
+                                          root.store.overrideCount,
+                                          root.gradientCount))
+                                    : qsTr("A sample window, not one of your rooms. Click a part of it to recolour it.")
+                            color: previewOnly ? AppTheme.editorText
+                                               : AppTheme.editorTextMuted
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.textMeta
+                        }
+                    }
 
                     Item {
                         id: previewStage
@@ -2664,27 +2460,19 @@ Popup {
                                 root.openFromPreview(role, stack)
                         }
                     }
-
-                    Label {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: qsTr("A sample window, not one of your rooms. Click a part of it to recolour it.")
-                        color: AppTheme.editorTextMuted
-                        font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textMeta
-                    }
                 }
 
                 ThemePresetPrompt {
                     id: presetPrompt
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
-                    anchors.topMargin: AppTheme.spacing24 * 2
+                    anchors.topMargin: AppTheme.spacing24
                     z: 5
+                    width: Math.min(implicitWidth, parent.width - AppTheme.spacing12 * 2)
                     visible: root.pendingBase >= 0
                     presetName: root.presetName(root.pendingBase)
-                    changes: root.store.overrideCount + root.gradientCount
+                    changes: root.store.overrideCount
+                    gradientChanges: root.gradientCount
                     onKeepRequested: root.resolvePendingBase(false)
                     onReplaceRequested: root.resolvePendingBase(true)
                     onCancelRequested: root.pendingBase = -1
@@ -2692,6 +2480,7 @@ Popup {
 
                 ThemeToast {
                     id: toast
+                    width: Math.min(implicitWidth, parent.width - AppTheme.spacing12 * 2)
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: AppTheme.spacing24 * 2
@@ -2757,6 +2546,110 @@ Popup {
     }
 
     ThemePopover {
+        id: basesPopover
+        objectName: "themeBasesPopover"
+        anchors.fill: parent
+        anchorItem: baseToggle
+        opened: root.basesExpanded
+        popoverWidth: Math.max(baseToggle.width, 200)
+        accessibleTitle: qsTr("Start from")
+        initialFocus: basesList.currentItem
+        onDismissRequested: root.basesExpanded = false
+
+        ColumnLayout {
+            id: basesList
+            objectName: "themeBasesList"
+            property Item currentItem: null
+            Layout.fillWidth: true
+            spacing: 2
+
+            Repeater {
+                // 12 is this theme itself; a cycle resolves as an undefined
+                // palette.
+                model: AppTheme.themeList.filter((t) => t.id !== 12 && t.id !== 0)
+                delegate: Rectangle {
+                    id: baseChip
+                    required property var modelData
+                    readonly property bool current:
+                        root.store.baseTheme === modelData.id
+                    readonly property var chipPal:
+                        AppTheme.paletteForTheme(modelData.id)
+                    function choose() {
+                        root.basesExpanded = false
+                        root.requestBase(baseChip.modelData.id)
+                    }
+                    onCurrentChanged: if (current) basesList.currentItem = baseChip
+                    Component.onCompleted: if (current) basesList.currentItem = baseChip
+                    objectName: "themeBaseChip_" + modelData.id
+                    Layout.fillWidth: true
+                    implicitHeight: AppTheme.settingsControlMinHeight
+                    radius: AppTheme.radiusSm
+                    color: current ? AppTheme.editorSelection
+                         : chipHover.containsMouse ? AppTheme.editorInset
+                                                   : "transparent"
+                    border.width: activeFocus ? AppTheme.focusRingWidth : 0
+                    border.color: AppTheme.editorAccent
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData.name
+                    Accessible.checked: current
+                    Keys.onUpPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
+                    Keys.onDownPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+                    Keys.onPressed: (e) => {
+                        if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
+                                || e.key === Qt.Key_Space) {
+                            baseChip.choose()
+                            e.accepted = true
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: AppTheme.spacing8
+                        anchors.rightMargin: AppTheme.spacing8
+                        spacing: AppTheme.spacing8
+                        Row {
+                            spacing: 1
+                            Repeater {
+                                model: ["sidebar", "background", "accent"]
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    width: 8
+                                    height: 16
+                                    radius: 2
+                                    color: baseChip.chipPal[modelData]
+                                }
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: baseChip.modelData.name
+                            textFormat: Text.PlainText
+                            color: AppTheme.editorText
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.settingsHintSize
+                            elide: Label.ElideRight
+                        }
+                        Icon {
+                            visible: baseChip.current
+                            name: "check"
+                            size: 16
+                            color: AppTheme.editorAccent
+                        }
+                    }
+                    MouseArea {
+                        id: chipHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: baseChip.choose()
+                    }
+                }
+            }
+        }
+    }
+
+    ThemePopover {
         id: themeSharePopover
         objectName: "themeSharePopover"
         anchors.fill: parent
@@ -2796,6 +2689,7 @@ Popup {
         anchorItem: readabilityBadge
         opened: root.reportOpen
         popoverWidth: 400
+        scrollBody: false
         accessibleTitle: qsTr("Readability report")
         onDismissRequested: root.reportOpen = false
 
@@ -2806,7 +2700,7 @@ Popup {
             report: root.readabilityReport
             gradedPalette: root.auditPalette
             problems: root.readabilityProblems
-            edited: root.store.overrideCount > 0 || root.gradientCount > 0
+            edited: root.hasChanges
             translucent: root.readabilityTranslucent
             missing: root.readabilityMissing
             onFindingRequested: (role) =>
@@ -2868,7 +2762,7 @@ Popup {
         // overwrite the `width: 1` binding, turning the rule into a full-width
         // slab.
         Rectangle {
-            x: root.compact ? parent.width - width : 0
+            x: root.compact !== root.mirrored ? parent.width - width : 0
             y: 0
             width: 1
             height: parent.height
@@ -2877,7 +2771,7 @@ Popup {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: AppTheme.spacing16
+            anchors.margins: AppTheme.spacing12 - 4
             spacing: AppTheme.spacing12
 
             Flickable {
@@ -2888,26 +2782,22 @@ Popup {
                 visible: root.editingRole.length > 0
                 clip: true
                 contentWidth: width
-                contentHeight: editColumn.implicitHeight
+                contentHeight: editColumn.implicitHeight + 8
                 boundsBehavior: Flickable.StopAtBounds
                 readonly property bool overflows: contentHeight > height + 1
                 interactive: overflows
 
-                ScrollBar.vertical: ScrollBar {
-                    policy: editScroll.overflows ? ScrollBar.AlwaysOn
-                                                 : ScrollBar.AlwaysOff
-                    contentItem: Rectangle {
-                        implicitWidth: 5
-                        radius: 2.5
-                        color: AppTheme.editorBorderStrong
-                    }
-                }
+                ScrollBar.vertical: ThemeEditorScrollBar {}
 
                 ColumnLayout {
                     id: editColumn
-                    width: editScroll.width
-                           - (editScroll.overflows ? AppTheme.spacing12 : 0)
-                    spacing: AppTheme.spacing12
+                    // Room for the focus rings, which are drawn outside.
+                    x: 4 + (root.mirrored && editScroll.overflows
+                            ? AppTheme.scrollbarWidth : 0)
+                    y: 4
+                    width: editScroll.width - 8
+                           - (editScroll.overflows ? AppTheme.scrollbarWidth : 0)
+                    spacing: AppTheme.spacing8
 
                     ColumnLayout {
                         objectName: "themeSpotRoles"
@@ -2980,7 +2870,7 @@ Popup {
                             }
                             EditorButton {
                                 objectName: "themeDetachFromGroupButton"
-                                implicitHeight: 28
+                                small: true
                                 text: qsTr("Edit this element only")
                                 onClicked: {
                                     var label = root.labelForRole(root.editingRole)
@@ -2998,6 +2888,7 @@ Popup {
                         Layout.fillWidth: true
                         visible: root.editingRole.length > 0
                         title: root.editingLabel
+                        backButton: root.compact
                         subtitle: root.hintForRole(root.editingRole)
                         canReset: root.editingRole.length > 0
                                   && root.editingStop < 0
@@ -3146,7 +3037,7 @@ Popup {
                                 objectName: "themeMakeReadable"
                                 visible: roleReadability.failing > 0
                                          && root.editingStop < 0
-                                implicitHeight: 26
+                                small: true
                                 text: qsTr("Make readable")
                                 Accessible.description:
                                     qsTr("Move this colour to the nearest one that is easy to read against its neighbours")
@@ -3242,7 +3133,7 @@ Popup {
                     text: qsTr("Nothing selected")
                     color: AppTheme.editorText
                     font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.textBody
+                    font.pixelSize: AppTheme.settingsOptionSize
                     font.weight: AppTheme.weightStrong
                     elide: Label.ElideRight
                 }

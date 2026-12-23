@@ -3606,14 +3606,12 @@ Item {
                                     SettingsHint {
                                         text: !app.customTheme.exists
                                               ? qsTr("Pick colours or gradients for any part of the window with a live preview.")
-                                              : app.customTheme.themes.length > 1
-                                                ? qsTr("%n colour(s) changed. %1 themes saved.",
-                                                       "custom theme summary",
-                                                       app.customTheme.overrideCount)
-                                                      .arg(app.customTheme.themes.length)
-                                                : qsTr("%n colour(s) changed. Pick a colour for any part of the window.",
-                                                       "custom theme summary",
-                                                       app.customTheme.overrideCount)
+                                              : qsTr("Changed: %1. %n theme(s) saved.",
+                                                     "custom theme summary",
+                                                     app.customTheme.themes.length)
+                                                    .arg(AppTheme.customChangeText(
+                                                        app.customTheme.overrideCount,
+                                                        Object.keys(app.customTheme.gradients).length))
                                     }
                                     Label {
                                         objectName: "customThemeGradientSummary"

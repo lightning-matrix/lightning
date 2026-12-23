@@ -4832,10 +4832,26 @@ private slots:
         QVERIFY(preview);
 
         const QList<QQuickItem *> regions = previewRegions();
+        const int pageCount = preview->property("pages").toList().size();
+        QCOMPARE(pageCount, 3);
+        const auto showPage = [&](int page) {
+            preview->setProperty("page", page);
+            QCoreApplication::processEvents();
+        };
+        // Painted straight from a group: it opens that group and lights the
+        // elements that follow it.
+        const auto isShared = [](QQuickItem *r) { return r->property("shared").toBool(); };
         QSet<QString> roles;
-        for (QQuickItem *r : regions) {
-            if (r->isVisible())
+        QHash<QString, QList<QQuickItem *>> byRole;
+        for (int page = 0; page < pageCount; ++page) {
+            showPage(page);
+            for (QQuickItem *r : regions) {
+                if (!r->isVisible())
+                    continue;
                 roles.insert(r->property("role").toString());
+                if (!isShared(r) && r->width() > 0 && r->height() > 0)
+                    byRole[r->property("role").toString()].append(r);
+            }
         }
         QHash<QString, QStringList> children;
         for (const QVariant &r : store->roles()) {
@@ -4861,11 +4877,6 @@ private slots:
                 missing.append(key);
         }
 
-        QHash<QString, QList<QQuickItem *>> byRole;
-        for (QQuickItem *r : regions) {
-            if (r->isVisible() && r->width() > 0 && r->height() > 0)
-                byRole[r->property("role").toString()].append(r);
-        }
         QStringList shared;
         for (auto it = byRole.constBegin(); it != byRole.constEnd(); ++it) {
             if (it.value().size() < 2)
@@ -4914,7 +4925,14 @@ private slots:
         QSet<QString> alsoLit;
         int clicked = 0;
         const QRectF stage(0, 0, preview->width(), preview->height());
-        for (QQuickItem *r : regions) {
+        QList<QPair<int, QQuickItem *>> targets;
+        for (int page = 0; page < pageCount; ++page) {
+            for (QQuickItem *r : regions)
+                targets.append({ page, r });
+        }
+        for (const auto &[page, r] : std::as_const(targets)) {
+            if (preview->property("page").toInt() != page)
+                showPage(page);
             if (!r->isVisible() || r->width() <= 0 || r->height() <= 0)
                 continue;
             const QString role = r->property("role").toString();
@@ -4964,8 +4982,10 @@ private slots:
                 wrong.append(role + QStringLiteral(" did not open its editor"));
             QTest::mouseMove(m_window, QPoint(1, 1));
             QCoreApplication::processEvents();
+            if (preview->property("page").toInt() != page)
+                wrong.append(role + QStringLiteral(" turned the page it is on"));
             for (QQuickItem *other : regions) {
-                if (!other->isVisible()
+                if (isShared(r) || !other->isVisible()
                         || other->property("emphasis").toReal() < 1.0)
                     continue;
                 if (other->property("role").toString() != got)
@@ -5120,7 +5140,7 @@ private slots:
         const int startLevel = dialog->property("level").toInt();
         const bool simpleShown = shown(item("themeSimplePanel"));
         const bool listAtSimple = shown(item("themeRole_sidebar"));
-        const bool baseCards = shown(item("themeSimpleBases"));
+        const bool baseCards = shown(item("themeBasesToggleButton"));
         const bool switchShown = shown(item("themeLevelSwitch"));
 
         QMetaObject::invokeMethod(dialog, "setLevel", Q_ARG(QVariant, 1));
@@ -5161,6 +5181,167 @@ private slots:
         QVERIFY2(elementAtElements, "Elements does not list every part");
         QVERIFY2(searchFindsElement, "a search cannot reach an element at Groups");
         QCOMPARE(workedLevel, 2);
+    }
+
+    void escapeClosesTheBaseListBeforeTheEditor()
+    {
+        auto *store = m_controller->customTheme();
+        QVERIFY(store);
+        const int restoreBase = store->baseTheme();
+        resetThemeFixture(11);
+        QObject *dialog = openThemeEditor();
+        QVERIFY(dialog);
+        clickItem(item("themeBasesToggleButton"));
+        const bool opened = dialog->property("basesExpanded").toBool()
+                            && shown(item("themeBaseChip_8"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "peelEscape"));
+        QCoreApplication::processEvents();
+        const bool peeled = !dialog->property("basesExpanded").toBool()
+                            && dialog->property("opened").toBool();
+        closeThemeEditor();
+        resetThemeFixture(restoreBase);
+        QVERIFY2(opened, "Start from did not open its list");
+        QVERIFY2(peeled, "Escape over the open list closed the whole editor");
+    }
+
+    void aThemeWithOnlyAGradientCanBeReset()
+    {
+        auto *store = m_controller->customTheme();
+        QVERIFY(store);
+        const int restoreBase = store->baseTheme();
+        resetThemeFixture(11);
+        QObject *dialog = openThemeEditor();
+        QVERIFY(dialog);
+        auto *reset = item("themeResetAllButton");
+        QVERIFY(reset);
+        const bool offWhenUntouched = !reset->isEnabled();
+        QVERIFY(store->setGradient(
+            QStringLiteral("background"),
+            linearSpec({ QStringLiteral("#102030"), QStringLiteral("#203040") })));
+        QCoreApplication::processEvents();
+        const bool onWithGradient = reset->isEnabled();
+        closeThemeEditor();
+        resetThemeFixture(restoreBase);
+        QVERIFY(offWhenUntouched);
+        QVERIFY2(onWithGradient, "Reset to default ignores a gradient");
+    }
+
+    void theEditorHeaderFitsNarrowWindows()
+    {
+        auto *store = m_controller->customTheme();
+        QVERIFY(store);
+        const int restoreBase = store->baseTheme();
+        const int w = m_window->width();
+        const int h = m_window->height();
+        resetThemeFixture(11);
+        QVERIFY(store->setColor(QStringLiteral("accent"), QStringLiteral("#3AA5E5")));
+        QStringList cut;
+        int checked = 0;
+        for (const int width : { 1280, 1000, 700 }) {
+            m_window->setWidth(width);
+            m_window->setHeight(720);
+            QTRY_COMPARE(m_window->width(), width);
+            QObject *dialog = openThemeEditor();
+            QVERIFY(dialog);
+            for (const char *name : { "themeMenuButton", "themeReadabilityBadge",
+                                      "themeLevelSwitch", "themeResetAllButton",
+                                      "themeEditorDoneButton" }) {
+                QQuickItem *it = item(name);
+                QVERIFY2(it, name);
+                const QRectF at = it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));
+                if (at.left() < 0 || at.right() > width + 0.5
+                        || it->width() + 0.5 < it->implicitWidth())
+                    cut << QStringLiteral("%1 at %2 px").arg(QLatin1String(name)).arg(width);
+                ++checked;
+            }
+            closeThemeEditor();
+        }
+        m_window->setWidth(w);
+        m_window->setHeight(h);
+        QTRY_COMPARE(m_window->width(), w);
+        resetThemeFixture(restoreBase);
+        QCOMPARE(checked, 15);
+        QVERIFY2(cut.isEmpty(), qPrintable(cut.join(QStringLiteral(", "))));
+    }
+
+    void choosingAColourTurnsThePreviewToAPageThatShowsIt()
+    {
+        auto *store = m_controller->customTheme();
+        QVERIFY(store);
+        const int restoreBase = store->baseTheme();
+        resetThemeFixture(11);
+        QObject *dialog = openThemeEditor();
+        QVERIFY(dialog);
+        QQuickItem *preview = item("themePreviewDemo");
+        QVERIFY(preview);
+        QList<int> pages;
+        for (const char *role : { "background", "dangerFill", "settingsText", "voiceCard" }) {
+            QVERIFY(QMetaObject::invokeMethod(
+                dialog, "beginEdit", Q_ARG(QVariant, QLatin1String(role)),
+                Q_ARG(QVariant, QLatin1String(role))));
+            QCoreApplication::processEvents();
+            pages << preview->property("page").toInt();
+        }
+        closeThemeEditor();
+        resetThemeFixture(restoreBase);
+        QCOMPARE(pages, (QList<int>{ 0, 1, 2, 0 }));
+    }
+
+    void theFixedRolesStayPutUntilTheyAreSet()
+    {
+        auto *store = m_controller->customTheme();
+        QVERIFY(store);
+        const int restoreBase = store->baseTheme();
+        const int restoreTheme = int(m_controller->settings()->theme());
+        QStringList wrong;
+        int checked = 0;
+        for (int base = 1; base <= 11; ++base) {
+            m_controller->settings()->setTheme(SettingsManager::Theme(base));
+            QCoreApplication::processEvents();
+            const QColor info = themeColor("info");
+            const QColor away = themeColor("presenceAway");
+            const QColor card = themeColor("voiceCard");
+            resetThemeFixture(base);
+            for (const char *group : { "danger", "warning", "embedSurface", "cardElevated" })
+                QVERIFY(store->setColor(QLatin1String(group), QStringLiteral("#00FF7F")));
+            m_controller->settings()->setTheme(SettingsManager::CustomTheme);
+            QCoreApplication::processEvents();
+            const QHash<QString, QColor> pal = resolvedPaletteOf(12);
+            const auto expect = [&](const char *role, const QColor &want) {
+                ++checked;
+                if (themeColor(role).name() != want.name()
+                        || pal.value(QLatin1String(role)).name() != want.name())
+                    wrong << QStringLiteral("base %1: %2").arg(base).arg(QLatin1String(role));
+            };
+            expect("dangerFill", QColor(QStringLiteral("#DC2626")));
+            expect("warningFill", QColor(QStringLiteral("#E5A23C")));
+            expect("info", info);
+            expect("presenceAway", away);
+            expect("voiceCard", card);
+            if (themeColor("dangerFillHover") != QColor(QStringLiteral("#C81F1F"))
+                    || themeColor("buttonDangerInk") != QColor(QStringLiteral("#FFFFFF")))
+                wrong << QStringLiteral("base %1: danger button states").arg(base);
+        }
+
+        const QColor mark(QStringLiteral("#FFF0A0"));
+        const QColor mentionBefore = themeColor("mentionBadgeInk");
+        for (const char *role : { "dangerFill", "warningFill", "info", "presenceAway",
+                                  "voiceCard" }) {
+            QVERIFY(store->setColor(QLatin1String(role), mark.name()));
+            QCoreApplication::processEvents();
+            if (themeColor(role).name() != mark.name())
+                wrong << QStringLiteral("%1 cannot be set").arg(QLatin1String(role));
+        }
+        const bool inkTurned = themeColor("buttonDangerInk") != QColor(QStringLiteral("#FFFFFF"));
+        const bool mentionKept = themeColor("mentionBadgeInk") == mentionBefore;
+
+        m_controller->settings()->setTheme(SettingsManager::Theme(restoreTheme));
+        resetThemeFixture(restoreBase);
+
+        QCOMPARE(checked, 55);
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QStringLiteral(", "))));
+        QVERIFY2(inkTurned, "a pale danger button keeps its white label");
+        QVERIFY2(mentionKept, "the danger button's label reached the mention counts");
     }
 
     void unlinkingKeepsTheColourAndStopsFollowing()

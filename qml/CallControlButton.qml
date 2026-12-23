@@ -48,7 +48,7 @@ AbstractButton {
         if (!root.enabled)
             return AppTheme.textDisabled
         if (root.role === "danger")
-            return AppTheme.dangerText
+            return AppTheme.dangerFillInk
         if (root.role === "active")
             return AppTheme.accentText
         return AppTheme.textPrimary

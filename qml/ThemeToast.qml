@@ -39,9 +39,9 @@ Rectangle {
 
     objectName: "themeToast"
     visible: root.shown && root.message.length > 0
-    implicitWidth: Math.min(480, toastRow.implicitWidth + AppTheme.spacing16 * 2)
+    implicitWidth: Math.min(AppTheme.scaled(480), toastRow.implicitWidth + AppTheme.spacing16 * 2)
     implicitHeight: 40
-    radius: AppTheme.radiusMd
+    radius: height / 2
     color: AppTheme.editorPanel
     border.width: 1
     border.color: AppTheme.editorBorderStrong
@@ -79,8 +79,8 @@ Rectangle {
             objectName: "themeToastAction"
             visible: root.actionText.length > 0
             implicitWidth: actionLabel.implicitWidth + AppTheme.spacing12 * 2
-            implicitHeight: 28
-            radius: AppTheme.radiusSm
+            implicitHeight: AppTheme.settingsButtonHeightSm
+            radius: height / 2
             color: actionHover.containsMouse ? AppTheme.editorSelection
                                              : "transparent"
             activeFocusOnTab: true
@@ -98,7 +98,7 @@ Rectangle {
             Rectangle {
                 anchors.fill: parent
                 visible: actionButton.activeFocus
-                radius: AppTheme.radiusSm
+                radius: height / 2
                 color: "transparent"
                 border.width: 2
                 border.color: AppTheme.editorAccent

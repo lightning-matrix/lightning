@@ -2787,7 +2787,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppTheme</name>
     <message>
-        <location filename="../qml/AppTheme.qml" line="+661"/>
+        <location filename="../qml/AppTheme.qml" line="+667"/>
         <source>Storm</source>
         <translation>Буря</translation>
     </message>
@@ -2845,6 +2845,29 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <location line="+1"/>
         <source>Your theme</source>
         <translation>Вашата тема</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+955"/>
+        <source>%n colour(s)</source>
+        <comment>custom theme, edited colours</comment>
+        <translation type="unfinished">
+            <numerusform>%n цвят</numerusform>
+            <numerusform>%n цвята</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n gradient(s)</source>
+        <comment>custom theme, gradients</comment>
+        <translation type="unfinished">
+            <numerusform>%n градиент</numerusform>
+            <numerusform>%n градиента</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1, %2</source>
+        <translation type="unfinished">%1, %2</translation>
     </message>
 </context>
 <context>
@@ -8010,13 +8033,19 @@ EXIF ориентация: %4</translation>
 <context>
     <name>ColorPickerPanel</name>
     <message>
-        <location filename="../qml/ColorPickerPanel.qml" line="+161"/>
-        <location line="+24"/>
+        <location filename="../qml/ColorPickerPanel.qml" line="+157"/>
+        <location line="+28"/>
+        <source>Back to the list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-27"/>
+        <location line="+28"/>
         <source>Close the colour picker</source>
         <translation>Затваряне на избора на цвят</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+57"/>
         <source>Saturation and brightness</source>
         <translation>Наситеност и яркост</translation>
     </message>
@@ -8031,12 +8060,12 @@ EXIF ориентация: %4</translation>
         <translation>Назад към %1</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+40"/>
         <source>Colour, as a hex value</source>
         <translation>Цвят, като шестнадесетична стойност</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+36"/>
         <source>Not a colour. Use six hex digits, like #3A6EA5.</source>
         <translation>Не е цвят. Използвайте шест шестнадесетични цифри, като #3A6EA5.</translation>
     </message>
@@ -8051,7 +8080,7 @@ EXIF ориентация: %4</translation>
         <translation>Използване на %1</translation>
     </message>
     <message>
-        <location line="-513"/>
+        <location line="-507"/>
         <source>Reset to the base theme</source>
         <translation>Нулиране към основната тема</translation>
     </message>
@@ -9101,7 +9130,17 @@ EXIF ориентация: %4</translation>
         <translation>Панели и карти</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="-2"/>
+        <source>The conversation and the Settings navigation, until they have their own, and calls</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The search field, the message box, menus, dialogs and the Settings page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Text fields</source>
         <translation>Текстови полета</translation>
     </message>
@@ -9123,7 +9162,7 @@ EXIF ориентация: %4</translation>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+3"/>
-        <location line="+124"/>
+        <location line="+139"/>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+3"/>
@@ -9134,7 +9173,7 @@ EXIF ориентация: %4</translation>
         <translation>Състояния</translation>
     </message>
     <message>
-        <location line="-182"/>
+        <location line="-197"/>
         <source>Raised chips</source>
         <translation>Издигнати етикети</translation>
     </message>
@@ -9159,13 +9198,14 @@ EXIF ориентация: %4</translation>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+3"/>
-        <location line="+162"/>
+        <location line="+3"/>
+        <location line="+174"/>
         <location line="+3"/>
         <source>Messages</source>
         <translation>Съобщения</translation>
     </message>
     <message>
-        <location line="-176"/>
+        <location line="-191"/>
         <source>Your messages</source>
         <translation>Вашите съобщения</translation>
     </message>
@@ -9195,7 +9235,7 @@ EXIF ориентация: %4</translation>
         <translation>Повърхността зад ограден код в съобщение</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>Mentions</source>
         <translation>Споменавания</translation>
     </message>
@@ -9214,7 +9254,7 @@ EXIF ориентация: %4</translation>
         <location line="+4"/>
         <location line="+3"/>
         <location line="+3"/>
-        <location line="+105"/>
+        <location line="+117"/>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+3"/>
@@ -9228,7 +9268,7 @@ EXIF ориентация: %4</translation>
         <translation>Акцент</translation>
     </message>
     <message>
-        <location line="-152"/>
+        <location line="-164"/>
         <source>Primary buttons, focus rings, the checked state</source>
         <translation>Основни бутони, пръстени на фокус, отметнато състояние</translation>
     </message>
@@ -9280,7 +9320,7 @@ EXIF ориентация: %4</translation>
         <location line="+3"/>
         <location line="+4"/>
         <location line="+3"/>
-        <location line="+120"/>
+        <location line="+132"/>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+3"/>
@@ -9313,7 +9353,7 @@ EXIF ориентация: %4</translation>
         <translation>Текст</translation>
     </message>
     <message>
-        <location line="-222"/>
+        <location line="-234"/>
         <source>Main text</source>
         <translation>Основен текст</translation>
     </message>
@@ -9365,7 +9405,7 @@ EXIF ориентация: %4</translation>
     <message>
         <location line="+8"/>
         <location line="+3"/>
-        <location line="+20"/>
+        <location line="+32"/>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+3"/>
@@ -9380,7 +9420,7 @@ EXIF ориентация: %4</translation>
         <translation>Линии</translation>
     </message>
     <message>
-        <location line="-52"/>
+        <location line="-64"/>
         <source>Hairlines</source>
         <translation>Тънки линии</translation>
     </message>
@@ -9400,13 +9440,13 @@ EXIF ориентация: %4</translation>
         <translation>Контури на полета и дръжката на плъзгача</translation>
     </message>
     <message>
-        <location line="-65"/>
-        <location line="+296"/>
+        <location line="-68"/>
+        <location line="+311"/>
         <source>Text on your messages</source>
         <translation>Текст върху вашите съобщения</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-408"/>
         <source>Side columns</source>
         <translation>Странични колони</translation>
     </message>
@@ -9421,17 +9461,7 @@ EXIF ориентация: %4</translation>
         <translation>Фонове</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The conversation and Settings take this until they have their own</source>
-        <translation>Разговорът и Настройките приемат това, докато нямат свои</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>The search field, the message box, menus and dialogs</source>
-        <translation>Полето за търсене, полето за съобщения, менютата и диалоговете</translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+10"/>
         <source>Room header</source>
         <translation>Заглавка на стаята</translation>
     </message>
@@ -9661,7 +9691,17 @@ EXIF ориентация: %4</translation>
         <translation>Думите вътре в мехура зад съобщенията, които сте изпратили</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+8"/>
+        <source>Voice player card</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The floating player for voice messages and audio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Focus ring</source>
         <translation>Пръстен на фокус</translation>
     </message>
@@ -9716,6 +9756,10 @@ EXIF ориентация: %4</translation>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+3"/>
+        <location line="+3"/>
+        <location line="+3"/>
+        <location line="+3"/>
+        <location line="+3"/>
         <location line="+186"/>
         <location line="+3"/>
         <location line="+3"/>
@@ -9726,7 +9770,7 @@ EXIF ориентация: %4</translation>
         <translation>Статус</translation>
     </message>
     <message>
-        <location line="-212"/>
+        <location line="-224"/>
         <source>Success</source>
         <translation>Успех</translation>
     </message>
@@ -9754,6 +9798,46 @@ EXIF ориентация: %4</translation>
         <location line="+1"/>
         <source>Error text, destructive actions and failed states</source>
         <translation>Текст за грешки, разрушителни действия и неуспешни състояния</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Danger buttons</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Hang up, muted, and other filled red buttons and dots</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Warning bars</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Caution bars in a call, and the dot on Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Information</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Notices such as an upgraded room, and information chips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Away dot</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The dot beside someone who is away</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -9851,12 +9935,7 @@ EXIF ориентация: %4</translation>
         <translation>Разделител на настройките</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The lines between Settings&apos; navigation, header and page</source>
-        <translation>Линиите между навигацията, заглавката и страницата на Настройките</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Disabled button outline</source>
         <translation>Контур на деактивиран бутон</translation>
     </message>
@@ -9901,12 +9980,7 @@ EXIF ориентация: %4</translation>
         <translation>Прегледи на връзки</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Link previews, files and other cards inside messages</source>
-        <translation>Прегледи на връзки, файлове и други карти в съобщенията</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Open room row, hovered</source>
         <translation>Ред на отворена стая, посочен</translation>
     </message>
@@ -10032,12 +10106,12 @@ EXIF ориентация: %4</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+250"/>
+        <location line="+258"/>
         <source>The number on a room&apos;s unread count</source>
         <translation>Числото на брояча за непрочетени на стая</translation>
     </message>
     <message>
-        <location line="-248"/>
+        <location line="-256"/>
         <source>Primary button label</source>
         <translation>Етикет на основен бутон</translation>
     </message>
@@ -10073,12 +10147,12 @@ EXIF ориентация: %4</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+241"/>
+        <location line="+249"/>
         <source>The number on a mention count</source>
         <translation>Числото на брояч за споменавания</translation>
     </message>
     <message>
-        <location line="-238"/>
+        <location line="-246"/>
         <source>Message text</source>
         <translation>Текст на съобщенията</translation>
     </message>
@@ -10193,12 +10267,7 @@ EXIF ориентация: %4</translation>
         <translation>Заглавия на настройките</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The title of Settings and of each of its pages</source>
-        <translation>Заглавието на Настройките и на всяка от страниците ѝ</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Room names</source>
         <translation>Имена на стаи</translation>
     </message>
@@ -10313,12 +10382,7 @@ EXIF ориентация: %4</translation>
         <translation>Описания на настройките</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The explanation under each Settings page&apos;s title</source>
-        <translation>Обяснението под заглавието на всяка страница на Настройките</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Open room&apos;s name</source>
         <translation>Име на отворената стая</translation>
     </message>
@@ -10488,7 +10552,32 @@ EXIF ориентация: %4</translation>
         <translation>Прегледи на съобщения в списъка със стаи</translation>
     </message>
     <message>
-        <location line="+1170"/>
+        <location line="+36"/>
+        <source>The title on the voice player card</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Information on the conversation background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>A danger button against panels and cards</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>A warning bar on the conversation background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The away dot against the side panel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1095"/>
         <source>Replace with the imported theme</source>
         <translation>Заменяне с импортираната тема</translation>
     </message>
@@ -10624,12 +10713,32 @@ EXIF ориентация: %4</translation>
         <translation>Разгрупиране на %1</translation>
     </message>
     <message>
-        <location line="-2054"/>
+        <location line="-2075"/>
         <source>Secondary text on panels and cards</source>
         <translation>Вторичен текст върху панелите и картите</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-238"/>
+        <source>The lines around Settings&apos; navigation and between its sections</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Link previews, files, audio and other cards inside messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
+        <source>The title of each Settings page and of the sections on it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>The explanations under titles and options in Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+100"/>
         <source>Secondary text inside a text field</source>
         <translation>Вторичен текст вътре в текстово поле</translation>
     </message>
@@ -10679,7 +10788,7 @@ EXIF ориентация: %4</translation>
         <translation>Заглавие на преглед на връзка върху картата му</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>A button&apos;s label on the accent</source>
         <translation>Етикет на бутон върху акцента</translation>
     </message>
@@ -10724,12 +10833,12 @@ EXIF ориентация: %4</translation>
         <translation>Лентата на пространствата срещу списъка със стаи</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+16"/>
         <source>A mention badge against the room list</source>
         <translation>Значка за споменаване срещу списъка със стаи</translation>
     </message>
     <message>
-        <location line="+916"/>
+        <location line="+917"/>
         <location line="+204"/>
         <location line="+28"/>
         <location line="+207"/>
@@ -13962,17 +14071,17 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>GradientEditor</name>
     <message>
-        <location filename="../qml/GradientEditor.qml" line="+309"/>
+        <location filename="../qml/GradientEditor.qml" line="+275"/>
         <source>Linear</source>
         <translation>Линеен</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+2"/>
         <source>Radial</source>
         <translation>Радиален</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-204"/>
         <source>Soft fade</source>
         <translation>Меко избледняване</translation>
     </message>
@@ -13997,7 +14106,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Измиване с акцент</translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+148"/>
         <source>Centre</source>
         <translation>Център</translation>
     </message>
@@ -14022,74 +14131,75 @@ Signing out and signing in again is the only fix.</source>
         <translation>Среда</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+29"/>
+        <location line="+6"/>
         <source>Fill</source>
         <translation>Запълване</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+2"/>
         <source>Solid</source>
         <translation>Плътен</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Solid colour</source>
         <translation>Плътен цвят</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+2"/>
         <source>Linear gradient</source>
         <translation>Линеен градиент</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+2"/>
         <source>Radial gradient</source>
         <translation>Радиален градиент</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <source>This area can be a gradient. Pick a starting point, then change its colours.</source>
-        <translation>Тази област може да е градиент. Изберете отправна точка, след това променете цветовете ѝ.</translation>
+        <location line="+297"/>
+        <source>Add a colour</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+13"/>
+        <source>Edit solid colour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-284"/>
         <source>Use the %1 gradient</source>
         <translation>Използване на градиента %1</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+35"/>
         <source>Direction</source>
         <translation>Посока</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Gradient angle</source>
         <translation>Ъгъл на градиента</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+44"/>
         <source>%1°</source>
         <translation>%1°</translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>Colour stops</source>
-        <translation>Спирания на цвета</translation>
+        <source>Gradient colours</source>
+        <translation>Цветове на градиента</translation>
     </message>
     <message>
         <location line="+28"/>
-        <source>Drag a handle to move a colour. Click the bar to add one.</source>
-        <translation>Плъзнете дръжка, за да местите цвят. Щракнете лентата, за да добавите един.</translation>
+        <source>Drag to move a colour, click the bar to add one.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Drag a handle to move a colour. Three is the most a gradient holds.</source>
-        <translation>Плъзнете дръжка, за да местите цвят. Три е максимумът, който градиентът държи.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Gradient colours</source>
-        <translation>Цветове на градиента</translation>
+        <source>Drag to move a colour. Three is the most a gradient holds.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+36"/>
@@ -14107,7 +14217,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Цвят на градиента %1</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>Remove</source>
         <translation>Премахване</translation>
     </message>
@@ -14117,22 +14227,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Премахване на цвета %1</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>Add a middle colour</source>
-        <translation>Добавяне на среден цвят</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Solid colour underneath</source>
-        <translation>Плътен цвят отдолу</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+36"/>
         <source>Edit the solid colour underneath the gradient</source>
         <translation>Редактиране на плътния цвят отдолу под градиента</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+1"/>
+        <source>The solid colour underneath is what parts that follow this one use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Reverse</source>
         <translation>Обратно</translation>
     </message>
@@ -14142,22 +14247,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Обръщане на градиента</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>The picker below changes the %1 colour. Click it again to go back to the solid colour.</source>
-        <translation>Изборът по-долу променя цвета %1. Щракнете го отново, за да се върнете към плътния цвят.</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Click a colour above to change it with the picker below.</source>
-        <translation>Щракнете цвят по-горе, за да го промените с избора по-долу.</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Text stays readable at every point of this gradient.</source>
-        <translation>Текстът остава четлив във всяка точка на този градиент.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+18"/>
         <source>Hard to read where the gradient is at its worst: %1</source>
         <translation>Трудно се чете там, където градиентът е в най-лошото си: %1</translation>
     </message>
@@ -17373,7 +17463,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1740"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1745"/>
         <location line="+753"/>
         <source>The file could not be downloaded.</source>
         <translation>Файлът не можа да бъде изтеглен.</translation>
@@ -19445,13 +19535,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+15"/>
         <location line="+3521"/>
-        <location line="+1571"/>
+        <location line="+1570"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation>Повторен опит</translation>
     </message>
     <message>
-        <location line="-6434"/>
+        <location line="-6433"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation>Отказ</translation>
@@ -19780,12 +19870,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5882"/>
+        <location line="+5881"/>
         <source>Replies (%1)</source>
         <translation>Отговори (%1)</translation>
     </message>
     <message>
-        <location line="-5870"/>
+        <location line="-5869"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation>Преглед на отговорите</translation>
@@ -20092,7 +20182,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Запазване в избора на GIF-ове</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+72"/>
+        <source>The media server is slow to answer — trying again soon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Image too large to preview — save it to view it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20213,7 +20308,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Все още не е получена позиция.</translation>
     </message>
     <message>
-        <location line="-5586"/>
+        <location line="-5585"/>
         <location line="+1809"/>
         <source>Edit</source>
         <translation>Редактиране</translation>
@@ -20567,25 +20662,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+830"/>
-        <location line="+1133"/>
+        <location line="+1132"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Изтегляне %1</translation>
     </message>
     <message>
-        <location line="-1438"/>
-        <location line="+1133"/>
+        <location line="-1437"/>
+        <location line="+1132"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Изтегляне</translation>
     </message>
     <message>
-        <location line="-923"/>
-        <source>Media server unreachable — retrying in %1 min</source>
-        <translation>Медийният сървър е недостъпен — повторен опит след %1 мин</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-921"/>
         <source>Image failed to load — click to retry</source>
         <translation>Изображението не се зареди — щракнете за повторен опит</translation>
     </message>
@@ -20596,11 +20686,11 @@ Signing out and signing in again is the only fix.</source>
         <translation>Стикерът не се зареди — щракнете за повторен опит</translation>
     </message>
     <message>
-        <location line="-7794"/>
+        <location line="-7793"/>
         <location line="+60"/>
         <location line="+733"/>
         <location line="+6107"/>
-        <location line="+1182"/>
+        <location line="+1181"/>
         <location line="+97"/>
         <source>Video</source>
         <translation>Видео</translation>
@@ -20612,10 +20702,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>видео</translation>
     </message>
     <message>
-        <location line="-8190"/>
+        <location line="-8189"/>
         <location line="+789"/>
         <location line="+6246"/>
-        <location line="+1354"/>
+        <location line="+1353"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20642,8 +20732,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>Запазването се провали</translation>
     </message>
     <message>
-        <location line="-1382"/>
-        <location line="+1440"/>
+        <location line="-1381"/>
+        <location line="+1439"/>
         <source>file</source>
         <translation>файл</translation>
     </message>
@@ -30312,7 +30402,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Разговори</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+93"/>
+        <source>You have %1 open, but it is not in this list. %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>a room</source>
+        <translation type="unfinished">стая</translation>
+    </message>
+    <message>
+        <location line="+134"/>
         <source>In a call</source>
         <translation>В обаждане</translation>
     </message>
@@ -30333,17 +30433,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Нулиране на този изглед</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>%1 is hidden here: %2</source>
-        <translation>%1 е скрит тук: %2</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The open room</source>
-        <translation>Отворената стая</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+27"/>
         <source>Show it</source>
         <translation>Показване на нея</translation>
     </message>
@@ -30584,7 +30674,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Търсене: %1</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+39"/>
         <source>Spaces are shown on the Space rail.</source>
         <translation>Пространствата се показват на лентата на пространствата.</translation>
     </message>
@@ -30609,12 +30699,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>То не е архивирано.</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-25"/>
+        <location line="+28"/>
         <source>It is not a direct message.</source>
         <translation>То не е лично съобщение.</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-27"/>
+        <location line="+29"/>
         <source>It is a direct message.</source>
         <translation>То е лично съобщение.</translation>
     </message>
@@ -33808,35 +33900,35 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+3"/>
         <location line="+1846"/>
         <location line="+924"/>
-        <location line="+5670"/>
+        <location line="+5668"/>
         <source>Account</source>
         <translation>Акаунт</translation>
     </message>
     <message>
-        <location line="-8456"/>
+        <location line="-8454"/>
         <source>account profile</source>
         <translation>профил на акаунта</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+9364"/>
+        <location line="+9362"/>
         <location line="+7"/>
         <source>Homeserver</source>
         <translation>Домашен сървър</translation>
     </message>
     <message>
-        <location line="-9371"/>
+        <location line="-9369"/>
         <source>homeserver server url</source>
         <translation>url адрес на сървъра</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9392"/>
+        <location line="+9390"/>
         <source>Start minimized</source>
         <translation>Стартиране минимизиран</translation>
     </message>
     <message>
-        <location line="-9392"/>
+        <location line="-9390"/>
         <source>startup minimized</source>
         <translation>старт минимизиран</translation>
     </message>
@@ -33874,12 +33966,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-2997"/>
         <location line="+2490"/>
-        <location line="+1004"/>
+        <location line="+1002"/>
         <source>Match system light/dark</source>
         <translation>Следване на системната светла/тъмна</translation>
     </message>
     <message>
-        <location line="-3493"/>
+        <location line="-3491"/>
         <source>match system auto theme</source>
         <translation>следване на системната автоматична тема</translation>
     </message>
@@ -33890,64 +33982,64 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4433"/>
+        <location line="+4431"/>
         <source>Message layout</source>
         <translation>Оформление на съобщенията</translation>
     </message>
     <message>
-        <location line="-4373"/>
-        <location line="+3450"/>
+        <location line="-4371"/>
+        <location line="+3448"/>
         <source>Text size</source>
         <translation>Размер на текста</translation>
     </message>
     <message>
-        <location line="-3450"/>
+        <location line="-3448"/>
         <source>text size font scale</source>
         <translation>размер на текста мащаб на шрифта</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3497"/>
+        <location line="+3495"/>
         <location line="+24"/>
         <source>Interface zoom</source>
         <translation>Мащаб на интерфейса</translation>
     </message>
     <message>
-        <location line="-3520"/>
+        <location line="-3518"/>
         <source>interface zoom scale bigger ui size</source>
         <translation>мащаб на интерфейса мащаб по-голям размер на интерфейса</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3534"/>
+        <location line="+3532"/>
         <location line="+32"/>
         <source>Text rendering</source>
         <translation>Рендиране на текста</translation>
     </message>
     <message>
-        <location line="-3565"/>
+        <location line="-3563"/>
         <source>text rendering anti-aliasing antialiasing aliasing smooth hinting font native blurry fuzzy sharp subpixel fontconfig</source>
         <translation>рендиране на текста противоалиасинг подглаждане алиасинг гладко подсказване шрифт нативен размит неясен остър подpixel fontconfig</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+3570"/>
+        <location line="+3568"/>
         <source>Font</source>
         <translation>Шрифт</translation>
     </message>
     <message>
-        <location line="-3570"/>
+        <location line="-3568"/>
         <source>font family typeface</source>
         <translation>семейство шрифтове типография</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3697"/>
+        <location line="+3695"/>
         <source>Code font</source>
         <translation>Шрифт за код</translation>
     </message>
     <message>
-        <location line="-3696"/>
+        <location line="-3694"/>
         <source>code font monospace mono fixed width typeface</source>
         <translation>шрифт за код моноширинен моно фиксирана ширина типография</translation>
     </message>
@@ -33959,80 +34051,80 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-2"/>
-        <location line="+3754"/>
+        <location line="+3752"/>
         <source>Your own fonts</source>
         <translation>Вашите собствени шрифтове</translation>
     </message>
     <message>
-        <location line="-3753"/>
+        <location line="-3751"/>
         <source>import font file ttf otf install custom typeface</source>
         <translation>импорт на файл със шрифт ttf otf инсталиране на потребителска типография</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+1054"/>
-        <location line="+2888"/>
+        <location line="+2886"/>
         <source>Language</source>
         <translation>Език</translation>
     </message>
     <message>
-        <location line="-3942"/>
+        <location line="-3940"/>
         <source>language locale</source>
         <translation>език локал</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+2398"/>
-        <location line="+2482"/>
+        <location line="+2480"/>
         <location line="+21"/>
         <location line="+11"/>
         <source>Show room activity</source>
         <translation>Показване на активността на стаята</translation>
     </message>
     <message>
-        <location line="-4907"/>
-        <location line="+5070"/>
+        <location line="-4905"/>
+        <location line="+5068"/>
         <source>Mouse-wheel speed</source>
         <translation>Скорост на мишката при превъртане</translation>
     </message>
     <message>
-        <location line="-5069"/>
+        <location line="-5067"/>
         <source>wheel speed scroll timeline</source>
         <translation>скорост на колелото превъртане хронология</translation>
     </message>
     <message>
         <location line="+20"/>
         <location line="+2398"/>
-        <location line="+2472"/>
+        <location line="+2470"/>
         <source>Joins, leaves and invites</source>
         <translation>Присъединявания, напускания и покани</translation>
     </message>
     <message>
-        <location line="-4869"/>
+        <location line="-4867"/>
         <source>membership join leave invite kick ban activity hide</source>
         <translation>членство присъединяване напускане покана изгонване блокиране активност скриване</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2402"/>
-        <location line="+2474"/>
+        <location line="+2472"/>
         <source>Display name and avatar changes</source>
         <translation>Промени на показваното име и аватара</translation>
     </message>
     <message>
-        <location line="-4875"/>
+        <location line="-4873"/>
         <source>profile change display name avatar activity hide</source>
         <translation>профил промяна показвано име аватар активност скриване</translation>
     </message>
     <message>
         <location line="+55"/>
         <location line="+2410"/>
-        <location line="+1640"/>
+        <location line="+1638"/>
         <source>Reduce motion</source>
         <translation>Намаляване на движението</translation>
     </message>
     <message>
-        <location line="-4049"/>
+        <location line="-4047"/>
         <source>reduced motion animation accessibility vestibular</source>
         <translation>намалено движение анимация достъпност вестибуларно</translation>
     </message>
@@ -34049,47 +34141,47 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-16"/>
         <location line="+2382"/>
-        <location line="+1639"/>
+        <location line="+1637"/>
         <source>Smooth scrolling</source>
         <translation>Плавно превъртане</translation>
     </message>
     <message>
-        <location line="-4020"/>
+        <location line="-4018"/>
         <source>smooth scrolling scroll wheel glide animation instant jumpy mouse</source>
         <translation>плавно превъртане колело на мишката плъзгане анимация мигновено трескаво мишка</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4065"/>
+        <location line="+4063"/>
         <source>Clock</source>
         <translation>Часовник</translation>
     </message>
     <message>
-        <location line="-4064"/>
+        <location line="-4062"/>
         <source>clock 24 hour time format am pm timestamp</source>
         <translation>часовник 24 часови формат на времето am pm отметка на времето</translation>
     </message>
     <message>
         <location line="+8"/>
         <location line="+2376"/>
-        <location line="+2209"/>
+        <location line="+2207"/>
         <location line="+11"/>
         <source>Show Space banners</source>
         <translation>Показване на банери на пространства</translation>
     </message>
     <message>
-        <location line="-4595"/>
+        <location line="-4593"/>
         <source>space banner header image hide show</source>
         <translation>банер на пространство заглавка изображение скриване показване</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4524"/>
+        <location line="+4522"/>
         <source>Conversation list width</source>
         <translation>Ширина на списъка с разговори</translation>
     </message>
     <message>
-        <location line="-4523"/>
+        <location line="-4521"/>
         <source>room list width panel size sidebar</source>
         <translation>ширина на списъка със стаи размер на панела странична лента</translation>
     </message>
@@ -34105,70 +34197,70 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4577"/>
+        <location line="+4575"/>
         <source>Side panel width</source>
         <translation>Ширина на страничния панел</translation>
     </message>
     <message>
-        <location line="-4576"/>
+        <location line="-4574"/>
         <source>side panel width members threads size</source>
         <translation>ширина на страничния панел членове нишки размер</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+2354"/>
-        <location line="+2672"/>
+        <location line="+2670"/>
         <source>Enter starts a new line</source>
         <translation>Enter започва нов ред</translation>
     </message>
     <message>
-        <location line="-5025"/>
+        <location line="-5023"/>
         <source>enter newline send composer message box return</source>
         <translation>enter нов ред изпращане поле за писане съобщение return</translation>
     </message>
     <message>
         <location line="+27"/>
         <location line="+2359"/>
-        <location line="+2992"/>
+        <location line="+2990"/>
         <source>Send text with an attachment as its caption</source>
         <translation>Изпращане на текста с прикачване като негов надпис</translation>
     </message>
     <message>
-        <location line="-5350"/>
+        <location line="-5348"/>
         <source>caption attachment upload text description</source>
         <translation>надпис прикачване качване текст описание</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+5368"/>
+        <location line="+5366"/>
         <source>Message box buttons</source>
         <translation>Бутони на полето за съобщения</translation>
     </message>
     <message>
-        <location line="-5367"/>
+        <location line="-5365"/>
         <source>composer buttons hide show emoji gif sticker stickers voice microphone formatting schedule send later declutter simplify</source>
         <translation>бутони на полето за писане скриване показване емоджи gif стикер стикери глас микрофон форматиране планиране изпращане по-късно опростяване декориране</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5059"/>
+        <location line="+5057"/>
         <source>Check spelling as you type</source>
         <translation>Проверка на правописа докато пишете</translation>
     </message>
     <message>
-        <location line="-5058"/>
+        <location line="-5056"/>
         <source>spell spelling checker dictionary typo underline language</source>
         <translation>правопис проверка правописен речник грешка подчертаване език</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5066"/>
+        <location line="+5064"/>
         <location line="+9"/>
         <source>Spelling language</source>
         <translation>Език на правописа</translation>
     </message>
     <message>
-        <location line="-5074"/>
+        <location line="-5072"/>
         <source>spell spelling language dictionary automatic system</source>
         <translation>правопис език правописен речник автоматичен системен</translation>
     </message>
@@ -34183,23 +34275,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+519"/>
         <location line="+913"/>
         <location line="+963"/>
-        <location line="+2982"/>
+        <location line="+2980"/>
         <source>Keyboard shortcuts</source>
         <translation>Клавишни комбинации</translation>
     </message>
     <message>
-        <location line="-5408"/>
+        <location line="-5406"/>
         <source>keyboard shortcut shortcuts key keys binding rebind hotkey</source>
         <translation>клавишна комбинация комбинации клавиш клавиши свързване пренасвързване горещ клавиш</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+5729"/>
+        <location line="+5727"/>
         <source>Reset all shortcuts</source>
         <translation>Нулиране на всички комбинации</translation>
     </message>
     <message>
-        <location line="-5728"/>
+        <location line="-5726"/>
         <source>reset shortcuts default keys</source>
         <translation>нулиране комбинации клавиши по подразбиране</translation>
     </message>
@@ -34231,13 +34323,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+28"/>
-        <location line="+7635"/>
+        <location line="+7633"/>
         <location line="+6"/>
         <source>Album art</source>
         <translation>Корица на албума</translation>
     </message>
     <message>
-        <location line="-7636"/>
+        <location line="-7634"/>
         <location line="+727"/>
         <source>Camera</source>
         <translation>Камера</translation>
@@ -34251,13 +34343,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+50"/>
         <location line="+657"/>
         <location line="+1341"/>
-        <location line="+5035"/>
+        <location line="+5033"/>
         <location line="+178"/>
         <source>Desktop notifications</source>
         <translation>Известия за настолния компютър</translation>
     </message>
     <message>
-        <location line="-7210"/>
+        <location line="-7208"/>
         <source>notifications desktop enable</source>
         <translation>известия настолен компютър активиране</translation>
     </message>
@@ -34273,48 +34365,48 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+5"/>
         <location line="+1285"/>
         <location line="+974"/>
-        <location line="+4711"/>
+        <location line="+4709"/>
         <source>Notifications</source>
         <translation>Известия</translation>
     </message>
     <message>
-        <location line="-7247"/>
+        <location line="-7245"/>
         <location line="+2367"/>
-        <location line="+2160"/>
+        <location line="+2158"/>
         <source>Keep the room list still while I use it</source>
         <translation>Пазене на списъка със стаи неподвижен, докато го използвам</translation>
     </message>
     <message>
-        <location line="-4526"/>
+        <location line="-4524"/>
         <source>room list order sort reorder jump move still hold freeze stable recent activity conversation list sidebar channels new message</source>
         <translation>ред на списъка със стаи сортиране пренареждане прескачане преместване неподвижен задържане замразяване стабилен скорошна активност списък с разговори странична лента канали ново съобщение</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4642"/>
+        <location line="+4640"/>
         <source>Keep running in the tray</source>
         <translation>Продължаване на работа в таблото</translation>
     </message>
     <message>
-        <location line="-4589"/>
+        <location line="-4587"/>
         <location line="+2357"/>
-        <location line="+2998"/>
+        <location line="+2996"/>
         <source>Convert :shortcode: to emoji</source>
         <translation>Конвертиране на :shortcode: в емоджи</translation>
     </message>
     <message>
-        <location line="-5354"/>
+        <location line="-5352"/>
         <source>emoji shortcode colon convert autoconvert auto-convert thumbsup smiley slack discord</source>
         <translation>емоджи кратко име двоеточие конвертиране автоконвертиране auto-convert thumbsup усмивка slack discord</translation>
     </message>
     <message>
         <location line="+193"/>
-        <location line="+7026"/>
+        <location line="+7024"/>
         <source>Notification preview</source>
         <translation>Преглед на известието</translation>
     </message>
     <message>
-        <location line="-7025"/>
+        <location line="-7023"/>
         <source>notification preview privacy sender message</source>
         <translation>преглед на известие поверителност подател съобщение</translation>
     </message>
@@ -34330,23 +34422,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7071"/>
+        <location line="+7069"/>
         <source>Notification sound</source>
         <translation>Звук на известие</translation>
     </message>
     <message>
-        <location line="-7070"/>
+        <location line="-7068"/>
         <source>notification sound mute</source>
         <translation>звук на известие заглушаване</translation>
     </message>
     <message>
         <location line="+62"/>
-        <location line="+5604"/>
+        <location line="+5602"/>
         <source>Only exchange messages with verified devices</source>
         <translation>Обменяйте съобщения само с проверени устройства</translation>
     </message>
     <message>
-        <location line="-5603"/>
+        <location line="-5601"/>
         <source>invisible crypto msc4153 cross-signed verified device trust insecure exclude encryption</source>
         <translation>невидимо крипто msc4153 взаимно подписано проверено устройство доверие несигурно изключване криптиране</translation>
     </message>
@@ -34358,12 +34450,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-177"/>
-        <location line="+6653"/>
+        <location line="+6651"/>
         <source>Keep downloaded media on this device</source>
         <translation>Пазене на изтеглената медия на това устройство</translation>
     </message>
     <message>
-        <location line="-6652"/>
+        <location line="-6650"/>
         <source>media cache video image picture file download offline storage disk keep clear</source>
         <translation>кеш на медия видео изображение картинка файл изтегляне офлайн хранилище диск пазене изчистване</translation>
     </message>
@@ -34375,13 +34467,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-448"/>
         <location line="+471"/>
-        <location line="+4469"/>
+        <location line="+4467"/>
         <location line="+1203"/>
         <source>Read receipts</source>
         <translation>Известия за прочитане</translation>
     </message>
     <message>
-        <location line="-5671"/>
+        <location line="-5669"/>
         <source>read receipt receipts private seen ticks blue m.read.private privacy</source>
         <translation>известие за прочитане известия за прочитане поверителни видени отметки сини m.read.private поверителност</translation>
     </message>
@@ -34393,23 +34485,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-4"/>
-        <location line="+5692"/>
+        <location line="+5690"/>
         <source>Let others see when I am typing</source>
         <translation>Позволяване на другите да виждат кога пиша</translation>
     </message>
     <message>
-        <location line="-5691"/>
+        <location line="-5689"/>
         <source>typing notice notification composing indicator privacy</source>
         <translation>известие за писане известие съставяне индикатор поверителност</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+5718"/>
+        <location line="+5716"/>
         <source>Share my online status</source>
         <translation>Споделяне на моя онлайн статус</translation>
     </message>
     <message>
-        <location line="-5717"/>
+        <location line="-5715"/>
         <source>presence online idle offline status share</source>
         <translation>присъствие онлайн неактивен офлайн статус споделяне</translation>
     </message>
@@ -34422,12 +34514,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+3"/>
         <location line="+540"/>
-        <location line="+5214"/>
+        <location line="+5212"/>
         <source>Ignored users</source>
         <translation>Игнорирани потребители</translation>
     </message>
     <message>
-        <location line="-5753"/>
+        <location line="-5751"/>
         <source>ignore ignored block user mute person hide</source>
         <translation>игнориране игнориран блокиране потребител заглушаване човек скриване</translation>
     </message>
@@ -34466,20 +34558,20 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+5"/>
         <location line="+1060"/>
         <location line="+928"/>
-        <location line="+7488"/>
+        <location line="+7486"/>
         <location line="+526"/>
         <source>Sessions</source>
         <translation>Сесии</translation>
     </message>
     <message>
-        <location line="-10098"/>
+        <location line="-10096"/>
         <location line="+1819"/>
-        <location line="+4360"/>
+        <location line="+4358"/>
         <source>Automatically load previews in unencrypted rooms</source>
         <translation>Автоматично зареждане на прегледи в некриптирани стаи</translation>
     </message>
     <message>
-        <location line="-6178"/>
+        <location line="-6176"/>
         <source>link preview privacy</source>
         <translation>пазителност на преглед на връзка</translation>
     </message>
@@ -34492,12 +34584,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-7"/>
-        <location line="+6175"/>
+        <location line="+6173"/>
         <source>Load previews in encrypted rooms</source>
         <translation>Зареждане на прегледи в криптирани стаи</translation>
     </message>
     <message>
-        <location line="-6174"/>
+        <location line="-6172"/>
         <source>link preview encrypted</source>
         <translation>преглед на връзка криптиран</translation>
     </message>
@@ -34511,12 +34603,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6301"/>
+        <location line="+6299"/>
         <source>GIF safe search</source>
         <translation>GIF безопасно търсене</translation>
     </message>
     <message>
-        <location line="-6300"/>
+        <location line="-6298"/>
         <source>gif safe search rating</source>
         <translation>gif безопасно търсене рейтинг</translation>
     </message>
@@ -34529,36 +34621,36 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-6"/>
-        <location line="+6327"/>
+        <location line="+6325"/>
         <location line="+14"/>
         <source>Preferred GIF provider</source>
         <translation>Предпочитан доставчик на GIF-ове</translation>
     </message>
     <message>
-        <location line="-6340"/>
+        <location line="-6338"/>
         <source>gif provider giphy klipy</source>
         <translation>доставчик на gif giphy klipy</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6369"/>
+        <location line="+6367"/>
         <location line="+3"/>
         <source>Store recently used GIFs</source>
         <translation>Съхраняване на скорошно използвани GIF-ове</translation>
     </message>
     <message>
-        <location line="-6371"/>
+        <location line="-6369"/>
         <source>gif recents store</source>
         <translation>gif скорошни съхраняване</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9183"/>
+        <location line="+9181"/>
         <source>Security status</source>
         <translation>Статус на сигурността</translation>
     </message>
     <message>
-        <location line="-9182"/>
+        <location line="-9180"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>e2ee криптиране статус взаимно подписване резервно копие</translation>
     </message>
@@ -34566,19 +34658,19 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+1"/>
         <location line="+1099"/>
         <location line="+923"/>
-        <location line="+3390"/>
+        <location line="+3388"/>
         <source>Privacy &amp; security</source>
         <translation>Поверителност и сигурност</translation>
     </message>
     <message>
-        <location line="-5405"/>
-        <location line="+9947"/>
+        <location line="-5403"/>
+        <location line="+9945"/>
         <location line="+615"/>
         <source>Recovery key or passphrase</source>
         <translation>Ключ за възстановяване или парола</translation>
     </message>
     <message>
-        <location line="-10561"/>
+        <location line="-10559"/>
         <source>recovery key passphrase backup restore</source>
         <translation>ключ за възстановяване парола резервно копие възстановяване</translation>
     </message>
@@ -34603,12 +34695,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+10716"/>
+        <location line="+10714"/>
         <source>Danger Zone</source>
         <translation>Опасна зона</translation>
     </message>
     <message>
-        <location line="-10715"/>
+        <location line="-10713"/>
         <source>reset danger local session</source>
         <translation>нулиране опасна локална сесия</translation>
     </message>
@@ -34619,36 +34711,36 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10337"/>
+        <location line="+10335"/>
         <source>Current session</source>
         <translation>Текуща сесия</translation>
     </message>
     <message>
-        <location line="-10336"/>
+        <location line="-10334"/>
         <source>device id session status</source>
         <translation>id на устройството статус на сесията</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9503"/>
+        <location line="+9501"/>
         <source>Sign in another device</source>
         <translation>Влизане на друго устройство</translation>
     </message>
     <message>
-        <location line="-9502"/>
+        <location line="-9500"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>qr код сканиране влизане друго устройство телефон връзка msc4108 вход</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5493"/>
+        <location line="+5491"/>
         <location line="+3318"/>
         <location line="+1571"/>
         <source>Verify this session</source>
         <translation>Проверка на тази сесия</translation>
     </message>
     <message>
-        <location line="-10381"/>
+        <location line="-10379"/>
         <source>verify verification sas cross-signing</source>
         <translation>проверка взаимно подписване sas взаимно подписване</translation>
     </message>
@@ -34677,12 +34769,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+983"/>
         <location line="+982"/>
-        <location line="+8739"/>
+        <location line="+8737"/>
         <source>Labs</source>
         <translation>Лаборатория</translation>
     </message>
     <message>
-        <location line="-10712"/>
+        <location line="-10710"/>
         <source>Sync mode</source>
         <translation>Режим на синхронизация</translation>
     </message>
@@ -34703,12 +34795,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10968"/>
+        <location line="+10966"/>
         <source>Refresh current room</source>
         <translation>Опресняване на текущата стая</translation>
     </message>
     <message>
-        <location line="-10967"/>
+        <location line="-10965"/>
         <source>refresh reload timeline</source>
         <translation>опресняване презареждане хронология</translation>
     </message>
@@ -34718,12 +34810,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+963"/>
         <location line="+986"/>
         <location line="+11"/>
-        <location line="+9027"/>
+        <location line="+9025"/>
         <source>About</source>
         <translation>Относно</translation>
     </message>
     <message>
-        <location line="-10988"/>
+        <location line="-10986"/>
         <source>about version license</source>
         <translation>относно версия лиценз</translation>
     </message>
@@ -34756,13 +34848,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Актуализации · Автоматични проверки</translation>
     </message>
     <message>
-        <location line="+7966"/>
+        <location line="+7964"/>
         <location line="+1736"/>
         <source>Cancel</source>
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-8835"/>
+        <location line="-8833"/>
         <source>Needs attention</source>
         <translation>Нуждае се от внимание</translation>
     </message>
@@ -34773,12 +34865,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4527"/>
+        <location line="+4525"/>
         <source>Clear index</source>
         <translation>Изчистване на индекса</translation>
     </message>
     <message>
-        <location line="-4524"/>
+        <location line="-4522"/>
         <source>Searching your history stops working until Lightning has indexed it again, which it does on its own. No messages are deleted — the index is only a copy Lightning built so it can search.</source>
         <translation>Търсенето в историята ви спира да работи, докато Lightning не го е индексирал отново, което той прави сам. Никакви съобщения не се изтриват — индексът е само копие, което Lightning е изградила, за да може да търси.</translation>
     </message>
@@ -34794,14 +34886,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+6461"/>
+        <location line="+6459"/>
         <location line="+364"/>
         <location line="+852"/>
         <source>Clear</source>
         <translation>Изчистване</translation>
     </message>
     <message>
-        <location line="-7674"/>
+        <location line="-7672"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation>Премахване на всеки доставен GIF, който сте запазили на това устройство? GIF-овете, които сте запазили от чатове, не се засягат. Това не може да бъде отменено.</translation>
     </message>
@@ -34868,26 +34960,26 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+62"/>
-        <location line="+2007"/>
+        <location line="+2005"/>
         <source>Modern</source>
         <translation>Съвременен</translation>
     </message>
     <message>
-        <location line="-2006"/>
-        <location line="+2007"/>
+        <location line="-2004"/>
+        <location line="+2005"/>
         <source>Bubbles</source>
         <translation>Мехури</translation>
     </message>
     <message>
-        <location line="-2006"/>
-        <location line="+2007"/>
+        <location line="-2004"/>
+        <location line="+2005"/>
         <location line="+47"/>
         <location line="+3606"/>
         <source>Compact</source>
         <translation>Компактен</translation>
     </message>
     <message>
-        <location line="-5391"/>
+        <location line="-5389"/>
         <source>theme</source>
         <translation>тема</translation>
     </message>
@@ -34912,7 +35004,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Буря</translation>
     </message>
     <message>
-        <location line="+2662"/>
+        <location line="+2660"/>
         <source>Typing a shortcode like &quot;:thumbsup:&quot; turns it into the emoji as soon as it is complete. Custom pack shortcodes are unaffected.</source>
         <translation>Въвеждането на кратко име като „:thumbsup:“ го превръща в емоджи веднага, щом е завършено. Кратките имена на потребителски пакети не се засягат.</translation>
     </message>
@@ -34947,14 +35039,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Опции за изпращане</translation>
     </message>
     <message>
-        <location line="-4530"/>
-        <location line="+4961"/>
+        <location line="-4528"/>
+        <location line="+4959"/>
         <source>Device trust</source>
         <translation>Доверие на устройството</translation>
     </message>
     <message>
-        <location line="-4960"/>
-        <location line="+5097"/>
+        <location line="-4958"/>
+        <location line="+5095"/>
         <source>Reading and typing</source>
         <translation>Четене и писане</translation>
     </message>
@@ -35397,7 +35489,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Нулирането изтрива само локалното хранилище на Rust SDK на Lightning за този акаунт (също налично от терминал: lightning-matrix --reset-crypto-store). То не засяга съобщенията на сървъра или данните на Element. След това ще трябва да влезете отново.</translation>
     </message>
     <message>
-        <location line="-8449"/>
+        <location line="-8447"/>
         <source>Moss Light</source>
         <translation>Мъхова светлина</translation>
     </message>
@@ -35413,24 +35505,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+85"/>
-        <location line="+4656"/>
+        <location line="+4654"/>
         <source>Spaces rail depth</source>
         <translation>Дълбочина на лентата на пространствата</translation>
     </message>
     <message>
-        <location line="-4655"/>
+        <location line="-4653"/>
         <source>spaces rail depth space bar sidebar nesting regions classic old style flat tint indent</source>
         <translation>дълбочина на лентата на пространствата лента на пространства странична лента вмъкване региони класически стар стил плоско нюанс отстъп</translation>
     </message>
     <message>
         <location line="+79"/>
         <location line="+2419"/>
-        <location line="+2469"/>
+        <location line="+2467"/>
         <source>Collapse media and link embeds</source>
         <translation>Свиване на вградената медия и връзки</translation>
     </message>
     <message>
-        <location line="-4887"/>
+        <location line="-4885"/>
         <source>embed embeds collapse collapsed compact single line clutter declutter media image picture gif sticker video audio voice file attachment link preview expand arrow</source>
         <translation>вграждане вграждания свиване свито компактно един ред претрупване опростяване медия изображение картинка gif стикер видео аудио глас файл прикачване преглед на връзка разгъване стрелка</translation>
     </message>
@@ -35469,13 +35561,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+7597"/>
+        <location line="+7595"/>
         <location line="+21"/>
         <source>Media playback volume</source>
         <translation>Сила на възпроизвеждане на медия</translation>
     </message>
     <message>
-        <location line="-7617"/>
+        <location line="-7615"/>
         <source>volume sound audio video voice message playback level media loud</source>
         <translation>сила звук аудио видео гласово съобщение възпроизвеждане ниво медия силно</translation>
     </message>
@@ -35493,12 +35585,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+23"/>
         <location line="+705"/>
-        <location line="+6932"/>
+        <location line="+6930"/>
         <source>Call sounds</source>
         <translation>Звуци на обаждането</translation>
     </message>
     <message>
-        <location line="-7636"/>
+        <location line="-7634"/>
         <source>call sounds join leave mute deafen unmute screen share hand chime beep effects</source>
         <translation>звуци на обаждането присъединяване напускане заглушаване оглушаване отмяна на заглушаването споделяне на екрана ръка звън звукови ефекти</translation>
     </message>
@@ -35510,13 +35602,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-3"/>
-        <location line="+7724"/>
+        <location line="+7722"/>
         <location line="+25"/>
         <source>Ringer volume</source>
         <translation>Сила на звънеца</translation>
     </message>
     <message>
-        <location line="-7748"/>
+        <location line="-7746"/>
         <source>ringer ringtone ring volume incoming call loud</source>
         <translation>звънец мелодия звън сила входящо обаждане силно</translation>
     </message>
@@ -35542,30 +35634,30 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+192"/>
-        <location line="+6185"/>
+        <location line="+6183"/>
         <source>Show images and videos from links inline</source>
         <translation>Показване на изображения и видеа от връзки в реда</translation>
     </message>
     <message>
-        <location line="-6184"/>
+        <location line="-6182"/>
         <source>link preview image video embed inline media player viewer</source>
         <translation>преглед на връзка изображение видео вграждане медия в реда плеър преглед</translation>
     </message>
     <message>
         <location line="+1134"/>
         <location line="+979"/>
-        <location line="+5147"/>
+        <location line="+5145"/>
         <source>Sound &amp; video</source>
         <translation>Звук и видео</translation>
     </message>
     <message>
-        <location line="-5506"/>
-        <location line="+2275"/>
+        <location line="-5504"/>
+        <location line="+2273"/>
         <source>Regions</source>
         <translation>Региони</translation>
     </message>
     <message>
-        <location line="-1703"/>
+        <location line="-1701"/>
         <source>Indigo Night</source>
         <translation>Индиго нощ</translation>
     </message>
@@ -35599,26 +35691,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <source>Your theme</source>
         <translation>Вашата тема</translation>
     </message>
-    <message numerus="yes">
-        <location line="+17"/>
-        <source>%n colour(s) changed. %1 themes saved.</source>
-        <comment>custom theme summary</comment>
-        <translation>
-            <numerusform>%n цвят е променен. %1 теми са запазени.</numerusform>
-            <numerusform>%n цвята са променени. %1 теми са запазени.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <location line="+4"/>
-        <source>%n colour(s) changed. Pick a colour for any part of the window.</source>
-        <comment>custom theme summary</comment>
-        <translation>
-            <numerusform>%n цвят е променен. Изберете цвят за всяка част на прозореца.</numerusform>
-            <numerusform>%n цвята са променени. Изберете цвят за всяка част на прозореца.</numerusform>
-        </translation>
-    </message>
     <message>
-        <location line="+157"/>
+        <location line="+176"/>
         <source>Message text size</source>
         <translation>Размер на текста на съобщенията</translation>
     </message>
@@ -35803,8 +35877,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Регионите нюансират лентата зад пространство и всичко вътре в него. Класическата е плоската лента от по-ранни версии, където вложено пространство влиза навътре вместо това. И двете показват същите пространства.</translation>
     </message>
     <message>
-        <location line="-3563"/>
-        <location line="+3719"/>
+        <location line="-3561"/>
+        <location line="+3717"/>
         <source>System tray</source>
         <translation>Системно табло</translation>
     </message>
@@ -35814,13 +35888,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Продължаване на работа в таблото, когато прозорецът е затворен</translation>
     </message>
     <message>
-        <location line="-4604"/>
-        <location line="+4633"/>
+        <location line="-4602"/>
+        <location line="+4631"/>
         <source>Start in the tray</source>
         <translation>Стартиране в таблото</translation>
     </message>
     <message>
-        <location line="-4881"/>
+        <location line="-4879"/>
         <source>Chat background</source>
         <translation>Фон на чата</translation>
     </message>
@@ -35841,12 +35915,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+85"/>
-        <location line="+6850"/>
+        <location line="+6848"/>
         <source>Always ask where to save files</source>
         <translation>Винаги питай къде да се запазват файловете</translation>
     </message>
     <message>
-        <location line="-6849"/>
+        <location line="-6847"/>
         <source>download downloads save folder location directory ask where file</source>
         <translation>изтегляния изтегляне запазване папка местоположение директория питай къде файл</translation>
     </message>
@@ -35858,24 +35932,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+156"/>
-        <location line="+7208"/>
+        <location line="+7206"/>
         <location line="+3572"/>
         <source>Microphone noise suppression</source>
         <translation>Подтискане на шума на микрофона</translation>
     </message>
     <message>
-        <location line="-10779"/>
+        <location line="-10777"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>подтискане на шума отмяна микрофон фон webrtc rnnoise deepfilternet намаляване на шума</translation>
     </message>
     <message>
-        <location line="+4123"/>
+        <location line="+4121"/>
         <source>Click the tray icon to bring the window back. Ctrl+Q quits.</source>
         <translation>Щракнете иконата на таблото, за да върнете прозореца. Ctrl+Q излиза.</translation>
     </message>
     <message>
-        <location line="-3751"/>
-        <location line="+3800"/>
+        <location line="-3749"/>
+        <location line="+3798"/>
         <source>Timeline</source>
         <translation>Хронология</translation>
     </message>
@@ -35935,9 +36009,9 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Колко далеч едно физическо резе на колелото на мишката мести хронологията. Превъртането с тъчпад и прецизно остава фино независимо от тази настройка.</translation>
     </message>
     <message>
-        <location line="-4272"/>
+        <location line="-4270"/>
         <location line="+244"/>
-        <location line="+2805"/>
+        <location line="+2803"/>
         <source>Application icon</source>
         <translation>Икона на приложението</translation>
     </message>
@@ -35998,8 +36072,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Интерфейсът се променя веднага. Няколко низа, вече на екрана, се актуализират, когато следващия път отворите техния панел.</translation>
     </message>
     <message>
-        <location line="-2890"/>
-        <location line="+3078"/>
+        <location line="-2888"/>
+        <location line="+3076"/>
         <source>Motion and time</source>
         <translation>Движение и време</translation>
     </message>
@@ -36059,8 +36133,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Ширина на страничния панел: %1 px</translation>
     </message>
     <message>
-        <location line="-3693"/>
-        <location line="+4153"/>
+        <location line="-3691"/>
+        <location line="+4151"/>
         <source>Message box</source>
         <translation>Поле за съобщения</translation>
     </message>
@@ -36401,8 +36475,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Отстранява фоновия шум от микрофона Ви в обаждания. Една метод работи наведнъж, и промяна се прилага към обаждане в ход.</translation>
     </message>
     <message>
-        <location line="-11062"/>
-        <location line="+7201"/>
+        <location line="-11060"/>
+        <location line="+7199"/>
         <source>Ring for incoming voice calls</source>
         <translation>Звъне за входящи гласови обаждания</translation>
     </message>
@@ -36453,14 +36527,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Когато е включено, Lightning следва системната схема: Moss Light в светъл режим, Indigo Night в тъмен режим.</translation>
     </message>
     <message>
-        <location line="-2606"/>
-        <location line="+3765"/>
+        <location line="-2604"/>
+        <location line="+3763"/>
         <source>Conversation list</source>
         <translation>Списък с разговори</translation>
     </message>
     <message>
-        <location line="-2197"/>
-        <location line="+2211"/>
+        <location line="-2195"/>
+        <location line="+2209"/>
         <location line="+64"/>
         <source>Classic</source>
         <translation>Класически</translation>
@@ -36532,9 +36606,9 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Избор на снимка на профила</translation>
     </message>
     <message>
-        <location line="-8902"/>
+        <location line="-8900"/>
         <location line="+1163"/>
-        <location line="+7768"/>
+        <location line="+7766"/>
         <source>About you</source>
         <translation>За вас</translation>
     </message>
@@ -36586,7 +36660,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Премахване</translation>
     </message>
     <message>
-        <location line="-9213"/>
+        <location line="-9211"/>
         <source>chat background wallpaper picture image photo backdrop room conversation own set custom others shared hide</source>
         <translation>фон на чата тапет картинка изображение снимка фон стая разговор свой настройка потребителски други споделени скриване</translation>
     </message>
@@ -36654,12 +36728,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+42"/>
-        <location line="+6139"/>
+        <location line="+6137"/>
         <source>Index encrypted rooms</source>
         <translation>Индексиране на криптирани стаи</translation>
     </message>
     <message>
-        <location line="-4094"/>
+        <location line="-4092"/>
         <source>background</source>
         <translation>фон</translation>
     </message>
@@ -36687,23 +36761,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+690"/>
         <location line="+953"/>
-        <location line="+1571"/>
+        <location line="+1569"/>
         <source>Layout</source>
         <translation>Оформление</translation>
     </message>
     <message>
-        <location line="-3212"/>
-        <location line="+2368"/>
+        <location line="-3210"/>
+        <location line="+2366"/>
         <source>Text and fonts</source>
         <translation>Текст и шрифтове</translation>
     </message>
     <message>
-        <location line="-133"/>
+        <location line="-131"/>
         <source>Pick a colour for any part of the window, or a gradient for its large areas, and watch a sample room repaint.</source>
         <translation>Изберете цвят за всяка част на прозореца или градиент за неговите големи области и наблюдавайте примерна стая да се преразписва.</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+32"/>
         <source>Gradients: %1</source>
         <translation>Градиенти: %1</translation>
     </message>
@@ -36733,7 +36807,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Използване на тази тема</translation>
     </message>
     <message>
-        <location line="-3470"/>
+        <location line="-3468"/>
         <source>Network and proxy</source>
         <translation>Мрежа и прокси</translation>
     </message>
@@ -36749,12 +36823,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+18"/>
-        <location line="+4388"/>
+        <location line="+4386"/>
         <source>Layout preset</source>
         <translation>Предустановка на оформление</translation>
     </message>
     <message>
-        <location line="-4387"/>
+        <location line="-4385"/>
         <source>layout preset nheko compact density dense lightning one click</source>
         <translation>предустановка на оформление nheko компактна плътност плътно lightning едно щракване</translation>
     </message>
@@ -36765,58 +36839,58 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4448"/>
+        <location line="+4446"/>
         <location line="+25"/>
         <source>Use bubbles in</source>
         <translation>Използване на мехурчета в</translation>
     </message>
     <message>
-        <location line="-4472"/>
+        <location line="-4470"/>
         <source>bubbles bubble scope direct messages private public group rooms all rooms</source>
         <translation>мехурчета мехурче обхват директни съобщения поверителни публични групови стаи всички стаи</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4517"/>
+        <location line="+4515"/>
         <source>Thread style</source>
         <translation>Стил на нишките</translation>
     </message>
     <message>
-        <location line="-4516"/>
+        <location line="-4514"/>
         <source>thread threads style panel inline nheko element interleaved</source>
         <translation>нишки стил панел в реда nheko element преплетени</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4492"/>
+        <location line="+4490"/>
         <source>Threads open in</source>
         <translation>Нишките се отварят в</translation>
     </message>
     <message>
-        <location line="-4491"/>
+        <location line="-4489"/>
         <source>thread threads open placement main view side panel column full width nheko element</source>
         <translation>нишки отваряне разположение основен изглед страничен панел колона пълна ширина nheko element</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2525"/>
-        <location line="+1997"/>
+        <location line="+1995"/>
         <source>Collapse the thread&apos;s first message</source>
         <translation>Свиване на първото съобщение на нишката</translation>
     </message>
     <message>
-        <location line="-4521"/>
+        <location line="-4519"/>
         <source>thread threads root first message original header card collapse collapsed compact one line expand</source>
         <translation>нишки кореново първо съобщение оригинално заглавие карта свиване свито компактно един ред разгъване</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+4457"/>
+        <location line="+4455"/>
         <source>Message spacing</source>
         <translation>Разстояние между съобщенията</translation>
     </message>
     <message>
-        <location line="-4456"/>
+        <location line="-4454"/>
         <source>message spacing density compact cozy roomy gap padding</source>
         <translation>разстояние между съобщенията плътност компактна уютна пространствена междина подложка</translation>
     </message>
@@ -36827,93 +36901,93 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+5102"/>
+        <location line="+5100"/>
         <source>When returning to a conversation</source>
         <translation>При връщане към разговор</translation>
     </message>
     <message>
-        <location line="-5101"/>
+        <location line="-5099"/>
         <source>return reopen room position latest selected message reading restore remember scroll</source>
         <translation>връщане повторно отваряне стая позиция последно избрано съобщение четене възстановяване запомняне превъртане</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5137"/>
+        <location line="+5135"/>
         <source>Show the message selection outline when returning</source>
         <translation>Показване на контура на избора на съобщението при връщане</translation>
     </message>
     <message>
-        <location line="-5136"/>
+        <location line="-5134"/>
         <source>selection outline highlight return reopen keyboard</source>
         <translation>контур на избора подсветка връщане повторно отваряне клавиатура</translation>
     </message>
     <message>
         <location line="+21"/>
         <location line="+2405"/>
-        <location line="+2475"/>
+        <location line="+2473"/>
         <source>Show hidden events</source>
         <translation>Показване на скритите събития</translation>
     </message>
     <message>
-        <location line="-4879"/>
+        <location line="-4877"/>
         <source>hidden events unsupported unknown debug developer state</source>
         <translation>скрити събития неподдържани неизвестни отladoge разработчик статус</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2408"/>
-        <location line="+2475"/>
+        <location line="+2473"/>
         <source>Show a placeholder for removed messages</source>
         <translation>Показване на плейсхолдър за премахнатите съобщения</translation>
     </message>
     <message>
-        <location line="-4882"/>
+        <location line="-4880"/>
         <source>removed deleted redacted redaction message placeholder hide</source>
         <translation>премахнато изтрито премахнато-съдържание премахване съобщение плейсхолдър скриване</translation>
     </message>
     <message>
         <location line="+30"/>
-        <location line="+4959"/>
+        <location line="+4957"/>
         <source>Message actions on hover</source>
         <translation>Действия на съобщението при посочване</translation>
     </message>
     <message>
-        <location line="-4958"/>
+        <location line="-4956"/>
         <source>message actions hover bar toolbar react reply thread popup hide declutter irc</source>
         <translation>действия на съобщението посочване лента лента с инструменти реагиране отговор нишка изскачащо скриване опростяване irc</translation>
     </message>
     <message>
         <location line="+9"/>
         <location line="+2407"/>
-        <location line="+2575"/>
+        <location line="+2573"/>
         <source>Go to the newest message when I send</source>
         <translation>Отиване към най-новото съобщение, когато изпращам</translation>
     </message>
     <message>
-        <location line="-4981"/>
+        <location line="-4979"/>
         <source>send jump scroll bottom latest newest stay place history</source>
         <translation>изпращане прескачане превъртане долу най-ново най-скорошно оставане място история</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+4085"/>
+        <location line="+4083"/>
         <location line="+15"/>
         <source>Animated images</source>
         <translation>Анимирани изображения</translation>
     </message>
     <message>
-        <location line="-4099"/>
+        <location line="-4097"/>
         <source>gif gifs autoplay animated animation avatar avatars banner sticker stickers emoji webp background play hover pause stop focus cpu battery resources</source>
         <translation>gif gifs автопускане анимирано анимация аватари банери стикери емоджи webp фон възпроизвеждане посочване пауза стоп фокус cpu батерия ресурси</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+3932"/>
+        <location line="+3930"/>
         <source>Increase contrast</source>
         <translation>Увеличаване на контраста</translation>
     </message>
     <message>
-        <location line="-3931"/>
+        <location line="-3929"/>
         <source>high contrast accessibility borders text readable vision</source>
         <translation>висок контраст достъпност граници текст четлив възрение</translation>
     </message>
@@ -36929,45 +37003,45 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-13"/>
-        <location line="+3928"/>
+        <location line="+3926"/>
         <source>Always underline links</source>
         <translation>Винаги подчертаване на връзките</translation>
     </message>
     <message>
-        <location line="-3927"/>
+        <location line="-3925"/>
         <source>underline links mentions accessibility colour blind</source>
         <translation>подчертаване връзки споменавания достъпност цвят слеп</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3939"/>
+        <location line="+3937"/>
         <source>Name colour readability</source>
         <translation>Четливост на цвета на името</translation>
     </message>
     <message>
-        <location line="-3938"/>
+        <location line="-3936"/>
         <source>name color colour contrast sender readable strong weak off</source>
         <translation>име цвят контраст подател четлив силно слаб изключен</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3961"/>
+        <location line="+3959"/>
         <source>Show profile colours from other users</source>
         <translation>Показване на цветовете на профила от други потребители</translation>
     </message>
     <message>
-        <location line="-3960"/>
+        <location line="-3958"/>
         <source>profile card colour color background name sable theme</source>
         <translation>профил карта цвят фон име sable тема</translation>
     </message>
     <message>
         <location line="+36"/>
-        <location line="+4498"/>
+        <location line="+4496"/>
         <source>Show bridge badges in the room list</source>
         <translation>Показване на значките на мостове в списъка със стаи</translation>
     </message>
     <message>
-        <location line="-4497"/>
+        <location line="-4495"/>
         <source>bridge network badge chip tag whatsapp rcs sms telegram room list hide</source>
         <translation>мост мрежа значка чип етикет whatsapp rcs sms telegram списък със стаи скриване</translation>
     </message>
@@ -36984,12 +37058,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+38"/>
         <location line="+2352"/>
-        <location line="+2715"/>
+        <location line="+2713"/>
         <source>Vim-style editing in the composer</source>
         <translation>Vim-стил на редактиране в полето за писане</translation>
     </message>
     <message>
-        <location line="-5066"/>
+        <location line="-5064"/>
         <source>vim modal normal insert mode keys editor composer message box hjkl</source>
         <translation>vim модален нормален вмъкващ режим клавиши редактор поле за писане съобщение hjkl</translation>
     </message>
@@ -37006,34 +37080,34 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+25"/>
-        <location line="+5138"/>
+        <location line="+5136"/>
         <source>Also check</source>
         <translation>Също проверка</translation>
     </message>
     <message>
-        <location line="-5137"/>
+        <location line="-5135"/>
         <source>spell spelling languages several multiple second extra dictionary bilingual</source>
         <translation>правопис езици няколко множество втори допълнителен речник двуезичен</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5241"/>
+        <location line="+5239"/>
         <source>Correct obvious typos as you type</source>
         <translation>Коригиране на очевидни грешки докато пишете</translation>
     </message>
     <message>
-        <location line="-5240"/>
+        <location line="-5238"/>
         <source>autocorrect auto correct autocorrection typo fix replace capital</source>
         <translation>автокоригиране auto correct автокорекция грешка поправка замяна главна буква</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5254"/>
+        <location line="+5252"/>
         <source>Personal dictionary</source>
         <translation>Личен речник</translation>
     </message>
     <message>
-        <location line="-5253"/>
+        <location line="-5251"/>
         <source>spell spelling dictionary personal words added learned remove</source>
         <translation>правопис правописен речник личен думи добавени научени премахване</translation>
     </message>
@@ -37072,45 +37146,45 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+58"/>
         <location line="+658"/>
-        <location line="+6667"/>
+        <location line="+6665"/>
         <source>Unread dot</source>
         <translation>Точка на непрочетени</translation>
     </message>
     <message>
-        <location line="-7324"/>
+        <location line="-7322"/>
         <source>unread dot badge indicator room list bold muted mentions hide</source>
         <translation>точка на непрочетени значка индикатор списък със стаи удебелено заглушени споменавания скриване</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7346"/>
+        <location line="+7344"/>
         <source>Mark all rooms read automatically</source>
         <translation>Автоматично отбелязване на всички стаи като прочетени</translation>
     </message>
     <message>
-        <location line="-7345"/>
+        <location line="-7343"/>
         <source>mark all read automatically auto timer interval minutes unread clear</source>
         <translation>автоматично отбелязване на всички прочетени автоматично таймер интервал минути непрочетени изчистване</translation>
     </message>
     <message>
         <location line="+130"/>
-        <location line="+5730"/>
+        <location line="+5728"/>
         <source>Show online status dots</source>
         <translation>Показване на точки за статуса на онлайн</translation>
     </message>
     <message>
-        <location line="-5729"/>
+        <location line="-5727"/>
         <source>presence online idle offline status dot show hide matrix.org</source>
         <translation>присъствие онлайн неактивен офлайн статус точка показване скриване matrix.org</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+6007"/>
+        <location line="+6005"/>
         <source>Index older messages in the background</source>
         <translation>Индексиране на по-старите съобщения във фонов режим</translation>
     </message>
     <message>
-        <location line="-6006"/>
+        <location line="-6004"/>
         <source>message search index background automatic startup older messages encrypted history</source>
         <translation>индекс за търсене на съобщения фон автоматичен старт по-старите съобщения криптирана история</translation>
     </message>
@@ -37142,35 +37216,35 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+13"/>
-        <location line="+6201"/>
+        <location line="+6199"/>
         <location line="+3"/>
         <source>Preload videos and audio</source>
         <translation>Предварително зареждане на видеа и аудио</translation>
     </message>
     <message>
-        <location line="-6203"/>
+        <location line="-6201"/>
         <source>video audio voice preload prefetch download size megabytes data disk instant play</source>
         <translation>видео аудио глас предварително зареждане предполучаване изтегляне размер мегабайти данни диск мигновено възпроизвеждане</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+6271"/>
+        <location line="+6269"/>
         <source>Spoiler blur</source>
         <translation>Размитащо скриване</translation>
     </message>
     <message>
-        <location line="-6270"/>
+        <location line="-6268"/>
         <source>spoiler blur hidden image video msc4193</source>
         <translation>скриване размити скрито изображение видео msc4193</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6284"/>
+        <location line="+6282"/>
         <source>Photo details when sending</source>
         <translation>Подробности за снимките при изпращане</translation>
     </message>
     <message>
-        <location line="-6283"/>
+        <location line="-6281"/>
         <source>photo image exif gps location metadata strip remove privacy upload picture camera</source>
         <translation>снимка изображение exif gps местоположение метаданни отстраняване премахване поверителност качване снимка камера</translation>
     </message>
@@ -37196,12 +37270,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+43"/>
-        <location line="+10788"/>
+        <location line="+10786"/>
         <source>Music activity</source>
         <translation>Активност в музика</translation>
     </message>
     <message>
-        <location line="-10787"/>
+        <location line="-10785"/>
         <source>listening music spotify song status presence activity</source>
         <translation>слушане музика spotify песен статус присъствие активност</translation>
     </message>
@@ -37297,12 +37371,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+128"/>
-        <location line="+7336"/>
+        <location line="+7334"/>
         <source>Profile</source>
         <translation>Профил</translation>
     </message>
     <message>
-        <location line="-7334"/>
+        <location line="-7332"/>
         <source>Password</source>
         <translation>Парола</translation>
     </message>
@@ -37313,12 +37387,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+11"/>
-        <location line="+2955"/>
+        <location line="+2953"/>
         <source>Accessibility</source>
         <translation>Достъпност</translation>
     </message>
     <message>
-        <location line="-2931"/>
+        <location line="-2929"/>
         <source>Previews</source>
         <translation>Прегледи</translation>
     </message>
@@ -37365,12 +37439,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+10075"/>
+        <location line="+10073"/>
         <source>Recovery key</source>
         <translation>Ключ за възстановяване</translation>
     </message>
     <message>
-        <location line="-9580"/>
+        <location line="-9578"/>
         <source>Collapse %1</source>
         <translation>Свиване на %1</translation>
     </message>
@@ -37424,7 +37498,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Поведение</translation>
     </message>
     <message>
-        <location line="+718"/>
+        <location line="+716"/>
         <source>Scales message, list and Settings text, and the Spaces rail with it, so its nesting levels stay readable at any size. Icons and the window layout keep their size — Interface zoom below scales the whole window.</source>
         <translation>Мащабира текста на съобщения, списъци и настройки, и лентата на пространствата заедно с него, така че нейните нива на вмъкване остават четливи на всеки размер. Иконите и оформлението на прозореца пазят размера си — Мащаб на интерфейса по-долу мащабира целия прозорец.</translation>
     </message>
@@ -37494,8 +37568,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Разстояние между съобщенията и между подателите</translation>
     </message>
     <message>
-        <location line="-3608"/>
-        <location line="+3848"/>
+        <location line="-3606"/>
+        <location line="+3846"/>
         <source>Show the Spaces rail</source>
         <translation>Показване на лентата на пространствата</translation>
     </message>
@@ -37854,14 +37928,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Не</translation>
     </message>
     <message>
-        <location line="-9068"/>
+        <location line="-9066"/>
         <location line="+16"/>
-        <location line="+9052"/>
+        <location line="+9050"/>
         <source>Unknown</source>
         <translation>Неизвестно</translation>
     </message>
     <message>
-        <location line="-9490"/>
+        <location line="-9488"/>
         <source>Mute all notifications</source>
         <translation>Заглушаване на всички известия</translation>
     </message>
@@ -37937,12 +38011,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+254"/>
-        <location line="+10779"/>
+        <location line="+10777"/>
         <source>Game activity</source>
         <translation>Активност в игра</translation>
     </message>
     <message>
-        <location line="-10778"/>
+        <location line="-10776"/>
         <source>playing game status steam presence activity</source>
         <translation>игра статус игра steam присъствие активност</translation>
     </message>
@@ -37973,7 +38047,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="+1262"/>
+        <location line="+1260"/>
         <source>Smooth (default)</source>
         <translation>Плавно (по подразбиране)</translation>
     </message>
@@ -38013,7 +38087,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Основен изглед</translation>
     </message>
     <message>
-        <location line="-4517"/>
+        <location line="-4515"/>
         <location line="+5"/>
         <location line="+4"/>
         <location line="+6"/>
@@ -38114,30 +38188,30 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+249"/>
-        <location line="+3219"/>
+        <location line="+3217"/>
         <source>Messages and threads</source>
         <translation>Съобщения и нишки</translation>
     </message>
     <message>
-        <location line="-3215"/>
-        <location line="+3482"/>
+        <location line="-3213"/>
+        <location line="+3480"/>
         <source>Room list and panels</source>
         <translation>Списък със стаи и панели</translation>
     </message>
     <message>
-        <location line="-2804"/>
+        <location line="-2802"/>
         <location line="+958"/>
-        <location line="+2152"/>
+        <location line="+2150"/>
         <source>Chat</source>
         <translation>Чат</translation>
     </message>
     <message>
-        <location line="-1948"/>
+        <location line="-1946"/>
         <source>Theme, colours and gradients, chat background, text and fonts — per account. How the window is arranged is under Layout; the timeline and the message box are under Chat.</source>
         <translation>Тема, цветове и градиенти, фон на чата, текст и шрифтове — по акаунт. Как прозорецът е подреден е под Оформление; хронологията и полето за съобщения са под Чат.</translation>
     </message>
     <message>
-        <location line="+1364"/>
+        <location line="+1362"/>
         <source>How the window is arranged: messages and threads, the room list, the Spaces rail and the panels — per account.</source>
         <translation>Как прозорецът е подреден: съобщения и нишки, списъкът със стаи, лентата на пространствата и панелите — по акаунт.</translation>
     </message>
@@ -38234,7 +38308,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Никога</translation>
     </message>
     <message>
-        <location line="-8049"/>
+        <location line="-8047"/>
         <source>Protected</source>
         <translation>Защитено</translation>
     </message>
@@ -38428,136 +38502,136 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+40"/>
         <location line="+1150"/>
-        <location line="+3412"/>
+        <location line="+3410"/>
         <source>Starter layouts</source>
         <translation>Начални оформления</translation>
     </message>
     <message>
-        <location line="-4561"/>
+        <location line="-4559"/>
         <source>starter layout goal preset compact chat community focused reading calls get started new</source>
         <translation>начално оформление цел предустановка компактно чат общност фокусирано четене обаждания започване ново</translation>
     </message>
     <message>
         <location line="+109"/>
-        <location line="+5184"/>
+        <location line="+5182"/>
         <source>Select the destination after keyboard reply jumps</source>
         <translation>Избор на местоназначението след скачане на отговор с клавиатурата</translation>
     </message>
     <message>
-        <location line="-5182"/>
+        <location line="-5180"/>
         <location line="+4"/>
         <source>Chat · Replying</source>
         <translation>Чат · Отговаряне</translation>
     </message>
     <message>
         <location line="-2"/>
-        <location line="+5186"/>
+        <location line="+5184"/>
         <source>Skip the replies popup when there is only one reply</source>
         <translation>Пропускане на изскачащото прозорче с отговори, когато има само един отговор</translation>
     </message>
     <message>
-        <location line="-5154"/>
+        <location line="-5152"/>
         <location line="+2419"/>
-        <location line="+2483"/>
+        <location line="+2481"/>
         <source>Show image file names</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4901"/>
+        <location line="-4899"/>
         <source>image picture photo file name filename caption</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+50"/>
         <location line="+2408"/>
-        <location line="+1500"/>
+        <location line="+1498"/>
         <source>Low vision preset</source>
         <translation>Предустановка за слабо зрение</translation>
     </message>
     <message>
-        <location line="-3907"/>
+        <location line="-3905"/>
         <source>low vision accessibility large text scale contrast underlined links focus ring grayscale colour blind</source>
         <translation>слабо зрение достъпност голям текст мащаб контраст подчертани връзки фокусен пръстен сива цветна слепота</translation>
     </message>
     <message>
         <location line="+6"/>
         <location line="+2393"/>
-        <location line="+1601"/>
+        <location line="+1599"/>
         <source>Focus mode</source>
         <translation>Фокусен режим</translation>
     </message>
     <message>
-        <location line="-3993"/>
+        <location line="-3991"/>
         <source>focus mode calm distraction concentration one conversation pause notifications reduce motion accessibility</source>
         <translation>фокусен режим спокойствие разсейване концентрация един разговор пауза известия намаляване на движението достъпност</translation>
     </message>
     <message>
         <location line="+32"/>
         <location line="+2384"/>
-        <location line="+1639"/>
+        <location line="+1637"/>
         <source>Always show scrollbars</source>
         <translation>Винаги показване на плъзгачите</translation>
     </message>
     <message>
-        <location line="-4022"/>
+        <location line="-4020"/>
         <source>scrollbar scrollbars scroll bar always visible show hide overlay fade thin accessibility</source>
         <translation>плъзгач плъзгачи лента за превъртане винаги видим показване скриване оверлей избледняване тънък достъпност</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+4577"/>
+        <location line="+4575"/>
         <source>Return to the last room in a Space</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4576"/>
+        <location line="-4574"/>
         <source>space lobby home open last room reopen remember</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+46"/>
-        <location line="+5035"/>
+        <location line="+5033"/>
         <location line="+30"/>
         <source>Undo send delay</source>
         <translation>Забавяне на отмяната на изпращането</translation>
     </message>
     <message>
-        <location line="-5064"/>
+        <location line="-5062"/>
         <source>undo send grace delay cancel take back recall composer message box seconds</source>
         <translation>отказ от изпращане грация забавяне отмяна вземане обратно отзоваване поле за писане съобщение секунди</translation>
     </message>
     <message>
         <location line="+10"/>
         <location line="+2355"/>
-        <location line="+2721"/>
+        <location line="+2719"/>
         <source>Show the Vim mode badge</source>
         <translation>Показване на значката на Vim режима</translation>
     </message>
     <message>
-        <location line="-5075"/>
+        <location line="-5073"/>
         <source>vim insert normal mode badge indicator cursor block bar message box</source>
         <translation>vim вмъкващ нормален режим значка индикатор курсор блок лента поле за съобщения</translation>
     </message>
     <message>
         <location line="+5"/>
         <location line="+2357"/>
-        <location line="+2725"/>
+        <location line="+2723"/>
         <source>Show which account you&apos;re sending from</source>
         <translation>Показване на кой акаунт kullanıyorsunuz за изпращане</translation>
     </message>
     <message>
-        <location line="-5081"/>
+        <location line="-5079"/>
         <source>account cue avatar sending from identity signed in multiple accounts composer message box</source>
         <translation>акаунт подсказване аватар изпращане от идентичност влезли няколко акаунта поле за писане съобщение</translation>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+5600"/>
+        <location line="+5598"/>
         <source>Global shortcuts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5599"/>
+        <location line="-5597"/>
         <source>call keys any window global shortcuts mute deafen leave push to talk hotkey</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38693,12 +38767,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+51"/>
         <location line="+627"/>
-        <location line="+6558"/>
+        <location line="+6556"/>
         <source>Muted people</source>
         <translation>Заглушени хора</translation>
     </message>
     <message>
-        <location line="-7184"/>
+        <location line="-7182"/>
         <source>mute muted people person users senders silence no notifications from user</source>
         <translation>заглушаване заглушени хора човек потребители податели тишина няма известия от потребител</translation>
     </message>
@@ -38730,12 +38804,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+18"/>
-        <location line="+8819"/>
+        <location line="+8817"/>
         <source>Event cache retention</source>
         <translation>Съхранение на кеша от събития</translation>
     </message>
     <message>
-        <location line="-8818"/>
+        <location line="-8816"/>
         <source>event cache history disk storage retention days cached messages clear vacuum</source>
         <translation>кеш на събития история диск хранилище съхранение дни кеширани съобщения изчистване вакуум</translation>
     </message>
@@ -38772,23 +38846,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+11"/>
-        <location line="+10850"/>
+        <location line="+10848"/>
         <source>Room tabs</source>
         <translation>Раздели за стаи</translation>
     </message>
     <message>
-        <location line="-10849"/>
+        <location line="-10847"/>
         <source>tabs tab rooms open restore remember session thread workspace</source>
         <translation>раздели раздел стаи отворени възстановяване запомняне сесия нишка работно пространство</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+10885"/>
+        <location line="+10883"/>
         <source>Protect storage for new accounts</source>
         <translation>Защита на хранилището за нови акаунти</translation>
     </message>
     <message>
-        <location line="-10884"/>
+        <location line="-10882"/>
         <source>protect encrypted local storage new accounts fresh stores passphrase vault experimental</source>
         <translation>защита криптирано локално хранилище нови акаунти свежи хранилища парола хранилище експериментално</translation>
     </message>
@@ -38889,12 +38963,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+2"/>
         <location line="+343"/>
-        <location line="+10133"/>
+        <location line="+10131"/>
         <source>Local storage passphrase</source>
         <translation>Парола за локалното хранилище</translation>
     </message>
     <message>
-        <location line="-10475"/>
+        <location line="-10473"/>
         <source>storage passphrase vault unlock enroll keyringless encrypted local</source>
         <translation>хранилище парола хранилище отключване запис ключодържател без криптирано локално</translation>
     </message>
@@ -38930,18 +39004,18 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+174"/>
-        <location line="+4101"/>
+        <location line="+4099"/>
         <source>Forwarding</source>
         <translation>Препращане</translation>
     </message>
     <message>
-        <location line="-4100"/>
-        <location line="+4131"/>
+        <location line="-4098"/>
+        <location line="+4129"/>
         <source>Replying</source>
         <translation>Отговаряне</translation>
     </message>
     <message>
-        <location line="-4100"/>
+        <location line="-4098"/>
         <source>Sound files</source>
         <translation>Файлове със звуци</translation>
     </message>
@@ -38952,12 +39026,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+8207"/>
+        <location line="+8205"/>
         <source>Event cache</source>
         <translation>Кеш на събития</translation>
     </message>
     <message>
-        <location line="-8052"/>
+        <location line="-8050"/>
         <source>Compact chat</source>
         <translation>Компактен чат</translation>
     </message>
@@ -39001,8 +39075,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <source>Pick colours or gradients for any part of the window with a live preview.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>Changed: %1. %n theme(s) saved.</source>
+        <comment>custom theme summary</comment>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+216"/>
+        <location line="+213"/>
         <location line="+42"/>
         <source>Applies after a restart.</source>
         <translation type="unfinished"></translation>
@@ -39566,8 +39649,8 @@ Escape и няколко клавиша, които Lightning използва �
         <translation>Получател: %1 · Контрол: %2</translation>
     </message>
     <message>
-        <location line="-8745"/>
-        <location line="+8765"/>
+        <location line="-8743"/>
+        <location line="+8763"/>
         <source>Get set up on this device</source>
         <translation>Настройка на това устройство</translation>
     </message>
@@ -40181,17 +40264,17 @@ Escape и няколко клавиша, които Lightning използва �
         <translation>Тази сесия</translation>
     </message>
     <message>
-        <location line="-9955"/>
+        <location line="-9953"/>
         <location line="+10"/>
-        <location line="+9858"/>
+        <location line="+9856"/>
         <location line="+93"/>
         <source>Verified</source>
         <translation>Проверен</translation>
     </message>
     <message>
-        <location line="-9960"/>
+        <location line="-9958"/>
         <location line="+10"/>
-        <location line="+9952"/>
+        <location line="+9950"/>
         <source>Not verified</source>
         <translation>Непотвърден</translation>
     </message>
@@ -40306,14 +40389,14 @@ Escape и няколко клавиша, които Lightning използва �
         <translation>Проверката установява доверие в тази сесия. Secure Backup и внос на ключове за стаи предоставят ключове за дешифриране за историята на съобщенията. Тези са отделни операции.</translation>
     </message>
     <message>
-        <location line="-11356"/>
-        <location line="+11545"/>
+        <location line="-11354"/>
+        <location line="+11543"/>
         <source>Hide</source>
         <translation>Скриване</translation>
     </message>
     <message>
-        <location line="-11547"/>
-        <location line="+7253"/>
+        <location line="-11545"/>
+        <location line="+7251"/>
         <location line="+4294"/>
         <source>Show</source>
         <translation>Показване</translation>
@@ -40439,18 +40522,18 @@ Escape и няколко клавиша, които Lightning използва �
         <translation>Лиценз: GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-11682"/>
-        <location line="+4018"/>
+        <location line="-11680"/>
+        <location line="+4016"/>
         <source>Disable cursor blinking</source>
         <translation>Деактивиране на мигането на курсора</translation>
     </message>
     <message>
-        <location line="-4017"/>
+        <location line="-4015"/>
         <source>text cursor caret blink steady accessibility</source>
         <translation>текстов курсор текстов курсор мигане стабилен достъпност</translation>
     </message>
     <message>
-        <location line="+4020"/>
+        <location line="+4018"/>
         <source>Keep text cursors steady in all text inputs. When off, follow the system cursor setting.</source>
         <translation>Пазене на текстовите курсори стабилни във всички текстови входове. Когато е изключено, следвайте настройката на курсора на системата.</translation>
     </message>
@@ -40461,29 +40544,29 @@ Escape и няколко клавиша, които Lightning използва �
         <translation>Търсене на шрифтове</translation>
     </message>
     <message>
-        <location line="-3852"/>
+        <location line="-3850"/>
         <source>On hover</source>
         <translation>При посочване</translation>
     </message>
     <message>
         <location line="+213"/>
-        <location line="+4903"/>
+        <location line="+4901"/>
         <source>Avatars in messages</source>
         <translation>Аватари в съобщенията</translation>
     </message>
     <message>
-        <location line="-4902"/>
+        <location line="-4900"/>
         <source>avatar avatars picture profile sender hide hover gutter declutter</source>
         <translation>аватар аватари снимка профил подател скриване посочване гът тер declutter</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4921"/>
+        <location line="+4919"/>
         <source>Reactions</source>
         <translation>Реакции</translation>
     </message>
     <message>
-        <location line="-4920"/>
+        <location line="-4918"/>
         <source>reaction reactions emoji chips hide hover declutter</source>
         <translation>реакция реакции емоджи чипове скриване посочване declutter</translation>
     </message>
@@ -40495,17 +40578,17 @@ Escape и няколко клавиша, които Lightning използва �
     <message>
         <location line="+8"/>
         <location line="+2404"/>
-        <location line="+2575"/>
+        <location line="+2573"/>
         <source>Show emoji-only messages large</source>
         <translation>Показване на само-емоджи съобщения големи</translation>
     </message>
     <message>
-        <location line="-4978"/>
+        <location line="-4976"/>
         <source>big large emoji jumbo size</source>
         <translation>голям large емоджи jumbo размер</translation>
     </message>
     <message>
-        <location line="+4903"/>
+        <location line="+4901"/>
         <source>Show sender pictures beside messages, only on the message under the pointer, or not at all</source>
         <translation>Показване на снимки на податели до съобщения, само на съобщението под указателя, или изобщо не</translation>
     </message>
@@ -46976,22 +47059,17 @@ Proposed audience
 <context>
     <name>ThemeEditorDialog</name>
     <message>
-        <location filename="../qml/ThemeEditorDialog.qml" line="+458"/>
+        <location filename="../qml/ThemeEditorDialog.qml" line="+468"/>
         <source>Theme imported.</source>
         <translation>Тема е импортирана.</translation>
     </message>
     <message>
-        <location line="+896"/>
+        <location line="+864"/>
         <source>Custom theme</source>
         <translation>Потребителска тема</translation>
     </message>
-    <message>
-        <location line="+23"/>
-        <source>Click any part of the sample window, or a role on the left.</source>
-        <translation>Щракнете всяка част на примерния прозорец или роля отляво.</translation>
-    </message>
     <message numerus="yes">
-        <location line="-921"/>
+        <location line="-866"/>
         <source>Theme imported. %n thing(s) in it will be hard to read.</source>
         <comment>custom theme readability</comment>
         <translation>
@@ -47105,7 +47183,7 @@ Proposed audience
         <translation>%1 е по-лесно за четене сега.</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+54"/>
         <source>Own colour</source>
         <translation>Собствен цвят</translation>
     </message>
@@ -47130,26 +47208,17 @@ Proposed audience
         <translation>нечетливо</translation>
     </message>
     <message>
-        <location line="+324"/>
+        <location line="+291"/>
         <source>Theme: %1. Open the theme menu</source>
         <translation>Тема: %1. Отваряне на менюто с теми</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+1131"/>
         <source>Preview only: choose Use this theme to see it everywhere.</source>
         <translation>Само преглед: изберете Използване на тази тема, за да я видите навсякъде.</translation>
     </message>
-    <message numerus="yes">
-        <location line="+3"/>
-        <source>%n colour(s) changed.</source>
-        <comment>custom theme, count of edited roles</comment>
-        <translation>
-            <numerusform>%n цвят е променен.</numerusform>
-            <numerusform>%n цвята са променени.</numerusform>
-        </translation>
-    </message>
     <message>
-        <location line="+34"/>
+        <location line="-1042"/>
         <source>Open the readability report</source>
         <translation>Отваряне на отчета за четливост</translation>
     </message>
@@ -47163,7 +47232,7 @@ Proposed audience
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+6"/>
+        <location line="+5"/>
         <source>Readable, %n not checked</source>
         <comment>custom theme readability</comment>
         <translation>
@@ -47177,7 +47246,7 @@ Proposed audience
         <translation>Четливо</translation>
     </message>
     <message>
-        <location line="+438"/>
+        <location line="+300"/>
         <source>Done selecting</source>
         <translation>Завършване на избора</translation>
     </message>
@@ -47187,12 +47256,12 @@ Proposed audience
         <translation>Избор на елементи за свързване</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
         <source>Choose two or more elements and give them one shared colour</source>
         <translation>Изберете два или повече елемента и им дайте един споделен цвят</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+35"/>
         <source>Click elements in the list or the preview to select them.</source>
         <translation>Щракнете елементи в списъка или прегледа, за да ги изберете.</translation>
     </message>
@@ -47234,29 +47303,28 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="+33"/>
-        <location line="+6"/>
-        <location line="+190"/>
+        <location line="+10"/>
+        <location line="+165"/>
         <source>Group name</source>
         <translation>Име на групата</translation>
     </message>
     <message>
-        <location line="-176"/>
+        <location line="-154"/>
         <source>Link colours</source>
         <translation>Свързване на цветовете</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+60"/>
         <source>Colour groups</source>
         <translation>Групи цветове</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+15"/>
         <source>Colour group %1</source>
         <translation>Група цветове %1</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+106"/>
         <source>Rename</source>
         <translation>Преименуване</translation>
     </message>
@@ -47281,12 +47349,12 @@ Proposed audience
         <translation>Разгрупирано %1; цветовете остават</translation>
     </message>
     <message>
-        <location line="+265"/>
+        <location line="+258"/>
         <source>linked: %1</source>
         <translation>свързано: %1</translation>
     </message>
     <message numerus="yes">
-        <location line="+451"/>
+        <location line="+585"/>
         <source>Linked in %1: this colour changes all %n element(s): %2</source>
         <comment>custom theme colour group</comment>
         <translation>
@@ -47305,7 +47373,7 @@ Proposed audience
         <translation>%1 сега има собствен цвят</translation>
     </message>
     <message>
-        <location line="+264"/>
+        <location line="+265"/>
         <source>Click a part of the sample window in the middle, or find a colour in the list on the left, and its colour opens here.</source>
         <translation>Щракнете част от примерния прозорец в средата или намерете цвят в списъка отляво, и неговият цвят се отваря тук.</translation>
     </message>
@@ -47315,34 +47383,34 @@ Proposed audience
         <translation>Вижте какво е трудно за четене</translation>
     </message>
     <message>
-        <location line="-2627"/>
-        <location line="+879"/>
+        <location line="-2508"/>
+        <location line="+820"/>
         <source>Undo</source>
         <translation>Отмяна</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Redo</source>
         <translation>Повторение</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+9"/>
         <source>Reset every colour?</source>
         <translation>Нулиране на всеки цвят?</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Reset to default</source>
         <translation>Нулиране към подразбиращо се</translation>
     </message>
     <message>
-        <location line="-7"/>
+        <location line="-8"/>
         <source>Keep</source>
         <translation>Пазене</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Use this theme</source>
         <translation>Използване на тази тема</translation>
     </message>
@@ -47352,12 +47420,12 @@ Proposed audience
         <translation>Готово</translation>
     </message>
     <message>
-        <location line="-260"/>
+        <location line="-230"/>
         <source>Untitled</source>
         <translation>Без заглавие</translation>
     </message>
     <message>
-        <location line="-493"/>
+        <location line="-457"/>
         <source>%1 already clears every bar it is checked against. If it is listed, the colour behind it is the one to change.</source>
         <translation>%1 вече изчиства всяка летва, срещу която е проверен. Ако е изброен, цветът зад него е този за промяна.</translation>
     </message>
@@ -47367,28 +47435,28 @@ Proposed audience
         <translation>Няма светлота на %1, която да изчиства летвата, без да чупи друга. Опитайте да промените цвета до него.</translation>
     </message>
     <message>
-        <location line="+778"/>
+        <location line="+711"/>
+        <location line="+983"/>
         <source>Start from</source>
         <translation>Започване от</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="-960"/>
         <source>Base theme: %1. Change</source>
         <translation>Базова тема: %1. Промяна</translation>
     </message>
     <message>
-        <location line="+187"/>
-        <location line="+19"/>
+        <location line="+72"/>
         <source>Find a colour</source>
         <translation>Намиране на цвят</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+35"/>
         <source>Nothing matches that.</source>
         <translation>Нищо не съвпада с това.</translation>
     </message>
     <message>
-        <location line="+628"/>
+        <location line="+550"/>
         <source>Radial gradient</source>
         <translation>Радиален градиент</translation>
     </message>
@@ -47422,38 +47490,63 @@ Proposed audience
         <translation>Нулиране на %1 към базовата тема</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+39"/>
+        <source>Sample window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Chat</source>
+        <translation type="unfinished">Чат</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Call</source>
+        <translation type="unfinished">Обаждане</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Settings</source>
+        <translation type="unfinished">Настройки</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Changed: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>A sample window, not one of your rooms. Click a part of it to recolour it.</source>
         <translation>Примерен прозорец, не една от вашите стаи. Щракнете част от него, за да го оцветите отново.</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+106"/>
         <source>Themes</source>
         <translation>Теми</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+147"/>
         <source>Share or import a theme</source>
         <translation>Споделяне или импорт на тема</translation>
     </message>
     <message>
-        <location line="+33"/>
-        <location line="+462"/>
+        <location line="+34"/>
+        <location line="+459"/>
         <source>Readability report</source>
         <translation>Отчет за четливост</translation>
     </message>
     <message>
-        <location line="-421"/>
+        <location line="-418"/>
         <source>Drop a theme file to see what it would do</source>
         <translation>Пуснете файл с тема, за да видите какво би направил</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+75"/>
         <source>Under the pointer</source>
         <translation>Под указателя</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+88"/>
         <source>Reset: follow %1 again</source>
         <translation>Нулиране: следва %1 отново</translation>
     </message>
@@ -47521,37 +47614,37 @@ Proposed audience
 <context>
     <name>ThemeLevelSwitch</name>
     <message>
-        <location filename="../qml/ThemeLevelSwitch.qml" line="+12"/>
+        <location filename="../qml/ThemeLevelSwitch.qml" line="+13"/>
         <source>Simple</source>
         <translation>Просто</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+2"/>
         <source>Groups</source>
         <translation>Групи</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+2"/>
         <source>Elements</source>
         <translation>Елементи</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-3"/>
         <source>A few base colours; everything else follows them</source>
         <translation>Няколко базови цвята; всичко останало следва тях</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Each group of colours, such as panels or text</source>
         <translation>Всяка група цветове, като панели или текст</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Every part of the window on its own</source>
         <translation>Всяка част на прозореца сама по себе си</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-7"/>
         <source>Detail level</source>
         <translation>Ниво на детайл</translation>
     </message>
@@ -47559,7 +47652,7 @@ Proposed audience
 <context>
     <name>ThemeLinkRow</name>
     <message>
-        <location filename="../qml/ThemeLinkRow.qml" line="+106"/>
+        <location filename="../qml/ThemeLinkRow.qml" line="+63"/>
         <source>Linked to %1. It changes when that does.</source>
         <translation>Свързано с %1. То се променя, когато това се променя.</translation>
     </message>
@@ -47655,74 +47748,65 @@ Proposed audience
 <context>
     <name>ThemeMenuPanel</name>
     <message>
-        <location filename="../qml/ThemeMenuPanel.qml" line="+85"/>
+        <location filename="../qml/ThemeMenuPanel.qml" line="+33"/>
         <source>Your themes</source>
         <translation>Вашите теми</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+74"/>
         <location line="+40"/>
-        <location line="+148"/>
+        <location line="+127"/>
         <source>Untitled</source>
         <translation>Без заглавие</translation>
     </message>
-    <message numerus="yes">
-        <location line="-137"/>
-        <source>%n changed</source>
-        <comment>custom theme, edited colours</comment>
-        <translation>
-            <numerusform>%n променен</numerusform>
-            <numerusform>%n променени</numerusform>
-        </translation>
-    </message>
     <message>
-        <location line="+39"/>
+        <location line="-75"/>
         <source>Name</source>
         <translation>Име</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+11"/>
         <source>Theme name</source>
         <translation>Име на темата</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+1"/>
         <source>Name this theme</source>
         <translation>Наименуване на тази тема</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>New</source>
         <translation>Ново</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Duplicate</source>
         <translation>Дублиране</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Share…</source>
         <translation>Споделяне…</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Import…</source>
         <translation>Импорт…</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+27"/>
+        <location line="+6"/>
+        <location line="+28"/>
         <source>Delete</source>
         <translation>Изтриване</translation>
     </message>
     <message>
-        <location line="-12"/>
+        <location line="-13"/>
         <source>Delete “%1”? This cannot be undone.</source>
         <translation>Изтриване на „%1“? Това не може да бъде отменено.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+19"/>
         <source>Keep</source>
         <translation>Пазене</translation>
     </message>
@@ -47730,27 +47814,23 @@ Proposed audience
 <context>
     <name>ThemePresetPrompt</name>
     <message>
-        <location filename="../qml/ThemePresetPrompt.qml" line="+24"/>
-        <location line="+104"/>
+        <location filename="../qml/ThemePresetPrompt.qml" line="+25"/>
+        <location line="+49"/>
         <source>Start from %1?</source>
         <translation>Започване от %1?</translation>
     </message>
-    <message numerus="yes">
-        <location line="+10"/>
-        <source>This theme has %n colour(s) of its own.</source>
-        <comment>custom theme, count of edited roles</comment>
-        <translation>
-            <numerusform>Тази тема има %n собствен цвят.</numerusform>
-            <numerusform>Тази тема има %n собствени цвята.</numerusform>
-        </translation>
+    <message>
+        <location line="+11"/>
+        <source>This theme has its own changes: %1.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Keep them on top of the new preset, or start over from it?</source>
         <translation>Пазване на тях над новата предустановка или започване отначало от нея?</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Keep my changes</source>
         <translation>Пазене на моите промени</translation>
     </message>
@@ -47768,37 +47848,45 @@ Proposed audience
 <context>
     <name>ThemePreviewDemo</name>
     <message>
-        <location filename="../qml/ThemePreviewDemo.qml" line="+253"/>
+        <location filename="../qml/ThemePreviewDemo.qml" line="+287"/>
         <location line="+12"/>
+        <location line="+755"/>
         <source>Design</source>
         <translation>Дизайн</translation>
     </message>
     <message>
-        <location line="-12"/>
+        <location line="-767"/>
         <source>Shipped the new palette</source>
         <translation>Отправено новата палитра</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+12"/>
-        <location line="+252"/>
-        <location line="+269"/>
+        <location line="+466"/>
+        <location line="+287"/>
+        <location line="+71"/>
+        <location line="+871"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-533"/>
+        <location line="-1707"/>
         <source>Storm looks good now</source>
         <translation>Storm изглежда добре сега</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+16"/>
+        <location line="+750"/>
+        <location line="+445"/>
+        <location line="+371"/>
+        <location line="+193"/>
+        <location line="+28"/>
         <source>Alex</source>
         <translation>Alex</translation>
     </message>
     <message>
-        <location line="-16"/>
+        <location line="-1803"/>
         <source>See you at six</source>
         <translation>Ще се видим в шест</translation>
     </message>
@@ -47810,28 +47898,35 @@ Proposed audience
     </message>
     <message>
         <location line="+4"/>
-        <location line="+588"/>
-        <location line="+382"/>
+        <location line="+891"/>
+        <location line="+448"/>
+        <location line="+227"/>
+        <location line="+192"/>
+        <location line="+76"/>
         <source>Sam</source>
         <translation>Sam</translation>
     </message>
     <message>
-        <location line="-970"/>
+        <location line="-1834"/>
+        <location line="+1566"/>
+        <location line="+194"/>
         <source>Robin</source>
         <translation>Robin</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-1760"/>
+        <location line="+1547"/>
+        <location line="+214"/>
         <source>Kim</source>
         <translation>Kim</translation>
     </message>
     <message>
-        <location line="+268"/>
+        <location line="-1259"/>
         <source>Search</source>
         <translation>Търсене</translation>
     </message>
     <message>
-        <location line="-276"/>
+        <location line="-510"/>
         <source>Rooms</source>
         <translation>Стаи</translation>
     </message>
@@ -47867,17 +47962,22 @@ Proposed audience
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1123"/>
+        <location line="+1507"/>
         <source>Creative Studio</source>
         <translation>Творческо студио</translation>
     </message>
     <message>
-        <location line="-837"/>
+        <location line="-1016"/>
+        <source>Ctrl+K</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>Favourites</source>
         <translation>Любими</translation>
     </message>
     <message>
-        <location line="+268"/>
+        <location line="+337"/>
         <source>Call in progress</source>
         <translation>Обаждането е в ход</translation>
     </message>
@@ -47923,11 +48023,12 @@ Proposed audience
     </message>
     <message>
         <location line="+27"/>
+        <location line="+537"/>
         <source>+2</source>
         <translation>+2</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="-513"/>
         <source>+1</source>
         <translation>+1</translation>
     </message>
@@ -47947,7 +48048,12 @@ Proposed audience
         <translation>Изпращане</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+59"/>
+        <source>Voice message</source>
+        <translation type="unfinished">Гласово съобщение</translation>
+    </message>
+    <message>
+        <location line="+61"/>
         <source>Reply</source>
         <translation>Отговор</translation>
     </message>
@@ -47967,7 +48073,7 @@ Proposed audience
         <translation>Администратори</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+82"/>
         <source>Invited</source>
         <translation>Поканен</translation>
     </message>
@@ -47975,6 +48081,11 @@ Proposed audience
         <location line="+1"/>
         <source>Banned</source>
         <translation>Блокиран</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Upgraded</source>
+        <translation type="unfinished">Надградено</translation>
     </message>
     <message>
         <location line="+78"/>
@@ -47987,12 +48098,168 @@ Proposed audience
         <translation>Стая, посочена</translation>
     </message>
     <message>
-        <location line="-88"/>
+        <location line="+22"/>
+        <source>Thread</source>
+        <translation type="unfinished">Нишка</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Looks right to me</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>2 replies</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+136"/>
+        <source>4 in the call, 12:41</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>This call is also open on another device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Incoming call</source>
+        <translation type="unfinished">Входящо обаждане</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Answer</source>
+        <translation type="unfinished">Отговор</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Decline</source>
+        <translation type="unfinished">Отказ</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>The captions of a call appear here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Account</source>
+        <translation type="unfinished">Акаунт</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+50"/>
+        <source>Appearance</source>
+        <translation type="unfinished">Външен вид</translation>
+    </message>
+    <message>
+        <location line="-50"/>
+        <source>Notifications</source>
+        <translation type="unfinished">Известия</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Voice and video</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shortcuts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>About</source>
+        <translation type="unfinished">Относно</translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>How Lightning looks on this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Compact rows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Large emoji</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Text</source>
+        <translation type="unfinished">Текст</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Manrope</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Status message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>Save</source>
+        <translation type="unfinished">Запазване</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Change</source>
+        <translation type="unfinished">Промяна</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Remove</source>
+        <translation type="unfinished">Премахване</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Quick search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Ctrl</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>K</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Leave Lightning?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>You need a new invite to come back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Отказ</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Leave</source>
+        <translation type="unfinished">Напускане</translation>
+    </message>
+    <message>
+        <location line="-677"/>
         <source>Verified</source>
         <translation>Проверен</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Open channel</source>
         <translation>Отваряне на канал</translation>
     </message>
@@ -48007,12 +48274,7 @@ Proposed audience
         <translation>Тих бутон</translation>
     </message>
     <message>
-        <location line="+54"/>
-        <source>Settings</source>
-        <translation>Настройки</translation>
-    </message>
-    <message>
-        <location line="+39"/>
+        <location line="+69"/>
         <source>Rest</source>
         <translation>Покой</translation>
     </message>
@@ -48088,7 +48350,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+114"/>
         <source>Aa</source>
         <extracomment>A two-letter type specimen shown on a colour pair to demonstrate its readability. Translate to whichever letters best show this locale&apos;s script — a Latin &quot;Aa&quot; says nothing about legibility in Cyrillic, Greek or CJK.</extracomment>
         <translation>Aa</translation>
@@ -48122,12 +48384,12 @@ Proposed audience
 <context>
     <name>ThemeSharePanel</name>
     <message>
-        <location filename="../qml/ThemeSharePanel.qml" line="+98"/>
+        <location filename="../qml/ThemeSharePanel.qml" line="+34"/>
         <source>Share or import</source>
         <translation>Споделяне или импорт</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+2"/>
         <source>Share</source>
         <translation>Споделяне</translation>
     </message>
@@ -48137,18 +48399,18 @@ Proposed audience
         <translation>Импортиране</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+16"/>
         <source>“%1” as a code you can paste to anyone. It holds colours and gradients only, nothing about you or your rooms.</source>
         <translation>„%1“ като код, който можете да поставите на всеки. Той съдържа само цветове и градиенти, нищо за вас или вашите стаи.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+305"/>
+        <location line="+277"/>
         <source>Untitled</source>
         <translation>Без заглавие</translation>
     </message>
     <message numerus="yes">
-        <location line="-294"/>
+        <location line="-266"/>
         <source>%1 · %2 · %n thing(s) in it are hard to read</source>
         <comment>custom theme share summary</comment>
         <translation>
@@ -48159,7 +48421,7 @@ Proposed audience
     <message numerus="yes">
         <location line="+2"/>
         <location line="+5"/>
-        <location line="+213"/>
+        <location line="+185"/>
         <source>%n colour(s)</source>
         <comment>custom theme, edited colours</comment>
         <translation>
@@ -48168,9 +48430,9 @@ Proposed audience
         </translation>
     </message>
     <message numerus="yes">
-        <location line="-216"/>
+        <location line="-188"/>
         <location line="+5"/>
-        <location line="+213"/>
+        <location line="+185"/>
         <source>%n gradient(s)</source>
         <comment>custom theme, gradients</comment>
         <translation>
@@ -48179,7 +48441,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-216"/>
+        <location line="-188"/>
         <source>%1 · %2 · readable</source>
         <translation>%1 · %2 · четливо</translation>
     </message>
@@ -48189,17 +48451,17 @@ Proposed audience
         <translation>Копиране на кода</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+30"/>
         <source>Paste a shared theme</source>
         <translation>Поставяне на споделена тема</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+1"/>
         <source>Paste a shared theme, or drop its file on the editor</source>
         <translation>Поставете споделена тема или пуснете нейния файл върху редактора</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+48"/>
         <source>A small preview of the theme</source>
         <translation>Малък преглед на темата</translation>
     </message>
@@ -48261,57 +48523,24 @@ Proposed audience
 <context>
     <name>ThemeSimplePanel</name>
     <message>
-        <location filename="../qml/ThemeSimplePanel.qml" line="+93"/>
-        <source>Start from</source>
-        <translation>Започване от</translation>
-    </message>
-    <message>
-        <location line="+91"/>
+        <location filename="../qml/ThemeSimplePanel.qml" line="+87"/>
         <source>Base colours</source>
         <translation>Базови цветове</translation>
     </message>
     <message>
-        <location line="+72"/>
-        <source>A dark theme. Everything else is worked out from these colours; switch to Groups to refine it.</source>
-        <translation>Тъмна тема. Всичко останало се изчислява от тези цветове; превключете към Групи, за да я прецизирате.</translation>
+        <location line="+68"/>
+        <source>Everything else is worked out from these. Groups and Elements refine it.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>A light theme. Everything else is worked out from these colours; switch to Groups to refine it.</source>
-        <translation>Светла тема. Всичко останало се изчислява от тези цветове; превключете към Групи, за да я прецизирате.</translation>
-    </message>
-    <message numerus="yes">
-        <location line="+46"/>
-        <source>%n spot(s) hard to read. Review</source>
-        <comment>custom theme readability</comment>
-        <translation>
-            <numerusform>%n място трудно за четене. Преглед</numerusform>
-            <numerusform>%n места са трудно четими. Преглед</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <location line="+3"/>
-        <source>Readable, %n not checked</source>
-        <comment>custom theme readability</comment>
-        <translation>
-            <numerusform>Четливо, %n не е проверено</numerusform>
-            <numerusform>Четливо, %n не са проверени</numerusform>
-        </translation>
+        <location line="+10"/>
+        <source>Large areas can be a gradient: open one, then choose Linear or Radial.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Readable everywhere</source>
-        <translation>Четлива навсякъде</translation>
-    </message>
-    <message>
-        <location line="+18"/>
+        <location line="-4"/>
         <source>Gradients</source>
         <translation>Градиенти</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>The large areas can be a gradient instead of one colour. Open one, then choose Linear or Radial under Fill.</source>
-        <translation>Големите области могат да бъдат градиент вместо един цвят. Отворете един, след това изберете Линеен или Радиален под Запълване.</translation>
     </message>
 </context>
 <context>
@@ -51716,7 +51945,7 @@ Proposed audience
         <translation>Дългите тишини се прескачат</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+74"/>
         <source>Playing</source>
         <translation>Възпроизвежда се</translation>
     </message>

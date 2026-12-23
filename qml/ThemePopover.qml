@@ -12,6 +12,8 @@ Item {
     property bool alignRight: false
     property string accessibleTitle: ""
     property Item initialFocus: null
+    // False for content that scrolls itself and fills the height it is given.
+    property bool scrollBody: true
     default property alias content: body.data
 
     signal dismissRequested()
@@ -68,10 +70,11 @@ Item {
     Rectangle {
         id: panel
         objectName: "themePopoverPanel"
+        readonly property int pad: AppTheme.spacing12
         width: Math.min(root.popoverWidth, Math.max(0, root.width - 16))
-        height: Math.min(body.implicitHeight + AppTheme.spacing16 * 2,
+        height: Math.min(body.implicitHeight + panel.pad * 2,
                          Math.max(0, root.height - panel.y - 12))
-        radius: AppTheme.radiusMd
+        radius: AppTheme.radiusLg
         color: AppTheme.editorPanel
         border.width: 1
         border.color: AppTheme.editorBorderStrong
@@ -85,11 +88,52 @@ Item {
             onWheel: (wheel) => wheel.accepted = true
         }
 
-        ColumnLayout {
-            id: body
+        Flickable {
+            id: bodyScroll
+            objectName: "themePopoverScroll"
+            // The rings around focused controls are drawn outside them.
+            readonly property int slack: 4
+            readonly property bool overflows:
+                root.scrollBody && contentHeight > height + 1
             anchors.fill: parent
-            anchors.margins: AppTheme.spacing16
-            spacing: AppTheme.spacing8
+            anchors.margins: panel.pad - slack
+            contentWidth: width
+            contentHeight: root.scrollBody ? body.implicitHeight + slack * 2 : height
+            interactive: overflows
+            clip: overflows
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ThemeEditorScrollBar { visible: bodyScroll.overflows }
+
+            function reveal(item) {
+                let inside = false
+                for (let i = item; i && !inside; i = i.parent)
+                    inside = i === body
+                if (!inside || !bodyScroll.overflows)
+                    return
+                const top = item.mapToItem(bodyScroll.contentItem, 0, 0).y - slack
+                const bottom = top + item.height + slack * 2
+                if (top < contentY)
+                    contentY = Math.max(0, top)
+                else if (bottom > contentY + height)
+                    contentY = Math.min(contentHeight - height, bottom - height)
+            }
+            Connections {
+                target: root.opened ? root.Window.window : null
+                function onActiveFocusItemChanged() {
+                    bodyScroll.reveal(root.Window.window.activeFocusItem)
+                }
+            }
+
+            ColumnLayout {
+                id: body
+                x: bodyScroll.slack
+                y: bodyScroll.slack
+                width: bodyScroll.width - bodyScroll.slack * 2
+                       - (bodyScroll.overflows ? AppTheme.scrollbarWidth : 0)
+                height: root.scrollBody ? implicitHeight
+                                        : bodyScroll.height - bodyScroll.slack * 2
+                spacing: AppTheme.spacing8
+            }
         }
     }
 }

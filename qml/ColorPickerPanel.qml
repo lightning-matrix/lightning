@@ -29,6 +29,9 @@ Item {
     property alias accessory: accessorySlot.data
     property bool accessoryVisible: false
     property string bodyCaption: ""
+    // The panel covers the list it was opened from: close it from the left, as
+    // a way back.
+    property bool backButton: false
 
     signal picked(color value)
     signal resetRequested()
@@ -142,15 +145,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
-            Label {
-                Layout.fillWidth: true
-                text: root.title
-                color: AppTheme.editorText
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
-                elide: Label.ElideRight
-            }
+            layoutDirection: root.backButton ? Qt.LeftToRight : Qt.RightToLeft
             Rectangle {
                 objectName: "colorPickerCloseButton"
                 implicitWidth: 26
@@ -158,7 +153,9 @@ Item {
                 radius: AppTheme.radiusSm
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
-                Accessible.name: qsTr("Close the colour picker")
+                Accessible.name: root.backButton
+                                 ? qsTr("Back to the list")
+                                 : qsTr("Close the colour picker")
                 Keys.onPressed: (e) => {
                     if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
                             || e.key === Qt.Key_Space) {
@@ -172,8 +169,10 @@ Item {
                                                 : "transparent"
                 Icon {
                     anchors.centerIn: parent
-                    name: "close"
-                    size: 14
+                    name: root.backButton
+                          ? (root.LayoutMirroring.enabled ? "arrow_forward" : "arrow_back")
+                          : "close"
+                    size: root.backButton ? 17 : 14
                     color: AppTheme.editorTextSecondary
                 }
                 MouseArea {
@@ -182,9 +181,22 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Close the colour picker")
+                    Accessible.name: root.backButton
+                                 ? qsTr("Back to the list")
+                                 : qsTr("Close the colour picker")
                     onClicked: root.closed()
                 }
+            }
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignLeft
+                textFormat: Text.PlainText
+                text: root.title
+                color: AppTheme.editorText
+                font.family: AppTheme.uiFont
+                font.pixelSize: AppTheme.textBody
+                font.weight: AppTheme.weightStrong
+                elide: Label.ElideRight
             }
         }
 
@@ -225,7 +237,7 @@ Item {
             id: field
             objectName: "colorSvField"
             Layout.fillWidth: true
-            Layout.preferredHeight: 176
+            Layout.preferredHeight: 128
             activeFocusOnTab: true
             Accessible.role: Accessible.Slider
             Accessible.name: qsTr("Saturation and brightness")
@@ -391,7 +403,7 @@ Item {
 
             Rectangle {
                 implicitWidth: 62
-                implicitHeight: 34
+                implicitHeight: AppTheme.settingsFieldHeight
                 radius: AppTheme.radiusSm
                 color: "transparent"
                 border.width: 1
@@ -440,59 +452,41 @@ Item {
                 }
             }
 
-            Rectangle {
+            ThemeEditorField {
+                id: hexField
+                objectName: "colorHexField"
                 Layout.fillWidth: true
-                implicitHeight: 34
-                radius: AppTheme.radiusMd
-                color: AppTheme.editorInset
-                border.width: hexField.activeFocus || root.hexInvalid ? 2 : 1
-                border.color: root.hexInvalid ? AppTheme.editorDanger
-                              : hexField.activeFocus ? AppTheme.editorAccent
-                                                     : AppTheme.editorBorderStrong
-
-                TextInput {
-                    id: hexField
-                    objectName: "colorHexField"
-                    anchors.fill: parent
-                    anchors.leftMargin: AppTheme.spacing8
-                    anchors.rightMargin: AppTheme.spacing8
-                    verticalAlignment: TextInput.AlignVCenter
-                    color: AppTheme.editorText
-                    selectionColor: AppTheme.editorAccent
-                    selectedTextColor: AppTheme.editorAccentInk
-                    font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.textMeta
-                    maximumLength: 7
-                    Accessible.role: Accessible.EditableText
-                    Accessible.name: qsTr("Colour, as a hex value")
-                    onTextEdited: {
-                        root.hexInvalid = false
-                        var t = text.trim()
-                        if (t.charAt(0) === "#")
-                            t = t.substring(1)
-                        if (t.length !== 6)
-                            return
-                        var hex = root.normalizeHex(t)
-                        if (hex.length === 0)
-                            return
+                font.family: AppTheme.monoFont
+                invalid: root.hexInvalid
+                maximumLength: 7
+                Accessible.name: qsTr("Colour, as a hex value")
+                onTextEdited: {
+                    root.hexInvalid = false
+                    var t = text.trim()
+                    if (t.charAt(0) === "#")
+                        t = t.substring(1)
+                    if (t.length !== 6)
+                        return
+                    var hex = root.normalizeHex(t)
+                    if (hex.length === 0)
+                        return
+                    root.applyColor(Qt.color(hex))
+                    root.gestureFinished()
+                }
+                onEditingFinished: {
+                    if (root.loading)
+                        return
+                    var hex = root.normalizeHex(text)
+                    if (hex.length === 0) {
+                        root.hexInvalid = text.trim().length > 0
+                        return
+                    }
+                    root.hexInvalid = false
+                    if (hex !== root.toHex(root.selectedColor)) {
                         root.applyColor(Qt.color(hex))
                         root.gestureFinished()
                     }
-                    onEditingFinished: {
-                        if (root.loading)
-                            return
-                        var hex = root.normalizeHex(text)
-                        if (hex.length === 0) {
-                            root.hexInvalid = text.trim().length > 0
-                            return
-                        }
-                        root.hexInvalid = false
-                        if (hex !== root.toHex(root.selectedColor)) {
-                            root.applyColor(Qt.color(hex))
-                            root.gestureFinished()
-                        }
-                        text = hex
-                    }
+                    text = hex
                 }
             }
         }
@@ -527,8 +521,8 @@ Item {
                     id: swatch
                     required property string modelData
                     objectName: "themeSuggestionSwatch"
-                    width: 26
-                    height: 26
+                    width: 22
+                    height: 22
                     radius: AppTheme.radiusSm
                     color: modelData
                     border.width: swatchHover.containsMouse || activeFocus ? 2 : 1
@@ -560,46 +554,14 @@ Item {
             }
         }
 
-        Rectangle {
+        ThemeEditorButton {
             objectName: "colorResetButton"
-            Layout.fillWidth: true
-            Layout.topMargin: AppTheme.spacing4
+            Layout.maximumWidth: parent.width
             visible: root.canReset
-            implicitHeight: 32
-            radius: AppTheme.radiusMd
-            color: resetHover.containsMouse ? AppTheme.editorSelection
-                                            : "transparent"
-            activeFocusOnTab: true
-            Accessible.role: Accessible.Button
-            Accessible.name: root.resetLabel
-            Keys.onPressed: (e) => {
-                if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
-                        || e.key === Qt.Key_Space) {
-                    root.resetRequested()
-                    e.accepted = true
-                }
-            }
-            border.width: activeFocus ? 2 : 1
-            border.color: activeFocus ? AppTheme.editorAccent
-                                      : AppTheme.editorBorderStrong
-            Label {
-                anchors.centerIn: parent
-                width: Math.min(implicitWidth,
-                                parent.width - AppTheme.spacing8 * 2)
-                text: root.resetLabel
-                elide: Label.ElideRight
-                color: AppTheme.editorText
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
-                font.weight: AppTheme.weightStrong
-            }
-            MouseArea {
-                id: resetHover
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.resetRequested()
-            }
+            link: true
+            small: true
+            text: root.resetLabel
+            onClicked: root.resetRequested()
         }
     }
 }

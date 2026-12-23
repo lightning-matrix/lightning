@@ -8,15 +8,16 @@ Rectangle {
 
     property string presetName: ""
     property int changes: 0
+    property int gradientChanges: 0
 
     signal keepRequested()
     signal replaceRequested()
     signal cancelRequested()
 
     objectName: "themePresetPrompt"
-    implicitWidth: Math.min(460, column.implicitWidth + AppTheme.spacing16 * 2)
-    implicitHeight: column.implicitHeight + AppTheme.spacing16 * 2
-    radius: AppTheme.radiusMd
+    implicitWidth: Math.min(460, column.implicitWidth + AppTheme.spacing20 * 2)
+    implicitHeight: column.implicitHeight + AppTheme.spacing20 * 2
+    radius: AppTheme.radiusLg
     color: AppTheme.editorPanel
     border.width: 1
     border.color: AppTheme.editorBorderStrong
@@ -53,61 +54,6 @@ Rectangle {
         }
     }
 
-    component PromptButton: Rectangle {
-        id: btn
-        property string text: ""
-        property bool primary: false
-        property bool danger: false
-        signal clicked()
-        implicitWidth: btnLabel.implicitWidth + AppTheme.spacing16 * 2
-        implicitHeight: 32
-        radius: AppTheme.radiusMd
-        color: btn.primary
-               ? (btnHover.containsMouse ? Qt.lighter(AppTheme.editorAccent, 1.08)
-                                         : AppTheme.editorAccent)
-               : btnHover.containsMouse ? AppTheme.editorInset : "transparent"
-        border.width: btn.primary ? 0 : 1
-        border.color: btn.danger ? AppTheme.editorDanger
-                                 : AppTheme.editorBorderStrong
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Button
-        Accessible.name: btn.text
-        Keys.onPressed: (e) => {
-            if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
-                    || e.key === Qt.Key_Space) {
-                btn.clicked()
-                e.accepted = true
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 2
-            visible: btn.activeFocus
-            radius: AppTheme.radiusSm
-            color: "transparent"
-            border.width: 2
-            border.color: btn.primary ? AppTheme.editorAccentInk
-                                      : AppTheme.editorAccent
-        }
-        Label {
-            id: btnLabel
-            anchors.centerIn: parent
-            text: btn.text
-            color: btn.primary ? AppTheme.editorAccentInk
-                 : btn.danger ? AppTheme.editorDanger : AppTheme.editorText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-            font.weight: AppTheme.weightStrong
-        }
-        MouseArea {
-            id: btnHover
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: btn.clicked()
-        }
-    }
-
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
@@ -117,7 +63,7 @@ Rectangle {
     ColumnLayout {
         id: column
         anchors.fill: parent
-        anchors.margins: AppTheme.spacing16
+        anchors.margins: AppTheme.spacing20
         spacing: AppTheme.spacing8
 
         Label {
@@ -127,19 +73,22 @@ Rectangle {
             wrapMode: Text.WordWrap
             text: qsTr("Start from %1?").arg(root.presetName)
             color: AppTheme.editorText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textBody
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHeadingSize
             font.weight: AppTheme.weightStrong
         }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            text: qsTr("This theme has %n colour(s) of its own.",
-                       "custom theme, count of edited roles", root.changes)
+            objectName: "themePresetPromptChanges"
+            text: qsTr("This theme has its own changes: %1.")
+                  .arg(AppTheme.customChangeText(root.changes,
+                                                 root.gradientChanges))
             color: AppTheme.editorTextSecondary
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
+            lineHeight: AppTheme.lineHeightCompact
         }
         Label {
             Layout.fillWidth: true
@@ -148,13 +97,14 @@ Rectangle {
             text: qsTr("Keep them on top of the new preset, or start over from it?")
             color: AppTheme.editorTextMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
+            lineHeight: AppTheme.lineHeightCompact
         }
         Flow {
             Layout.fillWidth: true
-            Layout.topMargin: AppTheme.spacing4
+            Layout.topMargin: AppTheme.spacing6
             spacing: AppTheme.spacing8
-            PromptButton {
+            ThemeEditorButton {
                 id: keepButton
                 objectName: "themePresetKeepButton"
                 KeyNavigation.tab: replaceButton
@@ -163,7 +113,7 @@ Rectangle {
                 text: qsTr("Keep my changes")
                 onClicked: root.keepRequested()
             }
-            PromptButton {
+            ThemeEditorButton {
                 id: replaceButton
                 objectName: "themePresetReplaceButton"
                 KeyNavigation.tab: cancelButton
@@ -172,7 +122,7 @@ Rectangle {
                 text: qsTr("Replace")
                 onClicked: root.replaceRequested()
             }
-            PromptButton {
+            ThemeEditorButton {
                 id: cancelButton
                 objectName: "themePresetCancelButton"
                 KeyNavigation.tab: keepButton

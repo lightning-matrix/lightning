@@ -152,9 +152,9 @@ Item {
                     objectName: "roomListHiddenRoomHint"
                     Layout.fillWidth: true
                     text: viewScopeHost.hiddenReason.length > 0
-                          ? qsTr("%1 is hidden here: %2")
+                          ? qsTr("You have %1 open, but it is not in this list. %2")
                             .arg(viewScopeHost.hiddenRoom.name
-                                 || qsTr("The open room"))
+                                 || qsTr("a room"))
                             .arg(viewScopeHost.hiddenReason)
                           : ""
                     textFormat: Text.PlainText

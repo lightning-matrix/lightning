@@ -7,7 +7,12 @@ use std::time::{Duration, Instant};
 
 pub(crate) const FAILURE_THRESHOLD: usize = 3;
 pub(crate) const ORIGIN_WINDOW: Duration = Duration::from_secs(10 * 60);
-pub(crate) const BACKOFF: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(5 * 60)];
+/// Short at first: a server that was only slow has the file by then.
+pub(crate) const BACKOFF: [Duration; 3] =
+    [Duration::from_secs(15), Duration::from_secs(60), Duration::from_secs(5 * 60)];
+/// The longest a refused request is told to wait, so that it notices soon when
+/// another request has found the server working again.
+pub(crate) const MAX_REFUSAL: Duration = Duration::from_secs(60);
 pub(crate) const PROBE_LOST_AFTER: Duration = Duration::from_secs(60);
 const MAX_FILES: usize = 4096;
 const MAX_ORIGINS: usize = 256;
@@ -238,23 +243,27 @@ mod tests {
     }
 
     #[test]
-    fn backoff_is_one_minute_then_five_and_a_probe_is_single() {
+    fn backoff_grows_from_a_quarter_minute_and_a_probe_is_single() {
         let h = MediaHealth::default();
         let t0 = Instant::now();
         for f in ["a", "b", "c"] {
             h.record_failure(O, f, t0);
         }
-        assert!(h.check(O, "z", t0 + secs(59)).is_err());
-        let t1 = t0 + secs(60);
+        assert!(h.check(O, "z", t0 + BACKOFF[0] - secs(1)).is_err());
+        let t1 = t0 + BACKOFF[0];
         assert!(h.check(O, "z", t1).is_ok(), "the probe");
         assert!(h.check(O, "y", t1).is_err(), "only one probe at a time");
         h.record_failure(O, "z", t1);
         assert_eq!(h.check(O, "y", t1).unwrap_err(), BACKOFF[1]);
-        assert!(h.check(O, "y", t1 + secs(299)).is_err());
-        let t2 = t1 + secs(300);
+        assert!(h.check(O, "y", t1 + BACKOFF[1] - secs(1)).is_err());
+        let t2 = t1 + BACKOFF[1];
         assert!(h.check(O, "y", t2).is_ok());
         h.record_failure(O, "y", t2);
-        assert_eq!(h.check(O, "x", t2).unwrap_err(), BACKOFF[1]);
+        assert_eq!(h.check(O, "x", t2).unwrap_err(), BACKOFF[2]);
+        let t3 = t2 + BACKOFF[2];
+        assert!(h.check(O, "x", t3).is_ok());
+        h.record_failure(O, "x", t3);
+        assert_eq!(h.check(O, "w", t3).unwrap_err(), BACKOFF[2]);
     }
 
     #[test]
@@ -295,9 +304,9 @@ mod tests {
         for f in ["a", "b", "c"] {
             h.record_failure(O, f, t0);
         }
-        h.record_failure(O, "d", t0 + secs(20));
-        h.record_failure(O, "e", t0 + secs(21));
-        assert!(h.check(O, "z", t0 + secs(60)).is_ok(), "still the one-minute period");
+        h.record_failure(O, "d", t0 + secs(5));
+        h.record_failure(O, "e", t0 + secs(6));
+        assert!(h.check(O, "z", t0 + BACKOFF[0]).is_ok(), "still the first period");
     }
 
     #[test]
@@ -319,9 +328,9 @@ mod tests {
             h.record_failure(O, "f", t0);
         }
         for f in ["a", "b", "c"] {
-            h.record_failure(O, f, t0 + secs(30));
+            h.record_failure(O, f, t0 + secs(10));
         }
-        assert!(h.check(O, "f", t0 + secs(70)).is_err());
-        assert!(h.check(O, "f", t0 + secs(91)).is_ok());
+        assert!(h.check(O, "f", t0 + secs(20)).is_err());
+        assert!(h.check(O, "f", t0 + secs(26)).is_ok());
     }
 }

@@ -188,6 +188,26 @@ ColumnLayout {
         stops[i] = hex
         return editor.write(editor.specWith({ stops: stops }), true)
     }
+    // 0 solid, 1 linear, 2 radial.
+    function chooseFill(index) {
+        if (index === 0) {
+            if (editor.hasGradient) {
+                app.customTheme.sealUndoStep()
+                app.customTheme.resetGradient(editor.role)
+            }
+            return
+        }
+        var type = index === 2 ? "radial" : "linear"
+        if (editor.hasGradient) {
+            if (editor.stored.type !== type)
+                editor.write(editor.specWith({ type: type }))
+            return
+        }
+        var lifted = editor.stepped(editor.baseColor, 0.10)
+        editor.write({ type: type, angle: 180,
+                       stops: index === 2 ? [lifted, editor.baseHex]
+                                          : [editor.baseHex, lifted] })
+    }
     function applyPreset(spec) {
         if (!editor.write({ type: spec.type, angle: spec.angle,
                             stops: spec.stops.slice(0) }))
@@ -223,53 +243,12 @@ ColumnLayout {
                                                   app.customTheme.gradients)
     }
 
-    component ChromeButton: AbstractButton {
-        id: btn
-        property bool selected: false
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-        implicitHeight: 30
-        implicitWidth: btnLabel.implicitWidth + AppTheme.spacing12 * 2
-        Accessible.role: Accessible.Button
-        Accessible.name: text
-        background: Rectangle {
-            radius: AppTheme.radiusMd
-            color: btn.selected ? AppTheme.editorSelection
-                 : btn.down ? AppTheme.editorSelection
-                 : btn.hovered ? AppTheme.editorInset : "transparent"
-            border.width: btn.selected ? 2 : 1
-            border.color: btn.selected ? AppTheme.editorAccent
-                                       : AppTheme.editorBorderStrong
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 2
-                visible: btn.visualFocus
-                radius: AppTheme.radiusSm
-                color: "transparent"
-                border.width: 2
-                border.color: AppTheme.editorAccent
-            }
-        }
-        contentItem: Label {
-            id: btnLabel
-            text: btn.text
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            color: AppTheme.editorText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-            font.weight: AppTheme.weightStrong
-            elide: Label.ElideRight
-            opacity: btn.enabled ? 1.0 : 0.45
-        }
-    }
-
     component SectionLabel: Label {
         Layout.fillWidth: true
-        color: AppTheme.editorTextMuted
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
+        color: AppTheme.editorText
+        font.family: AppTheme.uiFont
+        font.pixelSize: AppTheme.settingsHintSize
+        font.weight: AppTheme.weightStrong
     }
 
     component Hint: Label {
@@ -286,63 +265,20 @@ ColumnLayout {
         text: qsTr("Fill")
     }
 
-    RowLayout {
+    ThemeEditorSegments {
         Layout.fillWidth: true
-        spacing: AppTheme.spacing6
-        ChromeButton {
-            objectName: "gradientFlatButton"
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            text: qsTr("Solid")
-            Accessible.name: qsTr("Solid colour")
-            selected: !editor.hasGradient
-            enabled: editor.available
-            onClicked: if (editor.hasGradient) {
-                app.customTheme.sealUndoStep()
-                app.customTheme.resetGradient(editor.role)
-            }
-        }
-        ChromeButton {
-            objectName: "gradientLinearButton"
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            text: qsTr("Linear")
-            Accessible.name: qsTr("Linear gradient")
-            selected: editor.hasGradient && !editor.radial
-            enabled: editor.available
-            onClicked: {
-                if (!editor.hasGradient)
-                    editor.write({ type: "linear", angle: 180,
-                                   stops: [editor.baseHex,
-                                           editor.stepped(editor.baseColor, 0.10)] })
-                else
-                    editor.write(editor.specWith({ type: "linear" }))
-            }
-        }
-        ChromeButton {
-            objectName: "gradientRadialButton"
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            text: qsTr("Radial")
-            Accessible.name: qsTr("Radial gradient")
-            selected: editor.radial
-            enabled: editor.available
-            onClicked: {
-                if (!editor.hasGradient)
-                    editor.write({ type: "radial", angle: 180,
-                                   stops: [editor.stepped(editor.baseColor, 0.10),
-                                           editor.baseHex] })
-                else
-                    editor.write(editor.specWith({ type: "radial" }))
-            }
-        }
-    }
-
-    Hint {
-        objectName: "gradientSolidHint"
-        visible: !editor.hasGradient
-        text: qsTr("This area can be a gradient. Pick a starting point, then "
-                   + "change its colours.")
+        enabled: editor.available
+        title: qsTr("Fill")
+        options: [
+            { text: qsTr("Solid"), name: qsTr("Solid colour"),
+              objectName: "gradientFlatButton" },
+            { text: qsTr("Linear"), name: qsTr("Linear gradient"),
+              objectName: "gradientLinearButton" },
+            { text: qsTr("Radial"), name: qsTr("Radial gradient"),
+              objectName: "gradientRadialButton" }
+        ]
+        current: !editor.hasGradient ? 0 : editor.radial ? 2 : 1
+        onChosen: (index) => editor.chooseFill(index)
     }
 
     Flow {
@@ -352,7 +288,7 @@ ColumnLayout {
         spacing: AppTheme.spacing6
         visible: editor.available
         readonly property real tileWidth:
-            Math.max(58, Math.floor((presetFlow.width - presetFlow.spacing * 2) / 3))
+            Math.max(30, Math.floor((presetFlow.width - presetFlow.spacing * 4) / 5))
         Repeater {
             model: editor.presets
             delegate: AbstractButton {
@@ -360,16 +296,17 @@ ColumnLayout {
                 required property var modelData
                 objectName: "gradientPreset_" + modelData.key
                 width: presetFlow.tileWidth
-                height: presetSwatch.height + presetLabel.implicitHeight + 4
+                height: 28
                 hoverEnabled: true
                 focusPolicy: Qt.TabFocus
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Use the %1 gradient").arg(modelData.label)
                 onClicked: editor.applyPreset(modelData.spec)
+                ToolTip.visible: hovered
+                ToolTip.delay: 400
+                ToolTip.text: modelData.label
                 Rectangle {
-                    id: presetSwatch
-                    width: parent.width
-                    height: 34
+                    anchors.fill: parent
                     radius: AppTheme.radiusSm
                     color: AppTheme.editorInset
                     border.width: preset.hovered || preset.visualFocus ? 2 : 1
@@ -384,19 +321,6 @@ ColumnLayout {
                         specOverride: preset.modelData.spec
                     }
                 }
-                Label {
-                    id: presetLabel
-                    anchors.top: presetSwatch.bottom
-                    anchors.topMargin: 4
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: preset.modelData.label
-                    textFormat: Text.PlainText
-                    elide: Label.ElideRight
-                    color: AppTheme.editorTextSecondary
-                    font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.menuSectionSize
-                }
             }
         }
     }
@@ -404,24 +328,7 @@ ColumnLayout {
     ColumnLayout {
         Layout.fillWidth: true
         visible: editor.hasGradient
-        spacing: AppTheme.spacing8
-
-        Rectangle {
-            objectName: "gradientPreview"
-            Layout.fillWidth: true
-            implicitHeight: 40
-            radius: AppTheme.radiusMd
-            color: AppTheme.editorInset
-            border.color: AppTheme.editorBorder
-            border.width: 1
-            ThemedSurface {
-                anchors.fill: parent
-                anchors.margins: 1
-                role: editor.role
-                flatFill: false
-                specOverride: editor.stored
-            }
-        }
+        spacing: AppTheme.spacing6
 
         RowLayout {
             Layout.fillWidth: true
@@ -440,6 +347,9 @@ ColumnLayout {
                 from: 0
                 to: 345
                 stepSize: 15
+                padding: 0
+                hoverEnabled: true
+                implicitHeight: Math.max(24, AppTheme.scaled(18) + 4)
                 snapMode: Slider.SnapAlways
                 value: editor.hasGradient ? editor.stored.angle : 180
                 Accessible.name: qsTr("Gradient angle")
@@ -464,13 +374,23 @@ ColumnLayout {
                     x: angleSlider.leftPadding
                        + angleSlider.visualPosition * (angleSlider.availableWidth - width)
                     y: angleSlider.topPadding + angleSlider.availableHeight / 2 - height / 2
-                    width: 14
-                    height: 14
-                    radius: 7
+                    width: AppTheme.scaled(18)
+                    height: width
+                    radius: width / 2
                     color: AppTheme.editorPanel
-                    border.width: angleSlider.visualFocus ? 2 : 1
-                    border.color: angleSlider.visualFocus ? AppTheme.editorAccent
-                                                          : AppTheme.editorBorderStrong
+                    border.width: 1
+                    border.color: angleSlider.hovered || angleSlider.pressed
+                                  ? AppTheme.editorText
+                                  : AppTheme.editorTextSecondary
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: -(AppTheme.focusRingWidth + 1)
+                        visible: angleSlider.visualFocus
+                        radius: height / 2
+                        color: "transparent"
+                        border.width: AppTheme.focusRingWidth
+                        border.color: AppTheme.editorAccent
+                    }
                 }
             }
             Label {
@@ -485,7 +405,7 @@ ColumnLayout {
 
         SectionLabel {
             objectName: "gradientBarHeading"
-            text: qsTr("Colour stops")
+            text: qsTr("Gradient colours")
         }
 
         GradientBar {
@@ -513,12 +433,8 @@ ColumnLayout {
         Hint {
             objectName: "gradientBarHint"
             text: editor.stopCount < editor.maxStops
-                  ? qsTr("Drag a handle to move a colour. Click the bar to add one.")
-                  : qsTr("Drag a handle to move a colour. Three is the most a gradient holds.")
-        }
-
-        SectionLabel {
-            text: qsTr("Gradient colours")
+                  ? qsTr("Drag to move a colour, click the bar to add one.")
+                  : qsTr("Drag to move a colour. Three is the most a gradient holds.")
         }
 
         Repeater {
@@ -529,8 +445,8 @@ ColumnLayout {
                 readonly property bool selected: editor.selectedStop === stopRow.index
                 objectName: "gradientStopRow_" + stopRow.index
                 Layout.fillWidth: true
-                implicitHeight: 36
-                radius: AppTheme.radiusSm
+                implicitHeight: AppTheme.settingsControlMinHeight + 4
+                radius: AppTheme.radiusMd
                 color: stopRow.selected ? AppTheme.editorSelection
                      : stopHover.hovered ? AppTheme.editorInset : "transparent"
                 border.width: stopRow.selected ? 2 : 0
@@ -540,14 +456,14 @@ ColumnLayout {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: AppTheme.spacing4
+                    anchors.leftMargin: AppTheme.spacing6
                     anchors.rightMargin: AppTheme.spacing4
                     spacing: AppTheme.spacing8
 
                     AbstractButton {
                         id: stopPick
                         objectName: "gradientStopSwatch_" + stopRow.index
-                        Layout.preferredWidth: 26 + AppTheme.spacing6
+                        Layout.preferredWidth: 20 + AppTheme.spacing6
                                                + stopNameLabel.implicitWidth
                         Layout.fillHeight: true
                         hoverEnabled: true
@@ -564,8 +480,8 @@ ColumnLayout {
                             id: stopSwatch
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 26
-                            height: 26
+                            width: 20
+                            height: 20
                             radius: AppTheme.radiusSm
                             border.color: stopPick.hovered || stopPick.visualFocus
                                           ? AppTheme.editorAccent
@@ -589,7 +505,7 @@ ColumnLayout {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 64
-                        implicitHeight: 28
+                        implicitHeight: AppTheme.settingsButtonHeightSm
                         radius: AppTheme.radiusSm
                         color: AppTheme.editorInset
                         border.width: 1
@@ -628,8 +544,10 @@ ColumnLayout {
                             }
                         }
                     }
-                    ChromeButton {
+                    ThemeEditorButton {
                         objectName: "gradientStopRemove_" + stopRow.index
+                        small: true
+                        iconName: "close"
                         text: qsTr("Remove")
                         Accessible.name: qsTr("Remove the %1 colour")
                                          .arg(editor.stopName(stopRow.index))
@@ -648,10 +566,12 @@ ColumnLayout {
 
         Flow {
             Layout.fillWidth: true
-            spacing: AppTheme.spacing6
-            ChromeButton {
+            spacing: AppTheme.spacing16
+            ThemeEditorButton {
+                small: true
+                link: true
                 objectName: "gradientAddMiddleButton"
-                text: qsTr("Add a middle colour")
+                text: qsTr("Add a colour")
                 visible: editor.stopCount < editor.maxStops
                 onClicked: {
                     var at = editor.addStopAt(stopBar.widestGapMiddle())
@@ -659,14 +579,19 @@ ColumnLayout {
                         editor.stopSelected(at)
                 }
             }
-            ChromeButton {
+            ThemeEditorButton {
+                small: true
+                link: true
                 objectName: "gradientBaseColourButton"
-                text: qsTr("Solid colour underneath")
+                visible: editor.selectedStop >= 0
+                text: qsTr("Edit solid colour")
                 Accessible.name: qsTr("Edit the solid colour underneath the gradient")
-                selected: editor.selectedStop < 0
+                tip: qsTr("The solid colour underneath is what parts that follow this one use")
                 onClicked: editor.stopSelected(-1)
             }
-            ChromeButton {
+            ThemeEditorButton {
+                small: true
+                link: true
                 objectName: "gradientReverseButton"
                 text: qsTr("Reverse")
                 Accessible.name: qsTr("Reverse the gradient")
@@ -674,27 +599,16 @@ ColumnLayout {
             }
         }
 
-        Hint {
-            objectName: "gradientStopHint"
-            text: editor.selectedStop >= 0
-                  ? qsTr("The picker below changes the %1 colour. Click it again "
-                         + "to go back to the solid colour.")
-                    .arg(editor.stopName(editor.selectedStop))
-                  : qsTr("Click a colour above to change it with the picker below.")
-        }
-
         Label {
             objectName: "gradientReadability"
+            visible: editor.failures.length > 0
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             font.family: AppTheme.uiFont
             font.pixelSize: AppTheme.textMeta
-            color: editor.failures.length === 0 ? AppTheme.editorTextSecondary
-                                                : AppTheme.editorDanger
+            color: AppTheme.editorDanger
             text: {
-                if (editor.failures.length === 0)
-                    return qsTr("Text stays readable at every point of this gradient.")
                 var labels = []
                 for (var i = 0; i < editor.failures.length && i < 3; ++i)
                     labels.push(editor.failures[i].label)

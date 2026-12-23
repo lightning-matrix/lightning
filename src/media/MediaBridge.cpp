@@ -505,6 +505,11 @@ qint64 MediaBridge::markExpiryMs(const QString &category,
 {
     if (category == QLatin1String("server_unreachable") && retryAfterMs > 0)
         return retryAfterMs;
+    // The homeserver usually finishes fetching a remote file after we stopped
+    // waiting, so the next try is quick.
+    constexpr qint64 kTimeoutRetryMs = 15 * 1000;
+    if (category == QLatin1String("timeout"))
+        return qMin(m_failureRetryMs, kTimeoutRetryMs);
     return m_failureRetryMs;
 }
 

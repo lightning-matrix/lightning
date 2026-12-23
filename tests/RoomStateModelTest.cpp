@@ -708,6 +708,10 @@ void RoomStateModelTest::openRoomHiddenReasonFollowsTheOpenRoom()
     QCOMPARE(model.openRoomHiddenReason(),
              QStringLiteral("It is not a favourite."));
     QCOMPARE(spy.count(), 3);
+
+    // The lit People tab says it already.
+    model.setFilterMode(1);
+    QCOMPARE(model.openRoomHiddenReason(), QString());
 }
 
 void RoomStateModelTest::openRoomHiddenReasonFollowsUnreadState()
