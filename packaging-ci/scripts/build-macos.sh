@@ -426,6 +426,11 @@ printf 'load-command repair pass: %d rewritten\n' "$repaired"
 # Written before signing: Contents/Resources is sealed, so nothing may modify
 # the bundle between codesign and ditto.
 PACKAGING_SHA="${CI_COMMIT_SHA:-unknown}"
+# The leak scan refuses the builder's home path anywhere in the bundle.
+GSTREAMER_PREFIX_PUBLIC="$GSTREAMER_PREFIX"
+if [[ "$GSTREAMER_PREFIX" == "$HOME"/* ]]; then
+    GSTREAMER_PREFIX_PUBLIC="\$HOME${GSTREAMER_PREFIX#"$HOME"}"
+fi
 jq -n \
     --arg version "$BASE_VERSION" \
     --arg source_commit "$SOURCE_SHA" \
@@ -446,7 +451,7 @@ jq -n \
     --arg deployment_target "$MACOS_DEPLOYMENT_TARGET" \
     --arg deployment_floor "${MACOS_DEPLOYMENT_FLOOR:-}" \
     --arg qt_prefix "$QT_PREFIX" \
-    --arg gstreamer_prefix "$GSTREAMER_PREFIX" \
+    --arg gstreamer_prefix "$GSTREAMER_PREFIX_PUBLIC" \
     --arg qt_floor "$MACOS_QT_FLOOR" \
     --arg qt_framework_minos "$MACOS_QT_FLOOR_DETAIL" \
     --arg gstreamer "$GSTREAMER_VERSION" \
