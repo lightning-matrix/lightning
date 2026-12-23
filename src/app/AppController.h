@@ -2110,10 +2110,15 @@ private:
     };
     VoiceOrigin m_voiceOrigin;
     QHash<QString, VoiceOrigin> m_preparedVoiceOrigins;
-    QPointer<QObject> m_voiceTake;
+    QList<QMetaObject::Connection> m_voiceTakeConnections;
+    QList<QMetaObject::Connection> m_voiceWatchConnections;
     void clearVoiceTake();
+    void clearVoiceOwnerWatch();
     void clearPreparedVoiceOrigins();
-    void finishVoiceOfRetiredPane(ConversationPane *pane);
+    void reportVoiceFailure(ConversationPane *pane, const QString &owner,
+                            const QString &reason);
+    void detachVoiceFromPane(ConversationPane *pane,
+                             bool notifyCancelled = false);
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();
     void sendRoomNotificationMode(const QString &roomId, int mode);

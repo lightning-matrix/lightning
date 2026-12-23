@@ -832,6 +832,8 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         }
     }
     if (pureRemoval) {
+        if (adoptedIndex >= 0 && m_primary)
+            Q_EMIT paneReassigned(m_primary);
         QSet<QString> keptIds;
         for (const Entry &entry : std::as_const(next))
             keptIds.insert(entry.id);
@@ -905,6 +907,10 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         return;
     }
 
+    for (const Entry &entry : std::as_const(m_entries)) {
+        if (entry.pane && kept.contains(entry.pane))
+            Q_EMIT paneReassigned(entry.pane);
+    }
     beginResetModel();
     m_entries = next;
     for (int i = 0; i < m_entries.size(); ++i) {

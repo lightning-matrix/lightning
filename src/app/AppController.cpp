@@ -589,12 +589,21 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_panes->setPrimaryPane(m_primaryPane.get());
     connect(m_panes.get(), &PaneManager::paneRetired, this,
             [this](QObject *pane) {
-                finishVoiceOfRetiredPane(qobject_cast<ConversationPane *>(pane));
+                detachVoiceFromPane(qobject_cast<ConversationPane *>(pane));
+            });
+    connect(m_panes.get(), &PaneManager::paneReassigned, this,
+            [this](QObject *pane) {
+                detachVoiceFromPane(qobject_cast<ConversationPane *>(pane));
             });
     connect(m_panes.get(), &PaneManager::paneDropped, this,
             [this](QObject *pane) {
-                if (pane && m_voiceRetiredPane == pane)
+                if (pane && m_voiceRetiredPane.data() == pane) {
+                    const QString owner = m_voiceOwner;
                     cancelVoiceRecording();
+                    reportVoiceFailure(
+                        nullptr, owner,
+                        tr("The voice message could not be sent."));
+                }
             });
     wireAiPane(m_primaryPane.get());
     m_panes->setClient(m_client.get());
@@ -6814,11 +6823,12 @@ bool AppController::startVoiceRecording(const QString &owner,
     if (!pane)
         pane = focusedPane();
     if (!m_voiceOwner.isEmpty()
-        && (m_voiceOwner != owner || m_voiceOwnerPane != pane))
+        && (m_voiceOwner != owner || m_voiceOwnerPane.data() != pane))
         return false;
     if (!voiceRecorder()->start())
         return false;
     clearVoiceTake();
+    clearVoiceOwnerWatch();
     VoiceOrigin origin;
     if (auto *conv = qobject_cast<ConversationPane *>(pane)) {
         origin.valid = true;
@@ -6831,11 +6841,46 @@ bool AppController::startVoiceRecording(const QString &owner,
             origin.roomId = conv->thread()->roomId();
             origin.threadRootId = conv->thread()->rootEventId();
         }
+        m_voiceWatchConnections << connect(
+            conv, &ConversationPane::targetChanged, this,
+            [this, conv = QPointer<ConversationPane>(conv)] {
+                if (conv)
+                    detachVoiceFromPane(conv.data(), true);
+            });
+        if (owner == QLatin1String("room")) {
+            m_voiceWatchConnections << connect(
+                conv->composer(), &MessageComposer::roomIdChanged, this,
+                [this, conv = QPointer<ConversationPane>(conv)] {
+                    if (conv && m_voiceOrigin.valid
+                        && conv->composer()->roomId() != m_voiceOrigin.roomId)
+                        detachVoiceFromPane(conv.data(), true);
+                });
+            m_voiceWatchConnections << connect(
+                conv->composer(), &MessageComposer::threadStateChanged, this,
+                [this, conv = QPointer<ConversationPane>(conv)] {
+                    if (conv && m_voiceOrigin.valid
+                        && (conv->composer()->roomId() != m_voiceOrigin.roomId
+                            || conv->composer()->sendThreadRootId()
+                                   != m_voiceOrigin.threadRootId))
+                        detachVoiceFromPane(conv.data(), true);
+                });
+        } else {
+            m_voiceWatchConnections << connect(
+                conv->thread(), &ThreadController::stateChanged, this,
+                [this, conv = QPointer<ConversationPane>(conv)] {
+                    if (conv && m_voiceOrigin.valid
+                        && (conv->thread()->state() != ThreadController::Ready
+                            || conv->thread()->roomId() != m_voiceOrigin.roomId
+                            || conv->thread()->rootEventId()
+                                   != m_voiceOrigin.threadRootId))
+                        detachVoiceFromPane(conv.data(), true);
+                });
+        }
     }
     m_voiceOrigin = origin;
     if (m_voicePlayback)
         m_voicePlayback->pause();
-    if (m_voiceOwner != owner || m_voiceOwnerPane != pane) {
+    if (m_voiceOwner != owner || m_voiceOwnerPane.data() != pane) {
         m_voiceOwner = owner;
         m_voiceOwnerPane = pane;
         Q_EMIT voiceOwnerChanged();
@@ -6845,6 +6890,7 @@ bool AppController::startVoiceRecording(const QString &owner,
 
 void AppController::setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder)
 {
+    clearVoiceOwnerWatch();
     clearVoiceTake();
     m_voiceOwner.clear();
     m_voiceOwnerPane.clear();
@@ -6857,13 +6903,16 @@ void AppController::setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recor
 
 void AppController::clearVoiceTake()
 {
-    QObject *take = m_voiceTake.data();
-    m_voiceTake.clear();
-    if (!take)
-        return;
-    if (m_voiceRecorder)
-        m_voiceRecorder->disconnect(take);
-    take->deleteLater();
+    const auto connections = std::exchange(m_voiceTakeConnections, {});
+    for (const QMetaObject::Connection &connection : connections)
+        disconnect(connection);
+}
+
+void AppController::clearVoiceOwnerWatch()
+{
+    const auto connections = std::exchange(m_voiceWatchConnections, {});
+    for (const QMetaObject::Connection &connection : connections)
+        disconnect(connection);
 }
 
 void AppController::clearPreparedVoiceOrigins()
@@ -6872,6 +6921,25 @@ void AppController::clearPreparedVoiceOrigins()
     m_preparedVoiceOrigins.clear();
     for (const QString &path : paths)
         discardPreparedVoice(path);
+}
+
+void AppController::reportVoiceFailure(ConversationPane *pane,
+                                       const QString &owner,
+                                       const QString &reason)
+{
+    if (!m_client || !m_client->isLoggedIn() || reason.isEmpty())
+        return;
+    const bool livePane = pane && m_panes
+        && m_panes->paneForId(pane->paneId()) == pane;
+    if (livePane && owner == QLatin1String("room") && pane->composer()
+        && !pane->roomId().isEmpty()) {
+        Q_EMIT pane->composer()->attachmentRejected(reason);
+    } else if (livePane && owner == QLatin1String("thread") && pane->thread()
+               && pane->thread()->active()) {
+        Q_EMIT pane->thread()->attachmentRejected(reason);
+    } else {
+        Q_EMIT errorReported(reason);
+    }
 }
 
 void AppController::keepVoiceForReview(const QString &localPath)
@@ -6891,7 +6959,8 @@ bool AppController::sendRecordedVoice(QObject *pane, const QString &owner,
         ? m_preparedVoiceOrigins.take(localPath)
         : std::exchange(m_voiceOrigin, {});
     if (!prepared && m_voiceOwner == owner
-        && (m_voiceOwnerPane == pane || m_voiceRetiredPane == pane))
+        && (m_voiceOwnerPane.data() == pane
+            || m_voiceRetiredPane.data() == pane))
         endVoiceRecording();
     auto *conv = qobject_cast<ConversationPane *>(pane);
     MessageComposer *composer = conv && owner == QLatin1String("room")
@@ -6918,17 +6987,8 @@ bool AppController::sendRecordedVoice(QObject *pane, const QString &owner,
             thread->releaseVoicePlace();
         if (!localPath.isEmpty())
             QFile::remove(localPath);
-        if (m_client && m_client->isLoggedIn()) {
-            const QString reason = tr("The voice message could not be sent.");
-            if (composer && conv && m_panes
-                && m_panes->paneForId(conv->paneId()) == conv)
-                Q_EMIT composer->attachmentRejected(reason);
-            else if (thread && conv && m_panes
-                     && m_panes->paneForId(conv->paneId()) == conv)
-                Q_EMIT thread->attachmentRejected(reason);
-            else
-                Q_EMIT errorReported(reason);
-        }
+        reportVoiceFailure(conv, owner,
+                           tr("The voice message could not be sent."));
         return false;
     }
     if (composer)
@@ -6938,9 +6998,10 @@ bool AppController::sendRecordedVoice(QObject *pane, const QString &owner,
     return true;
 }
 
-// Its editor is gone, so a take already sent is delivered from here and any
-// other is discarded.
-void AppController::finishVoiceOfRetiredPane(ConversationPane *pane)
+// Its editor left or was replaced: deliver a take already sent and cancel
+// anything else.
+void AppController::detachVoiceFromPane(ConversationPane *pane,
+                                        bool notifyCancelled)
 {
     if (!pane || m_voiceOwnerPane.data() != pane)
         return;
@@ -6952,14 +7013,20 @@ void AppController::finishVoiceOfRetiredPane(ConversationPane *pane)
         || !(composer ? composer->voicePlaceReserved()
                       : thread->voicePlaceReserved())) {
         cancelVoiceRecording();
+        if (notifyCancelled) {
+            reportVoiceFailure(
+                pane, owner,
+                owner == QLatin1String("room")
+                    ? tr("Voice recording discarded when you left the room.")
+                    : tr("Voice recording discarded when you left the thread."));
+        }
         return;
     }
+    clearVoiceOwnerWatch();
     clearVoiceTake();
     m_voiceOwnerPane.clear();
     m_voiceRetiredPane = pane;
     Q_EMIT voiceOwnerChanged();
-    auto *take = new QObject(pane);
-    m_voiceTake = take;
     const auto drop = [this, composer, thread] {
         if (composer)
             composer->releaseVoicePlace();
@@ -6967,35 +7034,38 @@ void AppController::finishVoiceOfRetiredPane(ConversationPane *pane)
             thread->releaseVoicePlace();
         endVoiceRecording();
     };
-    connect(m_voiceRecorder.get(), &VoiceRecorder::ready, take,
-            [this, pane, owner](const QString &path,
-                                const QString &mime, qint64 duration,
-                                const QList<int> &waveform) {
-                QVariantList levels;
-                levels.reserve(waveform.size());
-                for (const int level : waveform)
-                    levels.append(level);
-                sendRecordedVoice(pane, owner, path, mime,
-                                  qreal(duration), levels);
-            });
-    connect(m_voiceRecorder.get(), &VoiceRecorder::recovered, take,
-            [this, drop](const QString &path) {
-                if (!discardPreparedVoice(path) && !path.isEmpty())
-                    QFile::remove(path);
-                drop();
-                if (m_client && m_client->isLoggedIn())
-                    Q_EMIT errorReported(
-                        tr("The voice message was interrupted and could not be sent."));
-            });
-    connect(m_voiceRecorder.get(), &VoiceRecorder::failed, take,
-            [this, drop](const QString &message) {
-                drop();
-                if (m_client && m_client->isLoggedIn())
-                    Q_EMIT errorReported(
-                        message.isEmpty()
-                            ? tr("The voice message could not be sent.")
-                            : message);
-            });
+    m_voiceTakeConnections << connect(
+        m_voiceRecorder.get(), &VoiceRecorder::ready, pane,
+        [this, pane, owner](const QString &path,
+                            const QString &mime, qint64 duration,
+                            const QList<int> &waveform) {
+            QVariantList levels;
+            levels.reserve(waveform.size());
+            for (const int level : waveform)
+                levels.append(level);
+            sendRecordedVoice(pane, owner, path, mime,
+                              qreal(duration), levels);
+        });
+    m_voiceTakeConnections << connect(
+        m_voiceRecorder.get(), &VoiceRecorder::recovered, pane,
+        [this, pane, owner, drop](const QString &path) {
+            if (!discardPreparedVoice(path) && !path.isEmpty())
+                QFile::remove(path);
+            drop();
+            reportVoiceFailure(
+                pane, owner,
+                tr("The voice message was interrupted and could not be sent."));
+        });
+    m_voiceTakeConnections << connect(
+        m_voiceRecorder.get(), &VoiceRecorder::failed, pane,
+        [this, pane, owner, drop](const QString &message) {
+            drop();
+            reportVoiceFailure(
+                pane, owner,
+                message.isEmpty()
+                    ? tr("The voice message could not be sent.")
+                    : message);
+        });
 }
 
 bool AppController::voiceRecordingBusy() const
@@ -7010,6 +7080,7 @@ void AppController::endVoiceRecording()
     if (m_voiceOwner != QLatin1String("room")
         && m_voiceOwner != QLatin1String("thread"))
         return;
+    clearVoiceOwnerWatch();
     clearVoiceTake();
     m_voiceOwner.clear();
     m_voiceOwnerPane.clear();
@@ -7036,6 +7107,7 @@ void AppController::cancelVoiceRecording()
     const QString owner = m_voiceOwner;
     QObject *paneObj = m_voiceOwnerPane
         ? m_voiceOwnerPane.data() : m_voiceRetiredPane.data();
+    clearVoiceOwnerWatch();
     clearVoiceTake();
     if (auto *conv = qobject_cast<ConversationPane *>(paneObj)) {
         if (owner == QLatin1String("room"))

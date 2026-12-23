@@ -76,6 +76,8 @@ class ThreadController : public QObject
     Q_PROPERTY(bool hasAttachments READ hasAttachments NOTIFY attachmentsChanged)
     Q_PROPERTY(bool attachmentsSupported READ attachmentsSupported
                    NOTIFY stateChanged)
+    Q_PROPERTY(bool voiceSending READ voicePlaceReserved
+                   NOTIFY voicePlaceReservedChanged)
     Q_PROPERTY(QString navigationHighlightEventId READ navigationHighlightEventId
                    NOTIFY navigationChanged)
     Q_PROPERTY(QString navigationMessage READ navigationMessage
@@ -265,6 +267,7 @@ Q_SIGNALS:
     void followStateChanged();
     void listStateChanged();
     void aboutToOpenThread(const QString &roomId, const QString &rootEventId);
+    void voicePlaceReservedChanged();
     void attachmentsChanged();
     void attachmentRejected(const QString &reason);
     void pollCreateFinished(bool ok, const QString &transactionId);

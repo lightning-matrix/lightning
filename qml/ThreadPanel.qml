@@ -3963,7 +3963,6 @@ Rectangle {
                                     ToolTip.delay: 500
                                     onClicked: {
                                         pane.thread.reserveVoicePlace()
-                                        panel.voiceSending = true
                                         app.voiceRecorder.stop()
                                     }
                                 }
@@ -4317,21 +4316,17 @@ Rectangle {
         target: panel.voiceActive ? app.voiceRecorder : null
         function onReady(filePath, mime, durationMs, waveform) {
             var capped = app.voiceRecorder.endedByCap === true
-            var left = panel.voiceTargetLeft
-            if ((panel.threadPostBlocked && !left)
-                    || (panel.voiceSending
-                        && !pane.thread.voicePlaceReserved())) {
-                app.endVoiceRecording()
+            if (panel.threadPostBlocked) {
                 panel.endVoiceSend()
+                app.endVoiceRecording()
+                panel.voiceWantsPreview = false
                 app.discardPreparedVoice(filePath)
                 return
             }
-            panel.voiceSending = false
-            panel.voiceTargetLeft = false
-            if (panel.voiceWantsPreview || (capped && !left)) {
+            if (panel.voiceWantsPreview || (capped && !panel.voiceSending)) {
                 app.keepVoiceForReview(filePath)
-                app.endVoiceRecording()
                 panel.endVoiceSend()
+                app.endVoiceRecording()
                 panel.voiceWantsPreview = false
                 panel.discardPendingVoice()
                 panel.pendingVoice = { filePath: filePath, mime: mime,
@@ -4345,25 +4340,20 @@ Rectangle {
                 }
                 return
             }
+            panel.voiceWantsPreview = false
             app.sendRecordedVoice(pane, "thread", filePath, mime, durationMs,
                                   waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
-            var left = panel.voiceTargetLeft
             panel.endVoiceSend()
-            if (left) {
-                panel.attachmentNotice =
-                    qsTr("Voice recording discarded when you left the thread.")
-                threadNoticeTimer.restart()
-            }
-            if (left || panel.threadPostBlocked) {
+            panel.voiceWantsPreview = false
+            if (panel.threadPostBlocked) {
                 app.endVoiceRecording()
                 app.discardPreparedVoice(filePath)
                 return
             }
             app.keepVoiceForReview(filePath)
             app.endVoiceRecording()
-            panel.voiceWantsPreview = false
             panel.discardPendingVoice()
             panel.pendingVoice = { filePath: filePath, mime: mime,
                                    durationMs: durationMs,
@@ -4390,25 +4380,13 @@ Rectangle {
 
     property var pendingVoice: null
     property bool voiceWantsPreview: false
-    // Send was pressed and the take is being finalized; the user may leave.
-    property bool voiceSending: false
-    property bool voiceTargetLeft: false
+    readonly property bool voiceSending:
+        pane && pane.thread ? pane.thread.voiceSending : false
     function endVoiceSend() {
-        panel.voiceSending = false
-        panel.voiceTargetLeft = false
-        if (pane && pane.thread)
+        if (panel.voiceActive && pane && pane.thread)
             pane.thread.releaseVoicePlace()
     }
     function leaveVoiceTarget() {
-        // Send was already pressed: the take goes where it was sent.
-        if (panel.voiceActive && panel.voiceSending
-                && pane.thread.voicePlaceReserved()) {
-            panel.voiceTargetLeft = true
-        } else {
-            panel.endVoiceSend()
-            if (panel.voiceActive)
-                app.cancelVoiceRecording()
-        }
         panel.voiceWantsPreview = false
         panel.discardPendingVoice()
     }

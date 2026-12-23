@@ -9,6 +9,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -1237,7 +1238,7 @@ private Q_SLOTS:
         QCOMPARE(bar1->property("voiceActive").toBool(), false);
 
         p2->composer()->reserveVoicePlace();
-        bar2->setProperty("voiceSending", true);
+        QCOMPARE(bar2->property("voiceSending").toBool(), true);
         QVERIFY(p2->composer()->voicePlaceReserved());
 
         // Switching another pane's room must not cancel pane 2's recording.
@@ -1268,6 +1269,151 @@ private Q_SLOTS:
         QCOMPARE(thread1->property("voiceActive").toBool(), false);
         m_controller->cancelVoiceRecording();
         rec->setStartNowForTest({});
+    }
+
+    void closingPrimaryPaneOrResettingWorkspaceHandlesVoiceOwnership()
+    {
+        VoiceRecorder *rec = m_controller->voiceRecorder();
+        QVERIFY(rec);
+        rec->setStartNowForTest([] { return true; });
+        const auto resetRecorder = qScopeGuard([rec] {
+            rec->setStartNowForTest({});
+        });
+
+        const auto countByBody = [](TimelineModel *model, const QString &body) {
+            int n = 0;
+            for (const TimelineEvent &ev : model->events()) {
+                if (ev.body == body)
+                    ++n;
+            }
+            return n;
+        };
+
+        ConversationPane *primary = m_controller->panes()->paneForId(
+            QStringLiteral("p1"));
+        QVERIFY(primary);
+        QCOMPARE(primary->roomId(), kGeneral);
+
+        // 1. Workspace reset (opening a second pane) cancels an unsent take.
+        QVERIFY(m_controller->startVoiceRecording(QStringLiteral("room"),
+                                                  primary));
+        openTwoPanes();
+        QCOMPARE(m_controller->voiceOwner(), QString());
+        QVERIFY(!m_controller->voiceOwnerPane());
+
+        // 2. Closing the primary pane cancels an unsent room recording instead
+        //    of letting the surviving bar inherit voiceActive for another room.
+        const QString firstP1 = m_controller->panes()->paneIdAt(0);
+        const QString firstP2 = m_controller->panes()->paneIdAt(1);
+        QVERIFY(m_controller->panes()->paneForId(firstP1) == primary);
+        QQuickItem *bar1 = findItem(timelineForPane(firstP1),
+                                    QStringLiteral("messageComposer"));
+        QQuickItem *bar2 = findItem(timelineForPane(firstP2),
+                                    QStringLiteral("messageComposer"));
+        QVERIFY(bar1 && bar2);
+
+        QVERIFY(QMetaObject::invokeMethod(bar1, "startVoiceMessage"));
+        QCOMPARE(m_controller->voiceOwner(), QStringLiteral("room"));
+        QVERIFY(m_controller->voiceOwnerPane() == primary);
+        QCOMPARE(bar1->property("voiceActive").toBool(), true);
+
+        QVERIFY(m_controller->workspaces()->closePane(firstP1));
+        QTRY_COMPARE(m_controller->panes()->rowCount(), 1);
+        QCOMPARE(m_controller->voiceOwner(), QString());
+        QVERIFY(!m_controller->voiceOwnerPane());
+        QCOMPARE(bar2->property("voiceActive").toBool(), false);
+        QCOMPARE(primary->roomId(), kDevs);
+
+        // 3. Workspace reset preserves an already-sent take's C++ voiceSending
+        //    state across bar rebuild and delivers it to its original room.
+        QTemporaryDir clipDir;
+        QVERIFY(clipDir.isValid());
+        const auto writeClip = [&clipDir](const QString &name) {
+            const QString path = clipDir.filePath(name);
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write("voice-bytes");
+                file.close();
+            }
+            return path;
+        };
+
+        m_controller->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(primary->roomId(), kGeneral);
+        QVERIFY(m_controller->startVoiceRecording(QStringLiteral("room"),
+                                                  primary));
+        primary->composer()->reserveVoicePlace();
+        openTwoPanes();
+        const QString secondP1 = m_controller->panes()->paneIdAt(0);
+        const QString secondP2 = m_controller->panes()->paneIdAt(1);
+        QVERIFY(m_controller->panes()->paneForId(secondP1) == primary);
+        bar1 = findItem(timelineForPane(secondP1),
+                        QStringLiteral("messageComposer"));
+        bar2 = findItem(timelineForPane(secondP2),
+                        QStringLiteral("messageComposer"));
+        QVERIFY(bar1 && bar2);
+        QCOMPARE(bar1->property("voiceSending").toBool(), true);
+        QVERIFY(primary->composer()->voicePlaceReserved());
+
+        const QString resetClip = writeClip(QStringLiteral("reset-sent.ogg"));
+        QVERIFY(QFile::exists(resetClip));
+        Q_EMIT rec->ready(resetClip, QStringLiteral("audio/ogg"), 1200,
+                          QList<int>{10, 20});
+        QCOMPARE(countByBody(primary->timeline(),
+                             QStringLiteral("reset-sent.ogg")), 1);
+        QVERIFY(!primary->composer()->voicePlaceReserved());
+        QCOMPARE(bar1->property("voiceSending").toBool(), false);
+        QVERIFY(m_controller->voiceOwner().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(resetClip), 3000);
+
+        // 4. Closing the primary pane hands off an already-sent room take;
+        //    switching rooms on the surviving pane does not cancel it.
+        QVERIFY(QMetaObject::invokeMethod(bar1, "startVoiceMessage"));
+        primary->composer()->reserveVoicePlace();
+        QCOMPARE(bar1->property("voiceSending").toBool(), true);
+
+        QVERIFY(m_controller->workspaces()->closePane(secondP1));
+        QTRY_COMPARE(m_controller->panes()->rowCount(), 1);
+        QCOMPARE(bar2->property("voiceActive").toBool(), false);
+        QCOMPARE(primary->roomId(), kDevs);
+        QVERIFY(primary->composer()->voicePlaceReserved());
+
+        m_controller->setCurrentRoomId(QStringLiteral("!dm-bob:mock.local"));
+        QTRY_COMPARE(primary->roomId(), QStringLiteral("!dm-bob:mock.local"));
+        QVERIFY(primary->composer()->voicePlaceReserved());
+
+        const QString primaryClip =
+            writeClip(QStringLiteral("primary-sent.ogg"));
+        QVERIFY(QFile::exists(primaryClip));
+        Q_EMIT rec->ready(primaryClip, QStringLiteral("audio/ogg"), 1200,
+                          QList<int>{10, 20});
+        QVERIFY(!primary->composer()->voicePlaceReserved());
+        QVERIFY(m_controller->voiceOwner().isEmpty());
+        QVERIFY(!m_controller->voiceOwnerPane());
+        QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(primaryClip), 3000);
+
+        m_controller->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(countByBody(primary->timeline(),
+                                 QStringLiteral("primary-sent.ogg")), 1);
+        m_controller->setCurrentRoomId(kDevs);
+        QTRY_COMPARE(countByBody(primary->timeline(),
+                                 QStringLiteral("primary-sent.ogg")), 0);
+        m_controller->setCurrentRoomId(QStringLiteral("!dm-bob:mock.local"));
+        QTRY_COMPARE(countByBody(primary->timeline(),
+                                 QStringLiteral("primary-sent.ogg")), 0);
+
+        // 5. Closing the primary pane cancels an unsent thread recording.
+        m_controller->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(primary->roomId(), kGeneral);
+        openTwoPanes();
+        const QString thirdP1 = m_controller->panes()->paneIdAt(0);
+        QVERIFY(m_controller->panes()->paneForId(thirdP1) == primary);
+        QVERIFY(m_controller->startVoiceRecording(QStringLiteral("thread"),
+                                                  primary));
+        QVERIFY(m_controller->workspaces()->closePane(thirdP1));
+        QTRY_COMPARE(m_controller->panes()->rowCount(), 1);
+        QCOMPARE(m_controller->voiceOwner(), QString());
+        QVERIFY(!m_controller->voiceOwnerPane());
     }
 
 private:

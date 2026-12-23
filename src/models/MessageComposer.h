@@ -56,6 +56,8 @@ class MessageComposer : public QObject
     Q_PROPERTY(VimKeymap* threadVim READ threadVim CONSTANT)
     Q_PROPERTY(bool hasAttachments READ hasAttachments NOTIFY attachmentsChanged)
     Q_PROPERTY(bool attachmentsSupported READ attachmentsSupported NOTIFY roomIdChanged)
+    Q_PROPERTY(bool voiceSending READ voicePlaceReserved
+                   NOTIFY voicePlaceReservedChanged)
     Q_PROPERTY(bool sendTextAsCaption READ sendTextAsCaption
                    WRITE setSendTextAsCaption NOTIFY sendTextAsCaptionChanged)
     // Photo metadata policy pushed in from QML (qml/Main.qml): "location"
@@ -337,6 +339,7 @@ Q_SIGNALS:
     void replyStateChanged();
     void editStateChanged();
     void threadStateChanged();
+    void voicePlaceReservedChanged();
     void attachmentsChanged();
     void sendTextAsCaptionChanged();
     void imageMetadataModeChanged();

@@ -123,6 +123,7 @@ Q_SIGNALS:
     // The pane left the workspace; it lives on until what was sent in it is
     // handed over. paneDropped ends that, finished or not.
     void paneRetired(QObject *pane);
+    void paneReassigned(QObject *pane);
     void paneDropped(QObject *pane);
 
 private:
