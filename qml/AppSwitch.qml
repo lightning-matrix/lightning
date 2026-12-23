@@ -11,8 +11,8 @@ Item {
     readonly property bool _hot: root.enabled
                                  && (hoverHandler.hovered || tapHandler.pressed)
 
-    implicitWidth: AppTheme.scaled(40)
-    implicitHeight: AppTheme.scaled(24)
+    implicitWidth: AppTheme.scaled(36)
+    implicitHeight: AppTheme.scaled(20)
     readonly property real hitHeight: Math.max(height,
                                                AppTheme.settingsControlMinHeight)
     activeFocusOnTab: true

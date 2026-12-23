@@ -11,6 +11,9 @@ CheckBox {
 
     palette.windowText: AppTheme.stormText
     font.pixelSize: AppTheme.settingsOptionSize
+    font.weight: AppTheme.weightMedium
+    padding: 0
+    verticalPadding: AppTheme.spacing4
     spacing: AppTheme.spacing12
     implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
                              28 + topPadding + bottomPadding,
@@ -25,7 +28,11 @@ CheckBox {
         x: !control.text ? (control.width - width) / 2
            : control.mirrored ? control.width - width - control.rightPadding
                               : control.leftPadding
-        y: control.topPadding + (control.availableHeight - height) / 2
+        // On a wrapped label the switch sits beside the first line.
+        y: label.lineCount > 1
+           ? Math.max(0, control.topPadding
+                         + (label.contentHeight / label.lineCount - height) / 2)
+           : control.topPadding + (control.availableHeight - height) / 2
         checked: control.checked
         hot: control.enabled && (control.hovered || control.down)
         pressed: control.down
@@ -34,6 +41,7 @@ CheckBox {
     }
 
     contentItem: Text {
+        id: label
         leftPadding: control.mirrored ? 0 : control.indicator.width + control.spacing
         rightPadding: control.mirrored ? control.indicator.width + control.spacing : 0
         text: control.text

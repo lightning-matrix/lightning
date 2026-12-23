@@ -13,7 +13,10 @@ CheckBox {
     palette.windowText: AppTheme.stormText
     palette.mid: AppTheme.settingsControlEdge
     font.pixelSize: AppTheme.settingsOptionSize
-    spacing: AppTheme.spacing8
+    font.weight: AppTheme.weightMedium
+    spacing: AppTheme.spacing12
+    padding: 0
+    verticalPadding: AppTheme.spacing4
     // 28 is the stock indicator's height: the drawn box is smaller, the target is not.
     implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
                              28 + topPadding + bottomPadding,
@@ -33,13 +36,12 @@ CheckBox {
            : control.mirrored ? control.width - width - control.rightPadding
                               : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
-        radius: Math.round(height * 0.3)
-        opacity: control.dimmed ? 0.45 : 1.0
+        radius: AppTheme.radiusSm
+        opacity: control.dimmed ? (filled ? 0.45 : 0.6) : 1.0
         color: filled ? (hot ? AppTheme.accentHover : AppTheme.bolt)
                       : Qt.alpha(AppTheme.bolt, hot ? 0.12 : 0)
-        border.width: 2
-        border.color: filled ? AppTheme.switchOnEdge
-                      : hot ? AppTheme.stormText : control.palette.mid
+        border.width: 1
+        border.color: filled || hot ? AppTheme.switchOnEdge : control.palette.mid
 
         Icon {
             objectName: "tickMark"
@@ -60,10 +62,10 @@ CheckBox {
         Rectangle {
             objectName: "tickFocusRing"
             anchors.fill: parent
-            anchors.margins: -4
-            radius: parent.radius + 4
+            anchors.margins: -(AppTheme.focusRingWidth + 1)
+            radius: parent.radius + AppTheme.focusRingWidth + 1
             color: "transparent"
-            border.width: 2
+            border.width: AppTheme.focusRingWidth
             border.color: AppTheme.switchOnEdge
             visible: control.visualFocus
         }

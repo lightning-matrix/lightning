@@ -502,7 +502,7 @@ private slots:
         QVERIFY(tick);
         auto *mark = findItem(tick, QStringLiteral("tickMark"));
         QVERIFY(mark && !mark->isVisible());
-        QVERIFY(tick->height() >= 40);
+        QVERIFY(tick->height() >= 32);
         QTest::mouseClick(m_window, Qt::LeftButton, {},
                           tick->mapToScene(QPointF(tick->width() - 10, tick->height() / 2))
                               .toPoint());
