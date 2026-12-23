@@ -4611,10 +4611,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "lowVisionCheck"
                                         text: qsTr("Low vision preset")
                                         checked: app.settings.lowVision
@@ -4633,10 +4630,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "highContrastCheck"
                                         text: qsTr("Increase contrast")
                                         checked: app.settings.highContrast
@@ -4651,10 +4645,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "underlineLinksCheck"
                                         text: qsTr("Always underline links")
                                         checked: app.settings.underlineLinks
@@ -4705,10 +4696,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "showProfileColorsCheck"
                                         text: qsTr("Show profile colours from other users")
                                         checked: app.settings.showProfileColors
@@ -4724,10 +4712,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "focusModeCheck"
                                         text: qsTr("Focus mode")
                                         checked: app.settings.focusMode
@@ -4760,10 +4745,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "reducedMotionCheck"
                                         text: qsTr("Reduce motion")
                                         checked: app.settings.reducedMotion
@@ -4778,8 +4760,7 @@ Item {
                                                    + "Media you play still plays.")
                                     }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "disableCursorBlinkCheck"
                                     text: qsTr("Disable cursor blinking")
                                     checked: app.settings.disableCursorBlink
@@ -4787,8 +4768,7 @@ Item {
                                     Accessible.description: qsTr(
                                         "Keep text cursors steady in all text inputs. When off, follow the system cursor setting.")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "smoothScrollingCheck"
                                     text: qsTr("Smooth scrolling")
                                     checked: app.settings.smoothScrolling
@@ -4796,8 +4776,7 @@ Item {
                                     Accessible.description: qsTr(
                                         "Glide the view when you turn the mouse wheel. Turning this off moves the same distance instantly.")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "alwaysShowScrollbarsCheck"
                                     text: qsTr("Always show scrollbars")
                                     checked: app.settings.alwaysShowScrollbars
@@ -5126,8 +5105,7 @@ Item {
                                             app.settings.threadStyle = value
                                     }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "threadRootCollapsedCheck"
                                     text: qsTr("Collapse the thread's first message")
                                     checked: app.settings.threadRootCollapsed
@@ -5360,8 +5338,7 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showBridgeBadgesCheck"
                                     text: qsTr("Show bridge badges in the room list")
                                     checked: app.settings.showBridgeBadges
@@ -5369,8 +5346,7 @@ Item {
                                     Accessible.description: qsTr(
                                         "Show the network name, such as WhatsApp, beside bridged rooms")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "compactRoomListCheck"
                                     text: qsTr("Compact room list (hide message previews)")
                                     checked: app.settings.compactRoomList
@@ -5405,10 +5381,7 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "keepRoomListOrderStillCheck"
                                         text: qsTr("Keep the room list still while I use it")
                                         checked: app.settings.keepRoomListOrderStill
@@ -5435,15 +5408,13 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "spaceBannersVisibleCheck"
                                     text: qsTr("Show Space banners")
                                     checked: app.settings.spaceBannersVisible
                                     onToggled: app.settings.spaceBannersVisible = checked
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "spaceBannerExpandedCheck"
                                     Layout.leftMargin: AppTheme.spacing16
                                     enabled: app.settings.spaceBannersVisible
@@ -5483,10 +5454,7 @@ Item {
                                 spacing: AppTheme.spacing8
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "closeToTrayCheck"
                                         text: Qt.platform.os === "osx" ? qsTr("Show Lightning in the menu bar")
                                                            : qsTr("Keep running in the tray when the window is closed")
@@ -5515,8 +5483,7 @@ Item {
                                                      + "back. Ctrl+Q quits.")
                                     }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "startInTrayCheck"
                                     text: Qt.platform.os === "osx" ? qsTr("Start hidden in the menu bar")
                                                        : qsTr("Start in the tray")
@@ -5581,10 +5548,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "showRoomActivityCheck"
                                         text: qsTr("Show room activity")
                                         checked: app.settings.showRoomActivity
@@ -5598,8 +5562,7 @@ Item {
                                                    + "decryption warnings remain visible.")
                                     }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showMembershipEventsCheck"
                                     Layout.leftMargin: AppTheme.spacing16
                                     enabled: app.settings.showRoomActivity
@@ -5610,8 +5573,7 @@ Item {
                                         "Show membership changes in timelines")
                                     SettingsNeedsBadge { needs: qsTr("Show room activity") }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showProfileChangeEventsCheck"
                                     Layout.leftMargin: AppTheme.spacing16
                                     enabled: app.settings.showRoomActivity
@@ -5622,8 +5584,7 @@ Item {
                                         "Show profile changes in timelines")
                                     SettingsNeedsBadge { needs: qsTr("Show room activity") }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showHiddenEventsCheck"
                                     text: qsTr("Show hidden events")
                                     checked: app.settings.showHiddenEvents
@@ -5631,8 +5592,7 @@ Item {
                                     Accessible.description: qsTr(
                                         "Also list events the timeline normally hides, such as unsupported event types")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showRedactionsCheck"
                                     text: qsTr("Show a placeholder for removed messages")
                                     checked: app.settings.showRedactions
@@ -5642,10 +5602,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "collapseEmbedsCheck"
                                         text: qsTr("Collapse media and link embeds")
                                         checked: app.settings.collapseEmbeds
@@ -5667,9 +5624,8 @@ Item {
                                                    + "expand it.")
                                     }
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "showImageFileNamesCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Show image file names")
                                     checked: app.settings.showImageFileNames
                                     onToggled: app.settings.showImageFileNames = checked
@@ -5783,8 +5739,7 @@ Item {
                                     onActivated: app.settings.timelineMessageActions = currentValue
                                     Accessible.description: qsTr("Show the react, reply and thread buttons on the message under the pointer, or not at all. The right-click menu offers every action either way")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "largeEmojiCheck"
                                     Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Show emoji-only messages large")
@@ -5793,8 +5748,7 @@ Item {
                                     Accessible.description: qsTr(
                                         "Draw a message of one to three emoji at a larger size")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "jumpToNewestOnSendCheck"
                                     text: qsTr("Go to the newest message when I send")
                                     checked: app.settings.jumpToNewestOnSend
@@ -5893,8 +5847,7 @@ Item {
                                     Accessible.description: qsTr(
                                         "Where a room opens when you come back to it")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showSelectionOnReturnCheck"
                                     text: qsTr("Show the message selection outline when returning")
                                     checked: app.settings.showSelectionOnReturn
@@ -5918,10 +5871,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "forwardWithSenderByDefaultCheck"
                                         text: qsTr("Include original sender by default")
                                         checked: app.settings.forwardWithSenderByDefault
@@ -5933,8 +5883,7 @@ Item {
                                         text: qsTr("When forwarding multiple messages, include the original sender, room name, and time in each copy.")
                                     }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "autoCloseSuccessfulForwardCheck"
                                     text: qsTr("Close the Forward dialog after all copies are sent")
                                     checked: app.settings.autoCloseSuccessfulForward
@@ -5953,15 +5902,13 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "selectReplyJumpTargetCheck"
                                     text: qsTr("Select the destination after keyboard reply jumps")
                                     checked: app.settings.selectReplyJumpTarget
                                     onToggled: app.settings.selectReplyJumpTarget = checked
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "skipSingleReplyPickerCheck"
                                     text: qsTr("Skip the replies popup when there is only one reply")
                                     checked: app.settings.skipSingleReplyPicker
@@ -5980,8 +5927,7 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "enterInsertsNewlineCheck"
                                     text: qsTr("Enter starts a new line")
                                     checked: app.settings.enterInsertsNewline
@@ -6045,10 +5991,7 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "vimComposerCheck"
                                         text: qsTr("Vim-style editing in the composer")
                                         checked: app.settings.vimComposer
@@ -6063,10 +6006,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "vimShowModeBadgeCheck"
                                         text: qsTr("Show the Vim mode badge")
                                         checked: app.settings.vimShowModeBadge
@@ -6078,15 +6018,13 @@ Item {
                                                    + "while typing and a coloured block in Normal mode.")
                                     }
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showAccountCueCheck"
                                     text: qsTr("Show which account you're sending from")
                                     checked: app.settings.showAccountCue
                                     onToggled: app.settings.showAccountCue = checked
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "spellCheckEnabledCheck"
                                     text: qsTr("Check spelling as you type")
                                     checked: app.settings.spellCheckEnabled
@@ -6304,10 +6242,7 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing4
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "autocorrectCheck"
                                         text: qsTr("Correct obvious typos as you type")
                                         checked: !!app.spell && app.spell.autocorrectEnabled
@@ -6393,10 +6328,7 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "sendTextAsCaptionCheck"
                                         text: qsTr("Send text with an attachment as its caption")
                                         checked: app.settings.sendTextAsCaption
@@ -6411,10 +6343,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "emojiShortcodeAutoConvertCheck"
                                         text: qsTr("Convert :shortcode: to emoji")
                                         checked: app.settings.emojiShortcodeAutoConvert
@@ -6461,9 +6390,8 @@ Item {
                                         { key: "sendOptions",
                                           label: qsTr("Send options") },
                                     ]
-                                    SettingsCheckBox {
+                                    SettingsSwitch {
                                         required property var modelData
-                                        palette.windowText: AppTheme.stormText
                                         objectName: "composerButtonCheck_"
                                                     + modelData.key
                                         Layout.leftMargin: AppTheme.spacing4
@@ -6585,10 +6513,7 @@ Item {
                                 spacing: AppTheme.spacing8
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "shortcutPracticeCheck"
                                         text: qsTr("Practice shortcuts")
                                         checked: practiceCard.practicing
@@ -6716,10 +6641,7 @@ Item {
                                 spacing: AppTheme.spacing8
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "globalShortcutsCheck"
                                         text: qsTr("Use call keys from any window")
                                         checked: app.settings.globalShortcutsEnabled
@@ -6966,31 +6888,8 @@ Item {
                                     && app.verificationState !== "cancelled"
                                     && !app.verificationState.startsWith("failed")
 
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "strictDeviceTrustCheck"
-                                    Layout.fillWidth: true
-                                    palette.windowText: AppTheme.stormText
-                                    contentItem: Label {
-                                        objectName: "strictDeviceTrustLabel"
-                                        leftPadding: parent.indicator.width
-                                                     + parent.spacing
-                                        wrapMode: Text.WordWrap
-                                        verticalAlignment: Text.AlignVCenter
-                                        color: parent.enabled
-                                               ? AppTheme.stormText
-                                               : AppTheme.stormTextMuted
-                                        font: parent.font
-                                        text: parent.text
-                                    }
-                                    Rectangle {
-                                        objectName: "checkFocusRing"
-                                        anchors.fill: parent
-                                        radius: 4
-                                        color: "transparent"
-                                        border.color: AppTheme.stormText
-                                        border.width: 2
-                                        visible: parent.visualFocus
-                                    }
                                     text: qsTr("Only exchange messages with "
                                                + "verified devices")
                                     checked: app.settings.strictDeviceTrust
@@ -7143,20 +7042,8 @@ Item {
 
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
+                                    SettingsSwitch {
                                         objectName: "sendTypingCheck"
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
-                                        Rectangle {
-                                            objectName: "checkFocusRing"
-                                            anchors.fill: parent
-                                            radius: 4
-                                            color: "transparent"
-                                            border.color: AppTheme.stormText
-                                            border.width: 2
-                                            visible: parent.visualFocus
-                                        }
                                         text: qsTr("Let others see when I am typing")
                                         checked: app.settings.sendTypingNotifications
                                         onToggled:
@@ -7189,20 +7076,8 @@ Item {
 
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "sharePresenceCheck"
-                                        Rectangle {
-                                            objectName: "checkFocusRing"
-                                            anchors.fill: parent
-                                            radius: 4
-                                            color: "transparent"
-                                            border.color: AppTheme.stormText
-                                            border.width: 2
-                                            visible: parent.visualFocus
-                                        }
                                         text: qsTr("Share my online status")
                                         checked: app.settings.sharePresence
                                         onToggled: app.settings.sharePresence = checked
@@ -7546,20 +7421,8 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "backgroundIndexingCheck"
-                                        Rectangle {
-                                            objectName: "checkFocusRing"
-                                            anchors.fill: parent
-                                            radius: 4
-                                            color: "transparent"
-                                            border.color: AppTheme.stormText
-                                            border.width: 2
-                                            visible: parent.visualFocus
-                                        }
                                         text: qsTr("Index older messages in the background")
                                         checked: app.settings.backgroundIndexing
                                         onToggled: app.settings.backgroundIndexing = checked
@@ -7750,8 +7613,7 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
 
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     id: autoPreviewCheck
                                     objectName: "autoPreviewCheck"
                                     text: qsTr("Automatically load previews in unencrypted rooms")
@@ -7762,8 +7624,7 @@ Item {
                                     objectName: "autoPreviewHint"
                                     text: qsTr("If your homeserver can't preview a link, the site sees your IP address.")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "encryptedPreviewCheck"
                                     text: qsTr("Load previews in encrypted rooms")
                                     checked: app.settings.loadPreviewsInEncryptedRooms
@@ -7776,10 +7637,7 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "inlineLinkMediaCheck"
                                         text: qsTr("Show images and videos from links inline")
                                         checked: app.settings.showLinkMediaInline
@@ -7807,10 +7665,7 @@ Item {
 
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
+                                    SettingsSwitch {
                                         objectName: "videoPrefetchCheck"
                                         text: qsTr("Preload videos and audio")
                                         checked: app.settings.videoPrefetchEnabled
@@ -8020,8 +7875,7 @@ Item {
                                              ? qsTr("configured") : qsTr("no API key"))
                                 }
 
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     text: qsTr("Store recently used GIFs")
                                     checked: app.settings.storeRecentGifs
                                     onToggled: app.settings.storeRecentGifs = checked
@@ -8217,9 +8071,8 @@ Item {
                                                    + "removes what is already kept.")
                                     }
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "keepMediaOnDeviceCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Keep downloaded media on this device")
                                     checked: app.settings.keepMediaOnDevice
                                     onToggled:
@@ -8459,11 +8312,8 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    SettingsCheckBox {
+                                    SettingsSwitch {
                                         objectName: "alwaysAskWhereToSaveCheck"
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        palette.windowText: AppTheme.stormText
                                         text: qsTr("Always ask where to save files")
                                         checked: !!app.downloads && app.downloads.asksWhereToSave
                                         enabled: !!app.downloads
@@ -8532,8 +8382,7 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "notificationsEnabledCheck"
                                     text: qsTr("Desktop notifications")
                                     checked: app.settings.notificationsEnabled
@@ -8722,9 +8571,8 @@ Item {
                                     onMoved: app.settings.notificationSoundVolume =
                                              Math.round(value)
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "ringForCallsCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Ring for incoming voice calls")
                                     enabled: app.settings.notificationsEnabled
                                     checked: app.settings.ringForCalls
@@ -9134,35 +8982,31 @@ Item {
                                     // store and write them back.
                                     onMoved: app.settings.mediaVolume = value
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "voicePlayerDockedCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Show the audio player as a strip under the header")
                                     checked: app.settings.voicePlayerDocked
                                     onToggled: app.settings.voicePlayerDocked = checked
                                     Accessible.description: qsTr("When off, the player for voice messages and audio files floats over the window, and you can move and resize it.")
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "pauseOnDeviceLossCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Pause playback when the audio output disconnects")
                                     checked: app.settings.pauseOnDeviceLoss
                                     onToggled:
                                         app.settings.pauseOnDeviceLoss = checked
                                     Accessible.description: qsTr("When headphones or another output goes away, playing pauses instead of moving to a new output. Turn this off to keep following output changes.")
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "voiceSkipSilenceCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Skip long silences in voice messages")
                                     checked: app.settings.voiceSkipSilence
                                     onToggled:
                                         app.settings.voiceSkipSilence = checked
                                     Accessible.description: qsTr("Plays on past quiet pauses of a second or more. The time and seeking still follow the original recording.")
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "voiceLevelVolumeCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Level the volume of voice messages")
                                     checked: app.settings.voiceLevelVolume
                                     onToggled:
@@ -9221,9 +9065,8 @@ Item {
                                 width: parent.width
                                 spacing: 4
 
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "callSoundsEnabledCheck"
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Play sounds during calls")
                                     checked: app.settings.callSoundsEnabled
                                     onToggled:
@@ -9234,10 +9077,9 @@ Item {
                                              + "do, and when you mute or "
                                              + "share your screen.")
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "callSoundsPresenceCheck"
                                     Layout.leftMargin: AppTheme.spacing24
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("People joining and leaving")
                                     enabled: app.settings.callSoundsEnabled
                                     checked: app.settings.callSoundsPresence
@@ -9245,10 +9087,9 @@ Item {
                                         app.settings.callSoundsPresence = checked
                                     SettingsNeedsBadge { needs: qsTr("Play sounds during calls") }
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "callSoundsControlsCheck"
                                     Layout.leftMargin: AppTheme.spacing24
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Muting and deafening")
                                     enabled: app.settings.callSoundsEnabled
                                     checked: app.settings.callSoundsControls
@@ -9256,10 +9097,9 @@ Item {
                                         app.settings.callSoundsControls = checked
                                     SettingsNeedsBadge { needs: qsTr("Play sounds during calls") }
                                 }
-                                SettingsCheckBox {
+                                SettingsSwitch {
                                     objectName: "callSoundsShareAndHandCheck"
                                     Layout.leftMargin: AppTheme.spacing24
-                                    palette.windowText: AppTheme.stormText
                                     text: qsTr("Screen shares and raised hands")
                                     enabled: app.settings.callSoundsEnabled
                                     checked: app.settings.callSoundsShareAndHand
@@ -10651,8 +10491,7 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "startMinimizedCheck"
                                     text: qsTr("Start minimized")
                                     checked: app.settings.startMinimized

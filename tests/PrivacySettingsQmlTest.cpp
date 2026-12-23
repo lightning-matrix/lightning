@@ -140,7 +140,7 @@ private:
 
     static QQuickItem *ringOf(QQuickItem *check)
     {
-        return check ? findItem(check, QStringLiteral("checkFocusRing"))
+        return check ? findItem(check, QStringLiteral("switchFocusRing"))
                      : nullptr;
     }
 
@@ -393,8 +393,10 @@ private slots:
         QTest::qWait(100);
         QCoreApplication::processEvents();
 
-        auto *label = item("strictDeviceTrustLabel");
-        QVERIFY2(label, "the Device trust checkbox has no wrapping label");
+        auto *check = item("strictDeviceTrustCheck");
+        QVERIFY(check);
+        auto *label = check->property("contentItem").value<QQuickItem *>();
+        QVERIFY2(label, "the Device trust switch has no label");
         const qreal right =
             label->mapToScene(QPointF(label->width(), 0)).x();
         QVERIFY2(right <= m_window->width(),
