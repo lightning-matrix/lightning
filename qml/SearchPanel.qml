@@ -771,7 +771,7 @@ Rectangle {
                     }
                     Flow {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing6
+                        spacing: AppTheme.spacing12
                         Repeater {
                             model: ["image", "video", "audio", "file", "link", "sticker"]
                             SettingsCheckBox {

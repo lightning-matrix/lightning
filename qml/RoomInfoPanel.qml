@@ -1529,15 +1529,13 @@ Rectangle {
                 Layout.margins: AppTheme.spacing12
                 Layout.bottomMargin: 0
                 spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
+                SettingsHeading {
+                    level: 3
                     text: app.pinned.total === 0
                           ? qsTr("No pinned messages")
                           : qsTr("%n pinned message(s)", "", app.pinned.total)
-                    color: AppTheme.textSecondary
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightStrong
                 }
+                Item { Layout.fillWidth: true }
                 AppBusyIndicator {
                     visible: app.pinned.loading || app.pinned.pending
                     running: visible
@@ -1786,18 +1784,15 @@ Rectangle {
             Layout.fillHeight: true
             spacing: AppTheme.spacing8
 
-            Label {
+            SettingsHeading {
                 objectName: "roomPollsWindowLabel"
-                Layout.fillWidth: true
+                level: 3
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 Layout.topMargin: AppTheme.spacing12
                 Layout.bottomMargin: 0
                 text: qsTr("Showing polls from the last %1 days")
                       .arg(app.roomPolls.windowDays)
-                color: AppTheme.textSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
             }
 
             RowLayout {
@@ -1919,7 +1914,7 @@ Rectangle {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.leftMargin: AppTheme.spacing12
-                        anchors.rightMargin: AppTheme.spacing8
+                        anchors.rightMargin: AppTheme.spacing12
                         spacing: AppTheme.spacing8
 
                         Avatar {
