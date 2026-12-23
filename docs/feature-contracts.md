@@ -62,7 +62,7 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
 - **Dialogs.** `AppDialog` is the shell: title, optional close button, never
   taller than the window less 32 px. A long body goes in a `DialogBody`, which
   scrolls and follows the focus. `ConfirmDialog` asks before something is done
-  and starts on Cancel. Every `AppButton` is a pill; a `SettingsButton` ghost is
+  and starts on Cancel. Text areas are `AppTextArea`. Every `AppButton` is a pill; a `SettingsButton` ghost is
   a link. A `MenuSectionLabel` inside a menu sets `inMenu`. A side panel's
   title goes through `PanelHeader`.
 - **Activity and message rows.** The Activity Center Threads area and the
