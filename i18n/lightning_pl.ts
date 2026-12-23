@@ -13861,7 +13861,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>GlobalShortcutController</name>
     <message>
-        <location filename="../src/app/GlobalShortcutController.cpp" line="+180"/>
+        <location filename="../src/app/GlobalShortcutController.cpp" line="+182"/>
         <source>Your desktop was not allowed to set up this key. Turn Global off and on to try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13874,7 +13874,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>GlobalShortcutsPortal</name>
     <message>
-        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+233"/>
+        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+246"/>
         <source>Off.</source>
         <translation>Wyłączone.</translation>
     </message>
@@ -13909,13 +13909,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+141"/>
-        <location line="+322"/>
+        <location line="+150"/>
+        <location line="+437"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal nie działa, więc nie ma kogo poprosić o skróty globalne.</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-434"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Twój pulpit nie oferuje skrótów globalnych. Wymaga KDE Plasma 6, GNOME 48 lub nowszego albo Hyprland.</translation>
     </message>
@@ -13926,22 +13926,24 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Pulpit odmówił uruchomienia sesji skrótów globalnych.</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Your desktop did not bind any of the shortcuts.</source>
         <translation>Pulpit nie przypisał żadnego ze skrótów.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+11"/>
+        <location line="+30"/>
         <source>Your desktop could not bind the shortcuts.</source>
         <translation>Pulpit nie mógł przypisać skrótów.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-27"/>
+        <location line="+47"/>
         <source>Your desktop was not allowed to set up these keys.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+251"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Pulpit zakończył sesję skrótów globalnych. Wyłącz i ponownie włącz tę opcję, aby ją uruchomić.</translation>
     </message>
@@ -42741,7 +42743,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+3"/>
+        <source>From other windows, a key without Ctrl, Alt or Super works best.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+213"/>
         <source>Works only while you are not typing in a text field.</source>
         <translation>Działa tylko wtedy, gdy nie piszesz w polu tekstowym.</translation>
     </message>

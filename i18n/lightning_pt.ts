@@ -13801,7 +13801,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>GlobalShortcutController</name>
     <message>
-        <location filename="../src/app/GlobalShortcutController.cpp" line="+180"/>
+        <location filename="../src/app/GlobalShortcutController.cpp" line="+182"/>
         <source>Your desktop was not allowed to set up this key. Turn Global off and on to try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13814,7 +13814,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>GlobalShortcutsPortal</name>
     <message>
-        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+233"/>
+        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+246"/>
         <source>Off.</source>
         <translation>Desativado.</translation>
     </message>
@@ -13849,13 +13849,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+141"/>
-        <location line="+322"/>
+        <location line="+150"/>
+        <location line="+437"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>O xdg-desktop-portal não está em execução, por isso não há a quem pedir atalhos globais.</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-434"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>O teu ambiente de trabalho não oferece atalhos globais. Precisa de KDE Plasma 6, GNOME 48 ou posterior, ou Hyprland.</translation>
     </message>
@@ -13866,22 +13866,24 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O teu ambiente de trabalho recusou iniciar uma sessão de atalhos globais.</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Your desktop did not bind any of the shortcuts.</source>
         <translation>O teu ambiente de trabalho não associou nenhum dos atalhos.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+11"/>
+        <location line="+30"/>
         <source>Your desktop could not bind the shortcuts.</source>
         <translation>O teu ambiente de trabalho não conseguiu associar os atalhos.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-27"/>
+        <location line="+47"/>
         <source>Your desktop was not allowed to set up these keys.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+251"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>O teu ambiente de trabalho terminou a sessão de atalhos globais. Desativa e volta a ativar esta opção para a iniciar de novo.</translation>
     </message>
@@ -42571,7 +42573,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+238"/>
+        <location line="+3"/>
+        <source>From other windows, a key without Ctrl, Alt or Super works best.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+239"/>
         <source>Open your desktop&apos;s shortcut settings</source>
         <translation type="unfinished"></translation>
     </message>

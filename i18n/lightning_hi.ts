@@ -13801,7 +13801,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>GlobalShortcutController</name>
     <message>
-        <location filename="../src/app/GlobalShortcutController.cpp" line="+180"/>
+        <location filename="../src/app/GlobalShortcutController.cpp" line="+182"/>
         <source>Your desktop was not allowed to set up this key. Turn Global off and on to try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13814,7 +13814,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>GlobalShortcutsPortal</name>
     <message>
-        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+233"/>
+        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+246"/>
         <source>Off.</source>
         <translation>बंद।</translation>
     </message>
@@ -13849,13 +13849,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+141"/>
-        <location line="+322"/>
+        <location line="+150"/>
+        <location line="+437"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal नहीं चल रहा है, इसलिए ग्लोबल शॉर्टकट माँगने के लिए कोई नहीं है।</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-434"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>आपका डेस्कटॉप ग्लोबल शॉर्टकट नहीं देता। इसके लिए KDE Plasma 6, GNOME 48 या नया, या Hyprland चाहिए।</translation>
     </message>
@@ -13866,22 +13866,24 @@ Signing out and signing in again is the only fix.</source>
         <translation>आपके डेस्कटॉप ने ग्लोबल शॉर्टकट सेशन शुरू करने से मना कर दिया।</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Your desktop did not bind any of the shortcuts.</source>
         <translation>आपके डेस्कटॉप ने कोई भी शॉर्टकट बाइंड नहीं किया।</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+11"/>
+        <location line="+30"/>
         <source>Your desktop could not bind the shortcuts.</source>
         <translation>आपका डेस्कटॉप शॉर्टकट बाइंड नहीं कर सका।</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-27"/>
+        <location line="+47"/>
         <source>Your desktop was not allowed to set up these keys.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+251"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>आपके डेस्कटॉप ने ग्लोबल शॉर्टकट सेशन समाप्त कर दिया। इसे फिर शुरू करने के लिए बंद करके दोबारा चालू करें।</translation>
     </message>
@@ -42571,7 +42573,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+238"/>
+        <location line="+3"/>
+        <source>From other windows, a key without Ctrl, Alt or Super works best.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+239"/>
         <source>Open your desktop&apos;s shortcut settings</source>
         <translation type="unfinished"></translation>
     </message>

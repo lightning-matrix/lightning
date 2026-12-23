@@ -13801,7 +13801,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>GlobalShortcutController</name>
     <message>
-        <location filename="../src/app/GlobalShortcutController.cpp" line="+180"/>
+        <location filename="../src/app/GlobalShortcutController.cpp" line="+182"/>
         <source>Your desktop was not allowed to set up this key. Turn Global off and on to try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13814,7 +13814,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>GlobalShortcutsPortal</name>
     <message>
-        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+233"/>
+        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+246"/>
         <source>Off.</source>
         <translation>Aus.</translation>
     </message>
@@ -13849,13 +13849,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+141"/>
-        <location line="+322"/>
+        <location line="+150"/>
+        <location line="+437"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal läuft nicht, daher kann niemand nach globalen Tastenkombinationen gefragt werden.</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-434"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Dein Desktop bietet keine globalen Tastenkombinationen an. Dafür wird KDE Plasma 6, GNOME 48 oder neuer oder Hyprland benötigt.</translation>
     </message>
@@ -13866,22 +13866,24 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Dein Desktop hat es abgelehnt, eine Sitzung für globale Tastenkombinationen zu starten.</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Your desktop did not bind any of the shortcuts.</source>
         <translation>Dein Desktop hat keine der Tastenkombinationen festgelegt.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+11"/>
+        <location line="+30"/>
         <source>Your desktop could not bind the shortcuts.</source>
         <translation>Dein Desktop konnte die Tastenkombinationen nicht festlegen.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-27"/>
+        <location line="+47"/>
         <source>Your desktop was not allowed to set up these keys.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+251"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Dein Desktop hat die Sitzung für globale Tastenkombinationen beendet. Schalte dies aus und wieder ein, um sie neu zu starten.</translation>
     </message>
@@ -42571,7 +42573,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+238"/>
+        <location line="+3"/>
+        <source>From other windows, a key without Ctrl, Alt or Super works best.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+239"/>
         <source>Open your desktop&apos;s shortcut settings</source>
         <translation type="unfinished"></translation>
     </message>

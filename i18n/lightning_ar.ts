@@ -14025,7 +14025,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>GlobalShortcutController</name>
     <message>
-        <location filename="../src/app/GlobalShortcutController.cpp" line="+180"/>
+        <location filename="../src/app/GlobalShortcutController.cpp" line="+182"/>
         <source>Your desktop was not allowed to set up this key. Turn Global off and on to try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14038,7 +14038,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>GlobalShortcutsPortal</name>
     <message>
-        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+233"/>
+        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+246"/>
         <source>Off.</source>
         <translation>متوقف.</translation>
     </message>
@@ -14073,13 +14073,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+141"/>
-        <location line="+322"/>
+        <location line="+150"/>
+        <location line="+437"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>‏xdg-desktop-portal لا يعمل، لذا لا أحد يمكن طلب الاختصارات العامة منه.</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-434"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>لا يوفر سطح مكتبك اختصارات عامة. يتطلب KDE Plasma 6 أو GNOME 48 أو أحدث، أو Hyprland.</translation>
     </message>
@@ -14090,22 +14090,24 @@ Signing out and signing in again is the only fix.</source>
         <translation>رفض سطح مكتبك بدء جلسة الاختصارات العامة.</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Your desktop did not bind any of the shortcuts.</source>
         <translation>لم يربط سطح مكتبك أيًا من الاختصارات.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+11"/>
+        <location line="+30"/>
         <source>Your desktop could not bind the shortcuts.</source>
         <translation>تعذّر على سطح مكتبك ربط الاختصارات.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-27"/>
+        <location line="+47"/>
         <source>Your desktop was not allowed to set up these keys.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+251"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>أنهى سطح مكتبك جلسة الاختصارات العامة. أوقف هذا الخيار ثم شغّله مجددًا لبدئها من جديد.</translation>
     </message>
@@ -43235,7 +43237,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+238"/>
+        <location line="+3"/>
+        <source>From other windows, a key without Ctrl, Alt or Super works best.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+239"/>
         <source>Open your desktop&apos;s shortcut settings</source>
         <translation type="unfinished"></translation>
     </message>
