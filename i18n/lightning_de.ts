@@ -6115,7 +6115,7 @@ EXIF-Ausrichtung: %4</translation>
 <context>
     <name>CallParticipantTile</name>
     <message>
-        <location filename="../qml/CallParticipantTile.qml" line="+97"/>
+        <location filename="../qml/CallParticipantTile.qml" line="+102"/>
         <source>You</source>
         <translation>Du</translation>
     </message>
@@ -6181,24 +6181,24 @@ EXIF-Ausrichtung: %4</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+385"/>
+        <location line="+392"/>
         <source>Microphone muted</source>
         <translation>Mikrofon stummgeschaltet</translation>
     </message>
     <message>
-        <location line="-383"/>
-        <location line="+281"/>
+        <location line="-390"/>
+        <location line="+288"/>
         <source>Sharing their screen</source>
         <translation>Gibt den Bildschirm frei</translation>
     </message>
     <message>
-        <location line="-279"/>
-        <location line="+270"/>
+        <location line="-286"/>
+        <location line="+277"/>
         <source>Hand raised</source>
         <translation>Hand gehoben</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-275"/>
         <source>Reacted with %1</source>
         <translation>Hat mit %1 reagiert</translation>
     </message>
@@ -6209,7 +6209,7 @@ EXIF-Ausrichtung: %4</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+255"/>
+        <location line="+262"/>
         <source>Poor connection</source>
         <translation>Schlechte Verbindung</translation>
     </message>
@@ -6224,7 +6224,7 @@ EXIF-Ausrichtung: %4</translation>
         <translation>Kamera aus</translation>
     </message>
     <message>
-        <location line="-440"/>
+        <location line="-452"/>
         <source>Can&apos;t play this video: %1 isn&apos;t supported by this build</source>
         <translation>Dieses Video kann nicht abgespielt werden: %1 wird von dieser Version nicht unterstützt</translation>
     </message>
@@ -6234,7 +6234,7 @@ EXIF-Ausrichtung: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+569"/>
+        <location line="+581"/>
         <location line="+104"/>
         <source>Volume for %1</source>
         <translation>Lautstärke für %1</translation>
@@ -13801,7 +13801,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>GlobalShortcutController</name>
     <message>
-        <location filename="../src/app/GlobalShortcutController.cpp" line="+155"/>
+        <location filename="../src/app/GlobalShortcutController.cpp" line="+180"/>
+        <source>Your desktop was not allowed to set up this key. Turn Global off and on to try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>This needs a key. Choose one with Change.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13809,7 +13814,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>GlobalShortcutsPortal</name>
     <message>
-        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+210"/>
+        <location filename="../src/app/GlobalShortcutsPortal.cpp" line="+233"/>
         <source>Off.</source>
         <translation>Aus.</translation>
     </message>
@@ -13819,12 +13824,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Warte auf deinen Desktop. Möglicherweise wirst du gefragt, ob du globale Tastenkombinationen erlauben möchtest.</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>On. Your desktop owns these keys, so it can also change them.</source>
-        <translation>An. Diese Tasten gehören deinem Desktop, er kann sie daher auch ändern.</translation>
-    </message>
-    <message>
-        <location line="-22"/>
+        <location line="-19"/>
         <source>There is no desktop session bus, so there is no way to ask your desktop for global shortcuts.</source>
         <translation>Es gibt keinen Desktop-Session-Bus, daher können globale Tastenkombinationen nicht bei deinem Desktop angefragt werden.</translation>
     </message>
@@ -13834,23 +13834,28 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Diese Version hat keine D-Bus-Unterstützung und kann die globalen Tastenkombinationen deines Desktops nicht nutzen.</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+16"/>
+        <source>Your desktop runs these keys and can change them. If one does nothing, another app may already have it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Your desktop did not accept this shortcut.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>This needs a key. Choose one in your desktop&apos;s settings.</source>
+        <location line="+2"/>
+        <source>Your desktop has no key for this. Choose one in its settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+93"/>
-        <location line="+268"/>
+        <location line="+141"/>
+        <location line="+322"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal läuft nicht, daher kann niemand nach globalen Tastenkombinationen gefragt werden.</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-319"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Dein Desktop bietet keine globalen Tastenkombinationen an. Dafür wird KDE Plasma 6, GNOME 48 oder neuer oder Hyprland benötigt.</translation>
     </message>
@@ -13861,23 +13866,22 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Dein Desktop hat es abgelehnt, eine Sitzung für globale Tastenkombinationen zu starten.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+46"/>
         <source>Your desktop did not bind any of the shortcuts.</source>
         <translation>Dein Desktop hat keine der Tastenkombinationen festgelegt.</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>You declined global shortcuts. Turn this off and on again to be asked again.</source>
-        <translation>Du hast globale Tastenkombinationen abgelehnt. Schalte dies aus und wieder ein, um erneut gefragt zu werden.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <location line="+23"/>
+        <location line="+29"/>
         <source>Your desktop could not bind the shortcuts.</source>
         <translation>Dein Desktop konnte die Tastenkombinationen nicht festlegen.</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+20"/>
+        <source>Your desktop was not allowed to set up these keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+148"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Dein Desktop hat die Sitzung für globale Tastenkombinationen beendet. Schalte dies aus und wieder ein, um sie neu zu starten.</translation>
     </message>
@@ -33737,14 +33741,14 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+4"/>
         <location line="+4"/>
         <location line="+3"/>
-        <location line="+1891"/>
+        <location line="+1906"/>
         <location line="+975"/>
         <location line="+6258"/>
         <source>Account</source>
         <translation>Konto</translation>
     </message>
     <message>
-        <location line="-9140"/>
+        <location line="-9155"/>
         <source>account profile</source>
         <translation>konto profil</translation>
     </message>
@@ -33775,23 +33779,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10220"/>
+        <location line="+10235"/>
         <source>Homeserver</source>
         <translation>Homeserver</translation>
     </message>
     <message>
-        <location line="-10220"/>
+        <location line="-10235"/>
         <source>homeserver server url</source>
         <translation>homeserver server url adresse</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10254"/>
+        <location line="+10269"/>
         <source>Start minimized</source>
         <translation>Minimiert starten</translation>
     </message>
     <message>
-        <location line="-10254"/>
+        <location line="-10269"/>
         <source>startup minimized</source>
         <translation>start autostart minimiert</translation>
     </message>
@@ -33803,12 +33807,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     <message>
         <location line="+3"/>
         <location line="+1150"/>
-        <location line="+1963"/>
+        <location line="+1978"/>
         <source>Theme</source>
         <translation>Design</translation>
     </message>
     <message>
-        <location line="-3112"/>
+        <location line="-3127"/>
         <source>theme moss indigo teal light dark graphite midnight nordic purple warm</source>
         <translation>design theme moos indigo petrol hell dunkel graphit mitternacht nordisch violett warm</translation>
     </message>
@@ -33820,21 +33824,21 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+3"/>
         <location line="+11"/>
         <location line="+810"/>
-        <location line="+973"/>
+        <location line="+988"/>
         <location line="+999"/>
         <location line="+203"/>
         <source>Appearance</source>
         <translation>Erscheinungsbild</translation>
     </message>
     <message>
-        <location line="-3084"/>
-        <location line="+2586"/>
+        <location line="-3099"/>
+        <location line="+2601"/>
         <location line="+987"/>
         <source>Match system light/dark</source>
         <translation>System hell/dunkel folgen</translation>
     </message>
     <message>
-        <location line="-3572"/>
+        <location line="-3587"/>
         <source>match system auto theme</source>
         <translation>system folgen automatisch design hell dunkel</translation>
     </message>
@@ -33846,51 +33850,51 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     <message>
         <location line="+7"/>
         <location line="+1151"/>
-        <location line="+3692"/>
+        <location line="+3707"/>
         <source>Starter layouts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4842"/>
+        <location line="-4857"/>
         <source>starter layout goal preset compact chat community focused reading calls get started new</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4693"/>
+        <location line="+4708"/>
         <source>Message layout</source>
         <translation>Nachrichtenlayout</translation>
     </message>
     <message>
-        <location line="-4683"/>
-        <location line="+4794"/>
+        <location line="-4698"/>
+        <location line="+4809"/>
         <source>Thread style</source>
         <translation>Thread-Darstellung</translation>
     </message>
     <message>
-        <location line="-4793"/>
+        <location line="-4808"/>
         <source>thread threads style panel inline nheko element interleaved</source>
         <translation>Thread Threads Darstellung Bereich Verlauf eingebettet nheko element verschachtelt thread</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4765"/>
+        <location line="+4780"/>
         <source>Threads open in</source>
         <translation>Threads öffnen in</translation>
     </message>
     <message>
-        <location line="-4764"/>
+        <location line="-4779"/>
         <source>thread threads open placement main view side panel column full width nheko element</source>
         <translation>Thread Threads öffnen Platzierung Hauptansicht Seitenleiste Spalte volle Breite nheko element thread</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+4726"/>
+        <location line="+4741"/>
         <source>Message spacing</source>
         <translation>Nachrichtenabstand</translation>
     </message>
     <message>
-        <location line="-4725"/>
+        <location line="-4740"/>
         <source>message spacing density compact cozy roomy gap padding</source>
         <translation>nachrichtenabstand dichte kompakt gemütlich luftig lücke abstand polsterung</translation>
     </message>
@@ -33948,69 +33952,69 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4950"/>
+        <location line="+4965"/>
         <source>Spaces rail depth</source>
         <translation>Tiefe der Space-Leiste</translation>
     </message>
     <message>
-        <location line="-4949"/>
+        <location line="-4964"/>
         <source>spaces rail depth space bar sidebar nesting regions classic old style flat tint indent</source>
         <translation>space leiste tiefe seitenleiste verschachtelung bereiche klassisch alt stil flach tönung einrückung</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+3524"/>
+        <location line="+3539"/>
         <source>Text size</source>
         <translation>Textgröße</translation>
     </message>
     <message>
-        <location line="-3524"/>
+        <location line="-3539"/>
         <source>text size font scale</source>
         <translation>textgröße schrift schriftgröße skalierung</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3616"/>
+        <location line="+3631"/>
         <location line="+29"/>
         <source>Interface zoom</source>
         <translation>Oberflächenzoom</translation>
     </message>
     <message>
-        <location line="-3644"/>
+        <location line="-3659"/>
         <source>interface zoom scale bigger ui size</source>
         <translation>oberflächenzoom skalierung größer ui größe</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3701"/>
+        <location line="+3716"/>
         <location line="+36"/>
         <source>Text rendering</source>
         <translation>Textdarstellung</translation>
     </message>
     <message>
-        <location line="-3736"/>
+        <location line="-3751"/>
         <source>text rendering anti-aliasing antialiasing aliasing smooth hinting font native blurry fuzzy sharp subpixel fontconfig</source>
         <translation>textdarstellung kantenglättung antialiasing glättung hinting schrift nativ unscharf verschwommen scharf subpixel fontconfig</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+3742"/>
+        <location line="+3757"/>
         <source>Font</source>
         <translation>Schriftart</translation>
     </message>
     <message>
-        <location line="-3742"/>
+        <location line="-3757"/>
         <source>font family typeface</source>
         <translation>schriftart schriftfamilie font</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3880"/>
+        <location line="+3895"/>
         <source>Code font</source>
         <translation>Code-Schriftart</translation>
     </message>
     <message>
-        <location line="-3879"/>
+        <location line="-3894"/>
         <source>code font monospace mono fixed width typeface</source>
         <translation>code schriftart monospace dicktengleich festbreite</translation>
     </message>
@@ -34022,30 +34026,30 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-2"/>
-        <location line="+3947"/>
+        <location line="+3962"/>
         <source>Your own fonts</source>
         <translation>Eigene Schriftarten</translation>
     </message>
     <message>
-        <location line="-3946"/>
+        <location line="-3961"/>
         <source>import font file ttf otf install custom typeface</source>
         <translation>schriftart datei importieren ttf otf installieren eigene</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+1055"/>
-        <location line="+3102"/>
+        <location line="+3117"/>
         <source>Language</source>
         <translation>Sprache</translation>
     </message>
     <message>
-        <location line="-4157"/>
+        <location line="-4172"/>
         <source>language locale</source>
         <translation>sprache sprachumgebung locale</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2494"/>
+        <location line="+2509"/>
         <location line="+2698"/>
         <location line="+21"/>
         <location line="+11"/>
@@ -34053,119 +34057,119 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Raumaktivität anzeigen</translation>
     </message>
     <message>
-        <location line="-5219"/>
-        <location line="+5400"/>
+        <location line="-5234"/>
+        <location line="+5415"/>
         <source>Mouse-wheel speed</source>
         <translation>Mausradgeschwindigkeit</translation>
     </message>
     <message>
-        <location line="-5399"/>
+        <location line="-5414"/>
         <source>wheel speed scroll timeline</source>
         <translation>mausrad geschwindigkeit scrollen zeitleiste</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5438"/>
+        <location line="+5453"/>
         <source>When returning to a conversation</source>
         <translation>Beim Zurückkehren zu einer Unterhaltung</translation>
     </message>
     <message>
-        <location line="-5437"/>
+        <location line="-5452"/>
         <source>return reopen room position latest selected message reading restore remember scroll</source>
         <translation>zurück wieder öffnen raum position neueste ausgewählt nachricht lesen wiederherstellen merken scrollen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5477"/>
+        <location line="+5492"/>
         <source>Show the message selection outline when returning</source>
         <translation>Beim Zurückkehren den Auswahlrahmen der Nachricht zeigen</translation>
     </message>
     <message>
-        <location line="-5476"/>
+        <location line="-5491"/>
         <source>selection outline highlight return reopen keyboard</source>
         <translation>auswahl rahmen hervorhebung zurück wieder öffnen tastatur</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+2494"/>
+        <location line="+2509"/>
         <location line="+2688"/>
         <source>Joins, leaves and invites</source>
         <translation>Beitritte, Austritte und Einladungen</translation>
     </message>
     <message>
-        <location line="-5181"/>
+        <location line="-5196"/>
         <source>membership join leave invite kick ban activity hide</source>
         <translation>mitgliedschaft beitritt austritt einladung kick bann aktivität ausblenden</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2498"/>
+        <location line="+2513"/>
         <location line="+2690"/>
         <source>Display name and avatar changes</source>
         <translation>Änderungen von Anzeigename und Avatar</translation>
     </message>
     <message>
-        <location line="-5187"/>
+        <location line="-5202"/>
         <source>profile change display name avatar activity hide</source>
         <translation>profil änderung anzeigename avatar aktivität ausblenden</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2501"/>
+        <location line="+2516"/>
         <location line="+2691"/>
         <source>Show hidden events</source>
         <translation>Versteckte Ereignisse anzeigen</translation>
     </message>
     <message>
-        <location line="-5191"/>
+        <location line="-5206"/>
         <source>hidden events unsupported unknown debug developer state</source>
         <translation>versteckte ereignisse nicht unterstützt unbekannt debug entwickler status</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2504"/>
+        <location line="+2519"/>
         <location line="+2691"/>
         <source>Show a placeholder for removed messages</source>
         <translation>Platzhalter für entfernte Nachrichten anzeigen</translation>
     </message>
     <message>
-        <location line="-5194"/>
+        <location line="-5209"/>
         <source>removed deleted redacted redaction message placeholder hide</source>
         <translation>entfernt gelöscht redigiert schwärzung nachricht platzhalter ausblenden</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2515"/>
+        <location line="+2530"/>
         <location line="+2685"/>
         <source>Collapse media and link embeds</source>
         <translation>Medien und Link-Einbettungen einklappen</translation>
     </message>
     <message>
-        <location line="-5199"/>
+        <location line="-5214"/>
         <source>embed embeds collapse collapsed compact single line clutter declutter media image picture gif sticker video audio voice file attachment link preview expand arrow</source>
         <translation>einbettung einbettungen einklappen eingeklappt kompakt einzeilig unruhe aufräumen medien bild gif sticker video audio sprachnachricht datei anhang linkvorschau ausklappen pfeil</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+2515"/>
+        <location line="+2530"/>
         <location line="+2699"/>
         <source>Show image file names</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5213"/>
+        <location line="-5228"/>
         <source>image picture photo file name filename caption</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+32"/>
-        <location line="+2506"/>
+        <location line="+2521"/>
         <location line="+1782"/>
         <source>Reduce motion</source>
         <translation>Bewegung reduzieren</translation>
     </message>
     <message>
-        <location line="-4287"/>
+        <location line="-4302"/>
         <source>reduced motion animation accessibility vestibular</source>
         <translation>reduzierte bewegung animation barrierefreiheit vestibulär</translation>
     </message>
@@ -34181,24 +34185,24 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-62"/>
-        <location line="+4325"/>
+        <location line="+4340"/>
         <location line="+19"/>
         <source>Animated images</source>
         <translation>Animierte Bilder</translation>
     </message>
     <message>
-        <location line="-4343"/>
+        <location line="-4358"/>
         <source>gif gifs autoplay animated animation avatar avatars banner sticker stickers emoji webp background play hover pause stop focus cpu battery resources</source>
         <translation>gif gifs automatisch abspielen animiert animation avatar avatare banner sticker emoji webp hintergrund wiedergabe hover pause stopp fokus cpu akku ressourcen</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4160"/>
+        <location line="+4175"/>
         <source>Increase contrast</source>
         <translation>Kontrast erhöhen</translation>
     </message>
     <message>
-        <location line="-4159"/>
+        <location line="-4174"/>
         <source>high contrast accessibility borders text readable vision</source>
         <translation>hoher kontrast barrierefreiheit rahmen text lesbar sehen</translation>
     </message>
@@ -34214,105 +34218,105 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-27"/>
-        <location line="+2504"/>
+        <location line="+2519"/>
         <location line="+1632"/>
         <source>Low vision preset</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4135"/>
+        <location line="-4150"/>
         <source>low vision accessibility large text scale contrast underlined links focus ring grayscale colour blind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+2489"/>
+        <location line="+2504"/>
         <location line="+1741"/>
         <source>Focus mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4229"/>
+        <location line="-4244"/>
         <source>focus mode calm distraction concentration one conversation pause notifications reduce motion accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4156"/>
+        <location line="+4171"/>
         <source>Always underline links</source>
         <translation>Links immer unterstreichen</translation>
     </message>
     <message>
-        <location line="-4155"/>
+        <location line="-4170"/>
         <source>underline links mentions accessibility colour blind</source>
         <translation>links unterstreichen erwähnungen barrierefreiheit farbenblind</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4169"/>
+        <location line="+4184"/>
         <source>Name colour readability</source>
         <translation>Lesbarkeit der Namensfarbe</translation>
     </message>
     <message>
-        <location line="-4168"/>
+        <location line="-4183"/>
         <source>name color colour contrast sender readable strong weak off</source>
         <translation>namensfarbe kontrast absender lesbar stark schwach aus</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+2478"/>
+        <location line="+2493"/>
         <location line="+1781"/>
         <source>Smooth scrolling</source>
         <translation>Sanftes Scrollen</translation>
     </message>
     <message>
-        <location line="-4258"/>
+        <location line="-4273"/>
         <source>smooth scrolling scroll wheel glide animation instant jumpy mouse</source>
         <translation>sanftes scrollen mausrad gleiten animation sofort ruckelig maus</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4309"/>
+        <location line="+4324"/>
         <source>Clock</source>
         <translation>Uhr</translation>
     </message>
     <message>
-        <location line="-4308"/>
+        <location line="-4323"/>
         <source>clock 24 hour time format am pm timestamp</source>
         <translation>uhr 24 stunden zeitformat am pm zeitstempel</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4883"/>
+        <location line="+4898"/>
         <source>Return to the last room in a Space</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4882"/>
+        <location line="-4897"/>
         <source>space lobby home open last room reopen remember</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2472"/>
+        <location line="+2487"/>
         <location line="+2419"/>
         <location line="+11"/>
         <source>Show Space banners</source>
         <translation>Space-Banner anzeigen</translation>
     </message>
     <message>
-        <location line="-4901"/>
+        <location line="-4916"/>
         <source>space banner header image hide show</source>
         <translation>space banner kopfzeile bild ausblenden anzeigen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4802"/>
+        <location line="+4817"/>
         <source>Show bridge badges in the room list</source>
         <translation>Bridge-Abzeichen in der Raumliste anzeigen</translation>
     </message>
     <message>
-        <location line="-4801"/>
+        <location line="-4816"/>
         <source>bridge network badge chip tag whatsapp rcs sms telegram room list hide</source>
         <translation>bridge brücke netzwerk abzeichen chip label whatsapp rcs sms telegram raumliste ausblenden</translation>
     </message>
@@ -34328,81 +34332,81 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4830"/>
+        <location line="+4845"/>
         <source>Conversation list width</source>
         <translation>Breite der Unterhaltungsliste</translation>
     </message>
     <message>
-        <location line="-4829"/>
+        <location line="-4844"/>
         <source>room list width panel size sidebar</source>
         <translation>raumliste breite panel größe seitenleiste</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2463"/>
+        <location line="+2478"/>
         <location line="+2370"/>
         <source>Keep the room list still while I use it</source>
         <translation>Raumliste ruhig halten, während ich sie benutze</translation>
     </message>
     <message>
-        <location line="-4832"/>
+        <location line="-4847"/>
         <source>room list order sort reorder jump move still hold freeze stable recent activity conversation list sidebar channels new message</source>
         <translation>raumliste reihenfolge sortieren umsortieren springen bewegen ruhig halten einfrieren stabil letzte aktivität unterhaltungsliste seitenleiste kanäle neue nachricht</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4947"/>
+        <location line="+4962"/>
         <source>Keep running in the tray</source>
         <translation>Im Tray weiterlaufen lassen</translation>
     </message>
     <message>
-        <location line="-4946"/>
+        <location line="-4961"/>
         <source>tray system tray minimize close background icon taskbar quit close to tray menu bar</source>
         <translation>tray systemleiste minimieren schließen hintergrund symbol taskleiste beenden in tray schließen menüleiste</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4938"/>
+        <location line="+4953"/>
         <source>Start in the tray</source>
         <translation>Im Tray starten</translation>
     </message>
     <message>
-        <location line="-4937"/>
+        <location line="-4952"/>
         <source>tray start startup minimized background icon menu bar hidden</source>
         <translation>tray start autostart minimiert hintergrund symbol menüleiste versteckt</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4885"/>
+        <location line="+4900"/>
         <source>Side panel width</source>
         <translation>Breite der Seitenleiste</translation>
     </message>
     <message>
-        <location line="-4884"/>
+        <location line="-4899"/>
         <source>side panel width members threads size</source>
         <translation>seitenleiste breite mitglieder threads größe</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2450"/>
+        <location line="+2465"/>
         <location line="+2922"/>
         <source>Enter starts a new line</source>
         <translation>Enter beginnt eine neue Zeile</translation>
     </message>
     <message>
-        <location line="-5371"/>
+        <location line="-5386"/>
         <source>enter newline send composer message box return</source>
         <translation>enter neue zeile senden nachrichtenfeld eingabe return</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+2455"/>
+        <location line="+2470"/>
         <location line="+3290"/>
         <source>Send text with an attachment as its caption</source>
         <translation>Text mit einem Anhang als dessen Beschriftung senden</translation>
     </message>
     <message>
-        <location line="-5744"/>
+        <location line="-5759"/>
         <source>caption attachment upload text description</source>
         <translation>beschriftung anhang upload text beschreibung</translation>
     </message>
@@ -34419,80 +34423,80 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+5"/>
-        <location line="+2453"/>
+        <location line="+2468"/>
         <location line="+3296"/>
         <source>Convert :shortcode: to emoji</source>
         <translation>:Kurzcode: in Emoji umwandeln</translation>
     </message>
     <message>
-        <location line="-5748"/>
+        <location line="-5763"/>
         <source>emoji shortcode colon convert autoconvert auto-convert thumbsup smiley slack discord</source>
         <translation>emoji kurzcode doppelpunkt umwandeln automatisch daumen smiley slack discord</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5764"/>
+        <location line="+5779"/>
         <source>Message box buttons</source>
         <translation>Schaltflächen des Nachrichtenfelds</translation>
     </message>
     <message>
-        <location line="-5763"/>
+        <location line="-5778"/>
         <source>composer buttons hide show emoji gif sticker stickers voice microphone formatting schedule send later declutter simplify</source>
         <translation>nachrichtenfeld schaltflächen ausblenden anzeigen emoji gif sticker sprache mikrofon formatierung planen später senden aufräumen vereinfachen</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5418"/>
+        <location line="+5433"/>
         <source>Check spelling as you type</source>
         <translation>Rechtschreibung beim Tippen prüfen</translation>
     </message>
     <message>
-        <location line="-5417"/>
+        <location line="-5432"/>
         <source>spell spelling checker dictionary typo underline language</source>
         <translation>rechtschreibung prüfung wörterbuch tippfehler unterstreichen sprache</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5425"/>
+        <location line="+5440"/>
         <location line="+14"/>
         <source>Spelling language</source>
         <translation>Rechtschreibsprache</translation>
     </message>
     <message>
-        <location line="-5438"/>
+        <location line="-5453"/>
         <source>spell spelling language dictionary automatic system</source>
         <translation>rechtschreibung sprache wörterbuch automatisch system</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5508"/>
+        <location line="+5523"/>
         <source>Also check</source>
         <translation>Außerdem prüfen</translation>
     </message>
     <message>
-        <location line="-5507"/>
+        <location line="-5522"/>
         <source>spell spelling languages several multiple second extra dictionary bilingual</source>
         <translation>rechtschreibung rechtschreibprüfung sprachen mehrere zweite zusätzlich wörterbuch zweisprachig</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5624"/>
+        <location line="+5639"/>
         <source>Correct obvious typos as you type</source>
         <translation>Offensichtliche Tippfehler beim Schreiben korrigieren</translation>
     </message>
     <message>
-        <location line="-5623"/>
+        <location line="-5638"/>
         <source>autocorrect auto correct autocorrection typo fix replace capital</source>
         <translation>autokorrektur automatisch korrigieren korrektur tippfehler beheben ersetzen großschreibung</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5636"/>
+        <location line="+5651"/>
         <source>Personal dictionary</source>
         <translation>Persönliches Wörterbuch</translation>
     </message>
     <message>
-        <location line="-5635"/>
+        <location line="-5650"/>
         <source>spell spelling dictionary personal words added learned remove</source>
         <translation>rechtschreibung wörterbuch persönlich wörter hinzugefügt gelernt entfernen</translation>
     </message>
@@ -34515,25 +34519,25 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+18"/>
         <location line="+4"/>
         <location line="+519"/>
-        <location line="+958"/>
+        <location line="+973"/>
         <location line="+1014"/>
         <location line="+3286"/>
         <source>Keyboard shortcuts</source>
         <translation>Tastenkombinationen</translation>
     </message>
     <message>
-        <location line="-5808"/>
+        <location line="-5823"/>
         <source>keyboard shortcut shortcuts key keys binding rebind hotkey</source>
         <translation>tastenkombination tastenkombinationen taste tasten belegung neu belegen hotkey kurzbefehl</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+6157"/>
+        <location line="+6172"/>
         <source>Reset all shortcuts</source>
         <translation>Alle Tastenkombinationen zurücksetzen</translation>
     </message>
     <message>
-        <location line="-6156"/>
+        <location line="-6171"/>
         <source>reset shortcuts default keys</source>
         <translation>tastenkombinationen zurücksetzen standard tasten</translation>
     </message>
@@ -34618,13 +34622,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8264"/>
+        <location line="+8279"/>
         <location line="+25"/>
         <source>Media playback volume</source>
         <translation>Lautstärke der Medienwiedergabe</translation>
     </message>
     <message>
-        <location line="-8288"/>
+        <location line="-8303"/>
         <source>volume sound audio video voice message playback level media loud</source>
         <translation>lautstärke ton audio video sprachnachricht wiedergabe pegel medien laut</translation>
     </message>
@@ -34675,12 +34679,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     <message>
         <location line="+23"/>
         <location line="+706"/>
-        <location line="+7605"/>
+        <location line="+7620"/>
         <source>Call sounds</source>
         <translation>Anruftöne</translation>
     </message>
     <message>
-        <location line="-8310"/>
+        <location line="-8325"/>
         <source>call sounds join leave mute deafen unmute screen share hand chime beep effects</source>
         <translation>anruftöne beitreten verlassen stummschalten taubschalten aufheben bildschirmfreigabe hand signalton piepton effekte</translation>
     </message>
@@ -34692,13 +34696,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-3"/>
-        <location line="+8403"/>
+        <location line="+8418"/>
         <location line="+28"/>
         <source>Ringer volume</source>
         <translation>Klingeltonlautstärke</translation>
     </message>
     <message>
-        <location line="-8430"/>
+        <location line="-8445"/>
         <source>ringer ringtone ring volume incoming call loud</source>
         <translation>klingelton lautstärke eingehender anruf laut</translation>
     </message>
@@ -34719,12 +34723,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+2"/>
-        <location line="+7812"/>
+        <location line="+7827"/>
         <source>Ring for incoming voice calls</source>
         <translation>Bei eingehenden Sprachanrufen klingeln</translation>
     </message>
     <message>
-        <location line="-7811"/>
+        <location line="-7826"/>
         <source>ring ringer ringtone sound incoming call alert</source>
         <translation>klingeln klingelton ton eingehender anruf warnung</translation>
     </message>
@@ -34738,34 +34742,34 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+4"/>
         <location line="+6"/>
         <location line="+5"/>
-        <location line="+1330"/>
+        <location line="+1345"/>
         <location line="+1025"/>
         <location line="+5199"/>
         <source>Notifications</source>
         <translation>Benachrichtigungen</translation>
     </message>
     <message>
-        <location line="-7592"/>
+        <location line="-7607"/>
         <location line="+658"/>
-        <location line="+1436"/>
+        <location line="+1451"/>
         <location line="+5525"/>
         <location line="+203"/>
         <source>Desktop notifications</source>
         <translation>Desktop-Benachrichtigungen</translation>
     </message>
     <message>
-        <location line="-7821"/>
+        <location line="-7836"/>
         <source>notifications desktop enable</source>
         <translation>benachrichtigungen desktop aktivieren</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+7613"/>
+        <location line="+7628"/>
         <source>Notification preview</source>
         <translation>Benachrichtigungsvorschau</translation>
     </message>
     <message>
-        <location line="-7612"/>
+        <location line="-7627"/>
         <source>notification preview privacy sender message</source>
         <translation>benachrichtigungsvorschau datenschutz absender nachricht</translation>
     </message>
@@ -34781,12 +34785,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7668"/>
+        <location line="+7683"/>
         <source>Notification sound</source>
         <translation>Benachrichtigungston</translation>
     </message>
     <message>
-        <location line="-7667"/>
+        <location line="-7682"/>
         <source>notification sound mute</source>
         <translation>benachrichtigungston stummschalten</translation>
     </message>
@@ -34877,12 +34881,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+17"/>
-        <location line="+6037"/>
+        <location line="+6052"/>
         <source>Only exchange messages with verified devices</source>
         <translation>Nachrichten nur mit verifizierten Geräten austauschen</translation>
     </message>
     <message>
-        <location line="-6036"/>
+        <location line="-6051"/>
         <source>invisible crypto msc4153 cross-signed verified device trust insecure exclude encryption</source>
         <translation>unsichtbar krypto msc4153 cross-signing verifiziert gerät vertrauen unsicher ausschließen verschlüsselung</translation>
     </message>
@@ -34894,12 +34898,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-177"/>
-        <location line="+7213"/>
+        <location line="+7228"/>
         <source>Keep downloaded media on this device</source>
         <translation>Heruntergeladene Medien auf diesem Gerät behalten</translation>
     </message>
     <message>
-        <location line="-7212"/>
+        <location line="-7227"/>
         <source>media cache video image picture file download offline storage disk keep clear</source>
         <translation>medien cache video bild foto datei download offline speicher festplatte behalten leeren</translation>
     </message>
@@ -34926,25 +34930,25 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-4"/>
-        <location line="+7434"/>
+        <location line="+7449"/>
         <source>Always ask where to save files</source>
         <translation>Immer fragen, wo Dateien gespeichert werden</translation>
     </message>
     <message>
-        <location line="-7433"/>
+        <location line="-7448"/>
         <source>download downloads save folder location directory ask where file</source>
         <translation>download downloads speichern ordner ort verzeichnis fragen wo datei</translation>
     </message>
     <message>
         <location line="-465"/>
         <location line="+471"/>
-        <location line="+4789"/>
+        <location line="+4804"/>
         <location line="+1336"/>
         <source>Read receipts</source>
         <translation>Lesebestätigungen</translation>
     </message>
     <message>
-        <location line="-6124"/>
+        <location line="-6139"/>
         <source>read receipt receipts private seen ticks blue m.read.private privacy</source>
         <translation>lesebestätigung lesebestätigungen privat gesehen häkchen blau m.read.private datenschutz</translation>
     </message>
@@ -34956,23 +34960,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-4"/>
-        <location line="+6150"/>
+        <location line="+6165"/>
         <source>Let others see when I am typing</source>
         <translation>Anderen zeigen, wenn ich tippe</translation>
     </message>
     <message>
-        <location line="-6149"/>
+        <location line="-6164"/>
         <source>typing notice notification composing indicator privacy</source>
         <translation>tippanzeige benachrichtigung schreibt anzeige datenschutz</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+6177"/>
+        <location line="+6192"/>
         <source>Share my online status</source>
         <translation>Meinen Online-Status teilen</translation>
     </message>
     <message>
-        <location line="-6176"/>
+        <location line="-6191"/>
         <source>presence online idle offline status share</source>
         <translation>präsenz online inaktiv offline status teilen</translation>
     </message>
@@ -34985,12 +34989,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     <message>
         <location line="+3"/>
         <location line="+541"/>
-        <location line="+5680"/>
+        <location line="+5695"/>
         <source>Ignored users</source>
         <translation>Ignorierte Benutzer</translation>
     </message>
     <message>
-        <location line="-6220"/>
+        <location line="-6235"/>
         <source>ignore ignored block user mute person hide</source>
         <translation>ignorieren ignoriert blockieren benutzer stummschalten person ausblenden</translation>
     </message>
@@ -35001,12 +35005,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6638"/>
+        <location line="+6653"/>
         <source>Index encrypted rooms</source>
         <translation>Verschlüsselte Räume indizieren</translation>
     </message>
     <message>
-        <location line="-6637"/>
+        <location line="-6652"/>
         <source>message search index all rooms history local encrypted older messages backfill</source>
         <translation>nachrichten suchindex alle räume verlauf lokal verschlüsselt ältere nachrichten nachladen</translation>
     </message>
@@ -35033,7 +35037,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+4"/>
         <location line="+5"/>
         <location line="+5"/>
-        <location line="+1105"/>
+        <location line="+1120"/>
         <location line="+979"/>
         <location line="+8307"/>
         <location line="+552"/>
@@ -35041,14 +35045,14 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Sitzungen</translation>
     </message>
     <message>
-        <location line="-11039"/>
-        <location line="+1915"/>
+        <location line="-11054"/>
+        <location line="+1930"/>
         <location line="+4766"/>
         <source>Automatically load previews in unencrypted rooms</source>
         <translation>Vorschauen in unverschlüsselten Räumen automatisch laden</translation>
     </message>
     <message>
-        <location line="-6680"/>
+        <location line="-6695"/>
         <source>link preview privacy</source>
         <translation>linkvorschau datenschutz</translation>
     </message>
@@ -35087,23 +35091,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6676"/>
+        <location line="+6691"/>
         <source>Load previews in encrypted rooms</source>
         <translation>Vorschauen in verschlüsselten Räumen laden</translation>
     </message>
     <message>
-        <location line="-6675"/>
+        <location line="-6690"/>
         <source>link preview encrypted</source>
         <translation>linkvorschau verschlüsselt</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6685"/>
+        <location line="+6700"/>
         <source>Show images and videos from links inline</source>
         <translation>Bilder und Videos aus Links direkt anzeigen</translation>
     </message>
     <message>
-        <location line="-6684"/>
+        <location line="-6699"/>
         <source>link preview image video embed inline media player viewer</source>
         <translation>linkvorschau bild video einbettung inline medien player betrachter</translation>
     </message>
@@ -35117,23 +35121,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-3"/>
-        <location line="+6794"/>
+        <location line="+6809"/>
         <source>Photo details when sending</source>
         <translation>Fotodetails beim Senden</translation>
     </message>
     <message>
-        <location line="-6793"/>
+        <location line="-6808"/>
         <source>photo image exif gps location metadata strip remove privacy upload picture camera</source>
         <translation>foto bild exif gps standort metadaten entfernen datenschutz upload kamera</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6812"/>
+        <location line="+6827"/>
         <source>GIF safe search</source>
         <translation>Sichere GIF-Suche</translation>
     </message>
     <message>
-        <location line="-6811"/>
+        <location line="-6826"/>
         <source>gif safe search rating</source>
         <translation>gif sichere suche jugendschutz einstufung</translation>
     </message>
@@ -35146,56 +35150,56 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-6"/>
-        <location line="+6841"/>
+        <location line="+6856"/>
         <location line="+15"/>
         <source>Preferred GIF provider</source>
         <translation>Bevorzugter GIF-Anbieter</translation>
     </message>
     <message>
-        <location line="-6855"/>
+        <location line="-6870"/>
         <source>gif provider giphy klipy</source>
         <translation>gif anbieter giphy klipy</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6891"/>
+        <location line="+6906"/>
         <location line="+3"/>
         <source>Store recently used GIFs</source>
         <translation>Zuletzt verwendete GIFs speichern</translation>
     </message>
     <message>
-        <location line="-6893"/>
+        <location line="-6908"/>
         <source>gif recents store</source>
         <translation>gif zuletzt verwendet speichern</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10091"/>
+        <location line="+10106"/>
         <source>Security status</source>
         <translation>Sicherheitsstatus</translation>
     </message>
     <message>
-        <location line="-10090"/>
+        <location line="-10105"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>e2ee verschlüsselung status cross-signing backup</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1144"/>
+        <location line="+1159"/>
         <location line="+974"/>
         <location line="+3720"/>
         <source>Privacy &amp; security</source>
         <translation>Datenschutz &amp; Sicherheit</translation>
     </message>
     <message>
-        <location line="-5831"/>
-        <location line="+10879"/>
+        <location line="-5846"/>
+        <location line="+10894"/>
         <location line="+654"/>
         <source>Recovery key or passphrase</source>
         <translation>Wiederherstellungsschlüssel oder Passphrase</translation>
     </message>
     <message>
-        <location line="-11532"/>
+        <location line="-11547"/>
         <source>recovery key passphrase backup restore</source>
         <translation>wiederherstellungsschlüssel passphrase backup wiederherstellen</translation>
     </message>
@@ -35230,12 +35234,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+4"/>
-        <location line="+11722"/>
+        <location line="+11737"/>
         <source>Danger Zone</source>
         <translation>Gefahrenzone</translation>
     </message>
     <message>
-        <location line="-11721"/>
+        <location line="-11736"/>
         <source>reset danger local session</source>
         <translation>zurücksetzen gefahr lokale sitzung</translation>
     </message>
@@ -35246,48 +35250,48 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11297"/>
+        <location line="+11312"/>
         <source>Current session</source>
         <translation>Aktuelle Sitzung</translation>
     </message>
     <message>
-        <location line="-11296"/>
+        <location line="-11311"/>
         <source>device id session status</source>
         <translation>geräte-id sitzung status</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10420"/>
+        <location line="+10435"/>
         <source>Sign in another device</source>
         <translation>Weiteres Gerät anmelden</translation>
     </message>
     <message>
-        <location line="-10419"/>
+        <location line="-10434"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>qr-code scannen weiteres gerät anmelden handy link msc4108 login</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5937"/>
+        <location line="+5952"/>
         <location line="+3771"/>
         <location line="+1641"/>
         <source>Verify this session</source>
         <translation>Diese Sitzung verifizieren</translation>
     </message>
     <message>
-        <location line="-11348"/>
+        <location line="-11363"/>
         <source>verify verification sas cross-signing</source>
         <translation>verifizieren verifizierung sas cross-signing</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+7854"/>
+        <location line="+7869"/>
         <location line="+3952"/>
         <source>Microphone noise suppression</source>
         <translation>Mikrofon-Rauschunterdrückung</translation>
     </message>
     <message>
-        <location line="-11805"/>
+        <location line="-11820"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>rauschunterdrückung geräuschunterdrückung mikrofon hintergrund webrtc rnnoise deepfilternet entrauschen</translation>
     </message>
@@ -35304,14 +35308,14 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+3"/>
         <location line="+3"/>
         <location line="+4"/>
-        <location line="+1028"/>
+        <location line="+1043"/>
         <location line="+1033"/>
         <location line="+9665"/>
         <source>Labs</source>
         <translation>Labor</translation>
     </message>
     <message>
-        <location line="-11785"/>
+        <location line="-11800"/>
         <source>Run several accounts at once</source>
         <translation>Mehrere Konten gleichzeitig nutzen</translation>
     </message>
@@ -35322,23 +35326,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+39"/>
-        <location line="+11803"/>
+        <location line="+11818"/>
         <source>Game activity</source>
         <translation>Spielaktivität</translation>
     </message>
     <message>
-        <location line="-11802"/>
+        <location line="-11817"/>
         <source>playing game status steam presence activity</source>
         <translation>spielt spiel status steam präsenz aktivität</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11809"/>
+        <location line="+11824"/>
         <source>Music activity</source>
         <translation>Musikaktivität</translation>
     </message>
     <message>
-        <location line="-11808"/>
+        <location line="-11823"/>
         <source>listening music spotify song status presence activity</source>
         <translation>hören musik spotify song status präsenz aktivität</translation>
     </message>
@@ -35374,12 +35378,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+12055"/>
+        <location line="+12070"/>
         <source>Refresh current room</source>
         <translation>Aktuellen Raum aktualisieren</translation>
     </message>
     <message>
-        <location line="-12054"/>
+        <location line="-12069"/>
         <source>refresh reload timeline</source>
         <translation>aktualisieren neu laden zeitleiste</translation>
     </message>
@@ -35416,7 +35420,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     <message>
         <location line="+12"/>
         <location line="+1"/>
-        <location line="+1008"/>
+        <location line="+1023"/>
         <location line="+1037"/>
         <location line="+11"/>
         <location line="+10017"/>
@@ -35424,20 +35428,20 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Über</translation>
     </message>
     <message>
-        <location line="-12074"/>
+        <location line="-12089"/>
         <source>about version license</source>
         <translation>über version lizenz</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2"/>
-        <location line="+1002"/>
+        <location line="+1017"/>
         <location line="+1044"/>
         <source>Updates</source>
         <translation>Updates</translation>
     </message>
     <message>
-        <location line="-2047"/>
+        <location line="-2062"/>
         <source>update version upgrade check download install</source>
         <translation>update version aktualisierung prüfen herunterladen installieren</translation>
     </message>
@@ -35459,32 +35463,32 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     <message>
         <location line="+84"/>
         <location line="+10"/>
-        <location line="+10798"/>
+        <location line="+10813"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation>Verifiziert</translation>
     </message>
     <message>
-        <location line="-10907"/>
+        <location line="-10922"/>
         <location line="+10"/>
-        <location line="+10899"/>
+        <location line="+10914"/>
         <source>Not verified</source>
         <translation>Nicht verifiziert</translation>
     </message>
     <message>
-        <location line="-10908"/>
+        <location line="-10923"/>
         <source>Cross-signing unavailable</source>
         <translation>Cross-Signing nicht verfügbar</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+16"/>
-        <location line="+9966"/>
+        <location line="+9981"/>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>
     <message>
-        <location line="-9961"/>
+        <location line="-9976"/>
         <source>unknown</source>
         <translation>unbekannt</translation>
     </message>
@@ -35555,53 +35559,53 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2228"/>
+        <location line="+2243"/>
         <source>Custom colours and gradients</source>
         <translation>Eigene Farben und Verläufe</translation>
     </message>
     <message>
-        <location line="-2226"/>
+        <location line="-2241"/>
         <source>Chat background and depth</source>
         <translation>Chat-Hintergrund und Tiefe</translation>
     </message>
     <message>
-        <location line="+734"/>
+        <location line="+749"/>
         <location line="+1004"/>
         <location line="+1724"/>
         <source>Layout</source>
         <translation>Layout</translation>
     </message>
     <message>
-        <location line="-3460"/>
+        <location line="-3475"/>
         <source>Text and fonts</source>
         <translation>Text und Schriftarten</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+4108"/>
+        <location line="+4123"/>
         <source>Timeline</source>
         <translation>Zeitleiste</translation>
     </message>
     <message>
-        <location line="-4121"/>
-        <location line="+3179"/>
+        <location line="-4136"/>
+        <location line="+3194"/>
         <source>Accessibility</source>
         <translation>Barrierefreiheit</translation>
     </message>
     <message>
-        <location line="-3178"/>
-        <location line="+3312"/>
+        <location line="-3193"/>
+        <location line="+3327"/>
         <source>Motion and time</source>
         <translation>Bewegung und Zeit</translation>
     </message>
     <message>
-        <location line="-3297"/>
-        <location line="+4495"/>
+        <location line="-3312"/>
+        <location line="+4510"/>
         <source>Message box</source>
         <translation>Nachrichtenfeld</translation>
     </message>
     <message>
-        <location line="-4487"/>
+        <location line="-4502"/>
         <source>Previews</source>
         <translation>Vorschauen</translation>
     </message>
@@ -35633,12 +35637,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+7"/>
-        <location line="+5391"/>
+        <location line="+5406"/>
         <source>Device trust</source>
         <translation>Gerätevertrauen</translation>
     </message>
     <message>
-        <location line="-5387"/>
+        <location line="-5402"/>
         <source>Message search</source>
         <translation>Nachrichtensuche</translation>
     </message>
@@ -35659,25 +35663,25 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+2"/>
-        <location line="+11045"/>
+        <location line="+11060"/>
         <source>Recovery key</source>
         <translation>Wiederherstellungsschlüssel</translation>
     </message>
     <message>
-        <location line="-10764"/>
+        <location line="-10779"/>
         <source>Confirm</source>
         <translation>Bestätigen</translation>
     </message>
     <message>
         <location line="+48"/>
-        <location line="+7824"/>
+        <location line="+7839"/>
         <location line="+181"/>
         <location line="+1974"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-9763"/>
+        <location line="-9778"/>
         <source>Collapse %1</source>
         <translation>%1 einklappen</translation>
     </message>
@@ -35702,7 +35706,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Braucht Aufmerksamkeit</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+91"/>
         <location line="+1030"/>
         <location line="+5685"/>
         <source>Sound &amp; video</source>
@@ -36039,8 +36043,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Setzt Nachrichtenlayout, Abstände und Thread-Platzierung auf die Werte von Nheko kompakt zurück. Sonst ändert sich nichts.</translation>
     </message>
     <message>
-        <location line="-3791"/>
-        <location line="+4061"/>
+        <location line="-3806"/>
+        <location line="+4076"/>
         <source>Conversation list</source>
         <translation>Unterhaltungsliste</translation>
     </message>
@@ -36292,8 +36296,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Wähle, wie die Space-Leiste zeigt, welcher Space welchen enthält</translation>
     </message>
     <message>
-        <location line="-4148"/>
-        <location line="+4152"/>
+        <location line="-4163"/>
+        <location line="+4167"/>
         <source>Show the Spaces rail</source>
         <translation>Space-Leiste anzeigen</translation>
     </message>
@@ -36308,8 +36312,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Menüleiste</translation>
     </message>
     <message>
-        <location line="-4024"/>
-        <location line="+4024"/>
+        <location line="-4039"/>
+        <location line="+4039"/>
         <source>System tray</source>
         <translation>Systemleiste</translation>
     </message>
@@ -36434,9 +36438,9 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Die zuletzt ausgewählte Nachricht umrahmen, ohne den Tastaturfokus zu verschieben</translation>
     </message>
     <message>
-        <location line="-4688"/>
+        <location line="-4703"/>
         <location line="+245"/>
-        <location line="+3008"/>
+        <location line="+3023"/>
         <source>Application icon</source>
         <translation>Anwendungssymbol</translation>
     </message>
@@ -36771,19 +36775,19 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Pro Konto, wie dein Design. Klicke auf „Ändern“ und dann auf die gewünschte Kombination.</translation>
     </message>
     <message>
-        <location line="-5479"/>
-        <location line="+6708"/>
+        <location line="-5494"/>
+        <location line="+6723"/>
         <location line="+3"/>
         <source>Preload videos and audio</source>
         <translation>Videos und Audio vorab laden</translation>
     </message>
     <message>
-        <location line="-6710"/>
+        <location line="-6725"/>
         <source>video audio voice preload prefetch download size megabytes data disk instant play</source>
         <translation>video audio sprache vorladen vorab herunterladen größe megabyte daten speicherplatz sofort abspielen</translation>
     </message>
     <message>
-        <location line="+5134"/>
+        <location line="+5149"/>
         <source>Spell checking is unavailable because neither the Hunspell nor the enchant-2 spelling library could be loaded.</source>
         <translation>Die Rechtschreibprüfung ist nicht verfügbar, da weder die Bibliothek Hunspell noch enchant-2 geladen werden konnte.</translation>
     </message>
@@ -36843,8 +36847,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Einige Tastenkombinationen teilen sich eine Taste. Qt löst bei zwei Kombinationen mit derselben Taste keine von beiden aus, daher tun beide Aktionen derzeit nichts. Ändere je eine pro Paar oder setze alles zurück.</translation>
     </message>
     <message>
-        <location line="-5246"/>
-        <location line="+5545"/>
+        <location line="-5261"/>
+        <location line="+5560"/>
         <source>Reading and typing</source>
         <translation>Lesen und Tippen</translation>
     </message>
@@ -37268,13 +37272,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-8261"/>
-        <location line="+4640"/>
+        <location line="-8276"/>
+        <location line="+4655"/>
         <source>Layout preset</source>
         <translation>Layout-Voreinstellung</translation>
     </message>
     <message>
-        <location line="-4639"/>
+        <location line="-4654"/>
         <source>layout preset nheko compact density dense lightning one click</source>
         <translation>Layout Voreinstellung nheko kompakt Dichte dicht lightning ein Klick preset compact</translation>
     </message>
@@ -37284,7 +37288,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>nachrichtenlayout modern blasen kompakt kleine avatare</translation>
     </message>
     <message>
-        <location line="+4703"/>
+        <location line="+4718"/>
         <source>Small avatars</source>
         <translation>Kleine Avatare</translation>
     </message>
@@ -37299,7 +37303,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Hauptansicht</translation>
     </message>
     <message>
-        <location line="-4794"/>
+        <location line="-4809"/>
         <location line="+5"/>
         <location line="+4"/>
         <location line="+6"/>
@@ -37312,13 +37316,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-8"/>
-        <location line="+2621"/>
+        <location line="+2636"/>
         <location line="+2182"/>
         <source>Collapse the thread&apos;s first message</source>
         <translation>Erste Nachricht des Threads einklappen</translation>
     </message>
     <message>
-        <location line="-4802"/>
+        <location line="-4817"/>
         <source>thread threads root first message original header card collapse collapsed compact one line expand</source>
         <translation>thread threads ursprung erste nachricht original kopfzeile karte einklappen eingeklappt kompakt eine zeile ausklappen</translation>
     </message>
@@ -37359,24 +37363,24 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-12"/>
-        <location line="+5283"/>
+        <location line="+5298"/>
         <source>Message actions on hover</source>
         <translation>Nachrichtenaktionen beim Überfahren</translation>
     </message>
     <message>
-        <location line="-5282"/>
+        <location line="-5297"/>
         <source>message actions hover bar toolbar react reply thread popup hide declutter irc</source>
         <translation>nachrichtenaktionen überfahren hover leiste werkzeugleiste reagieren antworten thread popup ausblenden aufräumen irc</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+2503"/>
+        <location line="+2518"/>
         <location line="+2807"/>
         <source>Go to the newest message when I send</source>
         <translation>Beim Senden zur neuesten Nachricht springen</translation>
     </message>
     <message>
-        <location line="-5309"/>
+        <location line="-5324"/>
         <source>send jump scroll bottom latest newest stay place history</source>
         <translation>senden springen scrollen unten neueste letzte position bleiben verlauf</translation>
     </message>
@@ -37405,13 +37409,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-59"/>
-        <location line="+2448"/>
+        <location line="+2463"/>
         <location line="+2978"/>
         <source>Vim-style editing in the composer</source>
         <translation>Vim-artige Bearbeitung im Nachrichtenfeld</translation>
     </message>
     <message>
-        <location line="-5425"/>
+        <location line="-5440"/>
         <source>vim modal normal insert mode keys editor composer message box hjkl</source>
         <translation>vim modal normal einfügen modus tasten editor nachrichtenfeld nachrichtenbox hjkl</translation>
     </message>
@@ -37422,53 +37426,53 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+125"/>
-        <location line="+8305"/>
+        <location line="+8320"/>
         <location line="+10"/>
         <source>Album art</source>
         <translation>Albumcover</translation>
     </message>
     <message>
-        <location line="-8254"/>
+        <location line="-8269"/>
         <location line="+659"/>
-        <location line="+7284"/>
+        <location line="+7299"/>
         <source>Unread dot</source>
         <translation>Ungelesen-Punkt</translation>
     </message>
     <message>
-        <location line="-7942"/>
+        <location line="-7957"/>
         <source>unread dot badge indicator room list bold muted mentions hide</source>
         <translation>ungelesen punkt badge anzeige raumliste fett stummgeschaltet erwähnungen ausblenden</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7970"/>
+        <location line="+7985"/>
         <source>Mark all rooms read automatically</source>
         <translation>Alle Räume automatisch als gelesen markieren</translation>
     </message>
     <message>
-        <location line="-7969"/>
+        <location line="-7984"/>
         <source>mark all read automatically auto timer interval minutes unread clear</source>
         <translation>alle gelesen markieren automatisch auto timer intervall minuten ungelesen leeren</translation>
     </message>
     <message>
         <location line="+147"/>
-        <location line="+6500"/>
+        <location line="+6515"/>
         <source>Index older messages in the background</source>
         <translation>Ältere Nachrichten im Hintergrund indizieren</translation>
     </message>
     <message>
-        <location line="-6499"/>
+        <location line="-6514"/>
         <source>message search index background automatic startup older messages encrypted history</source>
         <translation>nachrichtensuche index hintergrund automatisch start ältere nachrichten verschlüsselt verlauf</translation>
     </message>
     <message>
         <location line="+44"/>
-        <location line="+6778"/>
+        <location line="+6793"/>
         <source>Spoiler blur</source>
         <translation>Spoiler-Unschärfe</translation>
     </message>
     <message>
-        <location line="-6777"/>
+        <location line="-6792"/>
         <source>spoiler blur hidden image video msc4193</source>
         <translation>spoiler unschärfe verborgen bild video msc4193</translation>
     </message>
@@ -37499,13 +37503,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+250"/>
-        <location line="+3471"/>
+        <location line="+3486"/>
         <source>Messages and threads</source>
         <translation>Nachrichten und Threads</translation>
     </message>
     <message>
-        <location line="-3467"/>
-        <location line="+3777"/>
+        <location line="-3482"/>
+        <location line="+3792"/>
         <source>Room list and panels</source>
         <translation>Raumliste und Seitenleisten</translation>
     </message>
@@ -37684,14 +37688,14 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Nie</translation>
     </message>
     <message>
-        <location line="-8468"/>
-        <location line="+4713"/>
+        <location line="-8483"/>
+        <location line="+4728"/>
         <location line="+29"/>
         <source>Use bubbles in</source>
         <translation>Blasen verwenden in</translation>
     </message>
     <message>
-        <location line="-4741"/>
+        <location line="-4756"/>
         <source>bubbles bubble scope direct messages private public group rooms all rooms</source>
         <translation>blasen blase bereich direktnachrichten privat öffentlich gruppe räume alle räume</translation>
     </message>
@@ -37702,28 +37706,28 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+128"/>
-        <location line="+4197"/>
+        <location line="+4212"/>
         <source>Show profile colours from other users</source>
         <translation>Profilfarben anderer Personen anzeigen</translation>
     </message>
     <message>
-        <location line="-4196"/>
+        <location line="-4211"/>
         <source>profile card colour color background name sable theme</source>
         <translation>profilkarte farbe hintergrund name sable theme</translation>
     </message>
     <message>
         <location line="+428"/>
-        <location line="+6191"/>
+        <location line="+6206"/>
         <source>Show online status dots</source>
         <translation>Online-Statuspunkte anzeigen</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6205"/>
         <source>presence online idle offline status dot show hide matrix.org</source>
         <translation>präsenz online inaktiv offline status punkt anzeigen ausblenden matrix.org</translation>
     </message>
     <message>
-        <location line="+3770"/>
+        <location line="+3785"/>
         <source>Use the card and name colours people set on their profile</source>
         <translation>Die Karten- und Namensfarben verwenden, die Personen in ihrem Profil festlegen</translation>
     </message>
@@ -38061,14 +38065,14 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation>Bilder (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)</translation>
     </message>
     <message>
-        <location line="-10177"/>
+        <location line="-10192"/>
         <location line="+1164"/>
-        <location line="+8536"/>
+        <location line="+8551"/>
         <source>About you</source>
         <translation>Über dich</translation>
     </message>
     <message>
-        <location line="-9862"/>
+        <location line="-9877"/>
         <source>Protected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38261,78 +38265,78 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     </message>
     <message>
         <location line="+150"/>
-        <location line="+5528"/>
+        <location line="+5543"/>
         <source>Select the destination after keyboard reply jumps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5526"/>
+        <location line="-5541"/>
         <location line="+4"/>
         <source>Chat · Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-2"/>
-        <location line="+5530"/>
+        <location line="+5545"/>
         <source>Skip the replies popup when there is only one reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5407"/>
-        <location line="+2480"/>
+        <location line="-5422"/>
+        <location line="+2495"/>
         <location line="+1781"/>
         <source>Always show scrollbars</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4260"/>
+        <location line="-4275"/>
         <source>scrollbar scrollbars scroll bar always visible show hide overlay fade thin accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+58"/>
-        <location line="+5390"/>
+        <location line="+5405"/>
         <location line="+34"/>
         <source>Undo send delay</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5423"/>
+        <location line="-5438"/>
         <source>undo send grace delay cancel take back recall composer message box seconds</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+2451"/>
+        <location line="+2466"/>
         <location line="+2984"/>
         <source>Show the Vim mode badge</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5434"/>
+        <location line="-5449"/>
         <source>vim insert normal mode badge indicator cursor block bar message box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+2453"/>
+        <location line="+2468"/>
         <location line="+2988"/>
         <source>Show which account you&apos;re sending from</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5440"/>
+        <location line="-5455"/>
         <source>account cue avatar sending from identity signed in multiple accounts composer message box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+6011"/>
+        <location line="+6026"/>
         <source>Global shortcuts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6010"/>
+        <location line="-6025"/>
         <source>call keys any window global shortcuts mute deafen leave push to talk hotkey</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38468,12 +38472,12 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     <message>
         <location line="+51"/>
         <location line="+628"/>
-        <location line="+7169"/>
+        <location line="+7184"/>
         <source>Muted people</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7796"/>
+        <location line="-7811"/>
         <source>mute muted people person users senders silence no notifications from user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38505,12 +38509,12 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     </message>
     <message>
         <location line="+18"/>
-        <location line="+9688"/>
+        <location line="+9703"/>
         <source>Event cache retention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9687"/>
+        <location line="-9702"/>
         <source>event cache history disk storage retention days cached messages clear vacuum</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38547,25 +38551,25 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     </message>
     <message>
         <location line="+11"/>
-        <location line="+11879"/>
+        <location line="+11894"/>
         <location line="+16"/>
         <source>Room tabs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11894"/>
+        <location line="-11909"/>
         <source>tabs tab rooms open restore remember session thread workspace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+11927"/>
+        <location line="+11942"/>
         <location line="+27"/>
         <source>Protect storage for new accounts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11953"/>
+        <location line="-11968"/>
         <source>protect encrypted local storage new accounts fresh stores passphrase vault experimental</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38666,12 +38670,12 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     <message>
         <location line="+2"/>
         <location line="+344"/>
-        <location line="+11104"/>
+        <location line="+11119"/>
         <source>Local storage passphrase</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11447"/>
+        <location line="-11462"/>
         <source>storage passphrase vault unlock enroll keyringless encrypted local</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38707,18 +38711,18 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     </message>
     <message>
         <location line="+175"/>
-        <location line="+4439"/>
+        <location line="+4454"/>
         <source>Forwarding</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4438"/>
-        <location line="+4471"/>
+        <location line="-4453"/>
+        <location line="+4486"/>
         <source>Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4440"/>
+        <location line="-4455"/>
         <source>Sound files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38729,12 +38733,12 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+9070"/>
+        <location line="+9085"/>
         <source>Event cache</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8915"/>
+        <location line="-8930"/>
         <source>Compact chat</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38769,7 +38773,7 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1703"/>
+        <location line="+1718"/>
         <source>Theme, colours, chat background and fonts — per account; see Layout and Chat for more.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39347,8 +39351,8 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9637"/>
-        <location line="+9659"/>
+        <location line="-9652"/>
+        <location line="+9674"/>
         <source>Get set up on this device</source>
         <translation type="unfinished"></translation>
     </message>
@@ -40185,14 +40189,14 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation>Die Verifizierung begründet Vertrauen in diese Sitzung. Sicheres Backup und Raumschlüssel-Importe liefern Entschlüsselungsschlüssel für den Nachrichtenverlauf. Das sind getrennte Vorgänge.</translation>
     </message>
     <message>
-        <location line="-12327"/>
-        <location line="+12554"/>
+        <location line="-12342"/>
+        <location line="+12569"/>
         <source>Hide</source>
         <translation>Ausblenden</translation>
     </message>
     <message>
-        <location line="-12556"/>
-        <location line="+7814"/>
+        <location line="-12571"/>
+        <location line="+7829"/>
         <location line="+4742"/>
         <source>Show</source>
         <translation>Anzeigen</translation>
@@ -40406,18 +40410,18 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation>Lizenz: GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-12782"/>
-        <location line="+4256"/>
+        <location line="-12797"/>
+        <location line="+4271"/>
         <source>Disable cursor blinking</source>
         <translation>Blinken des Textcursors deaktivieren</translation>
     </message>
     <message>
-        <location line="-4255"/>
+        <location line="-4270"/>
         <source>text cursor caret blink steady accessibility</source>
         <translation>Textcursor Einfügemarke blinken ruhig Barrierefreiheit</translation>
     </message>
     <message>
-        <location line="+4258"/>
+        <location line="+4273"/>
         <source>Keep text cursors steady in all text inputs. When off, follow the system cursor setting.</source>
         <translation>Textcursor in allen Texteingaben ruhig halten. Wenn deaktiviert, gilt die Systemeinstellung für den Cursor.</translation>
     </message>
@@ -40428,29 +40432,29 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation>Schriftarten suchen</translation>
     </message>
     <message>
-        <location line="-4039"/>
+        <location line="-4054"/>
         <source>On hover</source>
         <translation>Beim Überfahren</translation>
     </message>
     <message>
         <location line="+213"/>
-        <location line="+5215"/>
+        <location line="+5230"/>
         <source>Avatars in messages</source>
         <translation>Avatare in Nachrichten</translation>
     </message>
     <message>
-        <location line="-5214"/>
+        <location line="-5229"/>
         <source>avatar avatars picture profile sender hide hover gutter declutter</source>
         <translation>avatar avatare bild profil absender ausblenden überfahren hover rand aufräumen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5237"/>
+        <location line="+5252"/>
         <source>Reactions</source>
         <translation>Reaktionen</translation>
     </message>
     <message>
-        <location line="-5236"/>
+        <location line="-5251"/>
         <source>reaction reactions emoji chips hide hover declutter</source>
         <translation>reaktion reaktionen emoji chips ausblenden überfahren hover aufräumen</translation>
     </message>
@@ -40461,18 +40465,18 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2500"/>
+        <location line="+2515"/>
         <location line="+2807"/>
         <source>Show emoji-only messages large</source>
         <translation>Nachrichten nur aus Emoji groß anzeigen</translation>
     </message>
     <message>
-        <location line="-5306"/>
+        <location line="-5321"/>
         <source>big large emoji jumbo size</source>
         <translation>groß emoji jumbo größe</translation>
     </message>
     <message>
-        <location line="+5219"/>
+        <location line="+5234"/>
         <source>Show sender pictures beside messages, only on the message under the pointer, or not at all</source>
         <translation>Absenderbilder neben Nachrichten anzeigen, nur an der Nachricht unter dem Zeiger oder gar nicht</translation>
     </message>
@@ -42567,7 +42571,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+243"/>
+        <location line="+238"/>
+        <source>Open your desktop&apos;s shortcut settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>From other windows your desktop uses: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
         <source>Global</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42617,7 +42631,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 auf %2 zurücksetzen</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-187"/>
         <source>Works only while you are not typing in a text field.</source>
         <translation>Funktioniert nur, solange du nicht in einem Textfeld tippst.</translation>
     </message>
@@ -49229,7 +49243,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8650"/>
+        <location filename="../qml/TimelinePane.qml" line="+8658"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
