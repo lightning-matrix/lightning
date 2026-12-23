@@ -655,6 +655,25 @@ private Q_SLOTS:
         QCOMPARE(notices.count(), 1);
     }
 
+    void anUnreadResultIsReportedWhenItsDialogIsTakenAway()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedText(QStringLiteral("$1"), QStringLiteral("a")),
+                   selectedText(QStringLiteral("$2"), QStringLiteral("b")) },
+                 { kRoomB });
+        rig.client.ack(rig.client.roomSends.at(0), false);
+        rig.client.ack(rig.client.roomSends.at(1), true);
+        QVERIFY(!rig.fwd.busy());
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(notices.count(), 0);
+
+        rig.fwd.settleInBackground();
+        QCOMPARE(notices.count(), 1);
+        rig.fwd.settleInBackground();
+        QCOMPARE(notices.count(), 1);
+    }
+
     void aDialogClosedMidRunLosesNothingAndNothingReplacesTheRun()
     {
         Rig rig;

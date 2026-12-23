@@ -18,8 +18,8 @@ Dialog {
     onClosed: {
         submitted = false
         const ended = finished || sending
-        // Also when the screen lock closes the dialog in the middle of a run.
-        if (sending)
+        // The screen lock can close the dialog mid-run or over an unread result.
+        if (sending || (finished && app.appLock?.locked === true))
             app.forward.settleInBackground()
         if (rangeSelection || ended) {
             rangeSelection = false

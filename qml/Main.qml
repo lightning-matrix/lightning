@@ -820,6 +820,7 @@ ApplicationWindow {
     }
     Rectangle {
         id: infoToast
+        property string heldForUnlock: ""
         objectName: "infoToast"
         function show(text) {
             infoToastLabel.text = text
@@ -877,7 +878,13 @@ ApplicationWindow {
     }
     Connections {
         target: app
-        function onNoticeReported(message) { infoToast.show(message) }
+        function onNoticeReported(message) {
+            if (app.appLock.locked)
+                infoToast.heldForUnlock = infoToast.heldForUnlock.length > 0
+                    ? infoToast.heldForUnlock + " " + message : message
+            else
+                infoToast.show(message)
+        }
     }
     Connections {
         target: app.media
@@ -1116,6 +1123,10 @@ ApplicationWindow {
                 pinNotice.visible = false
             } else {
                 reopenPopupsAfterUnlock()
+                const held = infoToast.heldForUnlock
+                infoToast.heldForUnlock = ""
+                if (held.length > 0)
+                    infoToast.show(held)
             }
         }
     }

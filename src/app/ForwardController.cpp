@@ -565,7 +565,7 @@ void ForwardController::cancelSending()
 
 void ForwardController::settleInBackground()
 {
-    if (!batchRunning())
+    if (!batchRunning() && m_progressTotal == 0)
         return;
     if (m_queue.isEmpty()) {
         detachBatch();

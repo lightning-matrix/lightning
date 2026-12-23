@@ -84,7 +84,7 @@ Rectangle {
     }
 
     function forwardKeyboardRange(model, ids) {
-        if (app.forward.selecting || app.forward.busy || forwardSelectionDialog.visible)
+        if (app.forward.selecting || forwardSelectionDialog.visible)
             return
         const roomId = model.realRoomIdForEvent(ids[0])
         const roomName = app.roomList.findRoom(roomId).name || ""
@@ -98,7 +98,10 @@ Rectangle {
             snapshot.sourceRoomName = roomName
             snapshots.push(snapshot)
         }
+        const refused = app.forward.busy
         app.forward.beginSelection(roomId, snapshots)
+        if (refused)
+            return
         forwardSelectionDialog.rangeSelection = true
         forwardSelectionDialog.openDialog()
     }
