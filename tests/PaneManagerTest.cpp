@@ -1878,6 +1878,7 @@ private Q_SLOTS:
 
         // A video still waiting for its poster.
         app.workspaces()->openInNewPane(kRoomB);
+        QTRY_VERIFY_WITH_TIMEOUT(app.panes()->paneForRoom(kRoomB), 3000);
         QPointer<ConversationPane> pane = app.panes()->paneForRoom(kRoomB);
         QVERIFY(pane);
         QString tag;
@@ -1899,6 +1900,7 @@ private Q_SLOTS:
 
         // A recording still being finalized.
         app.workspaces()->openInNewPane(kRoomB);
+        QTRY_VERIFY_WITH_TIMEOUT(app.panes()->paneForRoom(kRoomB), 3000);
         pane = app.panes()->paneForRoom(kRoomB);
         QVERIFY(pane);
         auto owned = std::make_unique<SilentRecorder>();
@@ -1917,6 +1919,7 @@ private Q_SLOTS:
 
         // One that was not sent ends with its pane.
         app.workspaces()->openInNewPane(kRoomB);
+        QTRY_VERIFY_WITH_TIMEOUT(app.panes()->paneForRoom(kRoomB), 3000);
         pane = app.panes()->paneForRoom(kRoomB);
         QVERIFY(pane);
         QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));

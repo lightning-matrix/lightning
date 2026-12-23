@@ -1182,6 +1182,17 @@ fn a_cancelled_waiting_text_is_never_queued() {
 #[test]
 fn a_message_prepared_after_its_room_was_closed_still_goes_there_in_its_place() {
     let fixture = OrderFixture::new();
+    // The SDK stores a sent message only in a room that already has events.
+    fixture.runtime.block_on(edit_regression_tests::sync_room(
+        &fixture.client,
+        ORDER_ROOM,
+        vec![json!({
+            "type": "m.room.message", "event_id": "$earlier",
+            "sender": "@bob:localhost", "origin_server_ts": 1_700_000_000_000u64,
+            "content": { "msgtype": "m.text", "body": "earlier" }
+        })],
+        "1",
+    ));
     let place = fixture.registry.reserve_send_place(&fixture.runtime, ORDER_ROOM, "");
     fixture.send_text("second");
     fixture.registry.close_room_view(None, ORDER_ROOM);

@@ -12891,7 +12891,7 @@ mod tests {
             "pub fn send_reply(",
             "pub fn send_attachment(",
             "pub fn send_room_attachment_bytes(",
-            "pub fn send_thread_text(",
+            "pub(crate) fn send_thread_text_op(",
             "pub fn send_thread_attachment(",
             "fn send_content_to_timeline(",
         ] {
