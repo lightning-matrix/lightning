@@ -1575,6 +1575,16 @@ QtObject {
         QCOMPARE(QQmlProperty::read(s.root, QStringLiteral("mediaCaptionBody"))
                      .toBool(), false);
 
+        QVariantMap video = baseFixture(controller);
+        video.insert(QStringLiteral("isVideo"), true);
+        video.insert(QStringLiteral("body"), QStringLiteral("See you at 10.30"));
+        video.insert(QStringLiteral("mediaMimetype"), QStringLiteral("video/mp4"));
+        video.insert(QStringLiteral("mediaKey"), QStringLiteral("$fixture"));
+        Delegate v;
+        QVERIFY(createDelegate(controller, video, v));
+        QVERIFY2(QQmlProperty::read(v.root, QStringLiteral("mediaCaptionBody")).toBool(),
+                 "a caption that ends in a number is taken for a file name");
+
         QVariantMap audio = baseFixture(controller);
         audio.insert(QStringLiteral("isAudio"), true);
         audio.insert(QStringLiteral("mediaDurationMs"), 4000);

@@ -590,7 +590,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_panes->setPrimaryPane(m_primaryPane.get());
     connect(m_panes.get(), &PaneManager::paneRetired, this,
             [this](QObject *pane) {
-                detachVoiceFromPane(qobject_cast<ConversationPane *>(pane));
+                detachVoiceFromPane(qobject_cast<ConversationPane *>(pane), true);
             });
     connect(m_panes.get(), &PaneManager::paneReassigned, this,
             [this](QObject *pane) {
