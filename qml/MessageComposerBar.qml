@@ -2409,11 +2409,22 @@ Item {
                             isGifChip && hasLocalFile && MotionPolicy.allowed
                         readonly property bool isVideoChip:
                             (model.mime || "").indexOf("video/") === 0
+                        readonly property bool isAudioChip:
+                            (model.mime || "").indexOf("audio/") === 0
+                        readonly property bool hasPosterImage:
+                            chipLayout.hasPreview
+                            && (chipLayout.isVideoChip || chipLayout.isAudioChip)
 
                         Rectangle {
-                            visible: chipLayout.hasPreview
-                                     && (model.isImage || chipLayout.isVideoChip)
-                            implicitWidth: 64
+                            id: chipPreviewTile
+                            visible: (model.isImage && chipLayout.hasPreview)
+                                     || (chipLayout.isVideoChip
+                                         && (chipLayout.hasPreview
+                                             || chipLayout.hasLocalFile))
+                                     || (chipLayout.isAudioChip
+                                         && chipLayout.hasPreview)
+                            implicitWidth: chipLayout.isAudioChip
+                                           ? attachmentChip.previewTileHeight : 64
                             implicitHeight: attachmentChip.previewTileHeight
                             radius: AppTheme.radiusSm
                             color: AppTheme.surface
@@ -2426,8 +2437,9 @@ Item {
                                 // AnimatedImage cannot animate an image://
                                 // source, so a pasted GIF shows its first
                                 // frame.
-                                visible: model.isImage
-                                         && !chipLayout.gifAnimates
+                                visible: (model.isImage
+                                          && !chipLayout.gifAnimates)
+                                         || chipLayout.hasPosterImage
                                 source: visible ? chipLayout.previewSource : ""
                                 sourceSize.width: 128
                                 autoTransform: true
@@ -2450,6 +2462,7 @@ Item {
                                 id: chipVideoLoader
                                 anchors.fill: parent
                                 active: chipLayout.isVideoChip
+                                        && !chipLayout.hasPreview
                                         && chipLayout.hasLocalFile
                                         && index < 4
                                         && !(typeof app !== "undefined" && app
@@ -2483,6 +2496,7 @@ Item {
                             Icon {
                                 anchors.centerIn: parent
                                 visible: chipLayout.isVideoChip
+                                         && !chipLayout.hasPreview
                                          && (!chipVideoLoader.active
                                              || chipVideoLoader.posterFailed)
                                 name: "videocam"
@@ -2492,8 +2506,9 @@ Item {
                             Icon {
                                 anchors.centerIn: parent
                                 visible: chipLayout.isVideoChip
-                                         && chipVideoLoader.active
-                                         && !chipVideoLoader.posterFailed
+                                         && (chipLayout.hasPreview
+                                             || (chipVideoLoader.active
+                                                 && !chipVideoLoader.posterFailed))
                                 name: "play_arrow"
                                 size: 18
                                 color: AppTheme.scrimInk
@@ -2512,8 +2527,7 @@ Item {
                             }
                         }
                         Icon {
-                            visible: !chipLayout.hasPreview
-                                     || (!model.isImage && !chipLayout.isVideoChip)
+                            visible: !chipPreviewTile.visible
                             name: model.isImage ? "image" : "attach_file"
                             size: 16
                         }

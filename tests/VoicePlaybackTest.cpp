@@ -36,7 +36,10 @@
 #include "calls/SfuCallController.h"
 #include "storage/SecretStore.h"
 
+#include <QBuffer>
+#include <QColor>
 #include <QFile>
+#include <QImage>
 #include <QJSValue>
 #include <QHash>
 #include <QAudioOutput>
@@ -1989,6 +1992,98 @@ Item {
         QTest::qWait(300);
         QVERIFY2(qAbs(vp->audioOutput()->volume() - 0.25f) < 0.02f,
                  qPrintable(QString::number(vp->audioOutput()->volume())));
+        vp->stop();
+    }
+
+    void playingMusicReadsEmbeddedCoverArtFromFileAndRejectsSvg()
+    {
+        auto be32 = [](quint32 v) {
+            QByteArray b(4, '\0');
+            b[0] = char((v >> 24) & 0xFF);
+            b[1] = char((v >> 16) & 0xFF);
+            b[2] = char((v >> 8) & 0xFF);
+            b[3] = char(v & 0xFF);
+            return b;
+        };
+        auto buildFlacWithCover = [&](const QByteArray &imgBytes,
+                                      const QByteArray &mime) {
+            QByteArray pic;
+            pic.append(be32(3));
+            pic.append(be32(quint32(mime.size())));
+            pic.append(mime);
+            pic.append(be32(0));
+            pic.append(be32(0));
+            pic.append(be32(0));
+            pic.append(be32(0));
+            pic.append(be32(0));
+            pic.append(be32(quint32(imgBytes.size())));
+            pic.append(imgBytes);
+            QByteArray out("fLaC", 4);
+            const quint32 len = quint32(pic.size());
+            out.append(char(0x80 | 6));
+            out.append(char((len >> 16) & 0xFF));
+            out.append(char((len >> 8) & 0xFF));
+            out.append(char(len & 0xFF));
+            out.append(pic);
+            return out;
+        };
+
+        QImage coverImg(24, 24, QImage::Format_RGBA8888);
+        coverImg.fill(QColor(210, 40, 60));
+        QByteArray pngBytes;
+        {
+            QBuffer buf(&pngBytes);
+            QVERIFY(buf.open(QIODevice::WriteOnly));
+            QVERIFY(coverImg.save(&buf, "PNG"));
+        }
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString goodPath = dir.filePath(QStringLiteral("cover.flac"));
+        {
+            QFile f(goodPath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(buildFlacWithCover(pngBytes, "image/png"));
+        }
+        const QString svgPath = dir.filePath(QStringLiteral("svg.flac"));
+        {
+            QFile f(svgPath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(buildFlacWithCover(
+                QByteArrayLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+                "image/png"));
+        }
+
+        AppController app(AppController::MockBackend);
+        auto *vp = app.voicePlayback();
+        vp->setSourceResolverForTest([goodPath, svgPath](const QString &key) {
+            if (key == QLatin1String("mk-flac-cover"))
+                return QUrl::fromLocalFile(goodPath).toString();
+            if (key == QLatin1String("mk-flac-svg"))
+                return QUrl::fromLocalFile(svgPath).toString();
+            return QString();
+        });
+
+        vp->play(QStringLiteral("$cover"), kRoomA,
+                 QStringLiteral("mk-flac-cover"),
+                 { { QStringLiteral("isVoice"), false },
+                   { QStringLiteral("filename"), QStringLiteral("cover.flac") } });
+        QTRY_VERIFY_WITH_TIMEOUT(
+            vp->clipInfo(QStringLiteral("mk-flac-cover"))
+                .value(QStringLiteral("artworkSource"))
+                .toString()
+                .startsWith(QLatin1String("image://lightning-media/artwork:")),
+            5000);
+        vp->stop();
+
+        vp->play(QStringLiteral("$svg"), kRoomA,
+                 QStringLiteral("mk-flac-svg"),
+                 { { QStringLiteral("isVoice"), false },
+                   { QStringLiteral("filename"), QStringLiteral("svg.flac") } });
+        QTest::qWait(300);
+        QVERIFY(vp->clipInfo(QStringLiteral("mk-flac-svg"))
+                    .value(QStringLiteral("artworkSource"))
+                    .toString().isEmpty());
         vp->stop();
     }
 };

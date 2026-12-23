@@ -99,11 +99,15 @@ private:
     int m_skippedFrames = 0;
     QImage m_fallbackFrame;
     QImage m_bestFrame;
+    QByteArray m_embeddedPoster;
+    QSize m_embeddedPosterSize;
+    QSize m_metaSourceSize;
     qint64 m_durationMs = 0;
     std::unique_ptr<QMediaPlayer> m_player;
     std::unique_ptr<QVideoSink> m_sink;
     // A child, so moveToThread() carries it along; a plain member keeps the old
     // affinity and cannot be started, silently disabling the timeout.
     QTimer *m_timeout = nullptr;
+    QTimer *m_embeddedWait = nullptr;
     bool m_warmed = false;
 };
