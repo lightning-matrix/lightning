@@ -236,6 +236,7 @@ private slots:
         m_root->setProperty("stored", 2);
         click(item("group_0"));
         QCOMPARE(m_root->property("stored").toInt(), 0);
+        QVERIFY2(item("group_0")->hasActiveFocus(), "the arrow keys go elsewhere after a click");
         click(item("group_1"));
         QCOMPARE(m_root->property("stored").toInt(), 0);
         m_root->setProperty("stored", 2);

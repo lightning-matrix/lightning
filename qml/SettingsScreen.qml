@@ -3296,7 +3296,7 @@ Item {
                                         anchors.margins: -6
                                         radius: parent.radius + 6
                                         z: -1
-                                        visible: themeCard.activeFocus
+                                        visible: themeCard.activeFocus && !themeCard.tapped
                                         color: "transparent"
                                         border.width: 2
                                         border.color: AppTheme.bolt
@@ -3410,9 +3410,15 @@ Item {
                                                       : AppTheme.stormTextMuted
                                     }
 
+                                    // The focus ring is for the keyboard only.
+                                    property bool tapped: false
+                                    onActiveFocusChanged: if (!activeFocus) tapped = false
                                     TapHandler {
-                                        onTapped: app.settings.theme =
-                                            themeCard.modelData.id
+                                        onTapped: {
+                                            themeCard.tapped = true
+                                            themeCard.forceActiveFocus(Qt.MouseFocusReason)
+                                            app.settings.theme = themeCard.modelData.id
+                                        }
                                     }
                                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 }
@@ -3460,7 +3466,7 @@ Item {
                                         anchors.fill: parent
                                         anchors.margins: -3
                                         radius: parent.radius + 3
-                                        visible: miniThemeCard.activeFocus
+                                        visible: miniThemeCard.activeFocus && !miniThemeCard.tapped
                                         color: "transparent"
                                         border.width: 2
                                         border.color: AppTheme.bolt
@@ -3491,9 +3497,15 @@ Item {
                                             font.weight: AppTheme.weightStrong
                                         }
                                     }
+                                    // The focus ring is for the keyboard only.
+                                    property bool tapped: false
+                                    onActiveFocusChanged: if (!activeFocus) tapped = false
                                     TapHandler {
-                                        onTapped: app.settings.theme =
-                                            miniThemeCard.modelData.id
+                                        onTapped: {
+                                            miniThemeCard.tapped = true
+                                            miniThemeCard.forceActiveFocus(Qt.MouseFocusReason)
+                                            app.settings.theme = miniThemeCard.modelData.id
+                                        }
                                     }
                                     HoverHandler {
                                         id: miniHover

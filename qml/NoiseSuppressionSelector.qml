@@ -87,7 +87,7 @@ ColumnLayout {
             hoverEnabled: true
             focusPolicy: index === root.tabStopIndex ? Qt.StrongFocus
                                                      : Qt.ClickFocus
-            padding: AppTheme.spacing12
+            padding: AppTheme.spacing10
 
             Accessible.role: Accessible.RadioButton
             Accessible.name: root.titleFor(modelData.key)
@@ -125,7 +125,7 @@ ColumnLayout {
 
                 Rectangle {
                     Layout.alignment: Qt.AlignTop
-                    implicitWidth: AppTheme.scaled(20)
+                    implicitWidth: AppTheme.scaled(18)
                     implicitHeight: implicitWidth
                     radius: width / 2
                     color: option.current ? AppTheme.bolt : "transparent"

@@ -182,6 +182,8 @@ GridLayout {
     ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: false
+        Layout.topMargin: AppTheme.spacing4
+        Layout.bottomMargin: AppTheme.spacing4
         spacing: 2
         Label {
             objectName: "shortcutName_" + row.actionId

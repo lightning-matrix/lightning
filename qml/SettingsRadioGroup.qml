@@ -71,7 +71,7 @@ ColumnLayout {
             rightPadding: mirrored ? circle + AppTheme.spacing12 : 0
             hoverEnabled: true
             focusPolicy: selected || (!root.hasSelection && index === 0)
-                         ? Qt.TabFocus : Qt.NoFocus
+                         ? Qt.StrongFocus : Qt.ClickFocus
             opacity: enabled && root.enabled ? 1.0 : 0.6
             Accessible.role: Accessible.RadioButton
             Accessible.name: label
