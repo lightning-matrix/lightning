@@ -3873,6 +3873,13 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId, const QString &
         }
         return;
     }
+    // Below, a refusal reaches no draft, and formatting and send order are
+    // gone. A composer's text returns to its draft instead.
+    if (textSendId() != 0) {
+        Q_EMIT errorOccurred(tr("The message could not be sent."));
+        Q_EMIT textSendFailed(textSendId());
+        return;
+    }
 
     const QString txnId = nextTxnId();
     TimelineEvent echo = buildOwnEcho(roomId, body, TimelineEvent::TextMessage);
