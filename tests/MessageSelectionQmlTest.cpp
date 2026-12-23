@@ -107,7 +107,7 @@ class MessageSelectionQmlTest : public QObject
 import QtQuick
 import MatrixClient
 Item {
-    id: top
+    id: stage
     property int applyCalls: 0
     property int idQueries: 0
     property int idChanges: 0
@@ -123,7 +123,7 @@ Item {
         function rowForStableId(id) { return Number(id.slice(1)) }
         function eventIdAt(row) { return "e" + row }
         function messageIdsInRows(lo, hi) {
-            ++top.idQueries
+            ++stage.idQueries
             var out = []
             for (var i = lo; i <= hi; ++i)
                 out.push("e" + i)
@@ -135,7 +135,7 @@ Item {
         Item {
             property string dragMode: ""
             function applyDragSelection(mode, point, keep) {
-                ++top.applyCalls
+                ++stage.applyCalls
                 dragMode = mode === "none" ? "" : mode
             }
             function dragMediaAt(point) { return true }
@@ -147,15 +147,15 @@ Item {
         height: 4000
         model: stub
         rowAt: function(point) {
-            return { item: top.rows[top.hitRow], row: top.hitRow }
+            return { item: stage.rows[stage.hitRow], row: stage.hitRow }
         }
-        itemForRow: function(row) { return top.rows[row] }
-        onIdsChanged: ++top.idChanges
+        itemForRow: function(row) { return stage.rows[row] }
+        onIdsChanged: ++stage.idChanges
     }
     Component.onCompleted: {
         var made = []
         for (var i = 0; i < 40; ++i)
-            made.push(rowComponent.createObject(top))
+            made.push(rowComponent.createObject(stage))
         rows = made
     }
     function dragManyMoves() {
@@ -3057,7 +3057,8 @@ Item {
         QVariant idsValue = selection->property("ids");
         if (idsValue.userType() == qMetaTypeId<QJSValue>())
             idsValue = idsValue.value<QJSValue>().toVariant();
-        QCOMPARE(idsValue.toStringList().size(), 2);
+        // A picture without a caption has nothing to copy.
+        QCOMPARE(idsValue.toStringList(), QStringList{ text.eventId });
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
