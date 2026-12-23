@@ -1603,7 +1603,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+12857"/>
+        <location filename="../src/app/AppController.cpp" line="+13100"/>
         <source>Room invitation</source>
         <translation>Convite para a sala</translation>
     </message>
@@ -1726,7 +1726,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Chamada recebida</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9689"/>
+        <location filename="../src/app/AppController.cpp" line="-9923"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>O fim da sessão foi cancelado porque a conta mudou. Nada foi reposto.</translation>
     </message>
@@ -1778,13 +1778,13 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+7929"/>
-        <location line="+1322"/>
+        <location line="+8163"/>
+        <location line="+1324"/>
         <source>Not connected</source>
         <translation>Sem ligação</translation>
     </message>
     <message>
-        <location line="-9294"/>
+        <location line="-9530"/>
         <source>Connecting…</source>
         <translation>A ligar…</translation>
     </message>
@@ -1855,27 +1855,27 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6271"/>
+        <location line="+6503"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>O Lightning não conseguiu ler o ficheiro selecionado.</translation>
     </message>
     <message>
-        <location line="-6277"/>
+        <location line="-6509"/>
         <location line="+23"/>
-        <location line="+6269"/>
+        <location line="+6501"/>
         <source>A room-key import is already in progress.</source>
         <translation>Já está em curso uma importação de chaves de sala.</translation>
     </message>
     <message>
-        <location line="-6289"/>
-        <location line="+6290"/>
-        <location line="+1378"/>
+        <location line="-6521"/>
+        <location line="+6522"/>
+        <location line="+1380"/>
         <source>Not signed in.</source>
         <translation>Sessão não iniciada.</translation>
     </message>
     <message>
-        <location line="-7663"/>
+        <location line="-7897"/>
         <source>Room-key import failed.</source>
         <translation>A importação de chaves de sala falhou.</translation>
     </message>
@@ -1890,7 +1890,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2397"/>
+        <location line="+2629"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1961,19 +1961,26 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Use datas reais no formato YYYY-MM-DD, com «De» não posterior a «Até».</translation>
     </message>
     <message>
-        <location line="-8757"/>
+        <location line="-8989"/>
         <location line="+3794"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-4789"/>
-        <location line="+8427"/>
+        <location line="-4798"/>
+        <location line="+8668"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8111"/>
+        <location line="-8532"/>
+        <location line="+6430"/>
+        <location line="+74"/>
+        <source>The voice message could not be sent.</source>
+        <translation type="unfinished">Não foi possível enviar a mensagem de voz.</translation>
+    </message>
+    <message>
+        <location line="-6315"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2026,7 +2033,22 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1820"/>
+        <location line="+979"/>
+        <source>Voice recording discarded when you left the room.</source>
+        <translation type="unfinished">A gravação de voz foi descartada quando saiu da sala.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Voice recording discarded when you left the thread.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>The voice message was interrupted and could not be sent.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1037"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>As chamadas não estão disponíveis enquanto esta conta usa um proxy.</translation>
     </message>
@@ -2379,8 +2401,8 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+668"/>
-        <location line="+1301"/>
+        <location line="+670"/>
+        <location line="+1303"/>
         <location line="+955"/>
         <location line="+24"/>
         <location line="+20"/>
@@ -2388,7 +2410,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>A remoção não terminou: os dados da conta ainda estão em uso. Nada foi eliminado.</translation>
     </message>
     <message>
-        <location line="-2007"/>
+        <location line="-2009"/>
         <source>This backend cannot change your display name.</source>
         <translation>Este backend não pode alterar o seu nome de exibição.</translation>
     </message>
@@ -2414,15 +2436,15 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Os nomes de exibição estão limitados a %1 caracteres.</translation>
     </message>
     <message>
-        <location line="-7470"/>
-        <location line="+7638"/>
-        <location line="+995"/>
+        <location line="-7704"/>
+        <location line="+7872"/>
+        <location line="+997"/>
         <location line="+572"/>
         <source>That account is not signed in on this device.</source>
         <translation>Essa conta não tem sessão iniciada neste dispositivo.</translation>
     </message>
     <message>
-        <location line="-1562"/>
+        <location line="-1564"/>
         <source>A message could not be sent and is back in its room. Switch again to leave without it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2437,7 +2459,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>O porta-chaves do sistema já não devolve o início de sessão guardado dessa conta. Nada foi eliminado: volte a iniciar sessão nela para continuar neste dispositivo.</translation>
     </message>
     <message>
-        <location line="+646"/>
+        <location line="+648"/>
         <location line="+963"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>Esta conta não pode ser removida enquanto o porta-chaves do sistema não puder ser lido: o seu início de sessão guardado está lá e ficaria para trás. Desbloqueie o porta-chaves, ou inicie-o, e tente novamente.</translation>
@@ -2485,15 +2507,15 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+446"/>
-        <location filename="../src/app/AppController.cpp" line="-3225"/>
+        <location filename="../src/app/AppController.cpp" line="-3229"/>
         <location line="+25"/>
-        <location line="+853"/>
+        <location line="+855"/>
         <location line="+578"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>O Lightning não consegue ler neste momento os inícios de sessão guardados neste dispositivo — o porta-chaves do sistema está bloqueado ou indisponível. Desbloqueie-o e tente novamente.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+46"/>
+        <location filename="../src/app/AppController.cpp" line="+48"/>
         <source>Could not switch accounts right now. If a sign-out is in progress, try again in a moment.</source>
         <translation>Não foi possível mudar de conta neste momento. Se houver um fim de sessão em curso, tente novamente daqui a pouco.</translation>
     </message>
@@ -3504,7 +3526,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Não foi possível guardar a imagem convertida.</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+108"/>
         <source>The clipboard image is empty.</source>
         <translation>A imagem da área de transferência está vazia.</translation>
     </message>
@@ -3514,8 +3536,8 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>A imagem excede o limite de envio do servidor (%1).</translation>
     </message>
     <message>
-        <location line="-469"/>
-        <location line="+819"/>
+        <location line="-476"/>
+        <location line="+826"/>
         <location line="+1014"/>
         <location line="+13"/>
         <location line="+130"/>
@@ -3523,17 +3545,17 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>O anexo não está mais disponível.</translation>
     </message>
     <message>
-        <location line="-2119"/>
+        <location line="-2126"/>
         <location line="+23"/>
         <location line="+25"/>
         <location line="+74"/>
-        <location line="+1046"/>
+        <location line="+1053"/>
         <location line="+617"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1638"/>
+        <location line="-1645"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3563,7 +3585,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+259"/>
         <source>Send outcome unknown. Check the conversation before sending again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3650,7 +3672,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+479"/>
+        <location line="+484"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>A revisão da pasta já não está disponível. Escolha a pasta novamente.</translation>
     </message>
@@ -3691,7 +3713,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Este anexo foi alterado antes de a inspeção terminar.</translation>
     </message>
     <message>
-        <location line="-1800"/>
+        <location line="-1805"/>
         <location line="+150"/>
         <source>This image is too large to edit.</source>
         <translation>Esta imagem é muito grande para ser editada.</translation>
@@ -13011,7 +13033,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>ForwardController</name>
     <message>
-        <location filename="../src/app/ForwardController.cpp" line="+180"/>
+        <location filename="../src/app/ForwardController.cpp" line="+207"/>
         <source>Photo</source>
         <translation>Fotografia</translation>
     </message>
@@ -13109,12 +13131,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+215"/>
+        <location line="+214"/>
         <source>Couldn&apos;t send to this room.</source>
         <translation>Não foi possível enviar para esta sala.</translation>
     </message>
     <message>
-        <location line="-158"/>
+        <location line="-157"/>
         <source>Media isn&apos;t available right now.</source>
         <translation>A multimédia não está disponível neste momento.</translation>
     </message>
@@ -13129,7 +13151,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Não foi possível transferir esta multimédia.</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+29"/>
         <source>This media can&apos;t be forwarded.</source>
         <translation>Esta multimédia não pode ser reencaminhada.</translation>
     </message>
@@ -13144,8 +13166,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Você não pode enviar mensagens nessa sala.</translation>
     </message>
     <message>
-        <location line="-173"/>
-        <location line="+105"/>
+        <location line="-172"/>
+        <location line="+104"/>
         <source>Couldn&apos;t forward this message.</source>
         <translation>Não foi possível reencaminhar esta mensagem.</translation>
     </message>
@@ -14585,7 +14607,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7498"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7500"/>
         <source>Image %1 of %2</source>
         <translation>Imagem %1 de %2</translation>
     </message>
@@ -18253,7 +18275,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+451"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+467"/>
         <location line="+12"/>
         <location line="+20"/>
         <source>Attachments are not supported on this backend.</source>
@@ -18292,26 +18314,26 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Não foi possível colocar o anexo na fila.</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <location line="+30"/>
-        <location line="+136"/>
+        <location line="+28"/>
+        <location line="+28"/>
+        <location line="+152"/>
         <source>The voice message could not be sent.</source>
         <translation>Não foi possível enviar a mensagem de voz.</translation>
     </message>
     <message>
-        <location line="-159"/>
+        <location line="-175"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>A mensagem de voz excede o limite de envio do servidor (%1).</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+202"/>
         <location line="+77"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>O envio falhou. Tente novamente ou remova.</translation>
     </message>
     <message>
-        <location line="+98"/>
-        <location filename="../src/threads/ThreadController.cpp" line="+844"/>
+        <location line="+101"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+858"/>
         <source>An edit cannot be empty. Delete the message instead.</source>
         <translation>Uma edição não pode estar vazia. Em vez disso, elimine a mensagem.</translation>
     </message>
@@ -18322,7 +18344,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+830"/>
-        <location filename="../src/threads/ThreadController.cpp" line="+791"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+811"/>
         <source>Part of this message is hidden as a spoiler, so it cannot be edited here.</source>
         <translation>Parte desta mensagem está oculta como spoiler, por isso não pode ser editada aqui.</translation>
     </message>
@@ -18351,18 +18373,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="+309"/>
-        <location line="+49"/>
+        <location line="+298"/>
         <source>Voice recording discarded when you left the room.</source>
         <translation>A gravação de voz foi descartada quando saiu da sala.</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="+20"/>
         <source>The recording reached the maximum length. Listen to it, then send or discard it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+23"/>
         <source>The microphone was disconnected. The recording was kept — review it below.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18377,7 +18398,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+149"/>
         <source>The GIF could not be sent.</source>
         <translation>Não foi possível enviar o GIF.</translation>
     </message>
@@ -18540,7 +18561,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+210"/>
         <source>Failed</source>
         <translation>Falhou</translation>
     </message>
@@ -18697,19 +18718,19 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location line="+1299"/>
+        <location line="+1298"/>
         <source>Underline</source>
         <translation>Sublinhado</translation>
     </message>
     <message>
-        <location line="-1284"/>
+        <location line="-1283"/>
         <location line="+1"/>
-        <location line="+1292"/>
+        <location line="+1291"/>
         <source>Numbered list</source>
         <translation>Lista numerada</translation>
     </message>
     <message>
-        <location line="-1277"/>
+        <location line="-1276"/>
         <source>Heading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18725,18 +18746,18 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1241"/>
+        <location line="+1240"/>
         <source>Switch to Markdown composing</source>
         <translation>Mudar para escrita em Markdown</translation>
     </message>
     <message>
-        <location line="-1240"/>
-        <location line="+1241"/>
+        <location line="-1239"/>
+        <location line="+1240"/>
         <source>Switch to rich-text composing</source>
         <translation>Mudar para escrita em texto formatado</translation>
     </message>
     <message>
-        <location line="-1194"/>
+        <location line="-1193"/>
         <source>Sending as %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18752,23 +18773,23 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+887"/>
-        <location line="+327"/>
+        <location line="+326"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-323"/>
-        <location line="+323"/>
+        <location line="-322"/>
+        <location line="+322"/>
         <source>Stop dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-321"/>
         <source>Dictate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+243"/>
+        <location line="+242"/>
         <source>Collapse message box</source>
         <translation>Recolher caixa de mensagem</translation>
     </message>
@@ -18778,7 +18799,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Expandir caixa de mensagem</translation>
     </message>
     <message>
-        <location line="-1119"/>
+        <location line="-1118"/>
         <source>Aa</source>
         <comment>text-formatting button mark</comment>
         <translation>Aa</translation>
@@ -18790,18 +18811,18 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1120"/>
+        <location line="+1119"/>
         <source>Hide formatting</source>
         <translation>Ocultar a formatação</translation>
     </message>
     <message>
-        <location line="-1119"/>
-        <location line="+1120"/>
+        <location line="-1118"/>
+        <location line="+1119"/>
         <source>Show formatting</source>
         <translation>Mostrar a formatação</translation>
     </message>
     <message>
-        <location line="-738"/>
+        <location line="-737"/>
         <source>Select a room to start typing</source>
         <translation>Selecione uma sala para começar a escrever</translation>
     </message>
@@ -18857,12 +18878,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+371"/>
+        <location line="+370"/>
         <source>Emoji</source>
         <translation>Emoji</translation>
     </message>
     <message>
-        <location line="-347"/>
+        <location line="-346"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
@@ -18874,12 +18895,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+18"/>
         <location line="+1"/>
-        <location line="+364"/>
+        <location line="+363"/>
         <source>Record a voice message</source>
         <translation>Gravar uma mensagem de voz</translation>
     </message>
     <message>
-        <location line="-4280"/>
+        <location line="-4264"/>
         <source>A recording is already in progress.</source>
         <translation>Já está em curso uma gravação.</translation>
     </message>
@@ -18899,7 +18920,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>A gravação de voz está indisponível.</translation>
     </message>
     <message>
-        <location line="+3956"/>
+        <location line="+3941"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Mais</translation>
@@ -18941,7 +18962,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+43"/>
+        <location line="+42"/>
         <source>Send</source>
         <translation>Enviar</translation>
     </message>
@@ -18966,7 +18987,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Guardar a edição</translation>
     </message>
     <message>
-        <location line="-229"/>
+        <location line="-228"/>
         <source>Insert a GIF or sticker</source>
         <translation>Inserir um GIF ou autocolante</translation>
     </message>
@@ -18977,7 +18998,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+355"/>
+        <location line="+354"/>
         <source>GIFs and stickers</source>
         <translation>GIF e autocolantes</translation>
     </message>
@@ -19126,12 +19147,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Definições de segurança</translation>
     </message>
     <message>
-        <location line="-2400"/>
+        <location line="-2402"/>
         <source>Link</source>
         <translation>Ligação</translation>
     </message>
     <message>
-        <location line="+3535"/>
+        <location line="+3537"/>
         <source>Open this thread</source>
         <translation>Abrir este tópico</translation>
     </message>
@@ -19173,13 +19194,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+15"/>
         <location line="+3515"/>
-        <location line="+1399"/>
-        <location line="+1399"/>
+        <location line="+1423"/>
+        <location line="+1402"/>
         <source>Retry</source>
         <translation>Tentar novamente</translation>
     </message>
     <message>
-        <location line="-6251"/>
+        <location line="-6278"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
@@ -19304,7 +19325,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Responder num tópico</translation>
     </message>
     <message>
-        <location line="-5793"/>
+        <location line="-5795"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19397,7 +19418,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3006"/>
+        <location line="+3008"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19508,12 +19529,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5699"/>
+        <location line="+5726"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5687"/>
+        <location line="-5714"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -19810,7 +19831,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O seu servidor carrega-o — nunca direto</translation>
     </message>
     <message>
-        <location line="+1200"/>
+        <location line="+1208"/>
         <source>Remove from the GIF picker</source>
         <translation>Remover do seletor de GIF</translation>
     </message>
@@ -19835,7 +19856,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Imagem indisponível</translation>
     </message>
     <message>
-        <location line="+432"/>
+        <location line="+451"/>
         <source>Replay %1</source>
         <translation>Repetir %1</translation>
     </message>
@@ -19941,13 +19962,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nenhuma posição recebida ainda.</translation>
     </message>
     <message>
-        <location line="-5403"/>
+        <location line="-5430"/>
         <location line="+1809"/>
         <source>Edit</source>
         <translation>Editar</translation>
     </message>
     <message>
-        <location line="-4891"/>
+        <location line="-4893"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -19963,34 +19984,34 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+759"/>
+        <location line="+761"/>
         <source>Sticker</source>
         <translation>Autocolante</translation>
     </message>
     <message>
-        <location line="-756"/>
+        <location line="-758"/>
         <source>Voice message</source>
         <translation>Mensagem de voz</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+753"/>
+        <location line="+755"/>
         <source>Audio</source>
         <translation>Áudio</translation>
     </message>
     <message>
-        <location line="-751"/>
-        <location line="+749"/>
+        <location line="-753"/>
+        <location line="+751"/>
         <location line="+5038"/>
         <location line="+478"/>
-        <location line="+860"/>
+        <location line="+868"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7125"/>
+        <location line="-7135"/>
         <location line="+56"/>
-        <location line="+692"/>
+        <location line="+694"/>
         <location line="+4385"/>
         <location line="+1592"/>
         <location line="+199"/>
@@ -19998,12 +20019,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Imagem</translation>
     </message>
     <message>
-        <location line="-6922"/>
+        <location line="-6924"/>
         <source>Attachment</source>
         <translation>Anexo</translation>
     </message>
     <message numerus="yes">
-        <location line="+732"/>
+        <location line="+734"/>
         <source>%n image(s)</source>
         <translation>
             <numerusform>%n imagem</numerusform>
@@ -20034,8 +20055,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Voltar à sala</translation>
     </message>
     <message>
-        <location line="-4063"/>
-        <location line="+4095"/>
+        <location line="-4065"/>
+        <location line="+4097"/>
         <source>in thread</source>
         <translation>no tópico</translation>
     </message>
@@ -20060,8 +20081,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>%1 • não enviada: o servidor recusou-a</translation>
     </message>
     <message>
-        <location line="-3072"/>
-        <location line="+3098"/>
+        <location line="-3074"/>
+        <location line="+3100"/>
         <source>(edited)</source>
         <translation>(editada)</translation>
     </message>
@@ -20295,20 +20316,20 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+697"/>
-        <location line="+1089"/>
+        <location line="+1116"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Transferir %1</translation>
     </message>
     <message>
-        <location line="-1394"/>
-        <location line="+1089"/>
+        <location line="-1421"/>
+        <location line="+1116"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Transferir</translation>
     </message>
     <message>
-        <location line="-896"/>
+        <location line="-915"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Servidor de multimédia inacessível — a tentar novamente em %1 min</translation>
     </message>
@@ -20318,17 +20339,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>A imagem não carregou — clique para tentar novamente</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+176"/>
         <location line="+26"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>O autocolante não carregou — clique para tentar novamente</translation>
     </message>
     <message>
-        <location line="-7567"/>
+        <location line="-7593"/>
         <location line="+60"/>
-        <location line="+695"/>
+        <location line="+697"/>
         <location line="+5975"/>
-        <location line="+1120"/>
+        <location line="+1147"/>
         <location line="+97"/>
         <source>Video</source>
         <translation>Vídeo</translation>
@@ -20340,10 +20361,10 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-7958"/>
-        <location line="+751"/>
+        <location line="-7987"/>
+        <location line="+753"/>
         <location line="+6096"/>
-        <location line="+1310"/>
+        <location line="+1337"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20370,8 +20391,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Falha ao guardar</translation>
     </message>
     <message>
-        <location line="-1338"/>
-        <location line="+1396"/>
+        <location line="-1365"/>
+        <location line="+1423"/>
         <source>file</source>
         <translation>ficheiro</translation>
     </message>
@@ -23120,7 +23141,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>PaneManager</name>
     <message>
-        <location filename="../src/app/PaneManager.cpp" line="+1207"/>
+        <location filename="../src/app/PaneManager.cpp" line="+1242"/>
         <source>Side-by-side panes need the Matrix SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -47894,7 +47915,7 @@ Público proposto
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="-602"/>
+        <location filename="../src/threads/ThreadController.cpp" line="-622"/>
         <location line="+12"/>
         <location line="+18"/>
         <source>Attachments are not supported on this backend.</source>
@@ -47912,7 +47933,7 @@ Público proposto
         <translation>Não foi possível ler a imagem da área de transferência.</translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+153"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation>Não foi possível remover os dados da fotografia desta imagem, por isso não foi enviada. Pode alterar isto em Definições, Privacidade.</translation>
     </message>
@@ -47927,19 +47948,19 @@ Público proposto
         <translation>Não foi possível colocar o anexo na fila.</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <location line="+26"/>
+        <location line="+27"/>
         <location line="+24"/>
+        <location line="+33"/>
         <source>The voice message could not be sent.</source>
         <translation>Não foi possível enviar a mensagem de voz.</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-52"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>A mensagem de voz excede o limite de envio do servidor (%1).</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+74"/>
         <location line="+35"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>O envio falhou. Tente novamente ou remova.</translation>
@@ -47948,7 +47969,7 @@ Público proposto
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+712"/>
+        <location filename="../qml/ThreadPanel.qml" line="+713"/>
         <location line="+52"/>
         <source>Mark this thread read</source>
         <translation>Marcar este tópico como lido</translation>
@@ -47967,7 +47988,7 @@ Público proposto
         </translation>
     </message>
     <message>
-        <location line="-2440"/>
+        <location line="-2441"/>
         <source>This room has been replaced.</source>
         <translation>Esta sala foi substituída.</translation>
     </message>
@@ -47982,7 +48003,7 @@ Público proposto
         <translation>Ontem</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+213"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>Voltar à sala</translation>
@@ -48098,7 +48119,7 @@ Público proposto
         <translation>Abrir na sala</translation>
     </message>
     <message>
-        <location line="-965"/>
+        <location line="-966"/>
         <source>Message deleted</source>
         <translation>Mensagem eliminada</translation>
     </message>
@@ -48113,7 +48134,7 @@ Público proposto
         <translation type="unfinished">Copiado</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+315"/>
         <location line="+107"/>
         <source>Open in new pane</source>
         <translation type="unfinished"></translation>
@@ -48308,7 +48329,7 @@ Público proposto
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+85"/>
         <source>Failed</source>
         <translation>Falhou</translation>
     </message>
@@ -48369,12 +48390,12 @@ Público proposto
     </message>
     <message>
         <location line="+1"/>
-        <location line="+906"/>
+        <location line="+905"/>
         <source>Attach files</source>
         <translation>Anexar ficheiros</translation>
     </message>
     <message>
-        <location line="-905"/>
+        <location line="-904"/>
         <source>Attach</source>
         <translation>Anexar</translation>
     </message>
@@ -48409,7 +48430,7 @@ Público proposto
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+214"/>
+        <location line="+213"/>
         <source>Collapse message box</source>
         <translation>Recolher caixa de mensagem</translation>
     </message>
@@ -48464,17 +48485,12 @@ Público proposto
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+129"/>
+        <location line="+133"/>
         <source>The recording reached the maximum length. Listen to it, then send or discard it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Voice recording discarded when you left the thread.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="+25"/>
         <source>The microphone was disconnected. The recording was kept — review it below.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48489,7 +48505,7 @@ Público proposto
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1182"/>
+        <location line="-1183"/>
         <location line="+211"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>Prima Enter novamente para enviar como mensagem.</translation>
@@ -48613,7 +48629,7 @@ Público proposto
     </message>
     <message>
         <location line="+1"/>
-        <location line="+40"/>
+        <location line="+39"/>
         <source>Send</source>
         <translation>Enviar</translation>
     </message>
@@ -51344,32 +51360,32 @@ Público proposto
     </message>
     <message>
         <location line="+63"/>
-        <location line="+433"/>
+        <location line="+440"/>
         <source>The microphone was disconnected before anything was recorded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-431"/>
-        <location line="+433"/>
+        <location line="-438"/>
+        <location line="+440"/>
         <location line="+34"/>
         <source>Nothing was recorded.</source>
         <translation>Nada foi gravado.</translation>
     </message>
     <message>
-        <location line="-450"/>
-        <location line="+426"/>
+        <location line="-457"/>
+        <location line="+433"/>
         <location line="+31"/>
         <source>Recording failed.</source>
         <translation>A gravação falhou.</translation>
     </message>
     <message>
-        <location line="-324"/>
-        <location line="+174"/>
+        <location line="-331"/>
+        <location line="+181"/>
         <source>The sound server is not answering. Try recording again in a moment.</source>
         <translation>O servidor de som não está a responder. Tente gravar novamente dentro de instantes.</translation>
     </message>
     <message>
-        <location line="-158"/>
+        <location line="-165"/>
         <source>No microphone or audio encoder is available.</source>
         <translation>Não há microfone nem codificador de áudio disponível.</translation>
     </message>
