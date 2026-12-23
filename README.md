@@ -8,6 +8,12 @@
 Built on the official Rust Matrix SDK, with search that works in encrypted
 rooms and MatrixRTC group calls.
 
+**[Linux (Flathub)](https://flathub.org/apps/org.lightning_matrix.Lightning)** ·
+**[Windows](https://www.lightning-matrix.org/#download-windows)** ·
+**[macOS](https://www.lightning-matrix.org/#download-macos)** ·
+**[Other packages](docs/install.md)**<br>
+<sub>Windows 10 or newer, files not signed yet · macOS 26 or newer on Apple Silicon</sub>
+
 [![Latest release](https://img.shields.io/github/v/release/lightning-matrix/lightning?label=release)](https://github.com/lightning-matrix/lightning/releases/latest)
 [![Flathub](https://img.shields.io/flathub/v/org.lightning_matrix.Lightning?logo=flathub&label=flathub)](https://flathub.org/apps/org.lightning_matrix.Lightning)
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue.svg)](LICENSE)
@@ -16,9 +22,7 @@ rooms and MatrixRTC group calls.
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support%20Lightning-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/lightningmatrix)
 
 **[Website](https://www.lightning-matrix.org)** ·
-**[Get it on Flathub](https://flathub.org/apps/org.lightning_matrix.Lightning)** ·
 **[All downloads](https://github.com/lightning-matrix/lightning/releases/latest)** ·
-**[Install guide](docs/install.md)** ·
 **[Sponsor](https://ko-fi.com/lightningmatrix)**
 
 <a href="https://flathub.org/apps/org.lightning_matrix.Lightning"><img width="200" alt="Get it on Flathub" src="https://flathub.org/api/badge?locale=en"></a>
@@ -55,6 +59,8 @@ rooms and MatrixRTC group calls.
 - **Search that covers encrypted rooms.** A local index on your computer, since
   a server cannot search ciphertext. The catch: message content is stored
   unencrypted on disk (see [Security and privacy](#security-and-privacy)).
+- **Several chats at once.** Up to four rooms or threads side by side, saved as
+  workspaces you can switch between.
 - **Group calls.** MatrixRTC audio, camera and screen sharing, tested against
   Element Call, Sable and Lightning on Linux and Windows. Not tested on macOS.
 - **Linux first, also Windows and macOS.** Flatpak, AppImage, deb, rpm, snap,
