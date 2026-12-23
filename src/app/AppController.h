@@ -542,7 +542,7 @@ class AppController : public QObject
     Q_PROPERTY(QObject *ai READ ai CONSTANT)
     Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
-    Q_PROPERTY(QString voiceOwnerPaneId READ voiceOwnerPaneId
+    Q_PROPERTY(QObject *voiceOwnerPane READ voiceOwnerPane
                    NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
@@ -988,9 +988,9 @@ public:
                                           const QString &paneId = QString()) const;
 #endif
     QString voiceOwner() const { return m_voiceOwner; }
-    QString voiceOwnerPaneId() const { return m_voiceOwnerPaneId; }
+    QObject *voiceOwnerPane() const { return m_voiceOwnerPane; }
     Q_INVOKABLE bool startVoiceRecording(const QString &owner,
-                                         const QString &paneId = {});
+                                         QObject *pane = nullptr);
     Q_INVOKABLE bool voiceRecordingBusy() const;
     void setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder);
     Q_INVOKABLE void endVoiceRecording();
@@ -2093,7 +2093,10 @@ private:
     std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QString m_voiceOwner;
-    QString m_voiceOwnerPaneId;
+    QPointer<QObject> m_voiceOwnerPane;
+    // A closed pane whose sent recording is still being finalized.
+    QPointer<QObject> m_voiceRetiredPane;
+    void finishVoiceOfRetiredPane(ConversationPane *pane);
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();
     void sendRoomNotificationMode(const QString &roomId, int mode);

@@ -1244,6 +1244,21 @@ void MessageComposer::reserveVoicePlace()
                        m_client->reserveSendPlace(m_roomId, sendThreadRootId())};
 }
 
+bool MessageComposer::hasUnfinishedSends() const
+{
+    const auto unfinished = [](const QList<AttachmentQueueModel::Entry> &entries) {
+        return std::any_of(entries.cbegin(), entries.cend(),
+                           [](const AttachmentQueueModel::Entry &entry) {
+                               return entry.sendRequested
+                                   && entry.state == QLatin1String("queued");
+                           });
+    };
+    return voicePlaceReserved() || !m_voiceOps.isEmpty() || m_pastes.anySent()
+        || unfinished(m_attachments->entries())
+        || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
+                       unfinished);
+}
+
 void MessageComposer::releaseVoicePlace()
 {
     const quint64 place = std::exchange(m_reservedVoice, {}).sendPlace;

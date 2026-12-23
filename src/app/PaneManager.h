@@ -3,10 +3,13 @@
 #include "app/WorkspaceSet.h"
 
 #include <QAbstractListModel>
+#include <QElapsedTimer>
 #include <QHash>
+#include <QList>
 #include <QPointer>
 #include <QSet>
 #include <QStringList>
+#include <QTimer>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <functional>
@@ -117,8 +120,14 @@ public:
 Q_SIGNALS:
     void countChanged();
     void focusedPaneChanged();
+    // The pane left the workspace; it lives on until what was sent in it is
+    // handed over. paneDropped ends that, finished or not.
+    void paneRetired(QObject *pane);
+    void paneDropped(QObject *pane);
 
 private:
+    void retirePane(ConversationPane *pane);
+    void sweepRetiredPanes(bool all = false);
     struct Entry {
         ConversationPane *pane = nullptr;
         QString id;
@@ -160,6 +169,12 @@ private:
     std::function<quint64()> m_accountGeneration;
     QString m_focusedId;
     QSet<ConversationPane *> m_attached;
+    struct RetiredPane {
+        ConversationPane *pane = nullptr;
+        QElapsedTimer age;
+    };
+    QList<RetiredPane> m_retired;
+    QTimer m_retiredSweep;
     QHash<QString, int> m_roomRefs;
     QSet<QString> m_offlineCachedRooms;
     QSet<QString> m_openRooms;

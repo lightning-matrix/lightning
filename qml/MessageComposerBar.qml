@@ -91,7 +91,7 @@ Item {
     // assigned: the recorder is shared with the thread composer, and a local
     // flag could let both believe they own it and send twice.
     readonly property bool voiceActive:
-        app.voiceOwner === "room" && app.voiceOwnerPaneId === root.paneId
+        app.voiceOwner === "room" && app.voiceOwnerPane === root.pane
 
     property string paneId: pane ? pane.paneId : ""
     readonly property var dictation: (typeof app !== "undefined" && app
@@ -126,7 +126,7 @@ Item {
     property var sizeVariantCounts: ({})
     property int sizeVariantPreviewRequest: 0
     function startVoiceMessage() {
-            if (!app.startVoiceRecording("room", root.paneId)) {
+            if (!app.startVoiceRecording("room", root.pane)) {
                 root.attachmentNotice =
                     app.voiceRecordingBusy()
                     ? qsTr("A recording is already in "
@@ -1602,13 +1602,7 @@ Item {
         if (typeof app !== "undefined" && app)
             app.discardPreparedVoice(v.filePath)
     }
-    Component.onDestruction: {
-        if (typeof app !== "undefined" && app && root.voiceActive) {
-            root.endVoiceSend()
-            app.cancelVoiceRecording()
-        }
-        root.discardPendingVoice()
-    }
+    Component.onDestruction: root.discardPendingVoice()
 
     readonly property bool mediaPickerBothKinds:
         app.gif.available && app.stickers.available

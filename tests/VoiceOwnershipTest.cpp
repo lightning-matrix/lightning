@@ -164,25 +164,21 @@ private Q_SLOTS:
         auto owned = std::make_unique<FakeRecorder>();
         auto *rec = owned.get();
         app.setVoiceRecorderForTest(std::move(owned));
+        QObject one;
+        QObject two;
 
-        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
-                                        QStringLiteral("p2")));
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), &two));
         QCOMPARE(app.voiceOwner(), QStringLiteral("room"));
-        QCOMPARE(app.voiceOwnerPaneId(), QStringLiteral("p2"));
-
-        QVERIFY(!app.startVoiceRecording(QStringLiteral("room"),
-                                         QStringLiteral("p1")));
-        QCOMPARE(app.voiceOwner(), QStringLiteral("room"));
-        QCOMPARE(app.voiceOwnerPaneId(), QStringLiteral("p2"));
+        QCOMPARE(app.voiceOwnerPane(), &two);
+        rec->isRecording = false;
+        QVERIFY(!app.startVoiceRecording(QStringLiteral("room"), &one));
+        QCOMPARE(app.voiceOwnerPane(), &two);
 
         app.endVoiceRecording();
-        rec->isRecording = false;
         QCOMPARE(app.voiceOwner(), QString{});
-        QCOMPARE(app.voiceOwnerPaneId(), QString{});
-
-        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
-                                        QStringLiteral("p1")));
-        QCOMPARE(app.voiceOwnerPaneId(), QStringLiteral("p1"));
+        QVERIFY(!app.voiceOwnerPane());
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), &one));
+        QCOMPARE(app.voiceOwnerPane(), &one);
     }
 };
 

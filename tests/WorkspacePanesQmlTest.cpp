@@ -1232,7 +1232,7 @@ private Q_SLOTS:
 
         QVERIFY(QMetaObject::invokeMethod(bar2, "startVoiceMessage"));
         QCOMPARE(m_controller->voiceOwner(), QStringLiteral("room"));
-        QCOMPARE(m_controller->voiceOwnerPaneId(), QStringLiteral("p2"));
+        QVERIFY(m_controller->voiceOwnerPane() == p2);
         QCOMPARE(bar2->property("voiceActive").toBool(), true);
         QCOMPARE(bar1->property("voiceActive").toBool(), false);
 
@@ -1243,7 +1243,7 @@ private Q_SLOTS:
         // Switching another pane's room must not cancel pane 2's recording.
         p1->setTarget(QStringLiteral("!dm-bob:mock.local"));
         QCOMPARE(m_controller->voiceOwner(), QStringLiteral("room"));
-        QCOMPARE(m_controller->voiceOwnerPaneId(), QStringLiteral("p2"));
+        QVERIFY(m_controller->voiceOwnerPane() == p2);
         QVERIFY(p2->composer()->voicePlaceReserved());
 
         QTemporaryDir clipDir;
@@ -1261,10 +1261,9 @@ private Q_SLOTS:
         QCOMPARE(countByBody(p1->timeline(), QStringLiteral("pane2.ogg")), 0);
         QVERIFY(!p2->composer()->voicePlaceReserved());
         QVERIFY(m_controller->voiceOwner().isEmpty());
-        QVERIFY(m_controller->voiceOwnerPaneId().isEmpty());
+        QVERIFY(!m_controller->voiceOwnerPane());
 
-        QVERIFY(m_controller->startVoiceRecording(QStringLiteral("thread"),
-                                                  QStringLiteral("p2")));
+        QVERIFY(m_controller->startVoiceRecording(QStringLiteral("thread"), p2));
         QCOMPARE(thread2->property("voiceActive").toBool(), true);
         QCOMPARE(thread1->property("voiceActive").toBool(), false);
         m_controller->cancelVoiceRecording();

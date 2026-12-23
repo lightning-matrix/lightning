@@ -41,6 +41,15 @@ public:
         return false;
     }
 
+    bool anySent() const
+    {
+        for (const Paste &paste : m_pastes) {
+            if (paste.sendRequested)
+                return true;
+        }
+        return false;
+    }
+
     quint64 add(Paste paste)
     {
         paste.id = ++m_lastId;

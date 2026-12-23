@@ -141,6 +141,9 @@ public:
     bool listFailed() const { return m_listFailed; }
     QVariantList threadList() const { return m_threadList; }
     AttachmentQueueModel *attachments() const { return m_attachments; }
+    // Something already sent still waits here for its preparation or upload to
+    // start, and would be lost with this object.
+    bool hasUnfinishedSends() const;
     bool hasAttachments() const
     { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;

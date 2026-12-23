@@ -288,6 +288,9 @@ public:
     AttachmentQueueModel *attachments() const { return m_attachments; }
     VimKeymap *vim() const { return m_vim; }
     VimKeymap *threadVim() const { return m_threadVim; }
+    // Something already sent still waits here for its preparation or upload to
+    // start, and would be lost with this object.
+    bool hasUnfinishedSends() const;
     bool hasAttachments() const { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
