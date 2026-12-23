@@ -7969,6 +7969,14 @@ Item {
                     model.mediaKey,
                     model.mediaThumbAvailable ? "thumb" : "full")
             }
+            // A new row's media roles arrive one at a time, in any order.
+            function refreshMissingSource() {
+                if (usesBridge && bridgeSource.length === 0
+                        && animatedSource.length === 0 && !bridgeFailed)
+                    refreshBridgeSource()
+            }
+            onUsesBridgeChanged: Qt.callLater(refreshMissingSource)
+            onBridgeCacheKeyChanged: Qt.callLater(refreshMissingSource)
             // A released picture re-reads the bridge's in-memory bytes, which
             // may have been evicted meanwhile; fetch them again.
             function reloadEvictedBytes() {
@@ -8405,6 +8413,8 @@ Item {
 
             readonly property bool usesBridge:
                 model.mediaSourceAvailable === true && app.mediaBridge.supported
+            readonly property string mediaIdentity:
+                root.actionKey + "\u001f" + (model.mediaKey || "")
             readonly property string bridgeCacheKey:
                 (model.mediaThumbAvailable ? "thumb:" : "full:")
                 + (model.mediaKey || "")
@@ -8440,6 +8450,20 @@ Item {
                 if (root.mediaHidden || !maybeAnimated || gifMode === 2) return
                 animatedSource =
                     app.mediaBridge.animatedSource(model.mediaKey, true)
+            }
+            // A new row's media roles arrive one at a time, in any order.
+            function refreshMissingSource() {
+                if (usesBridge && bridgeSource.length === 0
+                        && animatedSource.length === 0 && !bridgeFailed)
+                    refreshBridgeSource()
+            }
+            onUsesBridgeChanged: Qt.callLater(refreshMissingSource)
+            onBridgeCacheKeyChanged: Qt.callLater(refreshMissingSource)
+            onMediaIdentityChanged: {
+                animatedSource = ""
+                bridgeSource = ""
+                bridgeFailed = false
+                refreshBridgeSource()
             }
             Component.onCompleted: refreshBridgeSource()
             Connections {
@@ -8688,6 +8712,9 @@ Item {
                 bridgeFailed = false
                 videoSourceRefresh.restart()
             }
+            onUsesBridgeChanged: if (usesBridge && bridgeSource.length === 0
+                                         && !bridgeFailed)
+                                     videoSourceRefresh.restart()
             Timer {
                 id: videoSourceRefresh
                 interval: 0

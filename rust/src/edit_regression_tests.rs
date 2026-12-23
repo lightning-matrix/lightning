@@ -2106,7 +2106,7 @@ async fn cached_in_room(client: &Client, room: &str, ids: &[String]) {
     }
 }
 
-async fn sync_room(client: &Client, room: &str, events: Vec<serde_json::Value>, pos: &str) {
+pub(super) async fn sync_room(client: &Client, room: &str, events: Vec<serde_json::Value>, pos: &str) {
     let ids: Vec<String> = events
         .iter()
         .filter(|v| v.get("state_key").is_none())

@@ -246,6 +246,11 @@ mod tests {
             .mount()
             .await;
         server
+            .mock_authenticated_media_config()
+            .ok_default()
+            .mount()
+            .await;
+        server
             .mock_upload()
             .ok(matrix_sdk::ruma::mxc_uri!("mxc://localhost/file"))
             .mount()

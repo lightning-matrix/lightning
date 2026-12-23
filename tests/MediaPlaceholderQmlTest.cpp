@@ -4,6 +4,7 @@
 #include <QMimeData>
 
 #include <QTemporaryDir>
+#include <QHash>
 #include <QImage>
 #include <QBuffer>
 #include <QRegularExpression>
@@ -17,6 +18,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlProperty>
+#include <QQmlPropertyMap>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -42,8 +44,13 @@ class ReplyMediaClient final : public MockMatrixClient
 {
 public:
     bool supportsMediaBridge() const override { return true; }
-    quint64 fetchMedia(const QString &, int, int) override { return ++lastOp; }
+    quint64 fetchMedia(const QString &, int kind, int) override
+    {
+        ops.insert(kind, ++lastOp);
+        return lastOp;
+    }
     quint64 lastOp = 0;
+    QHash<int, quint64> ops;
 };
 }
 
@@ -192,7 +199,8 @@ private:
     }
 
     bool createDelegate(AppController &controller, const QVariantMap &fixture,
-                        Delegate &out, const QVariantMap &initial = {})
+                        Delegate &out, const QVariantMap &initial = {},
+                        QObject *model = nullptr)
     {
         out.engine = std::make_unique<QQmlApplicationEngine>();
         out.engine->addImageProvider(QStringLiteral("lightning-media"),
@@ -205,7 +213,10 @@ private:
                         out.warnings << e.toString();
                 });
         out.engine->rootContext()->setContextProperty("app", &controller);
-        out.engine->rootContext()->setContextProperty("model", fixture);
+        if (model)
+            out.engine->rootContext()->setContextProperty("model", model);
+        else
+            out.engine->rootContext()->setContextProperty("model", fixture);
         QSignalSpy createdSpy(out.engine.get(),
                               &QQmlApplicationEngine::objectCreated);
         out.engine->loadFromModule(QStringLiteral("MatrixClient"),
@@ -463,6 +474,64 @@ private Q_SLOTS:
         };
         QCOMPARE(selectable(single), QStringLiteral("selectable"));
         QCOMPARE(selectable(gallery), QStringLiteral("not selectable"));
+    }
+
+    void aRowWhoseMediaRolesArriveLateStillLoads_data()
+    {
+        QTest::addColumn<QString>("kindRole");
+        QTest::addColumn<QString>("box");
+        QTest::addColumn<bool>("thumbnail");
+        for (const bool thumbnail : { false, true }) {
+            const char *suffix = thumbnail ? "thumbnail last" : "source last";
+            QTest::addRow("image, %s", suffix)
+                << QStringLiteral("isImage") << QStringLiteral("imageMedia") << thumbnail;
+            QTest::addRow("sticker, %s", suffix)
+                << QStringLiteral("isSticker") << QStringLiteral("stickerMedia") << thumbnail;
+        }
+    }
+    void aRowWhoseMediaRolesArriveLateStillLoads()
+    {
+        QFETCH(QString, kindRole);
+        QFETCH(QString, box);
+        QFETCH(bool, thumbnail);
+        ReplyMediaClient client;
+        AppController controller(AppController::MockBackend);
+        controller.mediaBridge()->setClient(&client);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(kindRole, true);
+        fixture.insert(QStringLiteral("mediaWidth"), 64);
+        fixture.insert(QStringLiteral("mediaHeight"), 64);
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/png"));
+        QQmlPropertyMap model;
+        for (auto it = fixture.cbegin(); it != fixture.cend(); ++it)
+            model.insert(it.key(), it.value());
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d, {}, &model));
+        QTest::qWait(50);
+        QCOMPARE(client.lastOp, quint64(0));
+
+        model.insert(QStringLiteral("mediaKey"), QStringLiteral("$late"));
+        QTest::qWait(50);
+        model.insert(QStringLiteral("mediaSourceAvailable"), true);
+        QTRY_VERIFY(client.ops.contains(0));
+        if (thumbnail)
+            model.insert(QStringLiteral("mediaThumbAvailable"), true);
+        const int kind = thumbnail ? 1 : 0;
+        QTRY_VERIFY2(client.ops.contains(kind),
+                     "the row waits for a size nobody asked for");
+
+        QImage pixels(8, 8, QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::red);
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(pixels.save(&buffer, "PNG"));
+        Q_EMIT client.mediaReady(client.ops.value(kind), QStringLiteral("$late"),
+                                 kind, bytes,
+                                 QStringLiteral("image/png"), QString{});
+        auto *item = d.root->findChild<QQuickItem *>(box);
+        QVERIFY(item);
+        QTRY_VERIFY(!item->property("bridgeSource").toString().isEmpty());
     }
 
     void replyThumbnailReleasesAndReloadsWithoutSourceBindingLoops_data()
