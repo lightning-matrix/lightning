@@ -189,8 +189,10 @@ void GlobalShortcutController::onBackendState()
 void GlobalShortcutController::onBackendActivated(const QString &actionId)
 {
     if (m_stopped || !isGlobal(actionId)
-        || (m_locked && !allowedWhileLocked(actionId)))
+        || (m_locked && !allowedWhileLocked(actionId))) {
+        m_backend->takeActivationToken();
         return;
+    }
     if (actionId == pushToTalkId())
         beginHold(Global);
     else if (claim(actionId, Global))
