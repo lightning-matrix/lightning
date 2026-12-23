@@ -1781,9 +1781,10 @@ Item {
         !model.isImage ? ""
         : (model.mediaFilename || "").trim()
           || (imageBodyIsFileName ? model.body.trim() : "")
-    // The same for a file, for any extension.
+    // The same for a file, video or song, for any extension.
     readonly property bool fileBodyIsFileName:
-        model.isFile === true
+        (model.isFile === true || model.isVideo === true
+         || model.isAudio === true)
         && (model.mediaFilename || "").trim().length === 0
         && (model.formattedBody || "").length === 0
         && /^[^\n]{1,250}\.[A-Za-z0-9]{1,10}$/.test((model.body || "").trim())
@@ -9089,7 +9090,7 @@ Item {
             senderId: model.sender || ""
             senderAvatarMxc: model.senderAvatarMxc || ""
             threadRootId: model.threadRootId || ""
-            filename: model.mediaFilename || ""
+            filename: root.attachedFileName
             mimetype: model.mediaMimetype || ""
             fileSize: model.mediaSize || 0
             durationMs: model.mediaDurationMs || 0

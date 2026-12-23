@@ -1561,6 +1561,20 @@ QtObject {
         QCOMPARE(QQmlProperty::read(n.root, QStringLiteral("mediaCaptionBody"))
                      .toBool(), false);
 
+        QVariantMap song = baseFixture(controller);
+        song.insert(QStringLiteral("isAudio"), true);
+        song.insert(QStringLiteral("mediaDurationMs"), 4000);
+        song.insert(QStringLiteral("body"), QStringLiteral("my song.mp3"));
+        song.insert(QStringLiteral("mediaMimetype"), QStringLiteral("audio/mpeg"));
+        song.insert(QStringLiteral("mediaKey"), QStringLiteral("$fixture"));
+        Delegate s;
+        QVERIFY(createDelegate(controller, song, s));
+        auto *songTitle = s.root->findChild<QQuickItem *>(QStringLiteral("audioTitle"));
+        QVERIFY(songTitle);
+        QCOMPARE(songTitle->property("text").toString(), QStringLiteral("my song.mp3"));
+        QCOMPARE(QQmlProperty::read(s.root, QStringLiteral("mediaCaptionBody"))
+                     .toBool(), false);
+
         QVariantMap audio = baseFixture(controller);
         audio.insert(QStringLiteral("isAudio"), true);
         audio.insert(QStringLiteral("mediaDurationMs"), 4000);

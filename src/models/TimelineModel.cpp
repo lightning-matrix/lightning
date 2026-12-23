@@ -3723,7 +3723,10 @@ QVariantMap TimelineModel::layoutMetadataAt(int row) const
         && (filename.isEmpty()
             ? !(e.formattedBody.isEmpty()
                 && ((e.type == TimelineEvent::Image && looksLikeImageFileName(body))
-                    || (e.type == TimelineEvent::File && looksLikeFileName(body))))
+                    || ((e.type == TimelineEvent::File
+                         || e.type == TimelineEvent::Video
+                         || e.type == TimelineEvent::Audio)
+                        && looksLikeFileName(body))))
             : body.compare(filename, Qt::CaseInsensitive) != 0);
 
     QVariantMap metadata;
