@@ -1279,8 +1279,9 @@ QString VoicePlaybackController::reasonForCategory(const QString &category)
 {
     if (category == QLatin1String("timeout")
         || category == QLatin1String("server_unreachable")
-        || category == QLatin1String("server_error")
-        || category == QLatin1String("rate_limited")
+        || category == QLatin1String("server_error"))
+        return QStringLiteral("server");
+    if (category == QLatin1String("rate_limited")
         || category == QLatin1String("request_failure")
         || category == QLatin1String("bad_request")
         || category == QLatin1String("unrecognized")

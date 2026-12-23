@@ -213,6 +213,15 @@ private Q_SLOTS:
         delete m_controller;
     }
 
+    void theWindowFindsThePaneThatShowsThePlayer()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        settle();
+        QTRY_VERIFY(item("timelinePane"));
+        QTRY_COMPARE(m_window->property("voicePane").value<QQuickItem *>(),
+                     item("timelinePane"));
+    }
+
     void lockedContentIsInvisibleWithoutUnloadingTheRoom()
     {
         auto *page = item("pageLoader");

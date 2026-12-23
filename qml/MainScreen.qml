@@ -6,6 +6,8 @@ import MatrixClient
 Item {
     id: shellRoot
 
+    readonly property Item voicePane: timelinePane.focusedPaneItem
+
     // Escape steps back: with no room open a Space returns to Home. An open
     // room stays open unless the user put "Close the room" on Escape.
     // A Keys handler, not a Shortcut: Escape is reserved in ShortcutRegistry

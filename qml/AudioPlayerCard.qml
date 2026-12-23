@@ -54,6 +54,8 @@ Rectangle {
         switch (root.failureReason) {
         case "network":
             return qsTr("The audio could not be downloaded. Check the connection and try again.")
+        case "server":
+            return qsTr("The server did not deliver this audio. Try again in a moment.")
         case "unavailable":
             return qsTr("This audio is no longer available")
         case "too_large":

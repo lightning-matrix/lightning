@@ -678,37 +678,9 @@ ApplicationWindow {
         onTriggered: settingsViewLoader.warm = true
     }
 
-    property Item voicePane: null
-    function findVoicePane() {
-        var queue = pageLoader.item ? [pageLoader.item] : []
-        for (var depth = 0; depth < 8 && queue.length > 0; ++depth) {
-            var next = []
-            for (var i = 0; i < queue.length; ++i) {
-                var it = queue[i]
-                if (it.objectName === "timelinePane")
-                    return it
-                for (var j = 0; j < it.children.length; ++j)
-                    next.push(it.children[j])
-            }
-            queue = next
-        }
-        return null
-    }
-    function refreshVoicePane() {
-        if (!window.voicePane && app.voicePlayback.active)
-            window.voicePane = window.findVoicePane()
-    }
-    Connections {
-        target: app.voicePlayback
-        function onCurrentChanged() { window.refreshVoicePane() }
-    }
-    Connections {
-        target: pageLoader
-        function onLoaded() {
-            window.voicePane = null
-            window.refreshVoicePane()
-        }
-    }
+    readonly property Item voicePane:
+        pageLoader.item && pageLoader.item.voicePane
+        ? pageLoader.item.voicePane : null
     VoicePlayerBar {
         id: voiceDockFallback
         objectName: "voicePlayerDockFallback"
@@ -767,7 +739,6 @@ ApplicationWindow {
             voiceDockFallback.focusPlayer()
             return
         }
-        window.refreshVoicePane()
         if (window.voicePane && window.voicePane.voiceDockShown) {
             window.voicePane.focusVoiceDock()
             return

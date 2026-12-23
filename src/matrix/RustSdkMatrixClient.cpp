@@ -11679,7 +11679,7 @@ quint64 RustSdkMatrixClient::fetchLinkMedia(const QString &url,
     const QString result = takeRustString(mx_rust_link_media_fetch(
         m_rustHandle, target.constData(), key.constData(),
         static_cast<unsigned int>(qBound(0, expect, 1)),
-        static_cast<unsigned int>(qBound(0, timeoutClass, 2)), opId));
+        static_cast<unsigned int>(qBound(0, timeoutClass, 3)), opId));
     if (!result.isEmpty()) {
         qCWarning(lcRust) << "link media fetch refused reason=" << result;
         m_operations.refuse(opId);
@@ -15916,7 +15916,7 @@ quint64 RustSdkMatrixClient::fetchMedia(const QString &mediaKey, int kind,
     const QString result = takeRustString(mx_rust_media_fetch(
         m_rustHandle, key.constData(),
         static_cast<unsigned int>(mediaKind), opId,
-        static_cast<unsigned int>(qBound(0, timeoutClass, 2))));
+        static_cast<unsigned int>(qBound(0, timeoutClass, 3))));
     if (!result.isEmpty()) {
         qCWarning(lcRust) << "media fetch refused kind=" << kind
                                 << "reason=" << result;

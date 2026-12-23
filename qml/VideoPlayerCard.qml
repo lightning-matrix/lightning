@@ -67,8 +67,9 @@ FocusScope {
     property string failureReason: ""
     function reasonForCategory(category) {
         switch (category) {
-        case "network": case "timeout": case "server_unreachable":
-        case "server_error": case "rate_limited": case "request_failure":
+        case "timeout": case "server_unreachable": case "server_error":
+            return "server"
+        case "network": case "rate_limited": case "request_failure":
         case "unrecognized":
             return "network"
         case "not_found": case "bad_request": // Synapse answers a missing mxc with 400, not 404
@@ -552,6 +553,8 @@ FocusScope {
                         return qsTr("The sound system is not ready, so the video cannot start yet")
                     case "network":
                         return qsTr("The video could not be downloaded. Check the connection and try again.")
+                    case "server":
+                        return qsTr("The server did not deliver this video. Try again in a moment.")
                     case "unavailable":
                         return qsTr("This video is no longer available")
                     case "too_large":

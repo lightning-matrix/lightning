@@ -907,6 +907,11 @@ QString MediaBridge::playableSource(const QString &mediaKey)
         m_playableLru.prepend(cacheKey);
         return QUrl::fromLocalFile(path).toString();
     }
+    // Asked for by pressing play, so an earlier passing failure (often of a
+    // background load) does not answer for the server.
+    const auto failed = m_failed.constFind(cacheKey);
+    if (failed != m_failed.constEnd() && !isPermanentCategory(failed->category))
+        m_failed.erase(failed);
     ++m_playableWanted[cacheKey];
     if (failureBlocks(cacheKey)) {
         if (--m_playableWanted[cacheKey] <= 0)
@@ -928,11 +933,11 @@ QString MediaBridge::playableSource(const QString &mediaKey)
         request.cacheKey = cacheKey;
         request.mediaKey = mediaKey;
         request.kind = 0;
-        request.timeoutClass = 1;
+        request.timeoutClass = 3;
         request.priority = 0;
         dispatch(request);
     } else {
-        promoteQueuedRequest(cacheKey, 0, 1);
+        promoteQueuedRequest(cacheKey, 0, 3);
     }
     return {};
 }
@@ -1848,7 +1853,8 @@ void MediaBridge::checkInflightTimeouts()
         const Pending &p = it.value();
         if (p.saveRequest && m_cancelRequestedSaves.contains(p.saveId))
             continue;
-        const qint64 limit = (p.saveRequest || p.starRequest) ? m_saveTimeoutMs
+        const qint64 limit = (p.saveRequest || p.starRequest || p.timeoutClass == 3)
+                               ? m_saveTimeoutMs
                            : p.timeoutClass == 1 ? m_playableTimeoutMs
                                                  : m_inflightTimeoutMs;
         if (p.dispatchedAtMs >= 0 && now - p.dispatchedAtMs >= limit)

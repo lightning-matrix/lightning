@@ -6407,10 +6407,16 @@ pub(crate) fn send_thread_attachment_bytes(
 
 pub(crate) fn media_timeout_secs(class: u32) -> u64 {
     match class {
-        2 => 270,
+        2 | 3 => 270,
         1 => 90,
         _ => 40,
     }
+}
+
+/// A save (2) or a press on play (3): the user asked, so it goes out even
+/// while the server's breaker is open.
+pub(crate) fn media_asked_by_user(timeout_class: u32) -> bool {
+    timeout_class >= 2
 }
 
 pub(crate) fn media_size_cap(timeout_class: u32) -> u64 {
@@ -6750,6 +6756,7 @@ pub(crate) fn media_fetch(
                     limit,
                     crate::mediafetch::get_media_content_shared(
                         &client, &request, use_cache, limit,
+                        media_asked_by_user(timeout_class),
                     ),
                 )
                 .await
@@ -7221,6 +7228,9 @@ mod tests {
         assert!(media_timeout_secs(0) < 45);
         assert!(media_timeout_secs(1) < 100);
         assert!(media_timeout_secs(2) < 300);
+        assert_eq!(media_timeout_secs(3), 270);
+        assert!(!media_asked_by_user(0) && !media_asked_by_user(1));
+        assert!(media_asked_by_user(2) && media_asked_by_user(3));
         assert_eq!(media_timeout_secs(99), 40);
     }
 

@@ -123,6 +123,16 @@ pub(crate) async fn get_media_content_bounded(
     use_cache: bool,
     timeout: Duration,
 ) -> matrix_sdk::Result<Vec<u8>> {
+    get_media_content_for(client, request, use_cache, timeout, false).await
+}
+
+async fn get_media_content_for(
+    client: &Client,
+    request: &MediaRequestParameters,
+    use_cache: bool,
+    timeout: Duration,
+    asked: bool,
+) -> matrix_sdk::Result<Vec<u8>> {
     if is_local_uri(&request.source) {
         return client.media().get_media_content(request, use_cache).await;
     }
@@ -130,7 +140,7 @@ pub(crate) async fn get_media_content_bounded(
     through_cache(
         use_cache,
         || cache_get(client, request),
-        || fetch_uncached(client, request, timeout),
+        || fetch_uncached(client, request, timeout, asked),
         |content| cache_put(client, request, content),
     )
     .await
@@ -243,11 +253,12 @@ fn coalesce_key(
     request: &MediaRequestParameters,
     use_cache: bool,
     timeout: Duration,
+    asked: bool,
 ) -> String {
     use matrix_sdk_base::media::UniqueKey;
     let source = source_identity(&request.source);
     format!(
-        "{account}\u{1f}{source}\u{1f}{}\u{1f}{use_cache}\u{1f}{}",
+        "{account}\u{1f}{source}\u{1f}{}\u{1f}{use_cache}\u{1f}{asked}\u{1f}{}",
         request.format.unique_key(),
         timeout.as_millis()
     )
@@ -302,12 +313,13 @@ pub(crate) async fn get_media_content_shared(
     request: &MediaRequestParameters,
     use_cache: bool,
     timeout: Duration,
+    asked: bool,
 ) -> Result<Vec<u8>, Arc<matrix_sdk::Error>> {
-    let key = coalesce_key(client.user_id().map(|u| u.as_str()).unwrap_or(""), request, use_cache, timeout);
+    let key = coalesce_key(client.user_id().map(|u| u.as_str()).unwrap_or(""), request, use_cache, timeout, asked);
     let (client, request) = (client.clone(), request.clone());
     let shared = media_coalescer().join(key, move || {
         Box::pin(async move {
-            get_media_content_bounded(&client, &request, use_cache, timeout)
+            get_media_content_for(&client, &request, use_cache, timeout, asked)
                 .await
                 .map(Arc::new)
                 .map_err(Arc::new)
@@ -361,13 +373,15 @@ async fn fetch_uncached(
     client: &Client,
     request: &MediaRequestParameters,
     timeout: Duration,
+    asked: bool,
 ) -> matrix_sdk::Result<Vec<u8>> {
-    fetch_guarded(mediahealth::global(), request, || fetch_network(client, request, timeout)).await
+    fetch_guarded(mediahealth::global(), request, asked, || fetch_network(client, request, timeout)).await
 }
 
 async fn fetch_guarded<F, Fut>(
     health: &mediahealth::MediaHealth,
     request: &MediaRequestParameters,
+    asked: bool,
     send: F,
 ) -> matrix_sdk::Result<Vec<u8>>
 where
@@ -383,7 +397,7 @@ where
         Some((origin, file)) => (Some(origin.as_str()), file.as_str()),
         None => return send().await,
     };
-    if let Err(wait) = health.check(origin, file, std::time::Instant::now()) {
+    if let (Err(wait), false) = (health.check(origin, file, std::time::Instant::now()), asked) {
         let retry_after_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX).max(1);
         return Err(matrix_sdk::Error::UnknownError(Box::new(
             mediahealth::BreakerOpen { retry_after_ms },
@@ -516,7 +530,7 @@ pub(crate) async fn get_avatar_bounded(
             return Err(err);
         }
     }
-    let bytes = match fetch_uncached(client, &file_request, timeout).await {
+    let bytes = match fetch_uncached(client, &file_request, timeout, false).await {
         Ok(bytes) => bytes,
         Err(_) => return Err(err),
     };
@@ -817,7 +831,7 @@ mod tests {
         let request = file_request(id);
         tokio::time::timeout(
             BOUND,
-            fetch_guarded(health, &request, || {
+            fetch_guarded(health, &request, false, || {
                 fetch_network(client, &request, Duration::from_secs(40))
             }),
         )
@@ -853,6 +867,29 @@ mod tests {
                 .expect("milliseconds");
             assert!(ms > 0 && ms <= 60_000, "first backoff is one minute, got {ms}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_request_the_user_made_goes_out_while_the_breaker_is_open() {
+        let (server, client) = authed_server().await;
+        server
+            .mock_authed_media_download()
+            .ok_bytes(b"bytes".to_vec())
+            .expect(1)
+            .mount()
+            .await;
+        let health = mediahealth::MediaHealth::default();
+        let now = std::time::Instant::now();
+        for id in ["A", "B", "C"] {
+            health.record_failure(Some("remote.example"), &format!("mxc://remote.example/{id}"), now);
+        }
+        assert!(guarded(&health, &client, "D").await.is_err());
+        let request = file_request("D");
+        let got = fetch_guarded(&health, &request, true, || {
+            fetch_network(&client, &request, Duration::from_secs(5))
+        })
+        .await;
+        assert_eq!(got.expect("the server answered"), b"bytes");
     }
 
     #[tokio::test]
@@ -932,8 +969,8 @@ mod tests {
             .mount()
             .await;
         let (thumb_req, full_req) = (file_request("Same"), file_request("Same"));
-        let thumb_op = get_media_content_shared(&client, &thumb_req, false, BOUND);
-        let full_op = get_media_content_shared(&client, &full_req, false, BOUND);
+        let thumb_op = get_media_content_shared(&client, &thumb_req, false, BOUND, false);
+        let full_op = get_media_content_shared(&client, &full_req, false, BOUND, false);
         let (thumb, full) = tokio::time::timeout(BOUND, async { tokio::join!(thumb_op, full_op) })
             .await
             .expect("bounded");
@@ -954,8 +991,8 @@ mod tests {
         let (one, two) = (file_request("One"), file_request("Two"));
         let (a, b) = tokio::time::timeout(BOUND, async {
             tokio::join!(
-                get_media_content_shared(&client, &one, false, BOUND),
-                get_media_content_shared(&client, &two, false, BOUND),
+                get_media_content_shared(&client, &one, false, BOUND, false),
+                get_media_content_shared(&client, &two, false, BOUND, false),
             )
         })
         .await
@@ -976,8 +1013,8 @@ mod tests {
         let broken = file_request("Broken");
         let (a, b) = tokio::time::timeout(BOUND, async {
             tokio::join!(
-                get_media_content_shared(&client, &broken, false, BOUND),
-                get_media_content_shared(&client, &broken, false, BOUND),
+                get_media_content_shared(&client, &broken, false, BOUND, false),
+                get_media_content_shared(&client, &broken, false, BOUND, false),
             )
         })
         .await
@@ -997,7 +1034,7 @@ mod tests {
             .mount()
             .await;
         for _ in 0..2 {
-            get_media_content_shared(&client, &file_request("Later"), false, BOUND)
+            get_media_content_shared(&client, &file_request("Later"), false, BOUND, false)
                 .await
                 .expect("answers");
         }
@@ -1033,30 +1070,30 @@ mod tests {
         let plain = file_request("Same");
         let enc = encrypted_request("mxc://remote.example/Same", K1);
         assert_eq!(plain.source.unique_key(), enc.source.unique_key(), "premise: the SDK key collides");
-        assert_ne!(coalesce_key("@a:x", &plain, true, T), coalesce_key("@a:x", &enc, true, T));
+        assert_ne!(coalesce_key("@a:x", &plain, true, T, false), coalesce_key("@a:x", &enc, true, T, false));
     }
 
     #[test]
     fn two_encrypted_sources_with_different_keys_do_not_share_a_key() {
         let one = encrypted_request("mxc://remote.example/Same", K1);
         let two = encrypted_request("mxc://remote.example/Same", K2);
-        assert_ne!(coalesce_key("@a:x", &one, true, T), coalesce_key("@a:x", &two, true, T));
+        assert_ne!(coalesce_key("@a:x", &one, true, T, false), coalesce_key("@a:x", &two, true, T, false));
         assert_eq!(
-            coalesce_key("@a:x", &one, true, T),
-            coalesce_key("@a:x", &encrypted_request("mxc://remote.example/Same", K1), true, T)
+            coalesce_key("@a:x", &one, true, T, false),
+            coalesce_key("@a:x", &encrypted_request("mxc://remote.example/Same", K1), true, T, false)
         );
-        assert!(!coalesce_key("@a:x", &one, true, T).contains(K1));
+        assert!(!coalesce_key("@a:x", &one, true, T, false).contains(K1));
     }
 
     #[test]
     fn cache_use_timeout_account_and_format_each_split_the_key() {
         let req = file_request("Same");
-        let base = coalesce_key("@a:x", &req, true, T);
-        assert_ne!(base, coalesce_key("@a:x", &req, false, T));
-        assert_ne!(base, coalesce_key("@a:x", &req, true, Duration::from_secs(20)));
-        assert_ne!(base, coalesce_key("@b:x", &req, true, T));
-        assert_ne!(base, coalesce_key("@a:x", &thumbnail_request(), true, T));
-        assert_eq!(base, coalesce_key("@a:x", &file_request("Same"), true, T));
+        let base = coalesce_key("@a:x", &req, true, T, false);
+        assert_ne!(base, coalesce_key("@a:x", &req, false, T, false));
+        assert_ne!(base, coalesce_key("@a:x", &req, true, Duration::from_secs(20), false));
+        assert_ne!(base, coalesce_key("@b:x", &req, true, T, false));
+        assert_ne!(base, coalesce_key("@a:x", &thumbnail_request(), true, T, false));
+        assert_eq!(base, coalesce_key("@a:x", &file_request("Same"), true, T, false));
     }
 
     // Through the real entry point: a Plain and an Encrypted request on one url
@@ -1071,8 +1108,8 @@ mod tests {
         let enc = encrypted_request("mxc://remote.example/PlainEnc", K1);
         let (p, e) = tokio::time::timeout(BOUND, async {
             tokio::join!(
-                get_media_content_shared(&client, &plain, false, BOUND),
-                get_media_content_shared(&client, &enc, false, BOUND),
+                get_media_content_shared(&client, &plain, false, BOUND, false),
+                get_media_content_shared(&client, &enc, false, BOUND, false),
             )
         })
         .await
@@ -1117,8 +1154,8 @@ mod tests {
         let req = file_request("CacheUse");
         let (a, b) = tokio::time::timeout(BOUND, async {
             tokio::join!(
-                get_media_content_shared(&client, &req, true, BOUND),
-                get_media_content_shared(&client, &req, false, BOUND),
+                get_media_content_shared(&client, &req, true, BOUND, false),
+                get_media_content_shared(&client, &req, false, BOUND, false),
             )
         })
         .await

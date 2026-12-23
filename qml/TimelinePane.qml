@@ -8879,6 +8879,7 @@ Rectangle {
 
     readonly property bool voiceDockShown: app.voicePlayback.active
         && app.settings.voicePlayerDocked && roomColumn.visible
+        && (!app.focusedPane || app.focusedPane === root.pane)
     function focusVoiceDock() {
         voiceDock.focusPlayer()
     }

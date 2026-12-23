@@ -2458,6 +2458,26 @@ private Q_SLOTS:
         QVERIFY(sawTooLarge);
     }
 
+    void pressingPlayTriesAgainAfterABackgroundLoadFailed()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.prefetchPlayable(QStringLiteral("$song"), 1000, 0);
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.fetches.at(0).timeoutClass, 1);
+        client.fail(client.fetches.at(0).opId, QStringLiteral("server_error"));
+        bridge.prefetchPlayable(QStringLiteral("$song"), 1000, 0);
+        QCOMPARE(client.fetches.size(), 1);
+
+        bridge.playableSource(QStringLiteral("$song"));
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.fetches.at(1).timeoutClass, 3);
+        client.fail(client.fetches.at(1).opId, QStringLiteral("not_found"));
+        bridge.playableSource(QStringLiteral("$song"));
+        QCOMPARE(client.fetches.size(), 2);
+    }
+
     void dispatchCarriesTimeoutClasses()
     {
         FakeClient client;
@@ -2468,7 +2488,7 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.at(0).timeoutClass, 0);
 
         bridge.playableSource(QStringLiteral("$vid"));
-        QCOMPARE(client.fetches.at(1).timeoutClass, 1);
+        QCOMPARE(client.fetches.at(1).timeoutClass, 3);
 
         bridge.saveAs(QStringLiteral("$file"),
                       QUrl::fromLocalFile(QStringLiteral("/tmp/x")));
