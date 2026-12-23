@@ -352,6 +352,7 @@ private Q_SLOTS:
     void anOrdinaryRoomModelStillAsksWithItsOwnRoomId();
     void markVisibleAsReadNeverSendsARoomReceiptForAThread();
     void copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia();
+    void aForwardedRangeIncludesAttachments();
     void aQuoteIsABlockquoteWithALinkedAttribution();
     void aQuoteKeepsCodeFencedAndEscapesTheRest();
     void quotePartsCoverSelectionsSendersAndThreadPermalinks();
@@ -4549,6 +4550,33 @@ void TimelineModelDiffTest::markVisibleAsReadNeverSendsARoomReceiptForAThread()
     m_model->markVisibleAsRead(0, m_model->rowCount() - 1);
     QCOMPARE(m_client->readReceipts.size(), 1);
     QCOMPARE(m_client->readReceipts.first().first, kRoom);
+}
+
+void TimelineModelDiffTest::aForwardedRangeIncludesAttachments()
+{
+    auto bare = makeEvent(QStringLiteral("$m"), QStringLiteral("cat.png"));
+    bare.type = TimelineEvent::Image;
+    bare.mediaFilename = QStringLiteral("cat.png");
+    bare.mediaKey = QStringLiteral("$m");
+    bare.mediaSourceAvailable = true;
+    bare.mediaMimetype = QStringLiteral("image/png");
+    auto text = makeEvent(QStringLiteral("$t"), QStringLiteral("hello"));
+    auto poll = makeEvent(QStringLiteral("$p"), QStringLiteral("Lunch?"));
+    poll.type = TimelineEvent::Poll;
+    m_client->mirror = { bare, text, poll };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QStringList expected{ bare.eventId, text.eventId, poll.eventId };
+    QCOMPARE(m_model->forwardIdsBetween(bare.eventId, poll.eventId), expected);
+    QCOMPARE(m_model->forwardIdsBetween(poll.eventId, bare.eventId), expected);
+    QVERIFY(m_model->forwardIdsBetween(QString(), poll.eventId).isEmpty());
+
+    const QVariantMap image = m_model->forwardSnapshotForEvent(bare.eventId);
+    QVERIFY(image.value(QStringLiteral("isImage")).toBool());
+    QCOMPARE(image.value(QStringLiteral("mediaKey")).toString(), bare.mediaKey);
+    QCOMPARE(image.value(QStringLiteral("mediaMimetype")).toString(), bare.mediaMimetype);
+    QVERIFY(m_model->forwardSnapshotForEvent(poll.eventId)
+                .value(QStringLiteral("isPoll")).toBool());
 }
 
 void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia()
