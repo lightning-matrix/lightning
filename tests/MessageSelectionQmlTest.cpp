@@ -422,6 +422,31 @@ private:
         return visible.toBool();
     }
 
+    static QRectF sceneRect(QQuickItem *it)
+    {
+        return it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));
+    }
+
+    QQuickItem *shownItem(const char *name) const
+    {
+        for (QQuickItem *it : itemsNamed(QString::fromLatin1(name))) {
+            if (it->isVisible())
+                return it;
+        }
+        return nullptr;
+    }
+
+    QStringList deletableIds(TimelineModel *model, int wanted) const
+    {
+        QStringList ids;
+        for (int row = 0; row < model->rowCount() && ids.size() < wanted; ++row) {
+            const QString id = model->eventIdAt(row);
+            if (model->canRedactEvent(id, true))
+                ids.append(id);
+        }
+        return ids;
+    }
+
 private slots:
     void initTestCase()
     {
@@ -670,6 +695,207 @@ ApplicationWindow {
         QVERIFY(row.contains(QStringLiteral("toggleFromPointer(")));
         QVERIFY(bar.contains(QStringLiteral("app.bulkRedaction.start(reason.text.trim())")));
         QVERIFY(bar.contains(QStringLiteral("app.bulkRedaction.cancel()")));
+    }
+
+    void theSelectionBarReplacesTheComposerWithoutMovingTheTimeline_data()
+    {
+        QTest::addColumn<QString>("draft");
+        QTest::addColumn<bool>("oneLine");
+        QTest::newRow("one line") << QStringLiteral("keep this draft") << true;
+        QTest::newRow("tall draft")
+            << QStringLiteral("one\ntwo\nthree\nfour\nfive\nsix") << false;
+    }
+
+    void theSelectionBarReplacesTheComposerWithoutMovingTheTimeline()
+    {
+        QFETCH(QString, draft);
+        QFETCH(bool, oneLine);
+        openJoinedRoom();
+        m_controller->composer()->setText(draft);
+        auto *editor = item("composerInput");
+        QTRY_COMPARE(editor->property("text").toString(), draft);
+        editor->forceActiveFocus();
+        QVERIFY(editor->setProperty("cursorPosition", 3));
+        QTest::qWait(300);
+        auto *view = item("timelineListView");
+        auto *composer = item("messageComposer");
+        auto *composerCard = item("composerCard");
+        const QRectF viewBefore = sceneRect(view);
+        const qreal yBefore = view->property("contentY").toReal();
+        const QRectF cardRect = sceneRect(composerCard);
+
+        auto *forward = m_controller->forward();
+        forward->beginSelecting(m_controller->currentRoomId());
+        forward->toggleSelected(deletableIds(m_controller->timeline(), 1).value(0), {});
+        auto *bar = item("messageSelectionBar");
+        QVERIFY(bar && bar->isVisible());
+        QTRY_COMPARE(composer->opacity(), 0.0);
+        QTRY_COMPARE(bar->property("reveal").toReal(), 1.0);
+        QVERIFY(!composer->isEnabled());
+        const QRectF barRect = sceneRect(bar);
+        QVERIFY2(barRect.height() > 30, "the bar has no height");
+        QVERIFY(qAbs(barRect.left() - cardRect.left()) < 1.0);
+        QVERIFY(qAbs(barRect.right() - cardRect.right()) < 1.0);
+        QVERIFY(qAbs(barRect.bottom() - cardRect.bottom()) < 1.0);
+        if (oneLine)
+            QVERIFY(qAbs(barRect.top() - cardRect.top()) < 1.0);
+        else
+            QVERIFY(barRect.top() > cardRect.top());
+        QCOMPARE(sceneRect(view), viewBefore);
+        QCOMPARE(view->property("contentY").toReal(), yBefore);
+
+        QTRY_VERIFY(view->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_X);
+        QCOMPARE(m_controller->composer()->text(), draft);
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!forward->selecting());
+        QTRY_VERIFY(!bar->isVisible());
+        QTRY_COMPARE(composer->opacity(), 1.0);
+        QVERIFY(composer->isEnabled());
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(editor->property("text").toString(), draft);
+        QCOMPARE(editor->property("cursorPosition").toInt(), 3);
+        QCOMPARE(sceneRect(composerCard), cardRect);
+        QCOMPARE(sceneRect(view), viewBefore);
+        QCOMPARE(view->property("contentY").toReal(), yBefore);
+    }
+
+    void aSelectionStartedUnderAPopupTakesTheKeyboardWhenItCloses()
+    {
+        openJoinedRoom();
+        openSwitcher();
+        m_controller->forward()->beginSelecting(m_controller->currentRoomId());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+        QTRY_VERIFY(item("timelineListView")->hasActiveFocus());
+        QVERIFY(m_controller->forward()->selecting());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!m_controller->forward()->selecting());
+        QTRY_VERIFY(item("composerInput")->hasActiveFocus());
+    }
+
+    void aRunningDeletionLeavesTheComposerFreeAndTheTimelineInPlace()
+    {
+        openJoinedRoom();
+        auto *model = m_controller->timeline();
+        auto *bulk = m_controller->bulkRedaction();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        const QStringList ids = deletableIds(model, 2);
+        QCOMPARE(ids.size(), 2);
+        m_controller->composer()->setText(QStringLiteral("keep this draft"));
+        QTest::qWait(300);
+        auto *view = item("timelineListView");
+        auto *composer = item("messageComposer");
+        const QRectF viewBefore = sceneRect(view);
+
+        QVERIFY(bulk->adopt(model, ids, true));
+        auto *bar = shownItem("bulkRedactionBar");
+        QVERIFY(bar);
+        QTRY_COMPARE(composer->opacity(), 0.0);
+        QTRY_COMPARE(bar->property("reveal").toReal(), 1.0);
+        QVERIFY(qAbs(sceneRect(bar).bottom()
+                     - sceneRect(item("composerCard")).bottom()) < 1.0);
+        QCOMPARE(sceneRect(view), viewBefore);
+
+        mock->setHoldRedactionsForTest(true);
+        bulk->start({});
+        QVERIFY(bulk->running());
+        QTRY_COMPARE(composer->opacity(), 1.0);
+        QVERIFY(composer->isEnabled());
+        QVERIFY(bar->isVisible());
+        QVERIFY2(sceneRect(bar).bottom() <= sceneRect(item("composerCard")).top(),
+                 "the deletion's progress covers the message box");
+        QCOMPARE(sceneRect(view), viewBefore);
+        QCOMPARE(m_controller->composer()->text(), QStringLiteral("keep this draft"));
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!bulk->running());
+        QVERIFY(bar->isVisible());
+        bulk->cancel();
+        QTRY_VERIFY(!bar->isVisible());
+        QCOMPARE(sceneRect(view), viewBefore);
+        mock->setHoldRedactionsForTest(false);
+    }
+
+    void aThreadThatCoversTheRoomCarriesTheSelectionBar()
+    {
+        const QString room = QStringLiteral("!dev:lightning.example");
+        m_controller->settings()->setThreadPlacement(1);
+        m_controller->openRoom(room);
+        QTRY_COMPARE(m_controller->currentRoomId(), room);
+        QTRY_VERIFY(m_controller->timeline()->realEventCount() > 2);
+        QString root;
+        for (const TimelineEvent &e : m_controller->timeline()->events()) {
+            if (e.isThreadRoot) {
+                root = e.eventId;
+                break;
+            }
+        }
+        QVERIFY(!root.isEmpty());
+        m_controller->thread()->openThread(room, root);
+        QTRY_VERIFY(m_controller->thread()->model()->rowCount() > 2);
+        QTRY_VERIFY(!item("roomColumn")->isVisible());
+        QTest::qWait(300);
+        auto *list = item("threadReplyList");
+        const QRectF listBefore = sceneRect(list);
+        const QRectF cardRect = sceneRect(item("threadMiniComposer"));
+
+        m_controller->forward()->beginSelecting(room);
+        auto *bar = item("messageSelectionBar");
+        QTRY_VERIFY(bar->isVisible());
+        QTRY_COMPARE(bar->property("reveal").toReal(), 1.0);
+        QVERIFY(qAbs(sceneRect(bar).left() - cardRect.left()) < 1.0);
+        QVERIFY(qAbs(sceneRect(bar).right() - cardRect.right()) < 1.0);
+        QVERIFY(qAbs(sceneRect(bar).bottom() - cardRect.bottom()) < 1.0);
+        QVERIFY(!item("threadMiniComposer")->isEnabled());
+        QCOMPARE(sceneRect(list), listBefore);
+        m_controller->forward()->cancelSelecting();
+        QTRY_VERIFY(!bar->isVisible());
+        QVERIFY(item("threadMiniComposer")->isEnabled());
+        m_controller->thread()->close();
+    }
+
+    void aNarrowSelectionBarDropsLabelsButNotNames()
+    {
+        QQmlComponent component(m_engine);
+        component.setData(R"QML(
+import QtQuick
+import MatrixClient
+SelectionBar {
+    id: bar
+    width: 900
+    shown: true
+    text: "2 messages selected"
+    property alias second: second
+    property alias main: main
+    actions: [
+        SelectionBarAction { id: second; label: "Delete"; iconName: "delete"; iconOnly: bar.compactness > 0 },
+        SelectionBarAction { id: main; label: "Forward"; iconName: "arrow_forward"; kind: "primary"; iconOnly: bar.compactness > 1 }
+    ]
+}
+)QML", QUrl(QStringLiteral("selection-bar.qml")));
+        QScopedPointer<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *bar = qobject_cast<QQuickItem *>(object.data());
+        QVERIFY(bar);
+        bar->setParentItem(m_window->contentItem());
+        auto *second = bar->property("second").value<QQuickItem *>();
+        auto *main = bar->property("main").value<QQuickItem *>();
+        QVERIFY(second && main);
+        QTRY_COMPARE(bar->property("compactness").toInt(), 0);
+        QCOMPARE(second->property("text").toString(), QStringLiteral("Delete"));
+        int previous = 0;
+        for (int width = 900; width >= 200; width -= 10) {
+            bar->setWidth(width);
+            const int level = bar->property("compactness").toInt();
+            QVERIFY2(level >= previous, "a narrower bar shows more labels");
+            previous = level;
+        }
+        QCOMPARE(previous, 2);
+        QTRY_COMPARE(main->property("text").toString(), QString());
+        QCOMPARE(main->property("label").toString(), QStringLiteral("Forward"));
+        QTRY_VERIFY(main->mapToItem(bar, QPointF(main->width(), 0)).x() <= bar->width());
     }
 
     void theBulkDeleteSummaryIsPluralAwareAndOmitsAZeroFailureCount()
@@ -2034,12 +2260,13 @@ ApplicationWindow {
         QVERIFY(pane && view);
         auto *picker = pane->findChild<QObject *>(QStringLiteral("forwardSelectionDialog"));
         QVERIFY(picker);
-        auto *editor = item("composerInput");
+        QVERIFY(QMetaObject::invokeMethod(pane, "openFind"));
+        auto *editor = item("timelineFindField");
         QVERIFY(editor);
-        editor->forceActiveFocus();
-        QVERIFY(editor->hasActiveFocus());
+        QTRY_VERIFY(editor->hasActiveFocus());
         QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
         QVERIFY(!picker->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(pane, "closeFind"));
         QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
                                       QStringLiteral("Ctrl+Shift+Y")), QString());
         openSwitcher();

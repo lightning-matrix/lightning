@@ -95,6 +95,9 @@ public:
 };
 
 constexpr const char *kComponents[] = {
+    "SelectionBar",
+    "SelectionBarAction",
+    "ComposerCover",
     "StickerPackEditor",
     "QrLoginDialog",
     "AboutToolsSection",

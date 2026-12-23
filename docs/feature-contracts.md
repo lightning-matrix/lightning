@@ -3523,6 +3523,14 @@ content shifts right so the circle has a column of its own. Only messages
 select: a call card or a state row has an event id but is not forwardable.
 A selection ends when the reader leaves the room it was started in.
 
+The selection bar (`SelectionBar.qml`) stands in the composer's place and never
+takes layout height, so the timeline does not move when it comes or goes. The
+composer underneath is only invisible and disabled (`ComposerCover.qml`): its
+draft, caret and height stay, and the keyboard returns to it. A running or
+finished deletion is a slim strip above a working composer; so is the bar while
+a voice message or dictation is being recorded, which must keep its controls. A
+thread that covers the room carries the bar in its own panel.
+
 Attachments go with the rest. The selection is dispatched strictly in order, so
 in each destination a text after a picture waits for that picture. Each
 attachment is downloaded once, re-uploaded per destination through the normal
