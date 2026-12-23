@@ -1353,7 +1353,9 @@ Item {
             root.timelineView.closeTransientRowSurfaces()
         menuEventId = eventId
         menuSelection = root.dragSelectedText()
-        if (menuSelection === "" && root.inDragSelection
+        // A picture without a caption is inside the drag but not in its ids.
+        if (menuSelection === ""
+                && (root.inDragSelection || root.dragMode !== "")
                 && root.timelineView && root.timelineView.dragSelection)
             menuSelection = root.timelineView.dragSelection.text(
                 app.settings.clockTimeFormat)
