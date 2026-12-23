@@ -579,6 +579,179 @@ private Q_SLOTS:
         QCOMPARE(rig.client.fetches.size(), 2);
     }
 
+    void aCoveredSpoilerInACaptionIsRefusedOnBothPaths_data()
+    {
+        QTest::addColumn<QString>("html");
+        QTest::newRow("raw") << QStringLiteral("<span data-mx-spoiler>the butler</span>");
+        QTest::newRow("sanitized")
+            << QStringLiteral("<a href=\"spoiler:toggle\"><span>the butler</span></a>");
+    }
+
+    void aCoveredSpoilerInACaptionIsRefusedOnBothPaths()
+    {
+        QFETCH(QString, html);
+        QVariantMap picture = selectedMedia(QStringLiteral("$1"));
+        picture.insert(QStringLiteral("body"), QStringLiteral("the butler"));
+        picture.insert(QStringLiteral("formattedBody"), html);
+
+        Rig rig;
+        rig.fwd.beginSelection(kRoomA, { picture });
+        QCOMPARE(rig.fwd.blockedMessages().size(), 1);
+        rig.fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(rig.fwd.retryableCount(), 0);
+
+        rig.fwd.begin(kRoomA, kEventA, picture);
+        QVERIFY(rig.fwd.active());
+        rig.fwd.forwardTo(kRoomB);
+        QVERIFY(!rig.fwd.busy());
+        QVERIFY2(rig.fwd.error().contains(QStringLiteral("Spoiler")),
+                 qPrintable(rig.fwd.error()));
+        QVERIFY(rig.client.fetches.isEmpty());
+        QVERIFY(rig.client.attachmentSends.isEmpty());
+    }
+
+    void aCaptionNeverNotifiesTheTargetRoom()
+    {
+        Rig rig;
+        QVariantMap picture = selectedMedia(QStringLiteral("$1"));
+        picture.insert(QStringLiteral("body"), QStringLiteral("@room look"));
+        rig.send({ picture }, { kRoomB });
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        rig.fwd.begin(kRoomA, kEventA, picture);
+        rig.fwd.forwardTo(kRoomB);
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        for (const auto &send : std::as_const(rig.client.attachmentSends)) {
+            QVERIFY(send.caption.endsWith(QStringLiteral("look")));
+            QVERIFY(!send.caption.contains(QStringLiteral("@room")));
+        }
+    }
+
+    void aStoppedForwardSettlesBehindANewOne()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedText(QStringLiteral("$1"), QStringLiteral("one")),
+                   selectedText(QStringLiteral("$2"), QStringLiteral("two")),
+                   selectedMedia(QStringLiteral("$3")) }, { kRoomB });
+        rig.fwd.cancelSending();
+        QVERIFY(rig.fwd.busy());
+        rig.fwd.settleInBackground();
+        QVERIFY(!rig.fwd.busy());
+
+        rig.send({ selectedText(QStringLiteral("$4"), QStringLiteral("new")) }, { kRoomB });
+        QCOMPARE(rig.fwd.progressTotal(), 1);
+        rig.client.ack(rig.client.roomSends.at(0), false);
+        QCOMPARE(rig.fwd.progressDone(), 0);
+        QCOMPARE(rig.fwd.failureCount(), 0);
+        QCOMPARE(notices.count(), 0);
+        rig.client.ack(rig.client.roomSends.at(1), true);
+        QCOMPARE(notices.count(), 1);
+        rig.client.ack(rig.client.roomSends.at(2), true);
+        QCOMPARE(rig.fwd.progressDone(), 1);
+        QVERIFY(!rig.fwd.busy());
+        QCOMPARE(notices.count(), 1);
+    }
+
+    void aDialogClosedMidRunLosesNothingAndNothingReplacesTheRun()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedMedia(QStringLiteral("$1")),
+                   selectedMedia(QStringLiteral("$2")),
+                   selectedText(QStringLiteral("$3"), QStringLiteral("after")) },
+                 { kRoomB });
+        rig.fwd.settleInBackground();
+        rig.fwd.cancelSelecting();
+        QVERIFY(rig.fwd.busy());
+
+        rig.fwd.beginSelecting(kRoomA);
+        QVERIFY(!rig.fwd.selecting());
+        rig.fwd.beginSelection(kRoomA, { selectedText(QStringLiteral("$4"),
+                                                      QStringLiteral("new")) });
+        QVERIFY(!rig.fwd.selectionActive());
+        rig.fwd.begin(kRoomA, kEventA, textSnapshot());
+        QVERIFY(!rig.fwd.active());
+        QCOMPARE(notices.count(), 3);
+
+        rig.client.fail(rig.client.fetches.at(0).opId, QStringLiteral("network"));
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.client.textSends.size(), 1);
+        QVERIFY(!rig.fwd.busy());
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        QCOMPARE(notices.count(), 3);
+        rig.client.ackAll();
+        QCOMPARE(notices.count(), 4);
+    }
+
+    void losingTheSessionReportsAForwardLeftInTheBackground()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedMedia(QStringLiteral("$1")) }, { kRoomB });
+        rig.fwd.settleInBackground();
+        rig.client.emitSendsAbandoned();
+        QCOMPARE(notices.count(), 1);
+        QVERIFY(!rig.fwd.busy());
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+    }
+
+    void aFileThatIsNoPictureIsNotOfferedForRetry()
+    {
+        Rig rig;
+        rig.send({ selectedMedia(QStringLiteral("$1")) }, { kRoomB });
+        rig.client.succeed(rig.client.fetches.at(0).opId,
+                           QByteArray("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"));
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(rig.fwd.retryableCount(), 0);
+        QVERIFY(rig.client.attachmentSends.isEmpty());
+    }
+
+    void stoppingAnnouncesTheUnsentCopiesOnce()
+    {
+        Rig rig;
+        rig.send({ selectedMedia(QStringLiteral("$1")),
+                   selectedMedia(QStringLiteral("$2")),
+                   selectedMedia(QStringLiteral("$3")) },
+                 { kRoomB, QStringLiteral("!y:e.org") });
+        QSignalSpy changed(&rig.fwd, &ForwardController::changed);
+        rig.fwd.cancelSending();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(rig.fwd.failureCount(), 6);
+        QVERIFY(!rig.fwd.busy());
+    }
+
+    void aForwardIsUnstoredUntilTheBackendTakesIt()
+    {
+        Rig rig;
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+        rig.send({ selectedMedia(QStringLiteral("$1")),
+                   selectedText(QStringLiteral("$2"), QStringLiteral("after")) },
+                 { kRoomB });
+        const QSet<quint64> batch = rig.fwd.unstoredSends();
+        QCOMPARE(batch.size(), 1);
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        QCOMPARE(rig.fwd.unstoredSends(), batch);
+        rig.fwd.settleInBackground();
+        QCOMPARE(rig.fwd.unstoredSends(), batch);
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        QVERIFY2(rig.fwd.unstoredSends().isEmpty(),
+                 "a text already handed over keeps the session waiting");
+
+        rig.fwd.begin(kRoomA, kEventA, mediaSnapshot(QStringLiteral("$x")));
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+        rig.fwd.forwardTo(kRoomB);
+        const QSet<quint64> single = rig.fwd.unstoredSends();
+        QCOMPARE(single.size(), 1);
+        QVERIFY(single != batch);
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.fwd.unstoredSends(), single);
+        rig.client.settle(rig.client.attachmentSends.at(1));
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+    }
+
     void aStickersDescriptionIsNotACaption()
     {
         Rig rig;

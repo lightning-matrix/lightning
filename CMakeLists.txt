@@ -1628,6 +1628,7 @@ set(APP_QML_FILES
     qml/ForwardRoomPickerKeys.qml
     qml/ForwardRoomLabels.qml
     qml/ForwardRoomRow.qml
+    qml/ForwardProblemList.qml
     qml/BulkRedactionBar.qml
     qml/RemoveRecentMessagesDialog.qml
     qml/MediaBrowserTile.qml

@@ -15,6 +15,7 @@
 
 #include "matrix/EventPreview.h"
 #include "models/MessageHtml.h"
+#include "models/SendSerial.h"
 #include "matrix/MatrixClient.h"
 #include "media/ImageFormatSupport.h"
 #include "media/ImageMetadataSize.h"
@@ -24,6 +25,13 @@ namespace {
 constexpr int kMaxSelected = 50;
 // Attachment bytes handed to the backend and not yet taken by a send queue.
 constexpr qint64 kMaxInFlightBytes = 64 * 1024 * 1024;
+
+// A typed "@room" in a caption notifies the target room, unlike in a forwarded
+// text; the word joiner keeps it readable but inert.
+QString withoutRoomPing(QString text)
+{
+    return text.replace(QLatin1String("@room"), QStringLiteral("@\u2060room"));
+}
 }
 
 ForwardController::ForwardController(QObject *parent)
@@ -73,6 +81,11 @@ bool ForwardController::snapshotIsMedia(const QVariantMap &snapshot)
         || snapshot.value(QStringLiteral("isFile")).toBool();
 }
 
+bool ForwardController::captionHasSpoiler(const QVariantMap &snapshot)
+{
+    return !mediaCaption(snapshot).isEmpty() && snapshotHasTextSpoiler(snapshot);
+}
+
 QString ForwardController::refusalFor(const QVariantMap &snapshot)
 {
     const auto flag = [&snapshot](const char *name) {
@@ -97,6 +110,8 @@ QString ForwardController::refusalFor(const QVariantMap &snapshot)
         if (snapshot.value(QStringLiteral("mediaKey")).toString().isEmpty()
             || (snapshot.contains(available) && !snapshot.value(available).toBool()))
             return tr("This attachment isn't available.");
+        if (captionHasSpoiler(snapshot))
+            return tr("Spoilers can't be forwarded.");
         return {};
     }
     if (snapshotHasTextSpoiler(snapshot))
@@ -175,7 +190,7 @@ QString ForwardController::mediaCaption(const QVariantMap &snapshot)
         || (!name.isEmpty()
             && body.compare(name, Qt::CaseInsensitive) == 0))
         return {};
-    return body;
+    return withoutRoomPing(body);
 }
 
 // The plain body drops the address of a link whose text is not the address,
@@ -292,6 +307,8 @@ void ForwardController::begin(const QString &sourceRoomId,
                               const QString &sourceEventId,
                               const QVariantMap &snapshot)
 {
+    if (refuseWhileQueued())
+        return;
     resetToIdle();
 
     if (!m_client || sourceRoomId.isEmpty() || sourceEventId.isEmpty()) {
@@ -340,10 +357,12 @@ void ForwardController::cancel()
 
 void ForwardController::beginSelecting(const QString &sourceRoomId)
 {
+    if (refuseWhileQueued())
+        return;
     m_selecting = true;
     m_sourceRoomId = sourceRoomId;
     if (batchRunning())
-        m_busy = false;
+        detachBatch();
     dropBatch();
     m_selectedIds.clear();
     m_selectionSnapshots.clear();
@@ -387,7 +406,7 @@ bool ForwardController::isSelected(const QString &eventId) const
 void ForwardController::toggleSelected(const QString &eventId,
                                        const QVariantMap &snapshot)
 {
-    if (eventId.isEmpty())
+    if (eventId.isEmpty() || !m_queue.isEmpty())
         return;
     const int at = m_selectedIds.indexOf(eventId);
     if (at >= 0) {
@@ -421,7 +440,11 @@ void ForwardController::toggleSelected(const QString &eventId,
 void ForwardController::beginSelection(const QString &sourceRoomId,
                                        const QVariantList &snapshots)
 {
+    if (refuseWhileQueued())
+        return;
     resetToIdle();
+    if (batchRunning())
+        detachBatch();
     dropBatch();
     m_busy = false;
     m_sourceRoomId = sourceRoomId;
@@ -451,14 +474,10 @@ void ForwardController::setForwardMode(const QString &mode)
 
 QString ForwardController::contextPrefixFor(const QVariantMap &snapshot) const
 {
-    // A name containing "@room" must not notify the target room, which a typed
-    // "@room" in a caption does.
-    const auto name = [&snapshot](const QString &key) {
-        return snapshot.value(key).toString().replace(
-            QLatin1String("@room"), QStringLiteral("@\u2060room"));
-    };
-    const QString sender = name(QStringLiteral("senderName"));
-    const QString room = name(QStringLiteral("sourceRoomName"));
+    const QString sender = withoutRoomPing(
+        snapshot.value(QStringLiteral("senderName")).toString());
+    const QString room = withoutRoomPing(
+        snapshot.value(QStringLiteral("sourceRoomName")).toString());
     const qint64 ts = snapshot.value(QStringLiteral("timestampMs")).toLongLong();
     QStringList bits;
     if (!sender.isEmpty())
@@ -482,6 +501,7 @@ void ForwardController::sendSelection(const QVariantList &targets)
         || targets.isEmpty())
         return;
     dropBatch();
+    m_batchSerial = nextSendSerial();
     const bool attributed = m_mode == QLatin1String("context");
     QVariantList ordered = m_selectionSnapshots;
     // Only pointer selections arrive in click order; keyboard ranges already
@@ -530,6 +550,7 @@ void ForwardController::retryFailures()
         return a.index < b.index;
     });
     dropBatch();
+    m_batchSerial = nextSendSerial();
     m_queue = again;
     m_progressTotal = int(m_queue.size());
     m_busy = true;
@@ -539,7 +560,90 @@ void ForwardController::retryFailures()
 
 void ForwardController::cancelSending()
 {
-    abandonQueue(tr("Not sent: forwarding was stopped."));
+    abandonQueue(tr("Not sent: forwarding was stopped."), false);
+}
+
+void ForwardController::settleInBackground()
+{
+    if (!batchRunning())
+        return;
+    if (m_queue.isEmpty()) {
+        detachBatch();
+        Q_EMIT changed();
+    } else {
+        m_background = true;
+    }
+}
+
+QSet<quint64> ForwardController::unstoredSends() const
+{
+    QSet<quint64> serials;
+    if (!m_queue.isEmpty())
+        serials.insert(m_batchSerial);
+    for (const Pending &pair : m_inFlight) {
+        if (snapshotIsMedia(pair.snapshot))
+            serials.insert(m_batchSerial);
+    }
+    for (const quint64 serial : m_detachedOps)
+        serials.insert(serial);
+    for (const Dispatched &sent : m_dispatchedSends)
+        serials.insert(sent.serial);
+    if (!m_pendingMediaKey.isEmpty())
+        serials.insert(m_pendingSerial);
+    serials.remove(0);
+    return serials;
+}
+
+// Copies not yet handed over would be lost to, or mixed with, a new forward.
+bool ForwardController::refuseWhileQueued()
+{
+    if (m_queue.isEmpty())
+        return false;
+    Q_EMIT notice(tr("Another forward is still running."));
+    return true;
+}
+
+// Ends the batch while copies already handed over still await their answer.
+void ForwardController::detachBatch()
+{
+    for (auto it = m_inFlight.cbegin(); it != m_inFlight.cend(); ++it) {
+        m_detachedOps.insert(
+            it.key(), snapshotIsMedia(it.value().snapshot) ? m_batchSerial : 0);
+    }
+    m_detachedFailed += m_unseenFailures;
+    m_detachedUnconfirmed += m_unconfirmed;
+    dropBatch();
+    m_busy = false;
+    reportDetached();
+}
+
+bool ForwardController::settleDetached(quint64 opId, bool ok, bool unconfirmed)
+{
+    if (m_detachedOps.remove(opId) == 0)
+        return false;
+    if (unconfirmed)
+        ++m_detachedUnconfirmed;
+    else if (!ok)
+        ++m_detachedFailed;
+    reportDetached();
+    return true;
+}
+
+void ForwardController::reportDetached()
+{
+    if (!m_detachedOps.isEmpty())
+        return;
+    const int failed = std::exchange(m_detachedFailed, 0);
+    const int unconfirmed = std::exchange(m_detachedUnconfirmed, 0);
+    QStringList parts;
+    if (failed > 0)
+        parts << tr("%n message(s) could not be forwarded.", "", failed);
+    if (unconfirmed > 0) {
+        parts << tr("%n copy(ies) not confirmed — check the room before "
+                    "sending again.", "", unconfirmed);
+    }
+    if (!parts.isEmpty())
+        Q_EMIT notice(parts.join(QLatin1Char(' ')));
 }
 
 void ForwardController::dropBatch()
@@ -550,6 +654,8 @@ void ForwardController::dropBatch()
     m_barrierOp = 0;
     m_batchFetchKey.clear();
     m_batchMedia = {};
+    m_unseenFailures = 0;
+    m_background = false;
     m_failures.clear();
     m_failedPairs.clear();
     m_unconfirmed = 0;
@@ -557,21 +663,33 @@ void ForwardController::dropBatch()
     m_progressTotal = 0;
 }
 
-void ForwardController::abandonQueue(const QString &message)
+void ForwardController::abandonQueue(const QString &message, bool unseen)
 {
     m_batchFetchKey.clear();
     m_batchMedia = {};
     const QList<Pending> unsent = std::exchange(m_queue, {});
+    if (unsent.isEmpty())
+        return;
     for (const Pending &pair : unsent)
-        notePairResult(pair, false, message);
+        addFailure(pair, message, true, unseen);
+    m_progressDone += int(unsent.size());
+    if (m_progressDone >= m_progressTotal)
+        m_busy = false;
+    Q_EMIT changed();
 }
 
 // Nothing kept here may be sent from whichever account signs in next.
 void ForwardController::onSessionGone()
 {
-    abandonQueue(tr("Not signed in."));
+    abandonQueue(tr("Not signed in."), true);
     m_failedPairs.clear();
     settleInFlightAsUnconfirmed();
+    m_detachedUnconfirmed += int(m_detachedOps.size());
+    m_detachedOps.clear();
+    if (m_background)
+        detachBatch();
+    else
+        reportDetached();
     m_dispatchedSends.clear();
     resetToIdle();
     cancelSelecting();
@@ -588,23 +706,31 @@ ForwardController::Pending ForwardController::takeInFlight(quint64 opId)
 }
 
 void ForwardController::notePairResult(const Pending &pair, bool ok,
-                                       const QString &message, bool retryable)
+                                       const QString &message, bool retryable,
+                                       bool unseen)
 {
     ++m_progressDone;
-    if (!ok) {
-        if (retryable)
-            m_failedPairs.append(pair);
-        m_failures.append(QVariantMap{
-            { QStringLiteral("roomId"), pair.targetRoomId },
-            { QStringLiteral("eventId"), pair.eventId },
-            { QStringLiteral("message"), message },
-            { QStringLiteral("preview"), buildPreview(pair.snapshot) },
-            { QStringLiteral("retryable"), retryable },
-        });
-    }
+    if (!ok)
+        addFailure(pair, message, retryable, unseen);
     if (m_progressDone >= m_progressTotal)
         m_busy = false;
     Q_EMIT changed();
+}
+
+void ForwardController::addFailure(const Pending &pair, const QString &message,
+                                   bool retryable, bool unseen)
+{
+    if (retryable)
+        m_failedPairs.append(pair);
+    if (unseen)
+        ++m_unseenFailures;
+    m_failures.append(QVariantMap{
+        { QStringLiteral("roomId"), pair.targetRoomId },
+        { QStringLiteral("eventId"), pair.eventId },
+        { QStringLiteral("message"), message },
+        { QStringLiteral("preview"), buildPreview(pair.snapshot) },
+        { QStringLiteral("retryable"), retryable },
+    });
 }
 
 void ForwardController::noteUnconfirmed(int pairs)
@@ -637,7 +763,7 @@ void ForwardController::pumpQueue()
     while (!m_queue.isEmpty() && m_barrierOp == 0) {
         const QString refusal = refusalFor(m_queue.constFirst().snapshot);
         if (!refusal.isEmpty()) {
-            notePairResult(m_queue.takeFirst(), false, refusal, false);
+            notePairResult(m_queue.takeFirst(), false, refusal, false, false);
         } else if (!m_client) {
             notePairResult(m_queue.takeFirst(), false, tr("Not signed in."));
         } else if (!snapshotIsMedia(m_queue.constFirst().snapshot)) {
@@ -649,6 +775,10 @@ void ForwardController::pumpQueue()
     if (m_queue.isEmpty())
         m_batchMedia = {};
     m_pumpBusy = false;
+    if (m_background && m_queue.isEmpty()) {
+        detachBatch();
+        Q_EMIT changed();
+    }
 }
 
 // Handles the attachment at the head of the queue. False: wait for a download
@@ -690,7 +820,7 @@ bool ForwardController::pumpMedia()
 
     Pending pair = m_queue.takeFirst();
     if (!m_batchMedia.error.isEmpty()) {
-        notePairResult(pair, false, m_batchMedia.error);
+        notePairResult(pair, false, m_batchMedia.error, m_batchMedia.retryable);
         return true;
     }
     const quint64 op = sendMedia(pair.snapshot, m_batchMedia, pair.targetRoomId,
@@ -760,7 +890,7 @@ void ForwardController::forwardTo(const QString &targetRoomId)
                 setError(tr("Couldn't forward this message."));
                 return;
             }
-            m_dispatchedSends.insert(op, targetRoomId);
+            m_dispatchedSends.insert(op, { targetRoomId, 0 });
         } else {
             m_client->sendTextMessage(targetRoomId, body);
         }
@@ -771,11 +901,15 @@ void ForwardController::forwardTo(const QString &targetRoomId)
         return;
     }
 
-    if (!m_mediaBridge) {
+    const QString refusal =
+        mediaSendRefusal(m_snapshot, QString(), mediaCaption(m_snapshot));
+    if (!refusal.isEmpty() || !m_mediaBridge) {
         m_busy = false;
-        setError(tr("Media isn't available right now."));
+        setError(refusal.isEmpty() ? tr("Media isn't available right now.")
+                                   : refusal);
         return;
     }
+    m_pendingSerial = nextSendSerial();
     ++m_generation;
     m_pendingGeneration = m_generation;
     m_pendingMediaKey = m_snapshot.value(QStringLiteral("mediaKey")).toString();
@@ -808,23 +942,20 @@ void ForwardController::onMediaBytesForStar(const QString &mediaKey, bool ok,
         return;
 
     const PreparedMedia media = prepareMedia(m_snapshot, ok, bytes, category);
-    const QString caption = mediaCaption(m_snapshot);
-    const QString refusal = media.error.isEmpty()
-        ? mediaSendRefusal(m_snapshot, QString(), caption) : media.error;
-    if (!refusal.isEmpty()) {
+    if (!media.error.isEmpty()) {
         m_busy = false;
-        setError(refusal);
+        setError(media.error);
         return;
     }
-    const quint64 opId =
-        sendMedia(m_snapshot, media, targetRoomId, QString(), caption);
+    const quint64 opId = sendMedia(m_snapshot, media, targetRoomId, QString(),
+                                   mediaCaption(m_snapshot));
     if (opId == 0) {
         m_busy = false;
         setError(tr("Couldn't forward this message."));
         return;
     }
 
-    m_dispatchedSends.insert(opId, targetRoomId);
+    m_dispatchedSends.insert(opId, { targetRoomId, m_pendingSerial });
     resetToIdle();
     Q_EMIT changed();
     Q_EMIT forwarded(targetRoomId);
@@ -865,6 +996,7 @@ ForwardController::PreparedMedia ForwardController::prepareMedia(
         // Claims to be an image but is not a known raster format (SVG
         // included, which must never enter a media path): refuse.
         media.error = tr("This media can't be forwarded.");
+        media.retryable = false;
         return media;
     }
     if (media.mime.isEmpty())
@@ -873,11 +1005,13 @@ ForwardController::PreparedMedia ForwardController::prepareMedia(
     return media;
 }
 
-// A cover or a caption the backend cannot carry is refused, never dropped.
+// A cover or a caption the copy would lose is refused, never dropped.
 QString ForwardController::mediaSendRefusal(const QVariantMap &snapshot,
                                             const QString &threadRootId,
                                             const QString &caption) const
 {
+    if (captionHasSpoiler(snapshot))
+        return tr("Spoilers can't be forwarded.");
     if (snapshot.value(QStringLiteral("mediaSpoiler")).toBool()) {
         return m_client->supportsSpoilerMedia()
             ? QString() : tr("This spoiler can't be forwarded with its cover.");
@@ -945,6 +1079,8 @@ void ForwardController::onAttachmentQueueFinished(quint64 opId,
                                                  const QString &category)
 {
     Q_UNUSED(category);
+    if (settleDetached(opId, ok, false))
+        return;
     if (m_inFlight.contains(opId)) {
         const Pending pair = takeInFlight(opId);
         notePairResult(pair, ok,
@@ -955,7 +1091,7 @@ void ForwardController::onAttachmentQueueFinished(quint64 opId,
     const auto entry = m_dispatchedSends.constFind(opId);
     if (entry == m_dispatchedSends.constEnd())
         return;
-    const QString target = entry.value();
+    const QString target = entry.value().roomId;
     m_dispatchedSends.erase(entry);
     if (ok)
         return;
@@ -968,6 +1104,8 @@ void ForwardController::onRoomSendFinished(quint64 opId,
                                            const QString &category)
 {
     const bool unconfirmed = !ok && category == QLatin1String("pending");
+    if (settleDetached(opId, ok, unconfirmed))
+        return;
     if (!m_inFlight.contains(opId)) {
         if (unconfirmed)
             m_dispatchedSends.remove(opId);

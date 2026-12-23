@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -99,6 +100,14 @@ public:
     // Stops a running selection. Copies already handed over still settle; the
     // rest are reported as failed and can be retried.
     Q_INVOKABLE void cancelSending();
+    // The dialog went away before everything settled: the rest continues
+    // unwatched, and what fails is reported once through notice().
+    Q_INVOKABLE void settleInBackground();
+
+    // A serial (models/SendSerial.h) per confirmed forward the backend has not
+    // stored yet; ending the session now would lose it. Text counts only until
+    // it is handed over, since the backend stores it before it shuts down.
+    QSet<quint64> unstoredSends() const;
 
     bool selectionActive() const { return m_selectionActive; }
     int progressDone() const { return m_progressDone; }
@@ -119,6 +128,7 @@ Q_SIGNALS:
     void changed();
     void forwarded(const QString &targetRoomId);
     void forwardFailed(const QString &targetRoomId, const QString &message);
+    void notice(const QString &message);
 
 private Q_SLOTS:
     void onAttachmentQueueFinished(quint64 opId, const QString &roomId,
@@ -137,6 +147,7 @@ private:
     static QString mediaFileName(const QVariantMap &snapshot);
     static QString mediaCaption(const QVariantMap &snapshot);
     static QString bodyWithLinks(const QVariantMap &snapshot);
+    static bool captionHasSpoiler(const QVariantMap &snapshot);
     static QString refusalFor(const QVariantMap &snapshot);
 
     struct PreparedMedia {
@@ -147,6 +158,7 @@ private:
         int width = 0;
         int height = 0;
         QString error;
+        bool retryable = true;
     };
     static PreparedMedia prepareMedia(const QVariantMap &snapshot, bool ok,
                                       const QByteArray &bytes,
@@ -186,11 +198,17 @@ private:
     void sendTextPair(const Pending &pair);
     bool batchRunning() const { return !m_queue.isEmpty() || !m_inFlight.isEmpty(); }
     void dropBatch();
-    void abandonQueue(const QString &message);
+    void abandonQueue(const QString &message, bool unseen);
+    bool refuseWhileQueued();
+    void detachBatch();
+    void reportDetached();
+    bool settleDetached(quint64 opId, bool ok, bool unconfirmed);
     void onSessionGone();
     Pending takeInFlight(quint64 opId);
     void notePairResult(const Pending &pair, bool ok, const QString &message,
-                        bool retryable = true);
+                        bool retryable = true, bool unseen = true);
+    void addFailure(const Pending &pair, const QString &message,
+                    bool retryable, bool unseen);
     void noteUnconfirmed(int pairs);
     void settleInFlightAsUnconfirmed();
     QString contextPrefixFor(const QVariantMap &snapshot) const;
@@ -215,10 +233,25 @@ private:
     // Spoiler media joins the room's send order only after its upload, so
     // nothing else is dispatched until it settles.
     quint64 m_barrierOp = 0;
+    quint64 m_batchSerial = 0;
+    // Failures the user neither caused with Stop nor was told of beforehand.
+    int m_unseenFailures = 0;
+    bool m_background = false;
+
+    // Copies of finished-with batches still awaiting an answer: op -> serial,
+    // 0 for text.
+    QHash<quint64, quint64> m_detachedOps;
+    int m_detachedFailed = 0;
+    int m_detachedUnconfirmed = 0;
 
     quint64 m_generation = 0;
     quint64 m_pendingGeneration = 0;
     QString m_pendingMediaKey;
-    QHash<quint64, QString> m_dispatchedSends;
+    quint64 m_pendingSerial = 0;
+    struct Dispatched {
+        QString roomId;
+        quint64 serial = 0;
+    };
+    QHash<quint64, Dispatched> m_dispatchedSends;
     QString m_pendingTargetRoomId;
 };

@@ -17,7 +17,11 @@ void RoomPickerModel::setQuery(const QString &query)
     if (m_query == query)
         return;
     m_query = query;
-    m_queryTokens = textfold::fold(query).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QString folded = textfold::fold(query).trimmed();
+    m_queryTokens = folded.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    // The pickers never show a room id, so only a query written as one may match it.
+    m_roomIdQuery = folded.size() > 1 && folded.startsWith(QLatin1Char('!'))
+        ? folded : QString();
     invalidateFilter();
     Q_EMIT queryChanged();
 }
@@ -39,6 +43,8 @@ void RoomPickerModel::setSourceModel(QAbstractItemModel *source)
     m_roomIdRole = roles.key("roomId", -1);
     m_isSpaceRole = roles.key("isSpace", -1);
     m_membershipRole = roles.key("membership", -1);
+    m_isDirectRole = roles.key("isDirect", -1);
+    m_directUserIdRole = roles.key("directUserId", -1);
     for (const auto &connection : std::as_const(m_sourceConnections))
         disconnect(connection);
     m_sourceConnections.clear();
@@ -174,9 +180,14 @@ bool RoomPickerModel::filterAcceptsRow(int sourceRow,
         return false;
     if (m_queryTokens.isEmpty())
         return true;
-    const QString haystack = textfold::fold(idx.data(m_nameRole).toString()
-        + QLatin1Char(' ') + idx.data(m_aliasRole).toString()
-        + QLatin1Char(' ') + idx.data(m_roomIdRole).toString());
+    if (!m_roomIdQuery.isEmpty()
+        && textfold::fold(idx.data(m_roomIdRole).toString()).startsWith(m_roomIdQuery))
+        return true;
+    QString shown = idx.data(m_nameRole).toString()
+        + QLatin1Char(' ') + idx.data(m_aliasRole).toString();
+    if (idx.data(m_isDirectRole).toBool())
+        shown += QLatin1Char(' ') + idx.data(m_directUserIdRole).toString();
+    const QString haystack = textfold::fold(shown);
     return std::all_of(m_queryTokens.cbegin(), m_queryTokens.cend(),
                        [&haystack](const QString &token) { return haystack.contains(token); });
 }

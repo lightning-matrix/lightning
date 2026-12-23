@@ -11,13 +11,17 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: sending ? Popup.NoAutoClose : Popup.CloseOnEscape
+    closePolicy: sending && !stopping ? Popup.NoAutoClose : Popup.CloseOnEscape
     property bool rangeSelection: false
     property bool submitted: false
     onOpened: filterField.forceActiveFocus()
     onClosed: {
         submitted = false
-        if (rangeSelection || finished) {
+        const ended = finished || sending
+        // Also when the screen lock closes the dialog in the middle of a run.
+        if (sending)
+            app.forward.settleInBackground()
+        if (rangeSelection || ended) {
             rangeSelection = false
             app.forward.cancelSelecting()
         }
@@ -40,8 +44,17 @@ Dialog {
         app.forward.progressTotal > 0
         && app.forward.progressDone >= app.forward.progressTotal
     readonly property bool picking: !sending && !finished
+    property bool stopping: false
+    onSendingChanged: if (!sending) stopping = false
+    readonly property var blocked: visible && picking ? app.forward.blockedMessages : []
+    readonly property bool nothingToSend:
+        blocked.length > 0 && blocked.length >= app.forward.selectedCount
+    property bool blockedOpen: false
     readonly property bool shortPanel:
         picking && parent !== null && parent.height < 470
+    // A short window has no room for both lists.
+    readonly property bool roomsHidden:
+        shortPanel && blockedOpen && blocked.length > 0
 
     function openDialog() {
         targets = []
@@ -52,11 +65,12 @@ Dialog {
         app.forward.setForwardMode(app.settings?.forwardWithSenderByDefault === true
                                    ? "context" : "content")
         open()
+        blockedOpen = nothingToSend
     }
 
     function sendTo(destinations) {
         if (!root.visible || submitted || sending || finished
-                || !app.forward.selectionActive || destinations.length === 0)
+                || nothingToSend || !app.forward.selectionActive || destinations.length === 0)
             return
         if (destinations.some(target => !destList.model.canForwardTo(target.roomId)))
             return
@@ -64,8 +78,15 @@ Dialog {
         app.forward.sendSelection(destinations)
     }
 
+    function stop() {
+        if (!sending || stopping)
+            return
+        stopping = true
+        app.forward.cancelSending()
+    }
+
     function dismiss() {
-        if (!sending)
+        if (!sending || stopping)
             root.close()
     }
 
@@ -163,6 +184,53 @@ Dialog {
             font.pixelSize: AppTheme.textMeta
         }
 
+        ColumnLayout {
+            objectName: "forwardBlockedNotice"
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing4
+            visible: root.blocked.length > 0
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: AppTheme.spacing6
+                Icon {
+                    name: "info"
+                    size: 16
+                    color: AppTheme.stormTextMuted
+                }
+                Label {
+                    id: blockedLabel
+                    objectName: "forwardBlockedLabel"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: root.nothingToSend
+                          ? qsTr("None of these messages can be forwarded")
+                          : qsTr("%n message(s) can't be forwarded", "",
+                                 root.blocked.length)
+                    color: root.nothingToSend ? AppTheme.stormText
+                                              : AppTheme.stormTextMuted
+                    font.pixelSize: AppTheme.textMeta
+                }
+                AppButton {
+                    objectName: "forwardBlockedToggle"
+                    storm: true
+                    size: "sm"
+                    minWidth: 0
+                    kind: "ghost"
+                    text: root.blockedOpen ? qsTr("Hide") : qsTr("Show")
+                    Accessible.description: blockedLabel.text
+                    onClicked: root.blockedOpen = !root.blockedOpen
+                }
+            }
+            ForwardProblemList {
+                objectName: "forwardBlockedList"
+                Layout.fillWidth: true
+                visible: root.blockedOpen
+                maximumHeight: root.shortPanel ? 80 : 150
+                model: root.blockedOpen ? root.blocked : []
+            }
+        }
+
         // Including context is an explicit choice that says what it discloses:
         // the sender and source room name go to recipients who may not be in
         // that room.
@@ -217,8 +285,8 @@ Dialog {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: 240
-            Layout.minimumHeight: root.shortPanel ? 48 : 80
-            visible: root.picking
+            Layout.minimumHeight: root.shortPanel ? 36 : 80
+            visible: root.picking && !root.roomsHidden
 
             ListView {
                 id: destList
@@ -271,7 +339,7 @@ Dialog {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing6
-            visible: root.picking && root.targets.length > 0
+            visible: root.picking && !root.roomsHidden && root.targets.length > 0
 
             Rectangle {
                 Layout.fillWidth: true
@@ -435,7 +503,9 @@ Dialog {
                 Label {
                     id: progressLabel
                     Layout.fillWidth: true
-                    text: root.sending
+                    text: root.stopping
+                          ? qsTr("Finishing the copies already on their way…")
+                          : root.sending
                           ? qsTr("Sending %1 of %2…").arg(app.forward.progressDone)
                                 .arg(app.forward.progressTotal)
                           : (app.forward.failureCount === 0
@@ -468,52 +538,15 @@ Dialog {
                 font.pixelSize: AppTheme.textMeta
                 wrapMode: Text.WordWrap
             }
-            Flickable {
+            ForwardProblemList {
                 objectName: "forwardFailureList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredHeight: Math.min(failureColumn.implicitHeight, 200)
-                visible: app.forward.failureCount > 0
-                contentWidth: width
-                contentHeight: failureColumn.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: AppScrollBar {}
-                SmoothWheelArea {}
-                Column {
-                    id: failureColumn
-                    width: parent.width
-                    spacing: AppTheme.spacing6
-                    Repeater {
-                        model: app.forward.failures
-                        delegate: ColumnLayout {
-                            id: failure
-                            required property var modelData
-                            readonly property var room: destList.model.room(modelData.roomId || "")
-                            width: failureColumn.width
-                            spacing: 0
-                            Label {
-                                Layout.fillWidth: true
-                                visible: failure.room.roomId !== undefined
-                                textFormat: Text.PlainText
-                                text: roomLabels.visibleName(failure.room.name)
-                                horizontalAlignment: Text.AlignLeft
-                                color: AppTheme.stormText
-                                font.pixelSize: AppTheme.textMeta
-                                font.weight: AppTheme.weightMedium
-                                elide: Label.ElideRight
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                textFormat: Text.PlainText
-                                text: failure.modelData.message
-                                color: AppTheme.stormDanger
-                                font.pixelSize: AppTheme.textMeta
-                            }
-                        }
-                    }
-                }
+                visible: count > 0
+                labels: roomLabels
+                messageColor: AppTheme.stormDanger
+                // A long run settles copies one by one; list them once it ends.
+                model: root.finished ? app.forward.failures : []
             }
         }
 
@@ -522,26 +555,38 @@ Dialog {
             spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
+                objectName: "forwardDismissButton"
                 storm: true
-                text: root.finished ? qsTr("Done") : qsTr("Cancel")
+                visible: !root.sending || root.stopping
+                text: root.stopping ? qsTr("Close")
+                    : root.finished ? qsTr("Done") : qsTr("Cancel")
                 kind: "ghost"
-                enabled: !root.sending
                 onClicked: root.dismiss()
             }
             AppButton {
+                objectName: "forwardStopButton"
+                storm: true
+                visible: root.sending
+                enabled: !root.stopping
+                text: root.stopping ? qsTr("Stopping…") : qsTr("Stop")
+                onClicked: root.stop()
+            }
+            AppButton {
+                objectName: "forwardRetryButton"
                 storm: true
                 visible: root.finished && app.forward.selectionActive
-                         && app.forward.failureCount > 0
+                         && app.forward.retryableCount > 0
                 text: qsTr("Retry failed")
                 kind: "primary"
                 onClicked: app.forward.retryFailures()
             }
             AppButton {
                 storm: true
+                objectName: "forwardSendButton"
                 visible: root.picking
                 text: qsTr("Send")
                 kind: "primary"
-                enabled: root.targets.length > 0
+                enabled: root.targets.length > 0 && !root.nothingToSend
                          && app.forward.selectedCount > 0
                 onClicked: root.sendTo(root.targets)
             }

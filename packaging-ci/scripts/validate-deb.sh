@@ -62,8 +62,7 @@ printf '%s\n' "$version_output" | tee "$ROOT/dist/deb-version.txt"
 # The updater picks the Debian or the Ubuntu package from this.
 install_type="linux-deb${DEB_SUFFIX:+-$DEB_SUFFIX}"
 (cd /tmp && /usr/bin/lightning-matrix --build-info) >"$ROOT/dist/deb-build-info.txt"
-grep -qx "install_type: $install_type" "$ROOT/dist/deb-build-info.txt" || \
-    die "installed DEB does not report install_type: $install_type"
+assert_install_type DEB "$ROOT/dist/deb-build-info.txt" "$install_type" "$BASE_VERSION"
 if ldd /usr/bin/lightning-matrix | tee "$ROOT/dist/deb-ldd.txt" | grep -q 'not found'; then
     die "installed DEB executable has missing shared libraries"
 fi
