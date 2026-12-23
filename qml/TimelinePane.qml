@@ -541,7 +541,12 @@ Rectangle {
         && !(app.groupCall.stageState
              && app.groupCall.stageState.pictureInPicture)
 
-    property bool callPanelCollapsed: false
+    // A short window keeps the room for messages: a voice call opens as one row
+    // there. Using the arrow replaces this binding until the call ends.
+    readonly property bool callPanelStartsCollapsed:
+        !root.callPanelHasVideo && root.height > 0
+        && root.height < AppTheme.scaled(760)
+    property bool callPanelCollapsed: root.callPanelStartsCollapsed
     property real callPanelUserHeight: -1
     property real callPanelDragBase: 0
     readonly property real callPanelCollapsedHeight: 64
@@ -591,7 +596,8 @@ Rectangle {
 
     onCallStageOwnsColumnChanged: {
         if (!root.callStageOwnsColumn)
-            root.callPanelCollapsed = false
+            root.callPanelCollapsed = Qt.binding(
+                        () => root.callPanelStartsCollapsed)
     }
     readonly property string rightPanelState:
         threadSurfaceOpen ? "thread"

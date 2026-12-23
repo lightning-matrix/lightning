@@ -11154,6 +11154,14 @@ Item {
                                 .arg(clamped)));
         QCOMPARE(qRound(clamped), 150);
 
+        QVERIFY(pane->property("callPanelCollapsed").toBool());
+        QCOMPARE(pane->property("callPanelHeight").toReal(), 64.0);
+        auto *view = owner->property("pane").value<QQuickItem *>();
+        QVERIFY(view);
+        qobject_cast<QQuickItem *>(owner.get())->setHeight(1000);
+        QTRY_COMPARE(view->height(), 1000.0);
+        QVERIFY(!pane->property("callPanelCollapsed").toBool());
+
         QVERIFY2(normalized(stage).contains(QStringLiteral(
                      "visible: parent.height >= root.spotlightOverlayHeight")),
                  "the spotlight overlay is drawn whatever height the tile "
