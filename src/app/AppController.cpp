@@ -5787,22 +5787,20 @@ bool AppController::sendHeldMessages()
 
 // A picture, file or recording already sent reaches the stored queue only once
 // it is prepared; quitting before that would drop it.
-bool AppController::sendsInPreparation() const
-{
-    if (!m_client || !m_client->isLoggedIn())
-        return false;
-    const auto panes = findChildren<ConversationPane *>();
-    const auto waits = [](ConversationPane *pane) {
-        return pane && ((pane->composer() && pane->composer()->hasUnstoredSends())
-                        || (pane->thread() && pane->thread()->hasUnstoredSends()));
-    };
-    return waits(primaryPane())
-        || std::any_of(panes.cbegin(), panes.cend(), waits);
-}
-
 void AppController::finishPreparingSends()
 {
-    if (!sendsInPreparation())
+    if (!m_client || !m_client->isLoggedIn())
+        return;
+    const auto pending = [this] {
+        const auto panes = findChildren<ConversationPane *>();
+        const auto waits = [](ConversationPane *pane) {
+            return pane && ((pane->composer() && pane->composer()->hasUnstoredSends())
+                            || (pane->thread() && pane->thread()->hasUnstoredSends()));
+        };
+        return waits(primaryPane())
+            || std::any_of(panes.cbegin(), panes.cend(), waits);
+    };
+    if (!pending())
         return;
     constexpr int kQuitPreparationMs = 5000;
     QElapsedTimer waited;
@@ -5810,13 +5808,13 @@ void AppController::finishPreparingSends()
     QEventLoop loop;
     QTimer poll;
     connect(&poll, &QTimer::timeout, &loop, [&] {
-        if (!sendsInPreparation() || waited.hasExpired(kQuitPreparationMs))
+        if (!pending() || waited.hasExpired(kQuitPreparationMs))
             loop.quit();
     });
     poll.start(20);
     loop.exec(QEventLoop::ExcludeUserInputEvents);
     qCInfo(lcApp) << "quit: waited for sends in preparation ms=" << waited.elapsed()
-                  << "left=" << sendsInPreparation();
+                  << "left=" << pending();
 }
 
 void AppController::prepareForShutdown()
@@ -13196,25 +13194,6 @@ void AppController::switchToAccountImpl(const QString &userId,
                                 "its room. Switch again to leave without it."));
         return;
     }
-    // A recording is cancelled by the switch, so only files are waited for.
-    if (m_voiceOwner.isEmpty() && sendsInPreparation()) {
-        constexpr int kSwitchPreparationMs = 5000;
-        if (!std::exchange(m_switchWaiting, true))
-            m_switchWaitDeadline.setRemainingTime(kSwitchPreparationMs);
-        if (!m_switchWaitDeadline.hasExpired()) {
-            const quint64 serial = ++m_switchWaitSerial;
-            std::optional<ParkedOpen> parked;
-            if (action)
-                parked = *action;
-            QTimer::singleShot(50, this, [this, serial, target, parked] {
-                if (serial == m_switchWaitSerial)
-                    switchToAccountImpl(target, parked ? &*parked : nullptr);
-            });
-            return;
-        }
-    }
-    m_switchWaiting = false;
-    ++m_switchWaitSerial;
     retireMatrixLinkNavigation();
     if (m_sessionPool
         && beginLiveAccountSwitch(target, action ? action->request : 0))
@@ -14746,8 +14725,7 @@ void AppController::dispatchAccountAction(const ParkedOpen &action)
     if (!m_parkedOpen || m_parkedOpen->request != action.request)
         return;
     switchToAccountImpl(action.userId, &action);
-    if (m_accountSwitching || m_switchWaiting
-        || m_liveSwitchTarget == action.userId)
+    if (m_accountSwitching || m_liveSwitchTarget == action.userId)
         return;
     if (!m_client->isLoggedIn()
         || m_client->currentUserId() != action.userId
