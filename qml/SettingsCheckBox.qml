@@ -7,6 +7,9 @@ import MatrixClient
 CheckBox {
     id: control
 
+    // False for a box that only mirrors its clickable row.
+    property bool dimmed: !enabled
+
     palette.windowText: AppTheme.stormText
     palette.mid: AppTheme.settingsControlEdge
     font.pixelSize: AppTheme.settingsOptionSize
@@ -31,7 +34,7 @@ CheckBox {
                               : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
         radius: Math.round(height * 0.3)
-        opacity: control.enabled ? 1.0 : 0.45
+        opacity: control.dimmed ? 0.45 : 1.0
         color: filled ? (hot ? AppTheme.accentHover : AppTheme.bolt)
                       : Qt.alpha(AppTheme.bolt, hot ? 0.12 : 0)
         border.width: 2

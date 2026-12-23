@@ -182,6 +182,7 @@ AppDialog {
                         checked: roomRow.modelData.selected === true
                                  && root.ctl.cascade
                         enabled: false
+                        dimmed: false
                         opacity: root.ctl.cascade ? 1 : 0.5
                     }
                     Icon {
