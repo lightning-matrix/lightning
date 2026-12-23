@@ -775,6 +775,13 @@ GstBusSyncReply busSyncHandler(GstBus *bus, GstMessage *message,
 {
     Q_UNUSED(bus);
     auto *ctx = static_cast<BusCtx *>(userData);
+    if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_STREAM_STATUS) {
+        GstStreamStatusType status;
+        GstElement *owner = nullptr;
+        gst_message_parse_stream_status(message, &status, &owner);
+        if (status == GST_STREAM_STATUS_TYPE_ENTER)
+            lightning::CallAllocatorHold::noteStreamingThread();
+    }
     if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
         // Error details can embed device or address strings: category only.
         // The front identity is captured here, on the streaming thread, so a

@@ -6,6 +6,8 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <thread>
+#include <vector>
 
 class AllocatorPolicyTest : public QObject
 {
@@ -71,6 +73,43 @@ private slots:
         hold.release();
 #else
         QSKIP("glibc only");
+#endif
+    }
+
+    void theLastCallHandsBackTheArenasOfItsThreads()
+    {
+#if defined(__GLIBC__) && defined(__linux__)
+        QVERIFY(lightning::applyAllocatorPolicy());
+        constexpr size_t kFrame = 1920 * 1080 * 4;
+        lightning::CallAllocatorHold hold;
+        hold.engage();
+        const qint64 before = lightning::residentSetKiB();
+        std::vector<std::thread> threads;
+        for (int i = 0; i < 4; ++i) {
+            threads.emplace_back([] {
+                lightning::CallAllocatorHold::noteStreamingThread();
+                std::vector<void *> frames;
+                for (int f = 0; f < 4; ++f) {
+                    void *frame = std::malloc(kFrame);
+                    std::memset(frame, 1, kFrame);
+                    frames.push_back(frame);
+                }
+                for (void *frame : frames)
+                    std::free(frame);
+            });
+        }
+        for (std::thread &thread : threads)
+            thread.join();
+        const qint64 inCall = lightning::residentSetKiB();
+        QVERIFY2(inCall >= before + 60 * 1024,
+                 "the arenas kept nothing, so this case measures nothing");
+        hold.release();
+        const qint64 after = lightning::residentSetKiB();
+        QVERIFY2(after <= before + 16 * 1024,
+                 qPrintable(QStringLiteral("%1 -> %2 -> %3 KiB")
+                                .arg(before).arg(inCall).arg(after)));
+#else
+        QSKIP("glibc on Linux only");
 #endif
     }
 

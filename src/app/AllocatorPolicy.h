@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdlib>
 #include <mutex>
+#include <vector>
 
 #if defined(__GLIBC__)
 #include <malloc.h>
@@ -64,6 +66,21 @@ public:
         m_held = false;
         adjust(-1);
     }
+    // Call on each media streaming thread as it starts. malloc_trim() never
+    // returns the free top of a thread's arena; only a free() of 64 KiB or more
+    // in that arena does. So one untouched block per thread waits there, and
+    // freeing them after the last call hands those arenas back, hundreds of
+    // megabytes after video.
+    static void noteStreamingThread()
+    {
+#if defined(__GLIBC__)
+        const std::lock_guard<std::mutex> lock(mutex());
+        if (count() <= 0 || markers().size() >= kMaxMarkers)
+            return;
+        if (void *marker = std::malloc(kMarkerBytes))
+            markers().push_back(marker);
+#endif
+    }
     static int activeCalls()
     {
         const std::lock_guard<std::mutex> lock(mutex());
@@ -81,6 +98,13 @@ private:
         static int n = 0;
         return n;
     }
+    static constexpr std::size_t kMarkerBytes = 80 * 1024;
+    static constexpr std::size_t kMaxMarkers = 512;
+    static std::vector<void *> &markers()
+    {
+        static std::vector<void *> v;
+        return v;
+    }
     static void adjust(int delta)
     {
         const std::lock_guard<std::mutex> lock(mutex());
@@ -93,6 +117,10 @@ private:
         } else if (before == 1 && count() == 0) {
             mallopt(M_MMAP_THRESHOLD, kIdleMmapThresholdBytes);
             mallopt(M_TRIM_THRESHOLD, kIdleTrimThresholdBytes);
+            // After the thresholds: they decide whether a free trims.
+            for (void *marker : markers())
+                std::free(marker);
+            markers().clear();
             malloc_trim(0);
         }
 #endif

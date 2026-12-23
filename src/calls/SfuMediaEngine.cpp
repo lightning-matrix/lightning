@@ -1806,6 +1806,11 @@ GstBusSyncReply onBusMessage(GstBus *, GstMessage *message, void *userData)
     auto *engine = static_cast<SfuMediaEngine *>(userData);
     const GstMessageType type = GST_MESSAGE_TYPE(message);
     if (type == GST_MESSAGE_STREAM_STATUS) {
+        GstStreamStatusType status;
+        GstElement *owner = nullptr;
+        gst_message_parse_stream_status(message, &status, &owner);
+        if (status == GST_STREAM_STATUS_TYPE_ENTER)
+            lightning::CallAllocatorHold::noteStreamingThread();
         adoptLowPriorityTask(message);
         gst_message_unref(message);
         return GST_BUS_DROP;
