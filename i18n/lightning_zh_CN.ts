@@ -4642,7 +4642,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>BulkRedactionBar</name>
     <message numerus="yes">
-        <location filename="../qml/BulkRedactionBar.qml" line="+103"/>
+        <location filename="../qml/BulkRedactionBar.qml" line="+111"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>已选中 %n 条消息</numerusform>
@@ -4714,35 +4714,33 @@ EXIF 方向：%4</translation>
         <translation>继续向前查找</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+77"/>
+        <location line="+10"/>
+        <location line="+70"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-70"/>
         <source>Dismiss</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
+    <message>
         <location line="+7"/>
-        <source>Delete %n messages…</source>
-        <translation>
-            <numerusform>删除 %n 条消息…</numerusform>
-        </translation>
+        <source>Delete…</source>
+        <translation type="unfinished">删除…</translation>
     </message>
     <message numerus="yes">
-        <location line="+38"/>
+        <location line="+28"/>
         <source>Delete %n messages?</source>
         <translation>
             <numerusform>删除 %n 条消息？</numerusform>
@@ -18437,7 +18435,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1163"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1169"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>添加链接</translation>
@@ -18621,7 +18619,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>在新房间中继续</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+24"/>
         <source>Room</source>
         <translation type="unfinished">房间</translation>
     </message>
@@ -18990,7 +18988,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>已有录音正在进行。</translation>
     </message>
     <message>
-        <location line="-85"/>
+        <location line="-89"/>
         <source>This room has been replaced.</source>
         <translation>此房间已被替换。</translation>
     </message>
@@ -19000,7 +18998,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>你没有在此房间发言的权限。</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+88"/>
         <source>Voice recording is unavailable.</source>
         <translation>语音录制不可用。</translation>
     </message>
@@ -32455,7 +32453,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>%1，%2</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Select %1</source>
         <translation>选择 %1</translation>
     </message>
@@ -32695,7 +32693,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>贴纸和提及需要服务器搜索；本地索引不存储它们。</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+30"/>
         <location line="+4"/>
         <source>Pinned</source>
         <translation>置顶</translation>
@@ -32721,8 +32719,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>清除筛选</translation>
     </message>
     <message>
-        <location line="-490"/>
-        <location line="+499"/>
+        <location line="-492"/>
+        <location line="+501"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -32730,6 +32728,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <source>Apply filters</source>
         <translation>应用筛选</translation>
+    </message>
+</context>
+<context>
+    <name>SelectionBar</name>
+    <message>
+        <location filename="../qml/SelectionBar.qml" line="+24"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
     </message>
 </context>
 <context>
@@ -47928,7 +47934,7 @@ Proposed audience
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+713"/>
+        <location filename="../qml/ThreadPanel.qml" line="+746"/>
         <location line="+52"/>
         <source>Mark this thread read</source>
         <translation>将此话题标为已读</translation>
@@ -47946,7 +47952,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2445"/>
+        <location line="-2478"/>
         <source>This room has been replaced.</source>
         <translation>此房间已被替换。</translation>
     </message>
@@ -47956,7 +47962,7 @@ Proposed audience
         <translation>你没有在此房间发言的权限。</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+355"/>
         <source>Yesterday</source>
         <translation>昨天</translation>
     </message>
@@ -48275,7 +48281,7 @@ Proposed audience
         <translation type="unfinished">取消编辑</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+88"/>
         <source>Processing…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48834,7 +48840,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1075"/>
+        <location filename="../qml/TimelinePane.qml" line="+1088"/>
         <source>Seen by 1 person</source>
         <translation>1 人已读</translation>
     </message>
@@ -48853,13 +48859,13 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6421"/>
+        <location line="+6459"/>
         <source>Space</source>
         <translation>空间</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7408"/>
-        <location line="+988"/>
+        <location filename="../qml/TimelinePane.qml" line="-7447"/>
+        <location line="+989"/>
         <source>Home</source>
         <translation>主页</translation>
     </message>
@@ -49365,24 +49371,24 @@ Proposed audience
         <translation>返回最新消息</translation>
     </message>
     <message numerus="yes">
-        <location line="+354"/>
+        <location line="+326"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>已选中 %n 条消息</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Tap messages to select them</source>
         <translation>点击消息以选择</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+80"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49392,12 +49398,12 @@ Proposed audience
         <translation>删除…</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Forward…</source>
         <translation>转发…</translation>
     </message>
     <message>
-        <location line="+499"/>
+        <location line="+506"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>房间已添加 —— 正在等待服务器确认。</translation>
     </message>
@@ -49678,9 +49684,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7906"/>
+        <location filename="../qml/TimelinePane.qml" line="-7945"/>
         <location line="+5"/>
-        <location line="+8078"/>
+        <location line="+8117"/>
         <source>Room</source>
         <translation>房间</translation>
     </message>
@@ -49736,21 +49742,20 @@ Proposed audience
         <translation>这些房间会继续存在，你也仍在其中 —— 它们只是离开这个空间的列表。</translation>
     </message>
     <message>
-        <location line="-1607"/>
-        <location line="+289"/>
-        <location line="+1332"/>
+        <location line="-1645"/>
+        <location line="+1659"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-7022"/>
+        <location line="-7060"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>查看个人资料</translation>
     </message>
     <message>
-        <location line="+6240"/>
+        <location line="+6278"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -49827,7 +49832,7 @@ Proposed audience
         <translation>拖放文件以添加附件</translation>
     </message>
     <message>
-        <location line="-6171"/>
+        <location line="-6209"/>
         <source>Join space</source>
         <translation>加入空间</translation>
     </message>

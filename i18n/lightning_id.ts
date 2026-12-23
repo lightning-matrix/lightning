@@ -4642,7 +4642,7 @@ Orientasi EXIF: %4</translation>
 <context>
     <name>BulkRedactionBar</name>
     <message numerus="yes">
-        <location filename="../qml/BulkRedactionBar.qml" line="+103"/>
+        <location filename="../qml/BulkRedactionBar.qml" line="+111"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>%n pesan dipilih</numerusform>
@@ -4714,35 +4714,33 @@ Orientasi EXIF: %4</translation>
         <translation>Cari lebih jauh ke belakang</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+77"/>
+        <location line="+10"/>
+        <location line="+70"/>
         <source>Cancel</source>
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-70"/>
         <source>Dismiss</source>
         <translation>Tutup</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
+    <message>
         <location line="+7"/>
-        <source>Delete %n messages…</source>
-        <translation>
-            <numerusform>Hapus %n pesan…</numerusform>
-        </translation>
+        <source>Delete…</source>
+        <translation type="unfinished">Hapus…</translation>
     </message>
     <message numerus="yes">
-        <location line="+38"/>
+        <location line="+28"/>
         <source>Delete %n messages?</source>
         <translation>
             <numerusform>Hapus %n pesan?</numerusform>
@@ -18437,7 +18435,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1163"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1169"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Tambahkan tautan</translation>
@@ -18621,7 +18619,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Lanjutkan di ruang yang baru</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+24"/>
         <source>Room</source>
         <translation type="unfinished">Ruang</translation>
     </message>
@@ -18990,7 +18988,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Rekaman sedang berlangsung.</translation>
     </message>
     <message>
-        <location line="-85"/>
+        <location line="-89"/>
         <source>This room has been replaced.</source>
         <translation>Ruang ini telah diganti.</translation>
     </message>
@@ -19000,7 +18998,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Anda tidak memiliki izin untuk mengirim pesan di ruang ini.</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+88"/>
         <source>Voice recording is unavailable.</source>
         <translation>Perekaman suara tidak tersedia.</translation>
     </message>
@@ -32455,7 +32453,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>%1, %2</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Select %1</source>
         <translation>Pilih %1</translation>
     </message>
@@ -32695,7 +32693,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Stiker dan Sebutan memerlukan pencarian Server; indeks lokal tidak menyimpannya.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+30"/>
         <location line="+4"/>
         <source>Pinned</source>
         <translation>Tersemat</translation>
@@ -32721,8 +32719,8 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Bersihkan filter</translation>
     </message>
     <message>
-        <location line="-490"/>
-        <location line="+499"/>
+        <location line="-492"/>
+        <location line="+501"/>
         <source>Cancel</source>
         <translation>Batal</translation>
     </message>
@@ -32730,6 +32728,14 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+4"/>
         <source>Apply filters</source>
         <translation>Terapkan filter</translation>
+    </message>
+</context>
+<context>
+    <name>SelectionBar</name>
+    <message>
+        <location filename="../qml/SelectionBar.qml" line="+24"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Batal</translation>
     </message>
 </context>
 <context>
@@ -47928,7 +47934,7 @@ Audiens yang diusulkan
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+713"/>
+        <location filename="../qml/ThreadPanel.qml" line="+746"/>
         <location line="+52"/>
         <source>Mark this thread read</source>
         <translation>Tandai utas ini sudah dibaca</translation>
@@ -47946,7 +47952,7 @@ Audiens yang diusulkan
         </translation>
     </message>
     <message>
-        <location line="-2445"/>
+        <location line="-2478"/>
         <source>This room has been replaced.</source>
         <translation>Ruang ini telah diganti.</translation>
     </message>
@@ -47956,7 +47962,7 @@ Audiens yang diusulkan
         <translation>Anda tidak memiliki izin untuk mengirim pesan di ruang ini.</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+355"/>
         <source>Yesterday</source>
         <translation>Kemarin</translation>
     </message>
@@ -48275,7 +48281,7 @@ Audiens yang diusulkan
         <translation type="unfinished">Batalkan penyuntingan</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+88"/>
         <source>Processing…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48834,7 +48840,7 @@ Audiens yang diusulkan
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1075"/>
+        <location filename="../qml/TimelinePane.qml" line="+1088"/>
         <source>Seen by 1 person</source>
         <translation>Dilihat oleh 1 orang</translation>
     </message>
@@ -48853,13 +48859,13 @@ Audiens yang diusulkan
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6421"/>
+        <location line="+6459"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7408"/>
-        <location line="+988"/>
+        <location filename="../qml/TimelinePane.qml" line="-7447"/>
+        <location line="+989"/>
         <source>Home</source>
         <translation>Beranda</translation>
     </message>
@@ -49365,24 +49371,24 @@ Audiens yang diusulkan
         <translation>Kembali ke pesan terbaru</translation>
     </message>
     <message numerus="yes">
-        <location line="+354"/>
+        <location line="+326"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>%n pesan dipilih</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Tap messages to select them</source>
         <translation>Ketuk pesan untuk memilihnya</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+80"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49392,12 +49398,12 @@ Audiens yang diusulkan
         <translation>Hapus…</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Forward…</source>
         <translation>Teruskan…</translation>
     </message>
     <message>
-        <location line="+499"/>
+        <location line="+506"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>Ruang ditambahkan — menunggu konfirmasi server.</translation>
     </message>
@@ -49678,9 +49684,9 @@ Audiens yang diusulkan
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7906"/>
+        <location filename="../qml/TimelinePane.qml" line="-7945"/>
         <location line="+5"/>
-        <location line="+8078"/>
+        <location line="+8117"/>
         <source>Room</source>
         <translation>Ruang</translation>
     </message>
@@ -49736,21 +49742,20 @@ Audiens yang diusulkan
         <translation>Ruangnya tetap ada dan Anda tetap di dalamnya — hanya keluar dari daftar Space ini.</translation>
     </message>
     <message>
-        <location line="-1607"/>
-        <location line="+289"/>
-        <location line="+1332"/>
+        <location line="-1645"/>
+        <location line="+1659"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-7022"/>
+        <location line="-7060"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>Lihat profil</translation>
     </message>
     <message>
-        <location line="+6240"/>
+        <location line="+6278"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Gambar (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -49827,7 +49832,7 @@ Audiens yang diusulkan
         <translation>Lepaskan berkas untuk melampirkannya</translation>
     </message>
     <message>
-        <location line="-6171"/>
+        <location line="-6209"/>
         <source>Join space</source>
         <translation>Gabung ke space</translation>
     </message>

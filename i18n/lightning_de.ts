@@ -4656,7 +4656,7 @@ EXIF-Ausrichtung: %4</translation>
 <context>
     <name>BulkRedactionBar</name>
     <message numerus="yes">
-        <location filename="../qml/BulkRedactionBar.qml" line="+103"/>
+        <location filename="../qml/BulkRedactionBar.qml" line="+111"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>%n Nachricht ausgewählt</numerusform>
@@ -4734,36 +4734,33 @@ EXIF-Ausrichtung: %4</translation>
         <translation>Weiter zurückgehen</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+77"/>
+        <location line="+10"/>
+        <location line="+70"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-70"/>
         <source>Dismiss</source>
         <translation>Schließen</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
+    <message>
         <location line="+7"/>
-        <source>Delete %n messages…</source>
-        <translation>
-            <numerusform>%n Nachricht löschen…</numerusform>
-            <numerusform>%n Nachrichten löschen…</numerusform>
-        </translation>
+        <source>Delete…</source>
+        <translation type="unfinished">Löschen …</translation>
     </message>
     <message numerus="yes">
-        <location line="+38"/>
+        <location line="+28"/>
         <source>Delete %n messages?</source>
         <translation>
             <numerusform>%n Nachricht löschen?</numerusform>
@@ -18520,7 +18517,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Du hast keine Berechtigung, in diesem Raum zu schreiben.</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+86"/>
         <source>A recording is already in progress.</source>
         <translation>Es läuft bereits eine Aufnahme.</translation>
     </message>
@@ -18530,7 +18527,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Sprachaufnahme ist nicht verfügbar.</translation>
     </message>
     <message>
-        <location line="+1029"/>
+        <location line="+1031"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Link hinzufügen</translation>
@@ -18714,7 +18711,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Im neuen Raum fortfahren</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+24"/>
         <source>Room</source>
         <translation type="unfinished">Raum</translation>
     </message>
@@ -32600,7 +32597,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>%1, %2</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Select %1</source>
         <translation>%1 auswählen</translation>
     </message>
@@ -32840,7 +32837,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>„Sticker“ und „Erwähnungen“ erfordern die Serversuche; der lokale Index speichert sie nicht.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+30"/>
         <location line="+4"/>
         <source>Pinned</source>
         <translation>Angepinnt</translation>
@@ -32866,8 +32863,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Filter zurücksetzen</translation>
     </message>
     <message>
-        <location line="-490"/>
-        <location line="+499"/>
+        <location line="-492"/>
+        <location line="+501"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -32875,6 +32872,14 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+4"/>
         <source>Apply filters</source>
         <translation>Filter anwenden</translation>
+    </message>
+</context>
+<context>
+    <name>SelectionBar</name>
+    <message>
+        <location filename="../qml/SelectionBar.qml" line="+24"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Abbrechen</translation>
     </message>
 </context>
 <context>
@@ -48150,7 +48155,7 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+713"/>
+        <location filename="../qml/ThreadPanel.qml" line="+746"/>
         <location line="+52"/>
         <source>Mark this thread read</source>
         <translation>Diesen Thread als gelesen markieren</translation>
@@ -48169,7 +48174,7 @@ Vorgeschlagene Zielgruppe
         </translation>
     </message>
     <message>
-        <location line="-2445"/>
+        <location line="-2478"/>
         <source>This room has been replaced.</source>
         <translation>Dieser Raum wurde ersetzt.</translation>
     </message>
@@ -48179,7 +48184,7 @@ Vorgeschlagene Zielgruppe
         <translation>Du hast keine Berechtigung, in diesem Raum zu schreiben.</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+355"/>
         <source>Yesterday</source>
         <translation>Gestern</translation>
     </message>
@@ -48500,7 +48505,7 @@ Vorgeschlagene Zielgruppe
         <translation type="unfinished">Bearbeiten abbrechen</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+88"/>
         <source>Processing…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49075,7 +49080,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8506"/>
+        <location filename="../qml/TimelinePane.qml" line="+8557"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -49119,8 +49124,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6916"/>
-        <location line="+6421"/>
+        <location filename="../qml/TimelinePane.qml" line="-6954"/>
+        <location line="+6459"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
@@ -49144,9 +49149,9 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="+141"/>
-        <location filename="../qml/TimelinePane.qml" line="-7436"/>
+        <location filename="../qml/TimelinePane.qml" line="-7475"/>
         <location line="+5"/>
-        <location line="+8078"/>
+        <location line="+8117"/>
         <source>Room</source>
         <translation>Raum</translation>
     </message>
@@ -49200,7 +49205,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7608"/>
+        <location filename="../qml/TimelinePane.qml" line="-7646"/>
         <source>Seen by 1 person</source>
         <translation>Von 1 Person gesehen</translation>
     </message>
@@ -49224,8 +49229,8 @@ Vorgeschlagene Zielgruppe
         <translation>Profil ansehen</translation>
     </message>
     <message>
-        <location line="-1015"/>
-        <location line="+988"/>
+        <location line="-1016"/>
+        <location line="+989"/>
         <source>Home</source>
         <translation>Start</translation>
     </message>
@@ -49732,14 +49737,13 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+81"/>
-        <location line="+289"/>
-        <location line="+1332"/>
+        <location line="+1659"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message numerus="yes">
-        <location line="-1425"/>
+        <location line="-1491"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>%n Nachricht ausgewählt</numerusform>
@@ -49747,17 +49751,17 @@ Vorgeschlagene Zielgruppe
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Tap messages to select them</source>
         <translation>Tippe auf Nachrichten, um sie auszuwählen</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+80"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49767,12 +49771,12 @@ Vorgeschlagene Zielgruppe
         <translation>Löschen …</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Forward…</source>
         <translation>Weiterleiten …</translation>
     </message>
     <message>
-        <location line="+499"/>
+        <location line="+506"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>Raum hinzugefügt – wartet auf die Bestätigung des Servers.</translation>
     </message>
@@ -50063,7 +50067,7 @@ Vorgeschlagene Zielgruppe
         <translation>Dateien zum Anhängen hier ablegen</translation>
     </message>
     <message>
-        <location line="-6171"/>
+        <location line="-6209"/>
         <source>Join space</source>
         <translation>Space beitreten</translation>
     </message>

@@ -4674,7 +4674,7 @@ Orientacja EXIF: %4</translation>
 <context>
     <name>BulkRedactionBar</name>
     <message>
-        <location filename="../qml/BulkRedactionBar.qml" line="+87"/>
+        <location filename="../qml/BulkRedactionBar.qml" line="+95"/>
         <source>Removed %1 of %2</source>
         <translation>Usunięto %1 z %2</translation>
     </message>
@@ -4758,37 +4758,33 @@ Orientacja EXIF: %4</translation>
         <translation>Szukaj dalej wstecz</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+77"/>
+        <location line="+10"/>
+        <location line="+70"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-70"/>
         <source>Dismiss</source>
         <translation>Odrzuć</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
+    <message>
         <location line="+7"/>
-        <source>Delete %n messages…</source>
-        <translation>
-            <numerusform>Usuń %n wiadomość…</numerusform>
-            <numerusform>Usuń %n wiadomości…</numerusform>
-            <numerusform>Usuń %n wiadomości…</numerusform>
-        </translation>
+        <source>Delete…</source>
+        <translation type="unfinished">Usuń…</translation>
     </message>
     <message numerus="yes">
-        <location line="+38"/>
+        <location line="+28"/>
         <source>Delete %n messages?</source>
         <translation>
             <numerusform>Usunąć %n wiadomość?</numerusform>
@@ -18597,7 +18593,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Nie masz uprawnień do pisania w tym pokoju.</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+86"/>
         <source>A recording is already in progress.</source>
         <translation>Nagrywanie już trwa.</translation>
     </message>
@@ -18607,7 +18603,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Nagrywanie głosu jest niedostępne.</translation>
     </message>
     <message>
-        <location line="+1029"/>
+        <location line="+1031"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Dodaj link</translation>
@@ -18791,7 +18787,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Kontynuuj w nowym pokoju</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+24"/>
         <source>Room</source>
         <translation type="unfinished">Pokój</translation>
     </message>
@@ -32749,7 +32745,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>%1, %2</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Select %1</source>
         <translation>Wybierz %1</translation>
     </message>
@@ -32864,12 +32860,12 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+5"/>
-        <location line="+499"/>
+        <location line="+501"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location line="-466"/>
+        <location line="-468"/>
         <source>The server cannot search end-to-end encrypted room history. You can still find text in messages currently loaded on this device.</source>
         <translation>Serwer nie może przeszukiwać historii pokojów szyfrowanych end-to-end. Nadal możesz znaleźć tekst w wiadomościach wczytanych na tym urządzeniu.</translation>
     </message>
@@ -32995,7 +32991,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Naklejki i wzmianki wymagają wyszukiwania na serwerze; lokalny indeks ich nie przechowuje.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+30"/>
         <location line="+4"/>
         <source>Pinned</source>
         <translation>Przypięte</translation>
@@ -33024,6 +33020,14 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <location line="+13"/>
         <source>Apply filters</source>
         <translation>Zastosuj filtry</translation>
+    </message>
+</context>
+<context>
+    <name>SelectionBar</name>
+    <message>
+        <location filename="../qml/SelectionBar.qml" line="+24"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Anuluj</translation>
     </message>
 </context>
 <context>
@@ -48386,7 +48390,7 @@ Proponowani odbiorcy
         <translation>Nie masz uprawnień do pisania w tym pokoju.</translation>
     </message>
     <message>
-        <location line="+215"/>
+        <location line="+248"/>
         <source>Message deleted</source>
         <translation>Wiadomość usunięta</translation>
     </message>
@@ -48729,7 +48733,7 @@ Proponowani odbiorcy
         <translation type="unfinished">Anuluj edycję</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+88"/>
         <source>Processing…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49307,7 +49311,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8506"/>
+        <location filename="../qml/TimelinePane.qml" line="+8557"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -49351,8 +49355,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6916"/>
-        <location line="+6421"/>
+        <location filename="../qml/TimelinePane.qml" line="-6954"/>
+        <location line="+6459"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -49368,9 +49372,9 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+141"/>
-        <location filename="../qml/TimelinePane.qml" line="-7411"/>
+        <location filename="../qml/TimelinePane.qml" line="-7450"/>
         <location line="+5"/>
-        <location line="+8078"/>
+        <location line="+8117"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -49427,7 +49431,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7608"/>
+        <location filename="../qml/TimelinePane.qml" line="-7646"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -49452,8 +49456,8 @@ Proponowani odbiorcy
         <translation>Pokaż profil</translation>
     </message>
     <message>
-        <location line="-1015"/>
-        <location line="+988"/>
+        <location line="-1016"/>
+        <location line="+989"/>
         <source>Home</source>
         <translation>Start</translation>
     </message>
@@ -49976,14 +49980,13 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+81"/>
-        <location line="+289"/>
-        <location line="+1332"/>
+        <location line="+1659"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message numerus="yes">
-        <location line="-1425"/>
+        <location line="-1491"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>Zaznaczono %n wiadomość</numerusform>
@@ -49992,17 +49995,17 @@ Proponowani odbiorcy
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Tap messages to select them</source>
         <translation>Stuknij wiadomości, aby je zaznaczyć</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+80"/>
         <source>Remove later…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Schedule removal of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50012,12 +50015,12 @@ Proponowani odbiorcy
         <translation>Usuń…</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Forward…</source>
         <translation>Przekaż…</translation>
     </message>
     <message>
-        <location line="+499"/>
+        <location line="+506"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>Dodano pokój — oczekiwanie na potwierdzenie serwera.</translation>
     </message>
