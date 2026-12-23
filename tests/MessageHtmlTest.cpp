@@ -1550,6 +1550,23 @@ private Q_SLOTS:
                      .count(QStringLiteral("href=\"copycode:")), 2);
     }
 
+    void aBreakThatEndsABlockAddsNoEmptyLine()
+    {
+        QCOMPARE(sanitize(QStringLiteral("<p>a<br></p><p>b</p>")),
+                 QStringLiteral("<p>a</p><p>b</p>"));
+        QCOMPARE(sanitize(QStringLiteral("<p>a<br />\n</p>\n<p>b</p>")),
+                 QStringLiteral("<p>a</p>\n<p>b</p>"));
+        QCOMPARE(sanitize(QStringLiteral("<ul><li>a<br></li></ul>")),
+                 QStringLiteral("<ul><li>a</li></ul>"));
+        // Only the last break is invisible in a browser.
+        QCOMPARE(sanitize(QStringLiteral("<p>a<br><br></p>")),
+                 QStringLiteral("<p>a<br></p>"));
+        QCOMPARE(sanitize(QStringLiteral("<p>a<br>b</p>")),
+                 QStringLiteral("<p>a<br>b</p>"));
+        QCOMPARE(sanitize(QStringLiteral("<p>a</p><p><br></p><p>b</p>")),
+                 QStringLiteral("<p>a</p><p><br></p><p>b</p>"));
+    }
+
     void inlineCodeCopyLinkCarriesTheVisibleText()
     {
         // The copied text is what the run shows: a tag inside contributes no

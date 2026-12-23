@@ -211,6 +211,31 @@ EmittedTableShape measureEmittedTable(const QString &out, qsizetype from)
     return shape;
 }
 
+// HTML draws no line for a <br> that ends a block; Qt draws an empty one.
+void dropTrailingBreak(QString &out, const QString &closing)
+{
+    static const QSet<QString> blocks = {
+        QStringLiteral("p"),  QStringLiteral("div"), QStringLiteral("li"),
+        QStringLiteral("h1"), QStringLiteral("h2"),  QStringLiteral("h3"),
+        QStringLiteral("h4"), QStringLiteral("h5"),  QStringLiteral("h6"),
+    };
+    if (!blocks.contains(closing))
+        return;
+    qsizetype end = out.size();
+    while (end > 0 && out.at(end - 1).isSpace())
+        --end;
+    const QStringView kept = QStringView(out).left(end);
+    if (!kept.endsWith(QLatin1String("<br>")))
+        return;
+    QStringView before = kept.chopped(4);
+    while (!before.isEmpty() && before.last().isSpace())
+        before.chop(1);
+    // A block holding only a <br> is a deliberate blank line.
+    if (before.isEmpty() || before.endsWith(QLatin1Char('<') + closing + QLatin1Char('>')))
+        return;
+    out.truncate(end - 4);
+}
+
 void flattenEmittedTables(QString &out, qsizetype from)
 {
     QString flat;
@@ -1249,6 +1274,7 @@ QString MessageHtml::sanitize(
                     }
                 } else if (name != QLatin1String("br")
                            && name != QLatin1String("hr")) {
+                    dropTrailingBreak(out, name);
                     out += QStringLiteral("</") + name + QStringLiteral(">");
                 }
             } else if (name == QLatin1String("ol")) {
