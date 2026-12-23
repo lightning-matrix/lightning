@@ -906,12 +906,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+47"/>
-        <location line="+400"/>
+        <location line="+431"/>
         <source>Activity</source>
         <translation>Активность</translation>
     </message>
     <message numerus="yes">
-        <location line="-389"/>
+        <location line="-420"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n новое</numerusform>
@@ -1040,12 +1040,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+1"/>
-        <location line="+548"/>
+        <location line="+579"/>
         <source>Following</source>
         <translation>Подписка</translation>
     </message>
     <message>
-        <location line="-546"/>
+        <location line="-577"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>Обсуждения, в которых вы что-то отметили, сохранили или поставили напоминание</translation>
     </message>
@@ -1060,7 +1060,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Обсуждения, найденные по активности в этой учётной записи. Старые и не связанные с ней обсуждения могут отсутствовать. Комнаты без уведомлений скрыты. Открытие списка не отмечает обсуждения прочитанными.</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+122"/>
         <source>Unseen only</source>
         <translation>Только непросмотренное</translation>
     </message>
@@ -1211,12 +1211,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Загрузка…</translation>
     </message>
     <message>
-        <location line="-505"/>
+        <location line="-536"/>
         <source>Messages and files waiting to send or needing attention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+372"/>
         <location line="+166"/>
         <source>Retry older activity</source>
         <translation>Повторить предыдущее действие</translation>
@@ -1253,7 +1253,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Упоминание</translation>
     </message>
     <message>
-        <location line="-779"/>
+        <location line="-810"/>
         <source>encrypted message</source>
         <translation>зашифрованное сообщение</translation>
     </message>
@@ -1268,7 +1268,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Открыть настройки ключевых слов</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+207"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>Ключевые слова не заданы. Добавьте их в разделе «Настройки» → «Уведомления».</translation>
     </message>
@@ -17574,13 +17574,13 @@ Signing out and signing in again is the only fix.</source>
     <name>MediaBrowser</name>
     <message>
         <location filename="../qml/MediaBrowser.qml" line="+36"/>
-        <location line="+425"/>
+        <location line="+436"/>
         <location line="+37"/>
         <source>Media</source>
         <translation>Медиа</translation>
     </message>
     <message>
-        <location line="-461"/>
+        <location line="-472"/>
         <source>Images</source>
         <translation>Изображения</translation>
     </message>
@@ -17615,12 +17615,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>Ссылки</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Use real dates in YYYY-MM-DD format, with From not after To.</source>
         <translation>Используйте существующие даты в формате YYYY-MM-DD, дата «От» не должна быть позже даты «До».</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+58"/>
+        <source>Kind of media</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Filter by date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+136"/>
         <source>Not kept for offline reading.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17682,7 +17692,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+14"/>
+        <location line="+9"/>
         <source>At least %n message(s) could not be decrypted.</source>
         <translation type="unfinished">
             <numerusform>Не удалось расшифровать как минимум %n сообщение.</numerusform>
@@ -17739,13 +17749,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-131"/>
         <source>From date</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Format: YYYY-MM-DD</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17755,23 +17765,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-31"/>
         <location line="+2"/>
         <source>Search this room&apos;s media</source>
         <translation>Поиск медиа в этой комнате</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>List</source>
-        <translation>Список</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Grid</source>
-        <translation>Сетка</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-20"/>
         <source>Show as a list</source>
         <translation>Показать списком</translation>
     </message>
@@ -17781,17 +17781,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Показать сеткой</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Dates</source>
-        <translation>Даты</translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+41"/>
         <source>Show media from this date</source>
         <translation>Показать медиа с этой даты</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Show media up to and including this date</source>
         <translation>Показать медиа до этой даты включительно</translation>
     </message>
@@ -17801,7 +17796,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>От</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Anyone</source>
         <translation>Любой</translation>
     </message>
@@ -17811,7 +17806,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Фильтр по отправителю</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+103"/>
         <source>This backend cannot browse room history.</source>
         <translation>Этот бэкенд не может просматривать историю комнаты.</translation>
     </message>
@@ -28950,7 +28945,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Выберите аватар комнаты</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+55"/>
         <source>Room information</source>
         <translation>Сведения о комнате</translation>
     </message>
@@ -28975,7 +28970,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Закрыть сведения о комнате</translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-321"/>
         <source>Overview</source>
         <translation>Обзор</translation>
     </message>
@@ -28995,7 +28990,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Медиа</translation>
     </message>
     <message>
-        <location line="+421"/>
+        <location line="+651"/>
         <source>Notifications</source>
         <translation>Уведомления</translation>
     </message>
@@ -29005,7 +29000,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Уведомления (это устройство)</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+9"/>
         <location line="+6"/>
         <source>All messages</source>
         <translation>Все сообщения</translation>
@@ -29043,7 +29038,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Локальная настройка: она не меняет push-правила сервера для этой комнаты.</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="-281"/>
         <source>(unnamed room)</source>
         <translation>(комната без названия)</translation>
     </message>
@@ -29058,22 +29053,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>Без шифрования</translation>
     </message>
     <message>
-        <location line="-599"/>
+        <location line="-504"/>
         <source>Widgets</source>
         <translation>Виджеты</translation>
     </message>
     <message>
-        <location line="+2489"/>
+        <location line="+2411"/>
         <source>Open</source>
         <translation>Открыть</translation>
     </message>
     <message>
-        <location line="-1784"/>
+        <location line="-1798"/>
         <source>Export room…</source>
         <translation>Экспорт комнаты…</translation>
     </message>
     <message>
-        <location line="-709"/>
+        <location line="-617"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29144,17 +29139,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Выберите аватар для этой комнаты</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+54"/>
         <source>Room permissions</source>
         <translation>Права в комнате</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+395"/>
         <source>This room has no override — your account&apos;s notification settings apply.</source>
         <translation>У этой комнаты нет переопределения — действуют настройки уведомлений вашей учётной записи.</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="-241"/>
         <source>Copy room address</source>
         <translation>Копировать адрес комнаты</translation>
     </message>
@@ -29202,7 +29197,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Через мост: %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+15"/>
         <source>Moderation rules…</source>
         <translation>Правила модерации…</translation>
     </message>
@@ -29232,17 +29227,32 @@ Signing out and signing in again is the only fix.</source>
         <translation>Копировать идентификатор комнаты</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+133"/>
         <source>Chat background</source>
         <translation>Фон чата</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+4"/>
+        <source>None</source>
+        <translation type="unfinished">Нет</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Choose…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Choose a background picture</source>
+        <translation type="unfinished">Выберите фоновое изображение</translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>Edit room</source>
         <translation>Изменить комнату</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+6"/>
         <source>Change avatar…</source>
         <translation>Изменить аватар…</translation>
     </message>
@@ -29252,35 +29262,35 @@ Signing out and signing in again is the only fix.</source>
         <translation>Удалить аватар</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Room name</source>
         <translation>Название комнаты</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+22"/>
-        <location line="+73"/>
-        <location line="+445"/>
+        <location line="+23"/>
+        <location line="+57"/>
+        <location line="+371"/>
         <source>Save</source>
         <translation>Сохранить</translation>
     </message>
     <message>
-        <location line="-525"/>
+        <location line="-435"/>
         <source>Topic</source>
         <translation>Тема</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+43"/>
         <source>Your profile in this room</source>
         <translation>Ваш профиль в этой комнате</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+2"/>
         <source>Only affects this room. Everyone here sees it; other rooms keep your usual name and picture.</source>
         <translation>Действует только в этой комнате. Все здесь видят его; в других комнатах сохраняются ваши обычные имя и фото.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+14"/>
         <source>Your name in this room</source>
         <translation>Ваше имя в этой комнате</translation>
     </message>
@@ -29295,17 +29305,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Сбросить до общего</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+47"/>
         <source>Access</source>
         <translation>Доступ</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+9"/>
         <source>Who can join</source>
         <translation>Кто может вступить</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
         <source>Invited people only</source>
         <translation>Только приглашённые</translation>
     </message>
@@ -29320,12 +29330,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Запросить вступление (стук)</translation>
     </message>
     <message>
-        <location line="+311"/>
+        <location line="+241"/>
         <source>Published address</source>
         <translation>Опубликованный адрес</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+10"/>
         <source>#room-name</source>
         <translation>#имя-комнаты</translation>
     </message>
@@ -29335,8 +29345,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>Альтернативные адреса</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <location line="+1064"/>
+        <location line="+19"/>
+        <location line="+1065"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>Удалить</translation>
@@ -29357,7 +29367,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Публикация адреса позволяет находить эту комнату и вступать в неё по имени. Оставьте пустым, чтобы удалить его.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+21"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29377,7 +29387,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Удалить с сервера…</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>No pinned messages</source>
         <translation>Закреплённых сообщений нет</translation>
     </message>
@@ -29391,7 +29401,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+20"/>
         <source>Showing the most recent pins. This room pins more than Lightning loads at once.</source>
         <translation>Показаны самые недавние закрепления. В этой комнате закреплено больше, чем Lightning загружает за раз.</translation>
     </message>
@@ -29502,7 +29512,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+15"/>
         <source>Active</source>
         <translation type="unfinished">Активна</translation>
     </message>
@@ -29548,17 +29558,17 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+593"/>
+        <location line="+594"/>
         <source>End poll</source>
         <translation type="unfinished">Завершить опрос</translation>
     </message>
     <message>
-        <location line="-579"/>
+        <location line="-580"/>
         <source>Look further back</source>
         <translation type="unfinished">Искать глубже в истории</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Type name…</source>
         <translation>Введите имя…</translation>
     </message>
@@ -29648,42 +29658,42 @@ Signing out and signing in again is the only fix.</source>
         <translation>Пригласить людей в эту комнату</translation>
     </message>
     <message>
-        <location line="-1087"/>
+        <location line="-1018"/>
         <source>Members of selected spaces can join</source>
         <translation>Могут вступить участники выбранных пространств</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+40"/>
         <source>Spaces whose members may join</source>
         <translation>Пространства, участники которых могут вступать</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+32"/>
         <source>Join a space first; only spaces you are in can be chosen.</source>
         <translation>Сначала вступите в пространство; можно выбрать только пространства, в которых вы состоите.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+5"/>
         <source>This room also allows joins by a rule Lightning can&apos;t show. It is kept when you save.</source>
         <translation>Эта комната также разрешает вступление по правилу, которое Lightning не может показать. Оно сохранится при сохранении.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+6"/>
         <source>Others may ask to join (knock)</source>
         <translation>Другие могут попросить вступить (постучаться)</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+12"/>
         <source>Restrict to these spaces</source>
         <translation>Ограничить этими пространствами</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Who can read history</source>
         <translation>Кто может читать историю</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+7"/>
         <source>Members, from when they were invited</source>
         <translation>Участники, начиная с момента приглашения</translation>
     </message>
@@ -29703,12 +29713,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Любой, даже без вступления</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>Guests can join</source>
         <translation>Гости могут вступать</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+11"/>
         <source>Listed in the room directory (checking…)</source>
         <translation>Указана в каталоге комнат (проверка…)</translation>
     </message>
@@ -29718,17 +29728,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Указана в каталоге комнат</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+41"/>
         <source>Room version %1</source>
         <translation>Версия комнаты: %1</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
         <source>Upgrade room…</source>
         <translation>Обновить комнату…</translation>
     </message>
     <message>
-        <location line="+820"/>
+        <location line="+816"/>
         <source>Invite people</source>
         <translation>Пригласить людей</translation>
     </message>
@@ -30969,7 +30979,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+9"/>
         <source>Every member of %1 can see and use this pack, and each change to it appears in the room&apos;s history. For a pack only you can use, add a sticker from the sticker picker instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31033,7 +31043,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomSearchCoverage</name>
     <message>
-        <location filename="../qml/RoomSearchCoverage.qml" line="+50"/>
+        <location filename="../qml/RoomSearchCoverage.qml" line="+46"/>
         <source>Type at least %1 characters.</source>
         <translation>Введите не менее %1 симв.</translation>
     </message>
@@ -31120,7 +31130,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Самое старое просканированное сообщение: %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Cancel indexing</source>
         <translation>Отменить индексацию</translation>
     </message>
@@ -31321,13 +31331,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+822"/>
+        <location line="+860"/>
         <location line="+1"/>
         <source>Search rooms</source>
         <translation>Поиск комнат</translation>
     </message>
     <message>
-        <location line="-778"/>
+        <location line="-816"/>
         <location line="+1"/>
         <source>Clear search</source>
         <translation>Очистить поиск</translation>
@@ -31340,7 +31350,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message numerus="yes">
         <location line="+132"/>
-        <location line="+652"/>
+        <location line="+690"/>
         <source>Activity, %n unseen</source>
         <translation>
             <numerusform>Активность: %n непросмотренное</numerusform>
@@ -31349,14 +31359,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="-651"/>
+        <location line="-689"/>
         <location line="+1"/>
-        <location line="+651"/>
+        <location line="+689"/>
         <source>Activity</source>
         <translation>Активность</translation>
     </message>
     <message>
-        <location line="-535"/>
+        <location line="-573"/>
         <source>Archived (%1)</source>
         <translation>Архив (%1)</translation>
     </message>
@@ -31393,7 +31403,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Комнаты</translation>
     </message>
     <message numerus="yes">
-        <location line="+277"/>
+        <location line="+290"/>
         <source>%n selected</source>
         <translation>
             <numerusform>Выбрано: %n</numerusform>
@@ -31402,7 +31412,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>Read</source>
         <translation>Читать</translation>
     </message>
@@ -31412,7 +31422,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Избранное</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
+        <source>More</source>
+        <translation type="unfinished">Ещё</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Unfavourite</source>
         <translation>Убрать из избранного</translation>
     </message>
@@ -31437,7 +31452,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Вернуть из архива</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
+        <source>Notifications</source>
+        <translation type="unfinished">Уведомления</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Notify all</source>
         <translation>Уведомить всех</translation>
     </message>
@@ -31457,7 +31477,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>По умолчанию</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-21"/>
         <source>Leave…</source>
         <translation>Уйти…</translation>
     </message>
@@ -31467,8 +31487,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Повторить неудачные</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+54"/>
+        <location line="-12"/>
+        <location line="+87"/>
         <source>Done</source>
         <translation>Готово</translation>
     </message>
@@ -31507,7 +31527,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Ожидается</translation>
     </message>
     <message numerus="yes">
-        <location line="-123"/>
+        <location line="-161"/>
         <source>Leave %n room(s)?</source>
         <translation>
             <numerusform>Выйти из %n комнаты?</numerusform>
@@ -31536,7 +31556,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Покинуть комнаты</translation>
     </message>
     <message>
-        <location line="+188"/>
+        <location line="+226"/>
         <source>Expand %1 room list</source>
         <translation>Развернуть список комнат %1</translation>
     </message>
@@ -31557,7 +31577,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Показать непрочитанные комнаты</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-506"/>
         <location line="+4"/>
         <location line="+6"/>
         <source>Unreads</source>
@@ -32947,7 +32967,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SearchMemberSection</name>
     <message>
-        <location filename="../qml/SearchMemberSection.qml" line="+40"/>
+        <location filename="../qml/SearchMemberSection.qml" line="+30"/>
         <source>%1 selected</source>
         <translation>Выбрано: %1</translation>
     </message>
@@ -32957,7 +32977,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Выбрать участников комнаты</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Search room members…</source>
         <translation>Поиск участников комнаты…</translation>
     </message>
@@ -32975,7 +32995,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SearchPanel</name>
     <message>
-        <location filename="../qml/SearchPanel.qml" line="+142"/>
+        <location filename="../qml/SearchPanel.qml" line="+147"/>
         <source>Use dates in YYYY-MM-DD format.</source>
         <translation>Используйте даты в формате ГГГГ-ММ-ДД.</translation>
     </message>
@@ -33036,12 +33056,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Закрыть поиск</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+53"/>
         <source>Search room history…</source>
         <translation>Поиск по истории комнаты…</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>The server cannot search end-to-end encrypted room history. You can still find text in messages currently loaded on this device.</source>
         <translation>Сервер не может искать по истории комнат со сквозным шифрованием. Вы всё же можете найти текст в сообщениях, загруженных сейчас на этом устройстве.</translation>
     </message>
@@ -33057,7 +33077,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Открыть сообщение от %1</translation>
     </message>
     <message>
-        <location line="-305"/>
+        <location line="-307"/>
         <source>Search could not be completed.</source>
         <translation>Не удалось выполнить поиск.</translation>
     </message>
@@ -33087,7 +33107,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+69"/>
         <source>Name this search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33182,12 +33202,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Используйте локальные даты в формате ГГГГ-ММ-ДД</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>On or after, YYYY-MM-DD</source>
         <translation>В дату или позже, ГГГГ-ММ-ДД</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Before, YYYY-MM-DD</source>
         <translation>До, ГГГГ-ММ-ДД</translation>
     </message>
@@ -33202,23 +33222,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Содержит любой из выбранных типов содержимого</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+4"/>
         <source>Sticker and Mentions need Server search; the local index does not store them.</source>
         <translation>Для наклеек и упоминаний нужен поиск на сервере; локальный индекс их не хранит.</translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+4"/>
+        <location line="+27"/>
+        <location line="+5"/>
         <source>Pinned</source>
         <translation>Закреплено</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-4"/>
         <source>Whether the message is pinned</source>
         <translation>Закреплено ли сообщение</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Any</source>
         <translation>Любое</translation>
     </message>
@@ -33233,8 +33253,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Очистить фильтры</translation>
     </message>
     <message>
-        <location line="-492"/>
-        <location line="+501"/>
+        <location line="-491"/>
+        <location line="+500"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
@@ -48818,7 +48838,7 @@ Proposed audience
         <translation>Отметить это обсуждение прочитанным</translation>
     </message>
     <message>
-        <location line="+1819"/>
+        <location line="+1822"/>
         <source>Jump to the newest reply</source>
         <translation>Перейти к последнему ответу</translation>
     </message>
@@ -48832,7 +48852,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2504"/>
+        <location line="-2507"/>
         <source>This room has been replaced.</source>
         <translation>Эта комната заменена.</translation>
     </message>
@@ -48923,7 +48943,7 @@ Proposed audience
         <translation>Ответьте в обсуждении из меню сообщения, чтобы начать его.</translation>
     </message>
     <message numerus="yes">
-        <location line="+146"/>
+        <location line="+148"/>
         <location line="+122"/>
         <source>%n reply(s)</source>
         <translation>
@@ -48964,7 +48984,7 @@ Proposed audience
         <translation>Открыть в комнате</translation>
     </message>
     <message>
-        <location line="-950"/>
+        <location line="-952"/>
         <source>Message deleted</source>
         <translation>Сообщение удалено</translation>
     </message>
@@ -49000,7 +49020,7 @@ Proposed audience
         <translation>Нет обсуждений, подходящих под этот фильтр.</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+94"/>
         <source>Latest activity</source>
         <translation>Последняя активность</translation>
     </message>
@@ -49020,7 +49040,7 @@ Proposed audience
         <translation>Сортировка обсуждений</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>All threads</source>
         <translation>Все обсуждения</translation>
     </message>
@@ -49113,7 +49133,7 @@ Proposed audience
         <translation>Повторить</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Search replies</source>
         <translation>Поиск ответов</translation>
     </message>

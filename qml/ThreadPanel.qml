@@ -969,6 +969,7 @@ Rectangle {
                     visible: pane.thread.threadList.length > 0
                     height: visible ? implicitHeight : 0
                     AppComboBox {
+                        storm: true
                         objectName: "forumSortBox"
                         textRole: "label"
                         valueRole: "value"
@@ -982,6 +983,7 @@ Rectangle {
                         Accessible.name: qsTr("Sort threads")
                     }
                     AppComboBox {
+                        storm: true
                         objectName: "forumFilterBox"
                         textRole: "label"
                         valueRole: "value"
@@ -1204,7 +1206,7 @@ Rectangle {
                      && pane.thread.state !== ThreadController.Failed
             implicitHeight: rootColumn.implicitHeight + AppTheme.spacing12 * 2
             clip: true
-            radius: AppTheme.radiusLg
+            radius: AppTheme.radiusMd
             readonly property bool navigationHighlighted:
                 pane.thread.navigationHighlightEventId !== ""
                 && pane.thread.navigationHighlightEventId
@@ -1212,7 +1214,7 @@ Rectangle {
             // Colour, not width: animating the border width nudged the card's
             // content.
             border.color: navigationHighlighted ? AppTheme.accent
-                                                : AppTheme.border
+                                                : AppTheme.settingsDivider
             border.width: 1
             Behavior on border.color { ColorAnimation { duration: 120 } }
             color: AppTheme.surface
@@ -1716,6 +1718,7 @@ Rectangle {
                 anchors.rightMargin: AppTheme.spacing12
                 visible: pane.thread.state === ThreadController.Ready
                 AppTextField {
+                    storm: true
                     id: threadSearchField
                     objectName: "threadReplySearchField"
                     Layout.fillWidth: true

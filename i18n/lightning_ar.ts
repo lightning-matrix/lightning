@@ -930,12 +930,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+47"/>
-        <location line="+400"/>
+        <location line="+431"/>
         <source>Activity</source>
         <translation>النشاط</translation>
     </message>
     <message numerus="yes">
-        <location line="-389"/>
+        <location line="-420"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n جديد</numerusform>
@@ -1073,12 +1073,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+1"/>
-        <location line="+548"/>
+        <location line="+579"/>
         <source>Following</source>
         <translation>يتبع</translation>
     </message>
     <message>
-        <location line="-546"/>
+        <location line="-577"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>خيوط علّمت فيها أو حفظت أو ضبطت تذكيرًا</translation>
     </message>
@@ -1093,7 +1093,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>الخيوط التي تم العثور عليها من خلال النشاط في هذا الحساب. قد تكون الخيوط القديمة وغير ذات الصلة مفقودة. الغرف الصامتة مخفية. فتح هذه القائمة لا يضع علامة على الخيوط المقروءة.</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+122"/>
         <source>Unseen only</source>
         <translation>غير المرئي فقط</translation>
     </message>
@@ -1244,12 +1244,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>جارٍ التحميل…</translation>
     </message>
     <message>
-        <location line="-505"/>
+        <location line="-536"/>
         <source>Messages and files waiting to send or needing attention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+372"/>
         <location line="+166"/>
         <source>Retry older activity</source>
         <translation>أعد محاولة النشاط الأقدم</translation>
@@ -1286,7 +1286,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>ذكر</translation>
     </message>
     <message>
-        <location line="-779"/>
+        <location line="-810"/>
         <source>encrypted message</source>
         <translation>رسالة معمّاة</translation>
     </message>
@@ -1301,7 +1301,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>فتح إعدادات الكلمات المفتاحية</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+207"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>لم تُحدَّد كلمات مفتاحية. أضف بعضها في الإعدادات ضمن الإشعارات.</translation>
     </message>
@@ -17766,13 +17766,13 @@ Signing out and signing in again is the only fix.</source>
     <name>MediaBrowser</name>
     <message>
         <location filename="../qml/MediaBrowser.qml" line="+36"/>
-        <location line="+425"/>
+        <location line="+436"/>
         <location line="+37"/>
         <source>Media</source>
         <translation>الوسائط</translation>
     </message>
     <message>
-        <location line="-461"/>
+        <location line="-472"/>
         <source>Images</source>
         <translation>الصور</translation>
     </message>
@@ -17807,12 +17807,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>الروابط</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Use real dates in YYYY-MM-DD format, with From not after To.</source>
         <translation>استخدم تواريخ حقيقية بتنسيق YYYY-MM-DD، على ألا يكون تاريخ «من» بعد تاريخ «إلى».</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+58"/>
+        <source>Kind of media</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Filter by date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+136"/>
         <source>Not kept for offline reading.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17883,7 +17893,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+14"/>
+        <location line="+9"/>
         <source>At least %n message(s) could not be decrypted.</source>
         <translation type="unfinished">
             <numerusform>تعذّر فك تعمية %n رسالة على الأقل.</numerusform>
@@ -17949,13 +17959,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-131"/>
         <source>From date</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Format: YYYY-MM-DD</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17965,23 +17975,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-31"/>
         <location line="+2"/>
         <source>Search this room&apos;s media</source>
         <translation>ابحث في وسائط هذه الغرفة</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>List</source>
-        <translation>قائمة</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Grid</source>
-        <translation>شبكة</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-20"/>
         <source>Show as a list</source>
         <translation>العرض كقائمة</translation>
     </message>
@@ -17991,17 +17991,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>العرض كشبكة</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Dates</source>
-        <translation>التواريخ</translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+41"/>
         <source>Show media from this date</source>
         <translation>عرض الوسائط من هذا التاريخ</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Show media up to and including this date</source>
         <translation>عرض الوسائط حتى هذا التاريخ وبه</translation>
     </message>
@@ -18011,7 +18006,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>من</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Anyone</source>
         <translation>أي شخص</translation>
     </message>
@@ -18021,7 +18016,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>التصفية حسب المرسل</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+103"/>
         <source>This backend cannot browse room history.</source>
         <translation>لا تستطيع هذه الواجهة الخلفية تصفح سجلّ الغرفة.</translation>
     </message>
@@ -29322,7 +29317,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>اختر صورة الغرفة الرمزية</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+55"/>
         <source>Room information</source>
         <translation>معلومات الغرفة</translation>
     </message>
@@ -29347,7 +29342,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>إغلاق معلومات الغرفة</translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-321"/>
         <source>Overview</source>
         <translation>نظرة عامة</translation>
     </message>
@@ -29367,7 +29362,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>الوسائط</translation>
     </message>
     <message>
-        <location line="+421"/>
+        <location line="+651"/>
         <source>Notifications</source>
         <translation>الإشعارات</translation>
     </message>
@@ -29377,7 +29372,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>الإشعارات (هذا الجهاز)</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+9"/>
         <location line="+6"/>
         <source>All messages</source>
         <translation>كل الرسائل</translation>
@@ -29415,7 +29410,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>إعداد محلي: لا يغيّر قواعد الدفع في الخادوم لهذه الغرفة.</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="-281"/>
         <source>(unnamed room)</source>
         <translation>(غرفة بلا اسم)</translation>
     </message>
@@ -29430,22 +29425,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>غير معمّاة</translation>
     </message>
     <message>
-        <location line="-599"/>
+        <location line="-504"/>
         <source>Widgets</source>
         <translation>الودجات</translation>
     </message>
     <message>
-        <location line="+2489"/>
+        <location line="+2411"/>
         <source>Open</source>
         <translation>فتح</translation>
     </message>
     <message>
-        <location line="-1784"/>
+        <location line="-1798"/>
         <source>Export room…</source>
         <translation>تصدير الغرفة…</translation>
     </message>
     <message>
-        <location line="-709"/>
+        <location line="-617"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29516,17 +29511,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>اختر صورتك الرمزية لهذه الغرفة</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+54"/>
         <source>Room permissions</source>
         <translation>أذونات الغرفة</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+395"/>
         <source>This room has no override — your account&apos;s notification settings apply.</source>
         <translation>ليس لهذه الغرفة تجاوز — تسري إعدادات إشعارات حسابك.</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="-241"/>
         <source>Copy room address</source>
         <translation>نسخ عنوان الغرفة</translation>
     </message>
@@ -29580,7 +29575,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>موصولة عبر %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+15"/>
         <source>Moderation rules…</source>
         <translation>قواعد الإشراف…</translation>
     </message>
@@ -29610,17 +29605,32 @@ Signing out and signing in again is the only fix.</source>
         <translation>نسخ معرّف الغرفة</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+133"/>
         <source>Chat background</source>
         <translation>خلفية المحادثة</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+4"/>
+        <source>None</source>
+        <translation type="unfinished">لا شيء</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Choose…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Choose a background picture</source>
+        <translation type="unfinished">اختيار صورة خلفية</translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>Edit room</source>
         <translation>تحرير الغرفة</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+6"/>
         <source>Change avatar…</source>
         <translation>تغيير الصورة الرمزية…</translation>
     </message>
@@ -29630,35 +29640,35 @@ Signing out and signing in again is the only fix.</source>
         <translation>إزالة الصورة الرمزية</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Room name</source>
         <translation>اسم الغرفة</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+22"/>
-        <location line="+73"/>
-        <location line="+445"/>
+        <location line="+23"/>
+        <location line="+57"/>
+        <location line="+371"/>
         <source>Save</source>
         <translation>حفظ</translation>
     </message>
     <message>
-        <location line="-525"/>
+        <location line="-435"/>
         <source>Topic</source>
         <translation>الموضوع</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+43"/>
         <source>Your profile in this room</source>
         <translation>ملفك الشخصي في هذه الغرفة</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+2"/>
         <source>Only affects this room. Everyone here sees it; other rooms keep your usual name and picture.</source>
         <translation>يؤثر في هذه الغرفة فقط. يراه كل من هنا؛ وتحتفظ الغرف الأخرى باسمك وصورتك المعتادين.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+14"/>
         <source>Your name in this room</source>
         <translation>اسمك في هذه الغرفة</translation>
     </message>
@@ -29673,17 +29683,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>إعادة الضبط إلى العام</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+47"/>
         <source>Access</source>
         <translation>الوصول</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+9"/>
         <source>Who can join</source>
         <translation>من يمكنه الانضمام</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
         <source>Invited people only</source>
         <translation>المدعوون فقط</translation>
     </message>
@@ -29698,12 +29708,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>طلب الانضمام (طَرْق)</translation>
     </message>
     <message>
-        <location line="+311"/>
+        <location line="+241"/>
         <source>Published address</source>
         <translation>العنوان المنشور</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+10"/>
         <source>#room-name</source>
         <translation>‏#اسم-الغرفة</translation>
     </message>
@@ -29713,8 +29723,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>عناوين بديلة</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <location line="+1064"/>
+        <location line="+19"/>
+        <location line="+1065"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>إزالة</translation>
@@ -29735,7 +29745,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>نشر عنوان يتيح للناس العثور على هذه الغرفة والانضمام إليها بالاسم. اتركه فارغًا لإزالته.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+21"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29755,7 +29765,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>الحذف من الخادوم…</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>No pinned messages</source>
         <translation>لا توجد رسائل مثبّتة</translation>
     </message>
@@ -29772,7 +29782,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+20"/>
         <source>Showing the most recent pins. This room pins more than Lightning loads at once.</source>
         <translation>تُعرض أحدث التثبيتات. هذه الغرفة تثبّت أكثر مما يحمّله Lightning دفعة واحدة.</translation>
     </message>
@@ -29883,7 +29893,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+15"/>
         <source>Active</source>
         <translation type="unfinished">نشط</translation>
     </message>
@@ -29932,17 +29942,17 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+593"/>
+        <location line="+594"/>
         <source>End poll</source>
         <translation type="unfinished">إنهاء الاستطلاع</translation>
     </message>
     <message>
-        <location line="-579"/>
+        <location line="-580"/>
         <source>Look further back</source>
         <translation type="unfinished">الرجوع أبعد في السجل</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Type name…</source>
         <translation>اكتب الاسم…</translation>
     </message>
@@ -30032,42 +30042,42 @@ Signing out and signing in again is the only fix.</source>
         <translation>دعوة أشخاص إلى هذه الغرفة</translation>
     </message>
     <message>
-        <location line="-1087"/>
+        <location line="-1018"/>
         <source>Members of selected spaces can join</source>
         <translation>يمكن لأعضاء الفضاءات المحددة الانضمام</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+40"/>
         <source>Spaces whose members may join</source>
         <translation>الفضاءات التي يحق لأعضائها الانضمام</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+32"/>
         <source>Join a space first; only spaces you are in can be chosen.</source>
         <translation>انضم إلى فضاء أولًا؛ لا يمكن اختيار غير الفضاءات التي أنت فيها.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+5"/>
         <source>This room also allows joins by a rule Lightning can&apos;t show. It is kept when you save.</source>
         <translation>تسمح هذه الغرفة أيضًا بالانضمام بقاعدة لا يستطيع Lightning عرضها. تُحفظ عند الحفظ.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+6"/>
         <source>Others may ask to join (knock)</source>
         <translation>يمكن للآخرين طلب الانضمام (طرق الباب)</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+12"/>
         <source>Restrict to these spaces</source>
         <translation>التقييد بهذه الفضاءات</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Who can read history</source>
         <translation>من يستطيع قراءة السجلّ</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+7"/>
         <source>Members, from when they were invited</source>
         <translation>الأعضاء، منذ دعوتهم</translation>
     </message>
@@ -30087,12 +30097,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>أي شخص، حتى دون انضمام</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>Guests can join</source>
         <translation>يمكن للضيوف الانضمام</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+11"/>
         <source>Listed in the room directory (checking…)</source>
         <translation>مدرجة في دليل الغرف (جارٍ التحقق…)</translation>
     </message>
@@ -30102,17 +30112,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>مدرجة في دليل الغرف</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+41"/>
         <source>Room version %1</source>
         <translation>إصدار الغرفة %1</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
         <source>Upgrade room…</source>
         <translation>ترقية الغرفة…</translation>
     </message>
     <message>
-        <location line="+820"/>
+        <location line="+816"/>
         <source>Invite people</source>
         <translation>دعوة أشخاص</translation>
     </message>
@@ -31362,7 +31372,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+9"/>
         <source>Every member of %1 can see and use this pack, and each change to it appears in the room&apos;s history. For a pack only you can use, add a sticker from the sticker picker instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31426,7 +31436,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomSearchCoverage</name>
     <message>
-        <location filename="../qml/RoomSearchCoverage.qml" line="+50"/>
+        <location filename="../qml/RoomSearchCoverage.qml" line="+46"/>
         <source>Type at least %1 characters.</source>
         <translation>اكتب ما لا يقل عن %1 من الأحرف.</translation>
     </message>
@@ -31522,7 +31532,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>أقدم رسالة تم فحصها: %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Cancel indexing</source>
         <translation>إلغاء الفهرسة</translation>
     </message>
@@ -31723,13 +31733,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+822"/>
+        <location line="+860"/>
         <location line="+1"/>
         <source>Search rooms</source>
         <translation>البحث في الغرف</translation>
     </message>
     <message>
-        <location line="-778"/>
+        <location line="-816"/>
         <location line="+1"/>
         <source>Clear search</source>
         <translation>مسح البحث</translation>
@@ -31742,7 +31752,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message numerus="yes">
         <location line="+132"/>
-        <location line="+652"/>
+        <location line="+690"/>
         <source>Activity, %n unseen</source>
         <translation>
             <numerusform>النشاط، %n غير مرئية</numerusform>
@@ -31754,14 +31764,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="-651"/>
+        <location line="-689"/>
         <location line="+1"/>
-        <location line="+651"/>
+        <location line="+689"/>
         <source>Activity</source>
         <translation>النشاط</translation>
     </message>
     <message>
-        <location line="-535"/>
+        <location line="-573"/>
         <source>Archived (%1)</source>
         <translation>المؤرشفة (%1)</translation>
     </message>
@@ -31801,7 +31811,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>الغرف</translation>
     </message>
     <message numerus="yes">
-        <location line="+277"/>
+        <location line="+290"/>
         <source>%n selected</source>
         <translation>
             <numerusform>لم يُحدد شيء</numerusform>
@@ -31813,7 +31823,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         </translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>Read</source>
         <translation>إقرأ</translation>
     </message>
@@ -31823,7 +31833,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>المفضلة</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
+        <source>More</source>
+        <translation type="unfinished">المزيد</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Unfavourite</source>
         <translation>إزالة من المفضلة</translation>
     </message>
@@ -31848,7 +31863,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>إلغاء الأرشفة</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
+        <source>Notifications</source>
+        <translation type="unfinished">الإشعارات</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Notify all</source>
         <translation>إعلام الجميع</translation>
     </message>
@@ -31868,7 +31888,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>افتراضي</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-21"/>
         <source>Leave…</source>
         <translation>الرحيل…</translation>
     </message>
@@ -31878,8 +31898,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>إعادة محاولة ما فشل</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+54"/>
+        <location line="-12"/>
+        <location line="+87"/>
         <source>Done</source>
         <translation>تم</translation>
     </message>
@@ -31921,7 +31941,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>معلق</translation>
     </message>
     <message numerus="yes">
-        <location line="-123"/>
+        <location line="-161"/>
         <source>Leave %n room(s)?</source>
         <translation>
             <numerusform>مغادرة %n غرف؟</numerusform>
@@ -31953,7 +31973,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>ترك الغرف</translation>
     </message>
     <message>
-        <location line="+188"/>
+        <location line="+226"/>
         <source>Expand %1 room list</source>
         <translation>توسيع قائمة غرف %1</translation>
     </message>
@@ -31974,7 +31994,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>إظهار الغرف غير المقروءة</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-506"/>
         <location line="+4"/>
         <location line="+6"/>
         <source>Unreads</source>
@@ -33385,7 +33405,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SearchMemberSection</name>
     <message>
-        <location filename="../qml/SearchMemberSection.qml" line="+40"/>
+        <location filename="../qml/SearchMemberSection.qml" line="+30"/>
         <source>%1 selected</source>
         <translation>%1 محدد</translation>
     </message>
@@ -33395,7 +33415,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>اختيار أعضاء الغرفة</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Search room members…</source>
         <translation>ابحث في أعضاء الغرفة…</translation>
     </message>
@@ -33413,7 +33433,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SearchPanel</name>
     <message>
-        <location filename="../qml/SearchPanel.qml" line="+142"/>
+        <location filename="../qml/SearchPanel.qml" line="+147"/>
         <source>Use dates in YYYY-MM-DD format.</source>
         <translation>استخدم تواريخ بصيغة YYYY-MM-DD.</translation>
     </message>
@@ -33474,12 +33494,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>إغلاق البحث</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+53"/>
         <source>Search room history…</source>
         <translation>ابحث في سجل الغرفة…</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>The server cannot search end-to-end encrypted room history. You can still find text in messages currently loaded on this device.</source>
         <translation>لا يستطيع الخادوم البحث في سجل الغرف المعمّاة طرفًا إلى طرف. ما زال بإمكانك إيجاد نص في الرسائل المحمّلة حاليًا على هذا الجهاز.</translation>
     </message>
@@ -33495,7 +33515,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>فتح رسالة من %1</translation>
     </message>
     <message>
-        <location line="-305"/>
+        <location line="-307"/>
         <source>Search could not be completed.</source>
         <translation>تعذّر إتمام البحث.</translation>
     </message>
@@ -33525,7 +33545,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+69"/>
         <source>Name this search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33620,12 +33640,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>استخدم تواريخ محلية بصيغة YYYY-MM-DD</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>On or after, YYYY-MM-DD</source>
         <translation>في أو بعد، YYYY-MM-DD</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Before, YYYY-MM-DD</source>
         <translation>قبل، YYYY-MM-DD</translation>
     </message>
@@ -33640,23 +33660,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>يحتوي أي نوع محتوى محدد</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+4"/>
         <source>Sticker and Mentions need Server search; the local index does not store them.</source>
         <translation>تتطلب الملصقات والإشارات البحث في الخادوم؛ الفهرس المحلي لا يخزّنها.</translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+4"/>
+        <location line="+27"/>
+        <location line="+5"/>
         <source>Pinned</source>
         <translation>مثبّتة</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-4"/>
         <source>Whether the message is pinned</source>
         <translation>ما إذا كانت الرسالة مثبّتة</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Any</source>
         <translation>أي</translation>
     </message>
@@ -33671,8 +33691,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>مسح المرشّحات</translation>
     </message>
     <message>
-        <location line="-492"/>
-        <location line="+501"/>
+        <location line="-491"/>
+        <location line="+500"/>
         <source>Cancel</source>
         <translation>إلغاء</translation>
     </message>
@@ -49469,7 +49489,7 @@ Proposed audience
         <translation>تعليم هذا الخيط كمقروء</translation>
     </message>
     <message>
-        <location line="+1819"/>
+        <location line="+1822"/>
         <source>Jump to the newest reply</source>
         <translation>الانتقال إلى أحدث رد</translation>
     </message>
@@ -49486,7 +49506,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2504"/>
+        <location line="-2507"/>
         <source>This room has been replaced.</source>
         <translation>تم استبدال هذه الغرفة.</translation>
     </message>
@@ -49577,7 +49597,7 @@ Proposed audience
         <translation>رد داخل خيط من قائمة رسالة لتبدأ خيطًا.</translation>
     </message>
     <message numerus="yes">
-        <location line="+146"/>
+        <location line="+148"/>
         <location line="+122"/>
         <source>%n reply(s)</source>
         <translation>
@@ -49621,7 +49641,7 @@ Proposed audience
         <translation>فتح في الغرفة</translation>
     </message>
     <message>
-        <location line="-950"/>
+        <location line="-952"/>
         <source>Message deleted</source>
         <translation>حُذفت الرسالة</translation>
     </message>
@@ -49657,7 +49677,7 @@ Proposed audience
         <translation>لا توجد سلاسل تطابق هذا المرشّح.</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+94"/>
         <source>Latest activity</source>
         <translation>آخر نشاط</translation>
     </message>
@@ -49677,7 +49697,7 @@ Proposed audience
         <translation>ترتيب السلاسل</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>All threads</source>
         <translation>كل السلاسل</translation>
     </message>
@@ -49773,7 +49793,7 @@ Proposed audience
         <translation>إعادة المحاولة</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Search replies</source>
         <translation>ردود البحث</translation>
     </message>

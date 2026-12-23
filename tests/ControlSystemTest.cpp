@@ -76,6 +76,7 @@ ApplicationWindow {
     Rectangle { objectName: "tokBackground"; visible: false; color: AppTheme.background }
     Rectangle { objectName: "tokAccent"; visible: false; color: AppTheme.accent }
     Rectangle { objectName: "tokAccentSoft"; visible: false; color: AppTheme.accentSoft }
+    Rectangle { objectName: "tokSelected"; visible: false; color: AppTheme.selected }
     Rectangle { objectName: "tokAccentText"; visible: false; color: AppTheme.accentText }
     Rectangle { objectName: "tokSelectedText"; visible: false; color: AppTheme.selectedText }
     Rectangle { objectName: "tokBolt"; visible: false; color: AppTheme.bolt }
@@ -316,13 +317,13 @@ private slots:
                  "disabled and unselected segments paint the same field");
     }
 
-    void segmentedSelectionIsAccentSoftChipNotOutlinedRectangles()
+    void segmentedSelectionIsASelectedChipNotOutlinedRectangles()
     {
         const QImage img = m_window->grabWindow();
         auto *selected = item("segments_people");
         auto *unselected = item("segments_overview");
         QVERIFY(selected && unselected);
-        assertFlatFill(img, selected, token("tokAccentSoft"),
+        assertFlatFill(img, selected, token("tokSelected"),
                        "selected-segment");
         assertFlatFill(img, unselected, token("tokBackground"),
                        "unselected-segment");
@@ -373,13 +374,13 @@ private slots:
         assertFlatFill(img, primary, token("tokAccent"), "primary-moss");
         auto *selected = item("segments_people");
         QVERIFY(selected);
-        assertFlatFill(img, selected, token("tokAccentSoft"),
+        assertFlatFill(img, selected, token("tokSelected"),
                        "selected-segment-moss");
         m_root->setProperty("themeMode", 9);
         QCoreApplication::processEvents();
     }
 
-    void stormRoutesSelectedSegmentToASoftAccentField()
+    void theSelectedSegmentIsNoSolidAccentInStorm()
     {
         m_root->setProperty("themeMode", 11);
         QCoreApplication::processEvents();

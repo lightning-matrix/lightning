@@ -21,13 +21,9 @@ ColumnLayout {
              && stickers.revision >= 0
              && stickers.canCreateRoomPack(root.roomId)
 
-    Label {
-        Layout.fillWidth: true
+    SettingsHeading {
+        level: 3
         text: qsTr("Shared sticker pack")
-        color: AppTheme.textSecondary
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
-        elide: Label.ElideRight
     }
     Label {
         objectName: "roomPackCreateWarning"
