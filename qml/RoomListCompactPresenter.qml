@@ -47,12 +47,10 @@ Item {
         onInviteRequested: root.inviteRequested(roomId)
     }
     readonly property bool channels: app.settings.roomNavigationLayout === 1
-    Binding {
-        target: app.spaceChannels
-        property: "commandRowsMerged"
-        value: true
-        restoreMode: Binding.RestoreValue
-    }
+    // A Binding would not give the value back when this list is destroyed.
+    Component.onCompleted: app.spaceChannels.commandRowsMerged = true
+    Component.onDestruction: if (app && app.spaceChannels)
+        app.spaceChannels.commandRowsMerged = false
     AppMenu {
         id: commandMenu
         objectName: "compactCommandMenu"

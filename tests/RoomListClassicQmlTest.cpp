@@ -1136,6 +1136,10 @@ RoomListCompactPresenter { width: 64; height: 600 }
         QVERIFY(QMetaObject::invokeMethod(join, "triggered"));
         QCOMPARE(requested.count(), 1);
         QCOMPARE(requested.at(0).at(0).toString(), QStringLiteral("@join-address"));
+
+        f.item.reset();
+        QVERIFY2(!f.controller->spaceChannels()->commandRowsMerged(),
+                 "the wide list keeps a command row it cannot open");
     }
 
     void theSpaceRowWearsItsStoredColourAndLosesItOnClear()
