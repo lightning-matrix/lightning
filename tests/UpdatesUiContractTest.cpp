@@ -235,7 +235,8 @@ private Q_SLOTS:
         const QString section = read(QStringLiteral("UpdatesSettingsSection.qml"));
         QVERIFY(!section.isEmpty());
         QVERIFY(section.contains(QStringLiteral("updateAutomaticChecksSwitch")));
-        QVERIFY(section.contains(QStringLiteral("AppSwitch {")));
+        QVERIFY(section.contains(QStringLiteral("AppSwitch {"))
+                || section.contains(QStringLiteral("SettingsSwitch {")));
         QVERIFY(section.contains(QStringLiteral(
             "checked: root.um ? root.um.automaticChecksEnabled : false")));
         QVERIFY(section.contains(QStringLiteral(

@@ -14,18 +14,23 @@ namespace {
 const char *kScene = R"QML(
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import MatrixClient
 
 ApplicationWindow {
     id: win
     width: 520
-    height: 760
+    height: 1000
     visible: true
 
     property int btnClicks: 0
     property int iconClicks: 0
     property string segPicked: ""
     property int swToggles: 0
+    property bool rowValue: false
+    property int rowToggles: 0
+    property int rowClicks: 0
+    property int tickToggles: 0
     property int fontPicks: 0
     property string fontPicked: ""
     readonly property string chipName: chip.Accessible.name
@@ -60,6 +65,29 @@ ApplicationWindow {
         AppSwitch { id: sw; objectName: "sw"; onToggled: win.swToggles++ }
         AppTextField { id: tf; objectName: "tf"; width: 220; text: "hello" }
         StatusChip { id: chip; label: "Sent" }
+        SettingsSwitch {
+            objectName: "row"
+            text: "Show the room list"
+            checked: win.rowValue
+            onToggled: { win.rowToggles++; win.rowValue = checked }
+            onClicked: win.rowClicks++
+        }
+        SettingsCheckBox { objectName: "tick"; text: "Tick"; onToggled: win.tickToggles++ }
+        ColumnLayout {
+            width: 200
+            SettingsSwitch {
+                objectName: "narrowRow"
+                text: "A translation far too long for the two hundred pixels it is given"
+            }
+        }
+        Item {
+            width: 200
+            height: 80
+            LayoutMirroring.enabled: true
+            LayoutMirroring.childrenInherit: true
+            AppSwitch { objectName: "rtlSw" }
+            SettingsSwitch { objectName: "rtlRow"; y: 32; width: 200; text: "Row" }
+        }
     }
 }
 )QML";
@@ -378,6 +406,129 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Space);
         QCOMPARE(m_root->property("swToggles").toInt(), before + 2);
         QVERIFY(!sw->property("_mouseFocus").toBool());
+    }
+
+    void aSwitchShowsTheMarkOfItsState()
+    {
+        for (const char *name : {"sw", "row"}) {
+            auto *sw = item(name);
+            QVERIFY(sw);
+            auto *on = findItem(sw, QStringLiteral("switchMarkOn"));
+            auto *off = findItem(sw, QStringLiteral("switchMarkOff"));
+            auto *thumb = findItem(sw, QStringLiteral("switchThumb"));
+            QVERIFY(on && off && thumb);
+            const auto disjoint = [&](QQuickItem *mark) {
+                return mark->x() + mark->width() <= thumb->x()
+                    || mark->x() >= thumb->x() + thumb->width();
+            };
+            const char *owner = qstrcmp(name, "row") == 0 ? "rowValue" : nullptr;
+            for (const bool state : {true, false}) {
+                if (owner)
+                    m_root->setProperty(owner, state);
+                else
+                    sw->setProperty("checked", state);
+                QCOMPARE(sw->property("checked").toBool(), state);
+                QCOMPARE(on->isVisible(), state);
+                QCOMPARE(off->isVisible(), !state);
+                QTRY_VERIFY2(disjoint(state ? on : off), name);
+                QTRY_COMPARE(thumb->x() > thumb->parentItem()->width() / 2 - thumb->width() / 2,
+                             state);
+            }
+        }
+    }
+
+    void aSettingsSwitchTogglesOncePerActivation()
+    {
+        auto *row = item("row");
+        QVERIFY(row);
+        m_root->setProperty("rowValue", false);
+        m_root->setProperty("rowToggles", 0);
+        m_root->setProperty("rowClicks", 0);
+        const auto at = [&](qreal x) {
+            return row->mapToScene(QPointF(x, row->height() / 2)).toPoint();
+        };
+        int expected = 0;
+        const auto check = [&] {
+            ++expected;
+            const bool on = expected % 2;
+            QCOMPARE(m_root->property("rowToggles").toInt(), expected);
+            QCOMPARE(m_root->property("rowClicks").toInt(), expected);
+            QCOMPARE(m_root->property("rowValue").toBool(), on);
+            QCOMPARE(row->property("checked").toBool(), on);
+        };
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, at(20));
+        check();
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, at(row->width() - 10));
+        check();
+        focus(item("btn"));
+        focus(row);
+        QVERIFY(findItem(row, QStringLiteral("switchFocusRing"))->isVisible());
+        QTest::keyClick(m_window, Qt::Key_Space);
+        check();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, at(16));
+        for (int x = 18; x <= 40; x += 2)
+            QTest::mouseMove(m_window, at(x));
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, at(40));
+        check();
+
+        // The owner's binding survives the clicks.
+        m_root->setProperty("rowValue", true);
+        QCOMPARE(row->property("checked").toBool(), true);
+        m_root->setProperty("rowValue", false);
+        QCOMPARE(row->property("checked").toBool(), false);
+
+        row->setProperty("enabled", false);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, at(20));
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QCOMPARE(m_root->property("rowToggles").toInt(), expected);
+        QCOMPARE(row->property("checked").toBool(), false);
+        row->setProperty("enabled", true);
+    }
+
+    void aDisabledSwitchDoesNotToggle()
+    {
+        auto *sw = item("sw");
+        QVERIFY(sw);
+        sw->setProperty("enabled", false);
+        const int before = m_root->property("swToggles").toInt();
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, center(sw));
+        QCOMPARE(m_root->property("swToggles").toInt(), before);
+        sw->setProperty("enabled", true);
+    }
+
+    void aTickBoxStillTogglesOnItsLabel()
+    {
+        auto *tick = item("tick");
+        QVERIFY(tick);
+        auto *mark = findItem(tick, QStringLiteral("tickMark"));
+        QVERIFY(mark && !mark->isVisible());
+        QVERIFY(tick->height() >= 40);
+        QTest::mouseClick(m_window, Qt::LeftButton, {},
+                          tick->mapToScene(QPointF(tick->width() - 10, tick->height() / 2))
+                              .toPoint());
+        QCOMPARE(m_root->property("tickToggles").toInt(), 1);
+        QVERIFY(mark->isVisible());
+    }
+
+    void aLongSwitchLabelWrapsInsideItsLayout()
+    {
+        auto *row = item("narrowRow");
+        QVERIFY(row);
+        QTRY_VERIFY(row->width() > 0 && row->width() <= 200);
+        QTRY_VERIFY(row->height() > item("row")->height());
+    }
+
+    void aSwitchMirrorsRightToLeft()
+    {
+        for (const char *name : {"rtlSw", "rtlRow"}) {
+            auto *thumb = findItem(item(name), QStringLiteral("switchThumb"));
+            auto *off = findItem(item(name), QStringLiteral("switchMarkOff"));
+            QVERIFY2(thumb && off, name);
+            QTRY_VERIFY2(thumb->x() > off->x() + off->width(), name);
+        }
+        auto *row = item("rtlRow");
+        auto *track = findItem(row, QStringLiteral("switchTrack"));
+        QVERIFY(track && track->x() > row->width() / 2);
     }
 
     void aLabelClickFocusesTheSwitchWithoutTheRing()

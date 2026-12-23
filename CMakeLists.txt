@@ -1452,6 +1452,7 @@ set(APP_QML_FILES
     qml/AppTextField.qml
     qml/AppComboBox.qml
     qml/AppSwitch.qml
+    qml/SwitchTrack.qml
     # Themed replacements for the unstyled Qt Basic controls.
     qml/AppDialog.qml
     qml/ImageCropDialog.qml
@@ -1483,6 +1484,7 @@ set(APP_QML_FILES
     qml/InfoTip.qml
     qml/SettingsChoiceRow.qml
     qml/SettingsCheckBox.qml
+    qml/SettingsSwitch.qml
     qml/AccountWheelSwitch.qml
     qml/SettingsNavGroupLabel.qml
     qml/SettingsNavOutline.qml

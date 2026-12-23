@@ -1283,6 +1283,11 @@ QtObject {
         contrastRatio(stormTextMuted, stormPanel) >= 3.0 ? stormTextMuted
         : contrastRatio(stormTextSecondary, stormPanel) >= 3.0
           ? stormTextSecondary : stormText
+    readonly property color switchOnInk:
+        contrastRatio(boltInk, bolt) >= 3.0 ? boltInk
+        : relativeLuminance(bolt) > 0.18 ? _badgeDarkInk : _onAccent
+    readonly property color switchOnEdge:
+        highContrast ? stormText : inkSafeFill(bolt, stormPanel, 3.1)
     readonly property color memberRowHover:     _p.memberRowHover !== undefined
                                                 ? _p.memberRowHover : hover
     readonly property color roomUnreadBadge:    _p.roomUnreadBadge !== undefined

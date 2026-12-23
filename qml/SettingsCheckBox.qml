@@ -2,16 +2,67 @@ import QtQuick
 import QtQuick.Controls
 import MatrixClient
 
-// A Settings option checkbox: label at the app's reading size and a row at
-// least a comfortable pointer target tall. The stock Basic CheckBox sizes its
-// text from the application font and is only as tall as its 28px indicator
-// contents, which read small beside the rest of the app. Both come from
-// AppTheme tokens so they follow the text scale.
+// A Settings tick box: label at the app's reading size and a row at least a
+// comfortable pointer target tall. For an on/off option use SettingsSwitch.
 CheckBox {
+    id: control
+
     palette.windowText: AppTheme.stormText
     palette.mid: AppTheme.settingsControlEdge
     font.pixelSize: AppTheme.settingsOptionSize
+    spacing: AppTheme.spacing8
+    // 28 is the stock indicator's height: the drawn box is smaller, the target is not.
     implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
+                             28 + topPadding + bottomPadding,
                              implicitIndicatorHeight + topPadding + bottomPadding,
                              AppTheme.settingsControlMinHeight)
+    implicitWidth: Math.max(implicitContentWidth + leftPadding + rightPadding,
+                            28 + leftPadding + rightPadding)
+
+    indicator: Rectangle {
+        readonly property bool filled: control.checkState !== Qt.Unchecked
+        readonly property bool hot: control.enabled && (control.hovered || control.down)
+
+        objectName: "tickBox"
+        implicitWidth: AppTheme.scaled(20)
+        implicitHeight: AppTheme.scaled(20)
+        x: !control.text ? control.leftPadding + (control.availableWidth - width) / 2
+           : control.mirrored ? control.width - width - control.rightPadding
+                              : control.leftPadding
+        y: control.topPadding + (control.availableHeight - height) / 2
+        radius: Math.round(height * 0.3)
+        opacity: control.enabled ? 1.0 : 0.45
+        color: filled ? (hot ? AppTheme.accentHover : AppTheme.bolt)
+                      : Qt.alpha(AppTheme.bolt, hot ? 0.12 : 0)
+        border.width: 2
+        border.color: filled ? AppTheme.switchOnEdge
+                      : hot ? AppTheme.stormText : control.palette.mid
+
+        Icon {
+            objectName: "tickMark"
+            anchors.centerIn: parent
+            visible: control.checkState === Qt.Checked
+            name: "check"
+            size: parent.height - 2
+            color: AppTheme.switchOnInk
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            visible: control.checkState === Qt.PartiallyChecked
+            width: Math.round(parent.width / 2)
+            height: 2
+            radius: 1
+            color: AppTheme.switchOnInk
+        }
+        Rectangle {
+            objectName: "tickFocusRing"
+            anchors.fill: parent
+            anchors.margins: -4
+            radius: parent.radius + 4
+            color: "transparent"
+            border.width: 2
+            border.color: AppTheme.switchOnEdge
+            visible: control.visualFocus
+        }
+    }
 }

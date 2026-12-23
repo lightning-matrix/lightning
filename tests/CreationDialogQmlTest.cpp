@@ -342,6 +342,7 @@ private slots:
         QVERIFY(!item("roomEncryptSwitch"));
         QVERIFY(!item("roomEncryptRow"));
         QVERIFY(!subtreeHasClassName(item("spaceTab"), "AppSwitch"));
+        QVERIFY(!subtreeHasClassName(item("spaceTab"), "SwitchTrack"));
 
         auto *roomChip = item("newConversationRoomChip");
         QVERIFY(roomChip);
@@ -349,7 +350,7 @@ private slots:
         QTRY_VERIFY(item("roomTab"));
         QTRY_VERIFY(!item("spaceTab"));
         QVERIFY(item("roomEncryptSwitch"));
-        QVERIFY(subtreeHasClassName(item("roomTab"), "AppSwitch"));
+        QVERIFY(subtreeHasClassName(item("roomTab"), "SwitchTrack"));
         closeDialog();
     }
 

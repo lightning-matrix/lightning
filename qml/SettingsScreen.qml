@@ -5285,8 +5285,7 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showSpacesRailCheck"
                                     text: qsTr("Show the Spaces rail (Ctrl+Shift+B)")
                                     checked: app.settings.spacesRailVisible
@@ -5294,8 +5293,7 @@ Item {
                                     Accessible.description: qsTr(
                                         "Show the narrow strip of Spaces down the far edge")
                                 }
-                                SettingsCheckBox {
-                                    palette.windowText: AppTheme.stormText
+                                SettingsSwitch {
                                     objectName: "showRoomListCheck"
                                     text: qsTr("Show the room list (Ctrl+B)")
                                     checked: app.settings.roomListVisible
