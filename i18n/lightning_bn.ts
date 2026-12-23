@@ -13845,12 +13845,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+93"/>
-        <location line="+272"/>
+        <location line="+268"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal চলছে না, তাই গ্লোবাল শর্টকাট চাওয়ার মতো কেউ নেই।</translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-265"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>আপনার ডেস্কটপ গ্লোবাল শর্টকাট দেয় না। এর জন্য KDE Plasma 6, GNOME 48 বা নতুন সংস্করণ, অথবা Hyprland দরকার।</translation>
     </message>
@@ -13877,7 +13877,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>আপনার ডেস্কটপ শর্টকাট বাইন্ড করতে পারেনি।</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+110"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>আপনার ডেস্কটপ গ্লোবাল শর্টকাট সেশন শেষ করে দিয়েছে। আবার শুরু করতে এটি বন্ধ করে আবার চালু করুন।</translation>
     </message>
@@ -14797,7 +14797,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7626"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7631"/>
         <source>Image %1 of %2</source>
         <translation>%2টির মধ্যে ছবি %1</translation>
     </message>
@@ -17065,7 +17065,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning %1</translation>
     </message>
     <message>
-        <location line="+542"/>
+        <location line="+543"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -19242,7 +19242,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5568"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5573"/>
         <source>Today</source>
         <translation>আজ</translation>
     </message>
@@ -19269,17 +19269,17 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="-132"/>
-        <location line="+194"/>
+        <location line="+199"/>
         <source>Sent at %1</source>
         <translation>%1-এ পাঠানো</translation>
     </message>
     <message>
-        <location line="-33"/>
+        <location line="-38"/>
         <source>Sender: %1</source>
         <translation>প্রেরক: %1</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+73"/>
         <source>Go to message from %1</source>
         <translation>%1-এর বার্তায় যান</translation>
     </message>
@@ -19336,8 +19336,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>কীর অপেক্ষায়…</translation>
     </message>
     <message>
-        <location line="-1214"/>
-        <location line="+1224"/>
+        <location line="-1219"/>
+        <location line="+1229"/>
         <source>Retry decryption</source>
         <translation>ডিক্রিপশন আবার চেষ্টা করুন</translation>
     </message>
@@ -19347,12 +19347,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>নিরাপত্তা সেটিংস</translation>
     </message>
     <message>
-        <location line="-2444"/>
+        <location line="-2449"/>
         <source>Link</source>
         <translation>লিঙ্ক</translation>
     </message>
     <message>
-        <location line="+3579"/>
+        <location line="+3584"/>
         <source>Open this thread</source>
         <translation>এই থ্রেডটি খুলুন</translation>
     </message>
@@ -19525,7 +19525,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>থ্রেডে উত্তর দিন</translation>
     </message>
     <message>
-        <location line="-5846"/>
+        <location line="-5851"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19618,18 +19618,18 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3050"/>
+        <location line="+3055"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2258"/>
+        <location line="-2263"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1277"/>
+        <location line="+1282"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20168,7 +20168,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>সম্পাদনা</translation>
     </message>
     <message>
-        <location line="-4935"/>
+        <location line="-4940"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -20202,24 +20202,24 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-789"/>
         <location line="+787"/>
-        <location line="+5050"/>
+        <location line="+5055"/>
         <location line="+478"/>
         <location line="+1010"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7325"/>
+        <location line="-7330"/>
         <location line="+56"/>
         <location line="+730"/>
-        <location line="+4391"/>
+        <location line="+4396"/>
         <location line="+1713"/>
         <location line="+217"/>
         <source>Image</source>
         <translation>ছবি</translation>
     </message>
     <message>
-        <location line="-7105"/>
+        <location line="-7110"/>
         <source>Attachment</source>
         <translation>সংযুক্তি</translation>
     </message>
@@ -20250,13 +20250,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>থ্রেড খুলুন</translation>
     </message>
     <message>
-        <location line="+2385"/>
+        <location line="+2390"/>
         <source>Back to the room</source>
         <translation>রুমে ফিরে যান</translation>
     </message>
     <message>
-        <location line="-4107"/>
-        <location line="+4139"/>
+        <location line="-4112"/>
+        <location line="+4144"/>
         <source>in thread</source>
         <translation>থ্রেডে</translation>
     </message>
@@ -20281,8 +20281,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 • পাঠানো হয়নি: সার্ভার প্রত্যাখ্যান করেছে</translation>
     </message>
     <message>
-        <location line="-3116"/>
-        <location line="+3142"/>
+        <location line="-3121"/>
+        <location line="+3147"/>
         <source>(edited)</source>
         <translation>(সম্পাদিত)</translation>
     </message>
@@ -20545,10 +20545,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>স্টিকার লোড হয়নি — আবার চেষ্টা করতে ক্লিক করুন</translation>
     </message>
     <message>
-        <location line="-7789"/>
+        <location line="-7794"/>
         <location line="+60"/>
         <location line="+733"/>
-        <location line="+6102"/>
+        <location line="+6107"/>
         <location line="+1182"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20561,9 +20561,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>ভিডিও</translation>
     </message>
     <message>
-        <location line="-8185"/>
+        <location line="-8190"/>
         <location line="+789"/>
-        <location line="+6241"/>
+        <location line="+6246"/>
         <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -40872,7 +40872,7 @@ Escape এবং Lightning নিজে ব্যবহার করে এম�
         <translation>কলের অডিও থেমে গেছে: এই কম্পিউটারের শব্দ আউটপুট বিচ্ছিন্ন হয়েছে। আউটপুট আবার পাওয়া গেলে এটি চালু হবে; না হলে কল ছেড়ে আবার যোগ দিন।</translation>
     </message>
     <message>
-        <location line="+3763"/>
+        <location line="+3771"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>স্ক্রিন শেয়ারের শব্দ বন্ধ আছে: এই প্যাকেজে প্রয়োজনীয় অডিও ক্যাপচার প্লাগইন নেই।</translation>
     </message>
@@ -41143,7 +41143,7 @@ Escape এবং Lightning নিজে ব্যবহার করে এম�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8120"/>
+        <location line="-8128"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>এই রুমটি এনক্রিপ্ট করা হয়েছে, এবং এনক্রিপ্ট করা কল এখনও এই বিল্ডে উপলব্ধ নেই৷</translation>
     </message>

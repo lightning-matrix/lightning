@@ -13831,12 +13831,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+93"/>
-        <location line="+272"/>
+        <location line="+268"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-265"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13863,7 +13863,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+110"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14783,7 +14783,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7626"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7631"/>
         <source>Image %1 of %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17051,7 +17051,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+542"/>
+        <location line="+543"/>
         <source>Lightning</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19228,7 +19228,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5568"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5573"/>
         <source>Today</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19255,17 +19255,17 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="-132"/>
-        <location line="+194"/>
+        <location line="+199"/>
         <source>Sent at %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-33"/>
+        <location line="-38"/>
         <source>Sender: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+73"/>
         <source>Go to message from %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19322,8 +19322,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1214"/>
-        <location line="+1224"/>
+        <location line="-1219"/>
+        <location line="+1229"/>
         <source>Retry decryption</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19333,12 +19333,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2444"/>
+        <location line="-2449"/>
         <source>Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3579"/>
+        <location line="+3584"/>
         <source>Open this thread</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19506,7 +19506,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5846"/>
+        <location line="-5851"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19599,18 +19599,18 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3050"/>
+        <location line="+3055"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2258"/>
+        <location line="-2263"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1277"/>
+        <location line="+1282"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20149,7 +20149,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4935"/>
+        <location line="-4940"/>
         <source>%1 B</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20183,24 +20183,24 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-789"/>
         <location line="+787"/>
-        <location line="+5050"/>
+        <location line="+5055"/>
         <location line="+478"/>
         <location line="+1010"/>
         <source>GIF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7325"/>
+        <location line="-7330"/>
         <location line="+56"/>
         <location line="+730"/>
-        <location line="+4391"/>
+        <location line="+4396"/>
         <location line="+1713"/>
         <location line="+217"/>
         <source>Image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7105"/>
+        <location line="-7110"/>
         <source>Attachment</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20231,13 +20231,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2385"/>
+        <location line="+2390"/>
         <source>Back to the room</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4107"/>
-        <location line="+4139"/>
+        <location line="-4112"/>
+        <location line="+4144"/>
         <source>in thread</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20262,8 +20262,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3116"/>
-        <location line="+3142"/>
+        <location line="-3121"/>
+        <location line="+3147"/>
         <source>(edited)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20526,10 +20526,10 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7789"/>
+        <location line="-7794"/>
         <location line="+60"/>
         <location line="+733"/>
-        <location line="+6102"/>
+        <location line="+6107"/>
         <location line="+1182"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20542,9 +20542,9 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8185"/>
+        <location line="-8190"/>
         <location line="+789"/>
-        <location line="+6241"/>
+        <location line="+6246"/>
         <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -40847,7 +40847,7 @@ Escape and a few keys Lightning uses itself are reserved. A key another action h
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3763"/>
+        <location line="+3771"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -41118,7 +41118,7 @@ Escape and a few keys Lightning uses itself are reserved. A key another action h
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8120"/>
+        <location line="-8128"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation type="unfinished"></translation>
     </message>

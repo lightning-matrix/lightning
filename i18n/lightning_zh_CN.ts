@@ -13789,12 +13789,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+93"/>
-        <location line="+272"/>
+        <location line="+268"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal 未运行，因此无处请求全局快捷键。</translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-265"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>你的桌面环境不提供全局快捷键。需要 KDE Plasma 6、GNOME 48 或更高版本，或 Hyprland。</translation>
     </message>
@@ -13821,7 +13821,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>你的桌面环境无法绑定这些快捷键。</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+110"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>你的桌面环境结束了全局快捷键会话。关闭后再重新开启即可重新启动。</translation>
     </message>
@@ -14741,7 +14741,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7626"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7631"/>
         <source>Image %1 of %2</source>
         <translation>第 %1 张，共 %2 张</translation>
     </message>
@@ -17003,7 +17003,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning %1</translation>
     </message>
     <message>
-        <location line="+542"/>
+        <location line="+543"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -19170,7 +19170,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5568"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5573"/>
         <source>Today</source>
         <translation>今天</translation>
     </message>
@@ -19197,17 +19197,17 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="-132"/>
-        <location line="+194"/>
+        <location line="+199"/>
         <source>Sent at %1</source>
         <translation>发送于 %1</translation>
     </message>
     <message>
-        <location line="-33"/>
+        <location line="-38"/>
         <source>Sender: %1</source>
         <translation>发送者：%1</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+73"/>
         <source>Go to message from %1</source>
         <translation>跳转到 %1 的消息</translation>
     </message>
@@ -19263,8 +19263,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>正在等待密钥…</translation>
     </message>
     <message>
-        <location line="-1214"/>
-        <location line="+1224"/>
+        <location line="-1219"/>
+        <location line="+1229"/>
         <source>Retry decryption</source>
         <translation>重试解密</translation>
     </message>
@@ -19274,12 +19274,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>安全设置</translation>
     </message>
     <message>
-        <location line="-2444"/>
+        <location line="-2449"/>
         <source>Link</source>
         <translation>链接</translation>
     </message>
     <message>
-        <location line="+3579"/>
+        <location line="+3584"/>
         <source>Open this thread</source>
         <translation>打开此话题</translation>
     </message>
@@ -19452,7 +19452,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>在消息列中回复</translation>
     </message>
     <message>
-        <location line="-5846"/>
+        <location line="-5851"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19545,18 +19545,18 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3050"/>
+        <location line="+3055"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2258"/>
+        <location line="-2263"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location line="+1277"/>
+        <location line="+1282"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20094,7 +20094,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>编辑</translation>
     </message>
     <message>
-        <location line="-4935"/>
+        <location line="-4940"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -20128,24 +20128,24 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-789"/>
         <location line="+787"/>
-        <location line="+5050"/>
+        <location line="+5055"/>
         <location line="+478"/>
         <location line="+1010"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7325"/>
+        <location line="-7330"/>
         <location line="+56"/>
         <location line="+730"/>
-        <location line="+4391"/>
+        <location line="+4396"/>
         <location line="+1713"/>
         <location line="+217"/>
         <source>Image</source>
         <translation>图片</translation>
     </message>
     <message>
-        <location line="-7105"/>
+        <location line="-7110"/>
         <source>Attachment</source>
         <translation>附件</translation>
     </message>
@@ -20174,13 +20174,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>打开话题</translation>
     </message>
     <message>
-        <location line="+2385"/>
+        <location line="+2390"/>
         <source>Back to the room</source>
         <translation>返回房间</translation>
     </message>
     <message>
-        <location line="-4107"/>
-        <location line="+4139"/>
+        <location line="-4112"/>
+        <location line="+4144"/>
         <source>in thread</source>
         <translation>在话题中</translation>
     </message>
@@ -20205,8 +20205,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 • 未发送：服务器拒绝了该消息</translation>
     </message>
     <message>
-        <location line="-3116"/>
-        <location line="+3142"/>
+        <location line="-3121"/>
+        <location line="+3147"/>
         <source>(edited)</source>
         <translation>（已编辑）</translation>
     </message>
@@ -20468,10 +20468,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>贴纸加载失败 — 点击重试</translation>
     </message>
     <message>
-        <location line="-7789"/>
+        <location line="-7794"/>
         <location line="+60"/>
         <location line="+733"/>
-        <location line="+6102"/>
+        <location line="+6107"/>
         <location line="+1182"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20484,9 +20484,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>视频</translation>
     </message>
     <message>
-        <location line="-8185"/>
+        <location line="-8190"/>
         <location line="+789"/>
-        <location line="+6241"/>
+        <location line="+6246"/>
         <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -40706,7 +40706,7 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>通话声音已停止：此电脑的声音输出已断开。当有可用输出时将恢复；如果没有恢复，请离开并重新加入通话。</translation>
     </message>
     <message>
-        <location line="+3763"/>
+        <location line="+3771"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>屏幕共享声音已关闭：此软件包缺少所需的音频捕获插件。</translation>
     </message>
@@ -40977,7 +40977,7 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8120"/>
+        <location line="-8128"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>该房间已加密，并且在此版本中尚不支持加密呼叫。</translation>
     </message>

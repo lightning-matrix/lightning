@@ -13845,12 +13845,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+93"/>
-        <location line="+272"/>
+        <location line="+268"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal n&apos;est pas en cours d&apos;exécution, personne ne peut donc fournir les raccourcis globaux.</translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-265"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Votre bureau ne propose pas de raccourcis globaux. Il faut KDE Plasma 6, GNOME 48 ou plus récent, ou Hyprland.</translation>
     </message>
@@ -13877,7 +13877,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Votre bureau n&apos;a pas pu associer les raccourcis.</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+110"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Votre bureau a mis fin à la session de raccourcis globaux. Désactivez puis réactivez cette option pour la relancer.</translation>
     </message>
@@ -14797,7 +14797,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7626"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7631"/>
         <source>Image %1 of %2</source>
         <translation>Image %1 sur %2</translation>
     </message>
@@ -17065,7 +17065,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Lightning %1</translation>
     </message>
     <message>
-        <location line="+542"/>
+        <location line="+543"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -19242,7 +19242,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5568"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5573"/>
         <source>Today</source>
         <translation>Aujourd&apos;hui</translation>
     </message>
@@ -19269,17 +19269,17 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="-132"/>
-        <location line="+194"/>
+        <location line="+199"/>
         <source>Sent at %1</source>
         <translation>Envoyé à %1</translation>
     </message>
     <message>
-        <location line="-33"/>
+        <location line="-38"/>
         <source>Sender: %1</source>
         <translation>Expéditeur : %1</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+73"/>
         <source>Go to message from %1</source>
         <translation>Aller au message de %1</translation>
     </message>
@@ -19336,8 +19336,8 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>En attente des clés…</translation>
     </message>
     <message>
-        <location line="-1214"/>
-        <location line="+1224"/>
+        <location line="-1219"/>
+        <location line="+1229"/>
         <source>Retry decryption</source>
         <translation>Réessayer le déchiffrement</translation>
     </message>
@@ -19347,12 +19347,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Paramètres de sécurité</translation>
     </message>
     <message>
-        <location line="-2444"/>
+        <location line="-2449"/>
         <source>Link</source>
         <translation>Lien</translation>
     </message>
     <message>
-        <location line="+3579"/>
+        <location line="+3584"/>
         <source>Open this thread</source>
         <translation>Ouvrir ce fil</translation>
     </message>
@@ -19525,7 +19525,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Répondre dans un fil</translation>
     </message>
     <message>
-        <location line="-5846"/>
+        <location line="-5851"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19618,18 +19618,18 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3050"/>
+        <location line="+3055"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2258"/>
+        <location line="-2263"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished">Copié</translation>
     </message>
     <message>
-        <location line="+1277"/>
+        <location line="+1282"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20168,7 +20168,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Modifier</translation>
     </message>
     <message>
-        <location line="-4935"/>
+        <location line="-4940"/>
         <source>%1 B</source>
         <translation>%1 o</translation>
     </message>
@@ -20202,24 +20202,24 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="-789"/>
         <location line="+787"/>
-        <location line="+5050"/>
+        <location line="+5055"/>
         <location line="+478"/>
         <location line="+1010"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7325"/>
+        <location line="-7330"/>
         <location line="+56"/>
         <location line="+730"/>
-        <location line="+4391"/>
+        <location line="+4396"/>
         <location line="+1713"/>
         <location line="+217"/>
         <source>Image</source>
         <translation>Image</translation>
     </message>
     <message>
-        <location line="-7105"/>
+        <location line="-7110"/>
         <source>Attachment</source>
         <translation>Pièce jointe</translation>
     </message>
@@ -20250,13 +20250,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Ouvrir le fil</translation>
     </message>
     <message>
-        <location line="+2385"/>
+        <location line="+2390"/>
         <source>Back to the room</source>
         <translation>Retour au salon</translation>
     </message>
     <message>
-        <location line="-4107"/>
-        <location line="+4139"/>
+        <location line="-4112"/>
+        <location line="+4144"/>
         <source>in thread</source>
         <translation>dans le fil</translation>
     </message>
@@ -20281,8 +20281,8 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>%1 • non envoyé : le serveur l&apos;a refusé</translation>
     </message>
     <message>
-        <location line="-3116"/>
-        <location line="+3142"/>
+        <location line="-3121"/>
+        <location line="+3147"/>
         <source>(edited)</source>
         <translation>(modifié)</translation>
     </message>
@@ -20545,10 +20545,10 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Échec du chargement de l&apos;autocollant — cliquez pour réessayer</translation>
     </message>
     <message>
-        <location line="-7789"/>
+        <location line="-7794"/>
         <location line="+60"/>
         <location line="+733"/>
-        <location line="+6102"/>
+        <location line="+6107"/>
         <location line="+1182"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20561,9 +20561,9 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>vidéo</translation>
     </message>
     <message>
-        <location line="-8185"/>
+        <location line="-8190"/>
         <location line="+789"/>
-        <location line="+6241"/>
+        <location line="+6246"/>
         <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -40872,7 +40872,7 @@ Les touches de mise en forme des messages ne s&apos;appliquent que lorsque la zo
         <translation>Le son de l&apos;appel s&apos;est arrêté : la sortie audio de cet ordinateur s&apos;est déconnectée. Il reprend lorsqu&apos;une sortie est à nouveau disponible ; sinon, quittez l&apos;appel et rejoignez-le.</translation>
     </message>
     <message>
-        <location line="+3763"/>
+        <location line="+3771"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>Le son du partage d&apos;écran est désactivé : les modules de capture audio nécessaires sont absents de ce paquet.</translation>
     </message>
@@ -41143,7 +41143,7 @@ Les touches de mise en forme des messages ne s&apos;appliquent que lorsque la zo
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8120"/>
+        <location line="-8128"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>Cette salle est cryptée et les appels cryptés ne sont pas encore disponibles sur cette version.</translation>
     </message>

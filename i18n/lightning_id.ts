@@ -13789,12 +13789,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+93"/>
-        <location line="+272"/>
+        <location line="+268"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal tidak berjalan, sehingga tidak ada yang bisa dimintai pintasan global.</translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-265"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Desktop Anda tidak menyediakan pintasan global. Diperlukan KDE Plasma 6, GNOME 48 atau yang lebih baru, atau Hyprland.</translation>
     </message>
@@ -13821,7 +13821,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Desktop Anda tidak dapat mengikat pintasan.</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+110"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Desktop Anda mengakhiri sesi pintasan global. Matikan lalu nyalakan lagi opsi ini untuk memulainya lagi.</translation>
     </message>
@@ -14741,7 +14741,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7626"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7631"/>
         <source>Image %1 of %2</source>
         <translation>Gambar %1 dari %2</translation>
     </message>
@@ -17003,7 +17003,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Lightning %1</translation>
     </message>
     <message>
-        <location line="+542"/>
+        <location line="+543"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -19170,7 +19170,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5568"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5573"/>
         <source>Today</source>
         <translation>Hari ini</translation>
     </message>
@@ -19197,17 +19197,17 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="-132"/>
-        <location line="+194"/>
+        <location line="+199"/>
         <source>Sent at %1</source>
         <translation>Dikirim pukul %1</translation>
     </message>
     <message>
-        <location line="-33"/>
+        <location line="-38"/>
         <source>Sender: %1</source>
         <translation>Pengirim: %1</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+73"/>
         <source>Go to message from %1</source>
         <translation>Buka pesan dari %1</translation>
     </message>
@@ -19263,8 +19263,8 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Menunggu kunci…</translation>
     </message>
     <message>
-        <location line="-1214"/>
-        <location line="+1224"/>
+        <location line="-1219"/>
+        <location line="+1229"/>
         <source>Retry decryption</source>
         <translation>Coba dekripsi lagi</translation>
     </message>
@@ -19274,12 +19274,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Pengaturan keamanan</translation>
     </message>
     <message>
-        <location line="-2444"/>
+        <location line="-2449"/>
         <source>Link</source>
         <translation>Tautan</translation>
     </message>
     <message>
-        <location line="+3579"/>
+        <location line="+3584"/>
         <source>Open this thread</source>
         <translation>Buka utas ini</translation>
     </message>
@@ -19452,7 +19452,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Balas di utas</translation>
     </message>
     <message>
-        <location line="-5846"/>
+        <location line="-5851"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19545,18 +19545,18 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3050"/>
+        <location line="+3055"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2258"/>
+        <location line="-2263"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1277"/>
+        <location line="+1282"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20094,7 +20094,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Sunting</translation>
     </message>
     <message>
-        <location line="-4935"/>
+        <location line="-4940"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -20128,24 +20128,24 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="-789"/>
         <location line="+787"/>
-        <location line="+5050"/>
+        <location line="+5055"/>
         <location line="+478"/>
         <location line="+1010"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7325"/>
+        <location line="-7330"/>
         <location line="+56"/>
         <location line="+730"/>
-        <location line="+4391"/>
+        <location line="+4396"/>
         <location line="+1713"/>
         <location line="+217"/>
         <source>Image</source>
         <translation>Gambar</translation>
     </message>
     <message>
-        <location line="-7105"/>
+        <location line="-7110"/>
         <source>Attachment</source>
         <translation>Lampiran</translation>
     </message>
@@ -20174,13 +20174,13 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Buka utas</translation>
     </message>
     <message>
-        <location line="+2385"/>
+        <location line="+2390"/>
         <source>Back to the room</source>
         <translation>Kembali ke ruangan</translation>
     </message>
     <message>
-        <location line="-4107"/>
-        <location line="+4139"/>
+        <location line="-4112"/>
+        <location line="+4144"/>
         <source>in thread</source>
         <translation>di utas</translation>
     </message>
@@ -20205,8 +20205,8 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>%1 • tidak terkirim: server menolaknya</translation>
     </message>
     <message>
-        <location line="-3116"/>
-        <location line="+3142"/>
+        <location line="-3121"/>
+        <location line="+3147"/>
         <source>(edited)</source>
         <translation>(disunting)</translation>
     </message>
@@ -20468,10 +20468,10 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Stiker gagal dimuat — klik untuk mencoba lagi</translation>
     </message>
     <message>
-        <location line="-7789"/>
+        <location line="-7794"/>
         <location line="+60"/>
         <location line="+733"/>
-        <location line="+6102"/>
+        <location line="+6107"/>
         <location line="+1182"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20484,9 +20484,9 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>video</translation>
     </message>
     <message>
-        <location line="-8185"/>
+        <location line="-8190"/>
         <location line="+789"/>
-        <location line="+6241"/>
+        <location line="+6246"/>
         <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -40706,7 +40706,7 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation>Suara panggilan berhenti: keluaran suara komputer ini terputus. Suara berlanjut saat keluaran tersedia lagi; jika tidak, keluar lalu bergabung kembali ke panggilan.</translation>
     </message>
     <message>
-        <location line="+3763"/>
+        <location line="+3771"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>Suara berbagi layar dinonaktifkan: paket ini tidak memiliki plugin penangkapan audio yang diperlukan.</translation>
     </message>
@@ -40977,7 +40977,7 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8120"/>
+        <location line="-8128"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>Ruangan ini dienkripsi, dan panggilan terenkripsi belum tersedia di build ini.</translation>
     </message>
