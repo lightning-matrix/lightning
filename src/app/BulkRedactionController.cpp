@@ -69,7 +69,7 @@ void BulkRedactionController::setClient(MatrixClient *client)
     m_queue.clear();
     m_inFlight.clear();
     m_reason.clear();
-    m_selecting = false;
+    setSelecting(false);
     m_running = false;
     m_cancelled = false;
     m_completed = m_total = m_failed = 0;
@@ -88,6 +88,14 @@ void BulkRedactionController::setClient(MatrixClient *client)
     Q_EMIT changed();
 }
 
+void BulkRedactionController::setSelecting(bool selecting)
+{
+    if (m_selecting == selecting)
+        return;
+    Q_EMIT selectingAboutToChange();
+    m_selecting = selecting;
+}
+
 void BulkRedactionController::begin(TimelineModel *model)
 {
     if (m_running || !model || !m_client || model->roomId().isEmpty())
@@ -104,7 +112,7 @@ void BulkRedactionController::begin(TimelineModel *model)
     m_anchor.clear();
     m_queue.clear();
     m_inFlight.clear();
-    m_selecting = true;
+    setSelecting(true);
     m_cancelled = false;
     m_completed = m_total = m_failed = 0;
     m_error.clear();
@@ -142,7 +150,7 @@ bool BulkRedactionController::preparePurge(TimelineModel *model,
     begin(model);
     if (!m_selecting)
         return false;
-    m_selecting = false;
+    setSelecting(false);
     m_purge = true;
     m_purgeUserId = userId;
     m_purgeName = displayName.isEmpty() ? userId : displayName;
@@ -391,7 +399,7 @@ void BulkRedactionController::start(const QString &reason)
     m_reason = reason;
     m_error.clear();
     m_running = true;
-    m_selecting = false;
+    setSelecting(false);
     m_cancelled = false;
     Q_EMIT changed();
     sendNext();
@@ -528,7 +536,7 @@ void BulkRedactionController::cancel()
         return;
     }
     ++m_generation;
-    m_selecting = false;
+    setSelecting(false);
     m_ids.clear();
     m_error.clear();
     m_reason.clear();

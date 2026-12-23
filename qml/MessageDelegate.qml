@@ -1750,6 +1750,15 @@ Item {
         else
             change()
     }
+    // How far below this row's top its group draws that message's picture; a
+    // folded one is behind the last tile. 0 for a row without a group.
+    function pictureTopOf(eventId) {
+        var group = root.imageGridLeader ? mediaLoader.item : null
+        if (!group || !group.groupIds)
+            return 0
+        var at = Math.min(group.groupIds.indexOf(eventId), group.shownCount - 1)
+        return at < 0 ? 0 : group.mapToItem(root, 0, group.grid.tiles[at].y).y
+    }
     function imageGridMemberDelegate(stableId) {
         if (stableId === "")
             return null
@@ -2948,7 +2957,9 @@ Item {
                             anchors.left: parent.left
                             width: Math.min(root.contentInnerCap,
                                             item ? item.implicitWidth : 0)
-                            sourceComponent: root.imageGridLeader ? imageGridComponent
+                            // A picture its group draws would be fetched here too.
+                            sourceComponent: root.imageGridFollower ? null
+                                            : root.imageGridLeader ? imageGridComponent
                                             : root.isGallery ? galleryComponent
                                             : root.svgWithoutThumbnail
                                               ? fileComponent
@@ -6567,8 +6578,14 @@ Item {
                 offered: model.isVirtual !== true && root.menuEventId !== ""
                 enabled: offered
                 onTriggered: {
+                    const hold = root.timelineView
+                               ? root.timelineView.selectionHold : null
+                    if (hold)
+                        hold.origin = root.menuEventId
                     app.forward.beginSelecting(
                         root.timelineModel.realRoomIdForEvent(root.menuEventId))
+                    if (hold)
+                        hold.origin = ""
                     root.toggleSelectionForThisRow()
                 }
             }

@@ -84,9 +84,12 @@ public:
     void setAbandonedExpiryForTest(qint64 ms) { m_abandonedExpiryMs = ms; }
 
 signals:
+    // Before `selecting` flips: views still show the rows as they were.
+    void selectingAboutToChange();
     void changed();
 
 private:
+    void setSelecting(bool selecting);
     void add(const QString &eventId, bool canRedactOthers);
     void sendNext();
     void finish();

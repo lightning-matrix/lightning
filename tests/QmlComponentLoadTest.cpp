@@ -163,6 +163,7 @@ constexpr const char *kComponents[] = {
     "CollapsedEmbedRow",
     "LinkMediaCard",
     "ImageGroupToggle",
+    "SelectionHold",
     "SpaceLobby",
     "SpacePlacement",
     "SpaceMemberActionDialog",

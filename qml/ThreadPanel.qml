@@ -1896,6 +1896,7 @@ Rectangle {
                     acceptedDevices: PointerDevice.Mouse
                                      | PointerDevice.TouchPad
                     onWheel: (event) => {
+                        threadSelectionHold.cancel()
                         var minY = replyList.wheelMinY()
                         var maxY = replyList.wheelMaxY()
                         if (maxY <= minY
@@ -1983,6 +1984,7 @@ Rectangle {
                         rangeAnchorEventId = ""
                 }
                 property Item dragSelection: threadDragSelection
+                property Item selectionHold: threadSelectionHold
                 interactive: !threadDragSelection.holdsView
                 function dragRowAt(scenePoint, towardDown) {
                     if (count <= 0)
@@ -2541,6 +2543,22 @@ Rectangle {
                 }
             }
 
+            SelectionHold {
+                id: threadSelectionHold
+                objectName: "threadSelectionHold"
+                timelineModel: pane.thread.model
+                listView: replyList
+                ready: replyList.visible
+                onStarted: {
+                    pane.threadScroll.cancel()
+                    replyList.followLatest = false
+                }
+                onReleased: {
+                    replyList.followLatest = replyList.atBottomEdge()
+                    panel.saveThreadScrollPosition()
+                }
+            }
+
             MessageDragSelection {
                 id: threadDragSelection
                 objectName: "threadDragSelection"
@@ -2580,7 +2598,7 @@ Rectangle {
                 anchors.rightMargin: AppTheme.spacing12
                 anchors.bottomMargin: AppTheme.spacing8
                 visible: replyList.visible && !replyList.followLatest
-                         && replyList.count > 0
+                         && replyList.count > 0 && !threadSelectionHold.active
                 z: 20
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true

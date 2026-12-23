@@ -1057,7 +1057,9 @@ the metadata alone, so nothing moves when pictures load.
   collapsing from further down brings it back on screen.
 - Which groups are open is kept by event id for the session, not saved.
 - Selecting messages takes the group apart into its messages, as before, so
-  every picture has its own checkbox.
+  every picture has its own checkbox. `SelectionHold.qml` keeps the message the
+  selection started from where it was; on leaving, that message if it is still
+  on screen, or else the one nearest the top.
 
 ### Shared playback: watch and listen together
 

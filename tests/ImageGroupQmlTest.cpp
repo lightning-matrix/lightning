@@ -379,6 +379,32 @@ Item {
         QTest::qWait(300);
     }
 
+    static qreal tileTop(const Pane &pane, int index)
+    {
+        return topOnScreen(pane, tilesOf(rowFor(pane, QStringLiteral("$g0"))).at(index));
+    }
+
+    // Chooses "Select messages" in the menu of a picture, as its tile does.
+    static bool selectFromMenu(const Pane &pane, const QString &id)
+    {
+        QQuickItem *row = rowFor(pane, id);
+        if (!row
+            || !QMetaObject::invokeMethod(row, "openContextMenu", Q_ARG(QVariant, 100),
+                                          Q_ARG(QVariant, 100), Q_ARG(QVariant, true)))
+            return false;
+        QObject *menu = nullptr;
+        for (int i = 0; i < 100 && (!menu || !menu->property("opened").toBool()); ++i) {
+            QTest::qWait(20);
+            menu = row->findChild<QObject *>(QStringLiteral("messageContextMenu"));
+        }
+        QObject *item =
+            menu ? menu->findChild<QObject *>(QStringLiteral("selectMessagesMenuItem")) : nullptr;
+        if (!item || !QMetaObject::invokeMethod(item, "triggered"))
+            return false;
+        QMetaObject::invokeMethod(menu, "close");
+        return true;
+    }
+
     QTemporaryDir m_configHome;
 
 private Q_SLOTS:
@@ -716,6 +742,83 @@ private Q_SLOTS:
         }
         controller.forward()->cancelSelecting();
         QTRY_VERIFY(tilesOf(rowFor(pane, QStringLiteral("$g0"))).size() == 4);
+    }
+
+    void aPictureItsGroupDrawsIsNotAlsoBuiltInItsOwnRow()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = groupFixture(controller, {}, false);
+        fixture.insert(QStringLiteral("imageGridIndex"), 1);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QVERIFY(!d.root->isVisible());
+        QVERIFY(!d.root->findChild<QQuickItem *>(QStringLiteral("imageMedia")));
+        controller.forward()->beginSelecting(kRoom);
+        QTRY_VERIFY(d.root->findChild<QQuickItem *>(QStringLiteral("imageMedia")));
+        QVERIFY(d.root->isVisible());
+        controller.forward()->cancelSelecting();
+    }
+
+    void selectingFromAGroupKeepsThePictureInPlace_data()
+    {
+        QTest::addColumn<int>("picture");
+        QTest::addColumn<int>("after");
+        QTest::newRow("first picture, newest group") << 0 << 0;
+        QTest::newRow("covered picture, newest group") << 3 << 0;
+        QTest::newRow("first picture, reader further up") << 0 << 40;
+    }
+
+    void selectingFromAGroupKeepsThePictureInPlace()
+    {
+        QFETCH(int, picture);
+        QFETCH(int, after);
+        AppController controller(AppController::MockBackend);
+        Pane pane;
+        QVERIFY(bootPane(controller, pane, 40, after));
+        const bool following = after == 0;
+        QCOMPARE(pane.timeline->property("stickToBottom").toBool(), true);
+        if (!following)
+            scrollTo(pane, rowFor(pane, QStringLiteral("$g0")), 120);
+        const QString id = QStringLiteral("$g%1").arg(picture);
+        const qreal before = tileTop(pane, picture);
+        const qreal contentY = pane.timeline->property("contentY").toReal();
+        QVERIFY(before >= 0 && before < pane.timeline->height());
+
+        QVERIFY(selectFromMenu(pane, id));
+        QVERIFY(controller.forward()->isSelected(id));
+        QTest::qWait(600);
+        QQuickItem *row = rowFor(pane, id);
+        QVERIFY(row->isVisible() && row->height() > 100);
+        QVERIFY2(qAbs(topOnScreen(pane, row) - before) < 1.5,
+                 qPrintable(QStringLiteral("%1 -> %2").arg(before)
+                                .arg(topOnScreen(pane, row))));
+
+        controller.forward()->cancelSelecting();
+        QTest::qWait(600);
+        QCOMPARE(tilesOf(rowFor(pane, QStringLiteral("$g0"))).size(), 4);
+        QVERIFY2(qAbs(tileTop(pane, picture) - before) < 1.5,
+                 qPrintable(QStringLiteral("%1 -> %2").arg(before)
+                                .arg(tileTop(pane, picture))));
+        QVERIFY(qAbs(pane.timeline->property("contentY").toReal() - contentY) < 1.5);
+        QCOMPARE(pane.timeline->property("stickToBottom").toBool(), following);
+    }
+
+    void leavingSelectionAfterScrollingKeepsTheNearestMessage()
+    {
+        AppController controller(AppController::MockBackend);
+        Pane pane;
+        QVERIFY(bootPane(controller, pane, 60, 0));
+        QVERIFY(selectFromMenu(pane, QStringLiteral("$g6")));
+        QTest::qWait(600);
+        QQuickItem *kept = rowFor(pane, QStringLiteral("$b30"));
+        QVERIFY(kept);
+        scrollTo(pane, kept, 0);
+        const qreal before = topOnScreen(pane, kept);
+        controller.forward()->cancelSelecting();
+        QTest::qWait(600);
+        QVERIFY2(qAbs(topOnScreen(pane, kept) - before) < 1.5,
+                 qPrintable(QStringLiteral("%1 -> %2").arg(before)
+                                .arg(topOnScreen(pane, kept))));
     }
 };
 

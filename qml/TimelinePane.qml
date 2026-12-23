@@ -3319,6 +3319,7 @@ Rectangle {
                         if (timeline.presentationGeometryStale)
                             timeline.presentationGeometryStale = false
                         timeline.recomputePresentationReady()
+                        messageSelectionHold.apply()
                     }
 
                     Repeater {
@@ -3721,6 +3722,7 @@ Rectangle {
                 property bool selectionDetached: false
 
                 property Item dragSelection: messageDragSelection
+                property Item selectionHold: messageSelectionHold
                 // Where each reader's receipt was last drawn, so it can glide on.
                 readonly property var receiptPositions: ({})
                 interactive: !messageDragSelection.holdsView
@@ -4175,6 +4177,52 @@ Rectangle {
                     captureViewAnchor()
                     scrollSettleTimer.restart()
                 }
+                function heldItem(sourceRow) {
+                    return itemAtViewRow(viewRowForSourceRow(sourceRow))
+                }
+                function nearestMessageId() {
+                    var fallback = ""
+                    for (var row = viewRowAtPhysicalTop(); row >= 0; --row) {
+                        var item = itemAtViewRow(row)
+                        if (item && item.y + item.height <= contentY)
+                            break
+                        var id = messageSelectionHold.usable(item)
+                               ? eventIdAtViewRow(row) : ""
+                        if (id === "")
+                            continue
+                        if (anchorPositionForItem(item) <= contentY + height)
+                            return id
+                        if (fallback === "")
+                            fallback = id
+                    }
+                    return fallback
+                }
+                function heldMessageTop(eventId) {
+                    var item = heldItem(messageSelectionHold.rowOf(eventId, heldItem))
+                    if (!messageSelectionHold.usable(item))
+                        return NaN
+                    var at = contentY + height - anchorPositionForItem(item)
+                             + item.pictureTopOf(eventId)
+                    return item.imageGridLeader ? Math.max(topMargin, at) : at
+                }
+                // Runs as the rows are placed, before they are drawn.
+                function placeHeldMessage(eventId, at) {
+                    if (viewportMotionActive)
+                        return
+                    var item = heldItem(messageSelectionHold.rowOf(eventId, heldItem))
+                    if (!messageSelectionHold.usable(item))
+                        return
+                    if (item.imageGridLeader)
+                        at = Math.max(topMargin, at)
+                    var target = Math.max(wheelMinY(), Math.min(wheelMaxY(),
+                        anchorPositionForItem(item) - height
+                        - item.pictureTopOf(eventId) + at))
+                    if (Math.abs(target - contentY) > 0.5)
+                        setPositionY(target, "row-resize")
+                    stickToBottom = atBottomEdge()
+                    if (newestEndInsertedRows === 0)
+                        captureViewAnchor()
+                }
                 function rowSkippedByLayout(item) {
                     return !item || item.height <= 0 || item.width <= 0
                            || (rowColumn.visible && !item.visible)
@@ -4317,6 +4365,7 @@ Rectangle {
                     root.replySelectionTarget = ""
                     readerControlledSinceReset = true
                     wheelLeftNewest = false
+                    messageSelectionHold.cancel()
                     ++navigationEpoch
                     releaseRestoreHold()
                     if (pane.pagination)
@@ -6199,6 +6248,7 @@ Rectangle {
                 Connections {
                     target: pane.timeline
                     function onModelAboutToBeReset() {
+                        messageSelectionHold.reset()
                         timeline.presentationResetHadRows = timeline.count > 0
                     }
                     function onModelReset() {
@@ -6526,6 +6576,27 @@ Rectangle {
                         middleClickScroller.lastMediaBandMs = now
                         timeline.refreshMediaBand()
                     }
+                    timeline.updateStickAndPaginate()
+                    scrollSettleTimer.restart()
+                }
+            }
+
+            SelectionHold {
+                id: messageSelectionHold
+                objectName: "timelineSelectionHold"
+                timelineModel: pane.timeline
+                ready: timeline.presentationReady && !timeline.restoreHoldsGate
+                       && timeline.navigationPendingId === ""
+                viewHeight: timeline.height
+                nearest: timeline.nearestMessageId
+                topOf: timeline.heldMessageTop
+                place: timeline.placeHeldMessage
+                onStarted: {
+                    root.stopAutoscroll()
+                    timeline.cancelWheelMotion()
+                    timeline.noteReaderTookControl()
+                }
+                onReleased: {
                     timeline.updateStickAndPaginate()
                     scrollSettleTimer.restart()
                 }

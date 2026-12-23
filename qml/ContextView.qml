@@ -395,6 +395,18 @@ Rectangle {
                 size: 24
             }
 
+            SelectionHold {
+                id: contextSelectionHold
+                objectName: "contextSelectionHold"
+                timelineModel: app.eventContext.model
+                listView: list
+                ready: list.visible && view.targetPositioned
+                onStarted: {
+                    contextWheel.stopGlide()
+                    view.readerTookControl()
+                }
+            }
+
             ListView {
                 id: list
                 objectName: "contextList"
@@ -415,8 +427,10 @@ Rectangle {
 
                 SmoothWheelArea {
                     id: contextWheel
-                    onWheel: (event) => view.loadTowards(
-                        -(event.pixelDelta.y || event.angleDelta.y))
+                    onWheel: (event) => {
+                        contextSelectionHold.cancel()
+                        view.loadTowards(-(event.pixelDelta.y || event.angleDelta.y))
+                    }
                 }
                 onContentHeightChanged: {
                     if (insertSettleTimer.running)
@@ -537,6 +551,7 @@ Rectangle {
                                               ? (view.currentRoom.joinRule || "") : ""
                 function stateGroupExpanded(groupId) { return true }
                 function toggleStateGroup(groupId) {}
+                property Item selectionHold: contextSelectionHold
                 // Keeps the row's top edge where the reader sees it while
                 // `change` resizes the row, or brings it back on screen.
                 function resizeRow(item, change) {

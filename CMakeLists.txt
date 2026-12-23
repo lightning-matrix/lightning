@@ -1549,6 +1549,7 @@ set(APP_QML_FILES
     # A link that is itself a video, or an image too large to inline.
     qml/LinkMediaCard.qml
     qml/ImageGroupToggle.qml
+    qml/SelectionHold.qml
     qml/ImageGroupLayout.js
     qml/RoomActivityDelegate.qml
     qml/ShortcutRow.qml

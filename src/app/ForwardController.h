@@ -125,6 +125,8 @@ public:
     static QString sanitizedForwardFilename(const QString &raw);
 
 Q_SIGNALS:
+    // Before `selecting` flips: views still show the rows as they were.
+    void selectingAboutToChange();
     void changed();
     void forwarded(const QString &targetRoomId);
     void forwardFailed(const QString &targetRoomId, const QString &message);
@@ -139,6 +141,7 @@ private Q_SLOTS:
                              const QByteArray &bytes, const QString &category);
 
 private:
+    void setSelecting(bool selecting);
     void resetToIdle();
     void setError(const QString &message);
     static bool snapshotIsMedia(const QVariantMap &snapshot);
