@@ -146,7 +146,12 @@ Item {
                     }
                 }
                 HoverHandler { id: hover }
-                TapHandler { onTapped: cell.activate() }
+                // Takes the press for itself: the menu is not modal, and a tap
+                // would also reach the message behind it and jump to a quote.
+                TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: cell.activate()
+                }
                 Keys.onReturnPressed: cell.activate()
                 Keys.onEnterPressed: cell.activate()
                 Keys.onSpacePressed: cell.activate()

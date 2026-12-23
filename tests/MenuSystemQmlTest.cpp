@@ -225,6 +225,15 @@ ApplicationWindow {
     MenuSectionLabel { objectName: "sectionLabel"; text: "Rooms"; x: 160; y: 420 }
     MenuSectionLabel { objectName: "hiddenLabel"; inMenu: true; visible: false; text: "Rooms"; x: 160; y: 440 }
     Item { objectName: "stripBefore"; activeFocusOnTab: true; x: 0; y: 440; width: 8; height: 8 }
+    Item {
+        objectName: "behindStrip"
+        property int taps: 0
+        x: 24
+        y: 448
+        width: 192
+        height: 32
+        TapHandler { onTapped: parent.taps++ }
+    }
     QuickReactionStrip {
         objectName: "keyboardStrip"
         x: 24
@@ -581,6 +590,22 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE(picked.count(), 1);
         QCOMPARE(picked.first().first().toString(), QStringLiteral("🔥"));
+    }
+
+    void aClickOnAReactionStaysOffTheMessageBehind()
+    {
+        auto *strip = item("keyboardStrip");
+        auto *behind = item("behindStrip");
+        QVERIFY(strip && behind);
+        const QPoint at = strip->mapToScene(QPointF(16, 14)).toPoint();
+        QSignalSpy picked(strip, SIGNAL(picked(QString)));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_COMPARE(picked.count(), 1);
+        QCOMPARE(behind->property("taps").toInt(), 0);
+        strip->setVisible(false);
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_COMPARE(behind->property("taps").toInt(), 1);
+        strip->setVisible(true);
     }
 
     void quickReactionStripTabWalksCellsAndCellsNameThemselves()
