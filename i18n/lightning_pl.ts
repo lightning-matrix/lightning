@@ -2783,7 +2783,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
 <context>
     <name>AppTheme</name>
     <message>
-        <location filename="../qml/AppTheme.qml" line="+659"/>
+        <location filename="../qml/AppTheme.qml" line="+661"/>
         <source>Storm</source>
         <translation>Burza</translation>
     </message>
@@ -17950,7 +17950,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Profil: %1</translation>
     </message>
     <message>
-        <location line="+223"/>
+        <location line="+224"/>
         <location line="+467"/>
         <location line="+12"/>
         <source>Presence unavailable</source>
@@ -24031,7 +24031,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>PresenceDot</name>
     <message>
-        <location filename="../qml/PresenceDot.qml" line="+39"/>
+        <location filename="../qml/PresenceDot.qml" line="+50"/>
         <source>Online</source>
         <translation>Online</translation>
     </message>
@@ -28165,7 +28165,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Wczoraj</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+299"/>
         <source>%1 invited you to a Space</source>
         <translation>%1 zaprasza Cię do przestrzeni</translation>
     </message>
@@ -28796,7 +28796,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Ustawienie lokalne: nie zmienia reguł push tego pokoju na serwerze.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+42"/>
         <source>(unnamed room)</source>
         <translation>(pokój bez nazwy)</translation>
     </message>
@@ -29078,13 +29078,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1066"/>
+        <location line="+1064"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="-1147"/>
+        <location line="-1145"/>
         <source>#another-name</source>
         <translation>#inna-nazwa</translation>
     </message>
@@ -29290,12 +29290,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+595"/>
+        <location line="+593"/>
         <source>End poll</source>
         <translation type="unfinished">Zakończ ankietę</translation>
     </message>
     <message>
-        <location line="-581"/>
+        <location line="-579"/>
         <source>Look further back</source>
         <translation type="unfinished">Szukaj dalej wstecz</translation>
     </message>
@@ -29395,7 +29395,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+81"/>
         <source>Invited</source>
         <translation>Zaproszono</translation>
     </message>
@@ -30339,6 +30339,29 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <location line="+6"/>
         <source>Explore rooms</source>
         <translation>Przeglądaj pokoje</translation>
+    </message>
+</context>
+<context>
+    <name>RoomListCompactPresenter</name>
+    <message>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <source>Create Room</source>
+        <translation type="unfinished">Utwórz pokój</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Join with Address</source>
+        <translation type="unfinished">Dołącz po adresie</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Explore Spaces</source>
+        <translation type="unfinished">Przeglądaj przestrzenie</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Message Search</source>
+        <translation type="unfinished">Wyszukiwanie wiadomości</translation>
     </message>
 </context>
 <context>
@@ -42779,7 +42802,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SpaceChannelModel</name>
     <message>
-        <location filename="../src/models/SpaceChannelModel.cpp" line="+893"/>
+        <location filename="../src/models/SpaceChannelModel.cpp" line="+906"/>
+        <source>Create, join or search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Create Room</source>
         <translation>Utwórz pokój</translation>
     </message>
@@ -42795,23 +42823,23 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
     </message>
     <message>
         <location line="+5"/>
-        <location line="+112"/>
+        <location line="+117"/>
         <source>Message Search</source>
         <translation>Wyszukiwanie wiadomości</translation>
     </message>
     <message>
-        <location line="-76"/>
-        <location line="+50"/>
+        <location line="-80"/>
+        <location line="+53"/>
         <source>Invites</source>
         <translation>Zaproszenia</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-45"/>
         <source>Rooms</source>
         <translation>Pokoje</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Direct Messages</source>
         <translation>Wiadomości prywatne</translation>
     </message>
@@ -42821,7 +42849,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Utwórz czat</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>Chats</source>
         <translation>Czaty</translation>
     </message>
@@ -42831,7 +42859,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Lobby</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>People</source>
         <translation>Osoby</translation>
     </message>
@@ -44539,13 +44567,13 @@ Proponowani odbiorcy
     <message>
         <location line="+271"/>
         <location line="+4"/>
-        <location line="+927"/>
+        <location line="+924"/>
         <location line="+153"/>
         <source>Folder</source>
         <translation>Folder</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1078"/>
         <source>Folder: %1</source>
         <translation>Folder: %1</translation>
     </message>
@@ -44626,7 +44654,7 @@ Proponowani odbiorcy
         <translation>Menu konta %1</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+35"/>
         <location line="+3"/>
         <source>Connected</source>
         <translation>Połączono</translation>
@@ -49154,7 +49182,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8500"/>
+        <location filename="../qml/TimelinePane.qml" line="+8499"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -49215,9 +49243,9 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+141"/>
-        <location filename="../qml/TimelinePane.qml" line="-7408"/>
+        <location filename="../qml/TimelinePane.qml" line="-7407"/>
         <location line="+5"/>
-        <location line="+8075"/>
+        <location line="+8074"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -49274,7 +49302,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7605"/>
+        <location filename="../qml/TimelinePane.qml" line="-7604"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -49294,13 +49322,13 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+365"/>
-        <location line="+65"/>
+        <location line="+64"/>
         <source>View profile</source>
         <translation>Pokaż profil</translation>
     </message>
     <message>
-        <location line="-1016"/>
-        <location line="+989"/>
+        <location line="-1015"/>
+        <location line="+988"/>
         <source>Home</source>
         <translation>Start</translation>
     </message>

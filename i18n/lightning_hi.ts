@@ -2769,7 +2769,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppTheme</name>
     <message>
-        <location filename="../qml/AppTheme.qml" line="+659"/>
+        <location filename="../qml/AppTheme.qml" line="+661"/>
         <source>Storm</source>
         <translation>स्टॉर्म</translation>
     </message>
@@ -17786,14 +17786,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 की प्रोफ़ाइल</translation>
     </message>
     <message>
-        <location line="+223"/>
+        <location line="+224"/>
         <location line="+467"/>
         <location line="+12"/>
         <source>Presence unavailable</source>
         <translation>उपस्थिति उपलब्ध नहीं</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-950"/>
         <source>Invited</source>
         <translation>आमंत्रित</translation>
     </message>
@@ -17813,7 +17813,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>प्रोफ़ाइल लिंक कॉपी किया गया</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+651"/>
         <source>Bio</source>
         <translation>बायो</translation>
     </message>
@@ -17863,7 +17863,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>संदेश भेजें</translation>
     </message>
     <message>
-        <location line="-602"/>
+        <location line="-603"/>
         <source>%1 with %2</source>
         <translation>%2 के साथ %1</translation>
     </message>
@@ -17928,7 +17928,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+440"/>
         <source>Pronouns: %1</source>
         <translation>सर्वनाम: %1</translation>
     </message>
@@ -18184,7 +18184,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-1441"/>
+        <location line="-1442"/>
         <source>Matrix ID copied</source>
         <translation>Matrix ID कॉपी हो गई</translation>
     </message>
@@ -23928,7 +23928,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>PresenceDot</name>
     <message>
-        <location filename="../qml/PresenceDot.qml" line="+39"/>
+        <location filename="../qml/PresenceDot.qml" line="+50"/>
         <source>Online</source>
         <translation>ऑनलाइन</translation>
     </message>
@@ -28044,7 +28044,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>कल</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+299"/>
         <source>%1 invited you to a Space</source>
         <translation>%1 ने आपको एक स्पेस में आमंत्रित किया</translation>
     </message>
@@ -28586,7 +28586,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>स्थानीय सेटिंग: इससे इस रूम के सर्वर पुश नियम नहीं बदलते।</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+42"/>
         <source>(unnamed room)</source>
         <translation>(बिना नाम का रूम)</translation>
     </message>
@@ -28601,22 +28601,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>एन्क्रिप्टेड नहीं</translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-606"/>
         <source>Widgets</source>
         <translation>विजेट</translation>
     </message>
     <message>
-        <location line="+2499"/>
+        <location line="+2496"/>
         <source>Open</source>
         <translation>खोलें</translation>
     </message>
     <message>
-        <location line="-1786"/>
+        <location line="-1784"/>
         <source>Export room…</source>
         <translation>रूम निर्यात करें…</translation>
     </message>
     <message>
-        <location line="-717"/>
+        <location line="-716"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28697,7 +28697,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>इस रूम में कोई ओवरराइड नहीं है — आपके खाते की सूचना सेटिंग्स लागू होती हैं।</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+82"/>
         <source>Copy room address</source>
         <translation>रूम का पता कॉपी करें</translation>
     </message>
@@ -28877,13 +28877,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1066"/>
+        <location line="+1064"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>हटाएँ</translation>
     </message>
     <message>
-        <location line="-1147"/>
+        <location line="-1145"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29087,12 +29087,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+595"/>
+        <location line="+593"/>
         <source>End poll</source>
         <translation type="unfinished">पोल समाप्त करें</translation>
     </message>
     <message>
-        <location line="-581"/>
+        <location line="-579"/>
         <source>Look further back</source>
         <translation type="unfinished">और पीछे देखें</translation>
     </message>
@@ -29172,7 +29172,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+356"/>
+        <location line="+354"/>
         <source>End poll?</source>
         <translation type="unfinished">पोल समाप्त करें?</translation>
     </message>
@@ -29182,7 +29182,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">इससे मतदान बंद हो जाता है और परिणाम प्रकाशित होता है। पोल दोबारा खोला नहीं जा सकता।</translation>
     </message>
     <message>
-        <location line="-489"/>
+        <location line="-487"/>
         <source>Invite people to this room</source>
         <translation>इस रूम में लोगों को आमंत्रित करें</translation>
     </message>
@@ -29282,7 +29282,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%2 में से पहले %1 सदस्य दिखाए जा रहे हैं।</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+171"/>
         <source>Invited</source>
         <translation>आमंत्रित</translation>
     </message>
@@ -30209,6 +30209,29 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+6"/>
         <source>Explore rooms</source>
         <translation>रूम एक्सप्लोर करें</translation>
+    </message>
+</context>
+<context>
+    <name>RoomListCompactPresenter</name>
+    <message>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <source>Create Room</source>
+        <translation type="unfinished">कक्ष बनाएँ</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Join with Address</source>
+        <translation type="unfinished">पते के साथ जुड़ें</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Explore Spaces</source>
+        <translation type="unfinished">रिक्त स्थान का अन्वेषण करें</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Message Search</source>
+        <translation type="unfinished">संदेश खोज</translation>
     </message>
 </context>
 <context>
@@ -42611,7 +42634,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SpaceChannelModel</name>
     <message>
-        <location filename="../src/models/SpaceChannelModel.cpp" line="+893"/>
+        <location filename="../src/models/SpaceChannelModel.cpp" line="+906"/>
+        <source>Create, join or search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Create Room</source>
         <translation>कक्ष बनाएँ</translation>
     </message>
@@ -42627,23 +42655,23 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
     </message>
     <message>
         <location line="+5"/>
-        <location line="+112"/>
+        <location line="+117"/>
         <source>Message Search</source>
         <translation>संदेश खोज</translation>
     </message>
     <message>
-        <location line="-76"/>
-        <location line="+50"/>
+        <location line="-80"/>
+        <location line="+53"/>
         <source>Invites</source>
         <translation>आमंत्रण</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-45"/>
         <source>Rooms</source>
         <translation>रूम</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Direct Messages</source>
         <translation>सीधे संदेश</translation>
     </message>
@@ -42653,7 +42681,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>चैट बनाएं</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>Chats</source>
         <translation>चैट</translation>
     </message>
@@ -42663,7 +42691,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>लॉबी</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>People</source>
         <translation>लोग</translation>
     </message>
@@ -44362,13 +44390,13 @@ Proposed audience
     <message>
         <location filename="../qml/SpacesRail.qml" line="+704"/>
         <location line="+4"/>
-        <location line="+927"/>
+        <location line="+924"/>
         <location line="+153"/>
         <source>Folder</source>
         <translation>फ़ोल्डर</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1078"/>
         <source>Folder: %1</source>
         <translation>फ़ोल्डर: %1</translation>
     </message>
@@ -44454,7 +44482,7 @@ Proposed audience
         <translation>%1 का खाता मेनू</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+35"/>
         <location line="+3"/>
         <source>Connected</source>
         <translation>जुड़ा हुआ</translation>
@@ -48930,14 +48958,14 @@ Proposed audience
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
-        <location filename="../qml/TimelinePane.qml" line="+402"/>
+        <location filename="../qml/TimelinePane.qml" line="+401"/>
         <location line="+6417"/>
         <source>Space</source>
         <translation>स्पेस</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7405"/>
-        <location line="+989"/>
+        <location filename="../qml/TimelinePane.qml" line="-7404"/>
+        <location line="+988"/>
         <source>Home</source>
         <translation>होम</translation>
     </message>
@@ -49761,9 +49789,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7903"/>
+        <location filename="../qml/TimelinePane.qml" line="-7902"/>
         <location line="+5"/>
-        <location line="+8075"/>
+        <location line="+8074"/>
         <source>Room</source>
         <translation>कक्ष</translation>
     </message>
@@ -49830,8 +49858,8 @@ Proposed audience
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-7019"/>
-        <location line="+65"/>
+        <location line="-7018"/>
+        <location line="+64"/>
         <source>View profile</source>
         <translation>प्रोफ़ाइल देखें</translation>
     </message>

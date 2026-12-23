@@ -28,6 +28,9 @@ class SpaceChannelModel : public QAbstractListModel
     Q_PROPERTY(bool messageSearchSupported READ messageSearchSupported
                    WRITE setMessageSearchSupported
                    NOTIFY messageSearchSupportedChanged)
+    // Home's command rows become one row, for a list too narrow for their names.
+    Q_PROPERTY(bool commandRowsMerged READ commandRowsMerged
+                   WRITE setCommandRowsMerged NOTIFY commandRowsMergedChanged)
     Q_PROPERTY(QString scopeSpaceId READ scopeSpaceId WRITE setScopeSpaceId
                    NOTIFY scopeSpaceIdChanged)
     Q_PROPERTY(QString viewKind READ viewKind NOTIFY scopeSpaceIdChanged)
@@ -93,6 +96,8 @@ public:
     QString searchQuery() const { return m_searchQuery; }
     void setSearchQuery(const QString &query);
     bool messageSearchSupported() const { return m_messageSearchSupported; }
+    bool commandRowsMerged() const { return m_commandRowsMerged; }
+    void setCommandRowsMerged(bool merged);
     void setMessageSearchSupported(bool supported);
     QString scopeSpaceId() const { return m_scopeSpaceId; }
     void setScopeSpaceId(const QString &spaceId);
@@ -146,6 +151,7 @@ public:
     static QString joinAddressActionId() { return QStringLiteral("@join-address"); }
     static QString exploreSpacesActionId() { return QStringLiteral("@explore"); }
     static QString createChatActionId() { return QStringLiteral("@new-chat"); }
+    static QString moreActionId() { return QStringLiteral("@more"); }
     static QStringList actionIds();
 
     QString viewKind() const;
@@ -155,6 +161,7 @@ Q_SIGNALS:
     void filterModeChanged();
     void searchQueryChanged();
     void messageSearchSupportedChanged();
+    void commandRowsMergedChanged();
     void scopeSpaceIdChanged();
     void matchCountChanged();
     void deferReorderingChanged();
@@ -240,6 +247,7 @@ private:
     QString m_unreadKeepId;
     QString m_searchQuery;
     bool m_messageSearchSupported = false;
+    bool m_commandRowsMerged = false;
     /// The rail selection verbatim. `m_scopeSpaceId` is the Space it names, or
     /// empty; "@people" is a real selection that is not a Space.
     QString m_selection;

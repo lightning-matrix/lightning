@@ -2783,7 +2783,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
 <context>
     <name>AppTheme</name>
     <message>
-        <location filename="../qml/AppTheme.qml" line="+659"/>
+        <location filename="../qml/AppTheme.qml" line="+661"/>
         <source>Storm</source>
         <translation>Audra</translation>
     </message>
@@ -17881,7 +17881,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>%1 profilis</translation>
     </message>
     <message>
-        <location line="+403"/>
+        <location line="+404"/>
         <source>Message</source>
         <translation>Žinutė</translation>
     </message>
@@ -17913,7 +17913,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Dalyvavimas nepasiekiamas</translation>
     </message>
     <message>
-        <location line="-901"/>
+        <location line="-902"/>
         <source>%1 with %2</source>
         <translation>%1 su %2</translation>
     </message>
@@ -17978,7 +17978,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+440"/>
         <source>Pronouns: %1</source>
         <translation>Įvardžiai: %1</translation>
     </message>
@@ -24027,7 +24027,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>PresenceDot</name>
     <message>
-        <location filename="../qml/PresenceDot.qml" line="+39"/>
+        <location filename="../qml/PresenceDot.qml" line="+50"/>
         <source>Online</source>
         <translation>Prisijungę</translation>
     </message>
@@ -28161,7 +28161,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>vakar</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+299"/>
         <source>%1 invited you to a Space</source>
         <translation>%1 pakvietė jus į erdvę</translation>
     </message>
@@ -28706,7 +28706,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Vietinis nustatymas: jis nekeičia šio kambario serverio siunčiamųjų pranešimų taisyklių.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+42"/>
         <source>(unnamed room)</source>
         <translation>(nepavadintas kambarys)</translation>
     </message>
@@ -28721,22 +28721,22 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Nešifruota</translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-606"/>
         <source>Widgets</source>
         <translation>Valdikliai</translation>
     </message>
     <message>
-        <location line="+2499"/>
+        <location line="+2496"/>
         <source>Open</source>
         <translation>Atidaryti</translation>
     </message>
     <message>
-        <location line="-1786"/>
+        <location line="-1784"/>
         <source>Export room…</source>
         <translation>Eksportuoti kambarį…</translation>
     </message>
     <message>
-        <location line="-717"/>
+        <location line="-716"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28817,7 +28817,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Šis kambarys neturi išimties – taikomi jūsų paskyros pranešimų nustatymai.</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+82"/>
         <source>Copy room address</source>
         <translation>Kopijuoti kambario adresą</translation>
     </message>
@@ -29079,13 +29079,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1066"/>
+        <location line="+1064"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>Pašalinti</translation>
     </message>
     <message>
-        <location line="-1147"/>
+        <location line="-1145"/>
         <source>#another-name</source>
         <translation>#kitas-pavadinimas</translation>
     </message>
@@ -29291,12 +29291,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+595"/>
+        <location line="+593"/>
         <source>End poll</source>
         <translation type="unfinished">Baigti apklausą</translation>
     </message>
     <message>
-        <location line="-581"/>
+        <location line="-579"/>
         <source>Look further back</source>
         <translation type="unfinished">Eiti dar toliau atgal</translation>
     </message>
@@ -29396,7 +29396,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+81"/>
         <source>Invited</source>
         <translation>Pakviestas</translation>
     </message>
@@ -30335,6 +30335,29 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+6"/>
         <source>Explore rooms</source>
         <translation>Naršykite kambarius</translation>
+    </message>
+</context>
+<context>
+    <name>RoomListCompactPresenter</name>
+    <message>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <source>Create Room</source>
+        <translation type="unfinished">Sukurti kambarį</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Join with Address</source>
+        <translation type="unfinished">Prisijunkite naudodami adresą</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Explore Spaces</source>
+        <translation type="unfinished">Naršykite erdves</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Message Search</source>
+        <translation type="unfinished">Žinučių paieška</translation>
     </message>
 </context>
 <context>
@@ -42775,7 +42798,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SpaceChannelModel</name>
     <message>
-        <location filename="../src/models/SpaceChannelModel.cpp" line="+893"/>
+        <location filename="../src/models/SpaceChannelModel.cpp" line="+906"/>
+        <source>Create, join or search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Create Room</source>
         <translation>Sukurti kambarį</translation>
     </message>
@@ -42791,23 +42819,23 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
     </message>
     <message>
         <location line="+5"/>
-        <location line="+112"/>
+        <location line="+117"/>
         <source>Message Search</source>
         <translation>Žinučių paieška</translation>
     </message>
     <message>
-        <location line="-76"/>
-        <location line="+50"/>
+        <location line="-80"/>
+        <location line="+53"/>
         <source>Invites</source>
         <translation>Kvietimai</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-45"/>
         <source>Rooms</source>
         <translation>Kambariai</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Direct Messages</source>
         <translation>Tiesioginės žinutės</translation>
     </message>
@@ -42817,7 +42845,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Sukurti pokalbį</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>Chats</source>
         <translation>Pokalbiai</translation>
     </message>
@@ -42827,7 +42855,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Fojė</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>People</source>
         <translation>Žmonės</translation>
     </message>
@@ -44529,13 +44557,13 @@ Siūloma auditorija
     <message>
         <location filename="../qml/SpacesRail.qml" line="+704"/>
         <location line="+4"/>
-        <location line="+927"/>
+        <location line="+924"/>
         <location line="+153"/>
         <source>Folder</source>
         <translation>Aplankas</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1078"/>
         <source>Folder: %1</source>
         <translation>Aplankas: %1</translation>
     </message>
@@ -44622,7 +44650,7 @@ Siūloma auditorija
         <translation>%1 paskyros meniu</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+35"/>
         <location line="+3"/>
         <source>Connected</source>
         <translation>Prisijungta</translation>
@@ -49155,14 +49183,14 @@ Siūloma auditorija
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
-        <location filename="../qml/TimelinePane.qml" line="+402"/>
+        <location filename="../qml/TimelinePane.qml" line="+401"/>
         <location line="+6417"/>
         <source>Space</source>
         <translation>Erdvė</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7405"/>
-        <location line="+989"/>
+        <location filename="../qml/TimelinePane.qml" line="-7404"/>
+        <location line="+988"/>
         <source>Home</source>
         <translation>Pradžia</translation>
     </message>
@@ -49991,9 +50019,9 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7903"/>
+        <location filename="../qml/TimelinePane.qml" line="-7902"/>
         <location line="+5"/>
-        <location line="+8075"/>
+        <location line="+8074"/>
         <source>Room</source>
         <translation>Kambarys</translation>
     </message>
@@ -50063,8 +50091,8 @@ Siūloma auditorija
         <translation>Atšaukti</translation>
     </message>
     <message>
-        <location line="-7019"/>
-        <location line="+65"/>
+        <location line="-7018"/>
+        <location line="+64"/>
         <source>View profile</source>
         <translation>Peržiūrėti profilį</translation>
     </message>

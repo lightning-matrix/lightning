@@ -1083,6 +1083,61 @@ RoomListCompactPresenter { width: 64; height: 320 }
                                  kTimeoutMs);
     }
 
+    void theCompactListMergesHomesCommandsIntoOneMenu()
+    {
+        Fixture f;
+        QVERIFY(load(f, R"QML(
+import QtQuick
+import MatrixClient
+RoomListCompactPresenter { width: 64; height: 600 }
+)QML", 64, 600));
+        auto *settings = f.controller->settings();
+        const int savedLayout = settings->roomNavigationLayout();
+        const auto restoreLayout = qScopeGuard(
+            [settings, savedLayout] { settings->setRoomNavigationLayout(savedLayout); });
+        settings->setRoomNavigationLayout(1);
+        f.controller->spaceChannels()->setScopeSpaceId(QString());
+        QVERIFY(f.controller->spaceChannels()->commandRowsMerged());
+
+        auto *channels = byName(f.item.get(), QStringLiteral("compactChannelsList"));
+        QVERIFY(channels);
+        QQuickItem *more = nullptr;
+        int actions = 0;
+        const auto scan = [&] {
+            more = nullptr;
+            actions = 0;
+            QList<QQuickItem *> items;
+            visualTree(channels, items);
+            for (QQuickItem *item : items) {
+                if (item->objectName() != QLatin1String("compactRoomRow")
+                    || !item->isVisible()
+                    || item->property("kind").toString() != QLatin1String("action"))
+                    continue;
+                ++actions;
+                if (item->property("rowId").toString() == QLatin1String("@more"))
+                    more = item;
+            }
+            return more != nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(scan(), kTimeoutMs);
+        QCOMPARE(actions, 1);
+
+        QSignalSpy requested(f.item.get(), SIGNAL(actionRequested(QString)));
+        QVERIFY(requested.isValid());
+        QTest::mouseClick(&f.window, Qt::LeftButton, Qt::NoModifier,
+                          more->mapToScene(QPointF(more->width() / 2,
+                                                   more->height() / 2)).toPoint());
+        QCOMPARE(requested.count(), 0);
+        auto *menu = f.item->findChild<QObject *>(QStringLiteral("compactCommandMenu"));
+        QVERIFY(menu);
+        QTRY_VERIFY_WITH_TIMEOUT(menu->property("opened").toBool(), kTimeoutMs);
+        auto *join = menu->findChild<QObject *>(QStringLiteral("compactJoinAddressItem"));
+        QVERIFY(join);
+        QVERIFY(QMetaObject::invokeMethod(join, "triggered"));
+        QCOMPARE(requested.count(), 1);
+        QCOMPARE(requested.at(0).at(0).toString(), QStringLiteral("@join-address"));
+    }
+
     void theSpaceRowWearsItsStoredColourAndLosesItOnClear()
     {
         Fixture f;

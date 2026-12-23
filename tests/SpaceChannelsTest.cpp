@@ -681,6 +681,13 @@ private Q_SLOTS:
         };
         f.selectHome();
         sweep();
+        f.model.setCommandRowsMerged(true);
+        const QStringList merged = kindsOf(f.model);
+        QCOMPARE(merged.count(QStringLiteral("action")), 1);
+        QVERIFY(!merged.contains(QStringLiteral("search")));
+        sweep();
+        f.model.setCommandRowsMerged(false);
+        QVERIFY(kindsOf(f.model).contains(QStringLiteral("search")));
         f.selectPeople();
         sweep();
         f.selectSpace(QStringLiteral("!work:x"));

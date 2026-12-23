@@ -2755,7 +2755,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
 <context>
     <name>AppTheme</name>
     <message>
-        <location filename="../qml/AppTheme.qml" line="+659"/>
+        <location filename="../qml/AppTheme.qml" line="+661"/>
         <source>Storm</source>
         <translation>Storm</translation>
     </message>
@@ -17716,14 +17716,14 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Profil untuk %1</translation>
     </message>
     <message>
-        <location line="+223"/>
+        <location line="+224"/>
         <location line="+467"/>
         <location line="+12"/>
         <source>Presence unavailable</source>
         <translation>Kehadiran tidak tersedia</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-950"/>
         <source>Invited</source>
         <translation>Diundang</translation>
     </message>
@@ -17743,7 +17743,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Tautan profil disalin</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+651"/>
         <source>Bio</source>
         <translation>Biografi</translation>
     </message>
@@ -17793,7 +17793,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Pesan</translation>
     </message>
     <message>
-        <location line="-602"/>
+        <location line="-603"/>
         <source>%1 with %2</source>
         <translation>%1 dengan %2</translation>
     </message>
@@ -17858,7 +17858,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+440"/>
         <source>Pronouns: %1</source>
         <translation>Kata ganti: %1</translation>
     </message>
@@ -18114,7 +18114,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-1441"/>
+        <location line="-1442"/>
         <source>Matrix ID copied</source>
         <translation>ID Matrix disalin</translation>
     </message>
@@ -23829,7 +23829,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>PresenceDot</name>
     <message>
-        <location filename="../qml/PresenceDot.qml" line="+39"/>
+        <location filename="../qml/PresenceDot.qml" line="+50"/>
         <source>Online</source>
         <translation>Daring</translation>
     </message>
@@ -27927,7 +27927,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Kemarin</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+299"/>
         <source>%1 invited you to a Space</source>
         <translation>%1 mengundang Anda ke Space</translation>
     </message>
@@ -28466,7 +28466,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Pengaturan lokal: ini tidak mengubah aturan push server untuk ruang ini.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+42"/>
         <source>(unnamed room)</source>
         <translation>(ruang tanpa nama)</translation>
     </message>
@@ -28481,22 +28481,22 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Tidak terenkripsi</translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-606"/>
         <source>Widgets</source>
         <translation>Widget</translation>
     </message>
     <message>
-        <location line="+2499"/>
+        <location line="+2496"/>
         <source>Open</source>
         <translation>Buka</translation>
     </message>
     <message>
-        <location line="-1786"/>
+        <location line="-1784"/>
         <source>Export room…</source>
         <translation>Ekspor ruang…</translation>
     </message>
     <message>
-        <location line="-717"/>
+        <location line="-716"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28577,7 +28577,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Ruang ini tidak memiliki penggantian — pengaturan notifikasi akun Anda berlaku.</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+82"/>
         <source>Copy room address</source>
         <translation>Salin alamat ruangan</translation>
     </message>
@@ -28755,13 +28755,13 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1066"/>
+        <location line="+1064"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>Hapus</translation>
     </message>
     <message>
-        <location line="-1147"/>
+        <location line="-1145"/>
         <source>#another-name</source>
         <translation>#nama-lain</translation>
     </message>
@@ -28963,12 +28963,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+595"/>
+        <location line="+593"/>
         <source>End poll</source>
         <translation type="unfinished">Akhiri jajak pendapat</translation>
     </message>
     <message>
-        <location line="-581"/>
+        <location line="-579"/>
         <source>Look further back</source>
         <translation type="unfinished">Cari lebih jauh ke belakang</translation>
     </message>
@@ -29048,7 +29048,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+356"/>
+        <location line="+354"/>
         <source>End poll?</source>
         <translation type="unfinished">Akhiri jajak pendapat?</translation>
     </message>
@@ -29058,7 +29058,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished">Ini menutup pemungutan suara dan mempublikasikan hasilnya. Jajak pendapat tidak dapat dibuka kembali.</translation>
     </message>
     <message>
-        <location line="-489"/>
+        <location line="-487"/>
         <source>Invite people to this room</source>
         <translation>Undang orang ke ruang ini</translation>
     </message>
@@ -29158,7 +29158,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Menampilkan %1 anggota pertama dari %2.</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+171"/>
         <source>Invited</source>
         <translation>Diundang</translation>
     </message>
@@ -30083,6 +30083,29 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+6"/>
         <source>Explore rooms</source>
         <translation>Jelajahi ruang</translation>
+    </message>
+</context>
+<context>
+    <name>RoomListCompactPresenter</name>
+    <message>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <source>Create Room</source>
+        <translation type="unfinished">Buat Ruangan</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Join with Address</source>
+        <translation type="unfinished">Bergabunglah dengan Alamat</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Explore Spaces</source>
+        <translation type="unfinished">Jelajahi Space</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Message Search</source>
+        <translation type="unfinished">Pencarian Pesan</translation>
     </message>
 </context>
 <context>
@@ -42447,7 +42470,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SpaceChannelModel</name>
     <message>
-        <location filename="../src/models/SpaceChannelModel.cpp" line="+893"/>
+        <location filename="../src/models/SpaceChannelModel.cpp" line="+906"/>
+        <source>Create, join or search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Create Room</source>
         <translation>Buat Ruangan</translation>
     </message>
@@ -42463,23 +42491,23 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
     </message>
     <message>
         <location line="+5"/>
-        <location line="+112"/>
+        <location line="+117"/>
         <source>Message Search</source>
         <translation>Pencarian Pesan</translation>
     </message>
     <message>
-        <location line="-76"/>
-        <location line="+50"/>
+        <location line="-80"/>
+        <location line="+53"/>
         <source>Invites</source>
         <translation>Undangan</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-45"/>
         <source>Rooms</source>
         <translation>Ruang</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Direct Messages</source>
         <translation>Pesan Langsung</translation>
     </message>
@@ -42489,7 +42517,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Buat Obrolan</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>Chats</source>
         <translation>Obrolan</translation>
     </message>
@@ -42499,7 +42527,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Lobi</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>People</source>
         <translation>Orang</translation>
     </message>
@@ -44195,13 +44223,13 @@ Audiens yang diusulkan
     <message>
         <location filename="../qml/SpacesRail.qml" line="+704"/>
         <location line="+4"/>
-        <location line="+927"/>
+        <location line="+924"/>
         <location line="+153"/>
         <source>Folder</source>
         <translation>Folder</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1078"/>
         <source>Folder: %1</source>
         <translation>Folder: %1</translation>
     </message>
@@ -44286,7 +44314,7 @@ Audiens yang diusulkan
         <translation>Menu akun untuk %1</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+35"/>
         <location line="+3"/>
         <source>Connected</source>
         <translation>Terhubung</translation>
@@ -48705,14 +48733,14 @@ Audiens yang diusulkan
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
-        <location filename="../qml/TimelinePane.qml" line="+402"/>
+        <location filename="../qml/TimelinePane.qml" line="+401"/>
         <location line="+6417"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7405"/>
-        <location line="+989"/>
+        <location filename="../qml/TimelinePane.qml" line="-7404"/>
+        <location line="+988"/>
         <source>Home</source>
         <translation>Beranda</translation>
     </message>
@@ -49531,9 +49559,9 @@ Audiens yang diusulkan
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7903"/>
+        <location filename="../qml/TimelinePane.qml" line="-7902"/>
         <location line="+5"/>
-        <location line="+8075"/>
+        <location line="+8074"/>
         <source>Room</source>
         <translation>Ruang</translation>
     </message>
@@ -49597,8 +49625,8 @@ Audiens yang diusulkan
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-7019"/>
-        <location line="+65"/>
+        <location line="-7018"/>
+        <location line="+64"/>
         <source>View profile</source>
         <translation>Lihat profil</translation>
     </message>

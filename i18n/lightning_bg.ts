@@ -2769,7 +2769,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppTheme</name>
     <message>
-        <location filename="../qml/AppTheme.qml" line="+659"/>
+        <location filename="../qml/AppTheme.qml" line="+661"/>
         <source>Storm</source>
         <translation>Буря</translation>
     </message>
@@ -17790,14 +17790,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>Профил за %1</translation>
     </message>
     <message>
-        <location line="+223"/>
+        <location line="+224"/>
         <location line="+467"/>
         <location line="+12"/>
         <source>Presence unavailable</source>
         <translation>Присъствието не е налично</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-950"/>
         <source>Invited</source>
         <translation>Поканен</translation>
     </message>
@@ -17817,7 +17817,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Връзката към профила е копирана</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+651"/>
         <source>Bio</source>
         <translation>Биография</translation>
     </message>
@@ -17867,7 +17867,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Съобщение</translation>
     </message>
     <message>
-        <location line="-602"/>
+        <location line="-603"/>
         <source>%1 with %2</source>
         <translation>%1 с %2</translation>
     </message>
@@ -17932,7 +17932,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Тяхната самоличност е неизвестна за това устройство.</translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+440"/>
         <source>Pronouns: %1</source>
         <translation>Местоимения: %1</translation>
     </message>
@@ -18188,7 +18188,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-1441"/>
+        <location line="-1442"/>
         <source>Matrix ID copied</source>
         <translation>Matrix ID е копирано</translation>
     </message>
@@ -23932,7 +23932,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>PresenceDot</name>
     <message>
-        <location filename="../qml/PresenceDot.qml" line="+39"/>
+        <location filename="../qml/PresenceDot.qml" line="+50"/>
         <source>Online</source>
         <translation>Онлайн</translation>
     </message>
@@ -28048,7 +28048,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Вчера</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+299"/>
         <source>%1 invited you to a Space</source>
         <translation>%1 ви покани в пространство</translation>
     </message>
@@ -28590,7 +28590,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Локална настройка: тя не променя сървърните push правила на тази стая.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+42"/>
         <source>(unnamed room)</source>
         <translation>(стая без име)</translation>
     </message>
@@ -28605,22 +28605,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не е криптирано</translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-606"/>
         <source>Widgets</source>
         <translation>Джаджи</translation>
     </message>
     <message>
-        <location line="+2499"/>
+        <location line="+2496"/>
         <source>Open</source>
         <translation>Отваряне</translation>
     </message>
     <message>
-        <location line="-1786"/>
+        <location line="-1784"/>
         <source>Export room…</source>
         <translation>Експорт на стаята…</translation>
     </message>
     <message>
-        <location line="-717"/>
+        <location line="-716"/>
         <source>Polls</source>
         <translation>Анкети</translation>
     </message>
@@ -28701,7 +28701,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Тази стая няма замяна — прилагат се настройките за известия на вашия акаунт.</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+82"/>
         <source>Copy room address</source>
         <translation>Копиране на адреса на стаята</translation>
     </message>
@@ -28881,13 +28881,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1066"/>
+        <location line="+1064"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>Премахване</translation>
     </message>
     <message>
-        <location line="-1147"/>
+        <location line="-1145"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29091,12 +29091,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+595"/>
+        <location line="+593"/>
         <source>End poll</source>
         <translation>Приключване на анкетата</translation>
     </message>
     <message>
-        <location line="-581"/>
+        <location line="-579"/>
         <source>Look further back</source>
         <translation>Търсене по-надалеч назад</translation>
     </message>
@@ -29176,7 +29176,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+356"/>
+        <location line="+354"/>
         <source>End poll?</source>
         <translation>Приключване на анкетата?</translation>
     </message>
@@ -29186,7 +29186,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Това затваря гласуването и публикува резултата. Анкета не може да бъде отворена отново.</translation>
     </message>
     <message>
-        <location line="-489"/>
+        <location line="-487"/>
         <source>Invite people to this room</source>
         <translation>Поканване на хора в тази стая</translation>
     </message>
@@ -29286,7 +29286,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Показване на първите %1 членове от %2.</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+171"/>
         <source>Invited</source>
         <translation>Поканен</translation>
     </message>
@@ -30213,6 +30213,29 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+6"/>
         <source>Explore rooms</source>
         <translation>Разглеждане на стаи</translation>
+    </message>
+</context>
+<context>
+    <name>RoomListCompactPresenter</name>
+    <message>
+        <location filename="../qml/RoomListCompactPresenter.qml" line="+62"/>
+        <source>Create Room</source>
+        <translation type="unfinished">Създаване на стая</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Join with Address</source>
+        <translation type="unfinished">Присъединяване с адрес</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Explore Spaces</source>
+        <translation type="unfinished">Разглеждане на пространства</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Message Search</source>
+        <translation type="unfinished">Търсене на съобщения</translation>
     </message>
 </context>
 <context>
@@ -42616,7 +42639,12 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SpaceChannelModel</name>
     <message>
-        <location filename="../src/models/SpaceChannelModel.cpp" line="+893"/>
+        <location filename="../src/models/SpaceChannelModel.cpp" line="+906"/>
+        <source>Create, join or search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Create Room</source>
         <translation>Създаване на стая</translation>
     </message>
@@ -42632,23 +42660,23 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
     </message>
     <message>
         <location line="+5"/>
-        <location line="+112"/>
+        <location line="+117"/>
         <source>Message Search</source>
         <translation>Търсене на съобщения</translation>
     </message>
     <message>
-        <location line="-76"/>
-        <location line="+50"/>
+        <location line="-80"/>
+        <location line="+53"/>
         <source>Invites</source>
         <translation>Покани</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-45"/>
         <source>Rooms</source>
         <translation>Стаи</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Direct Messages</source>
         <translation>Лични съобщения</translation>
     </message>
@@ -42658,7 +42686,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Създаване на чат</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>Chats</source>
         <translation>Чатове</translation>
     </message>
@@ -42668,7 +42696,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Зал</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>People</source>
         <translation>Хора</translation>
     </message>
@@ -44367,13 +44395,13 @@ Proposed audience
     <message>
         <location filename="../qml/SpacesRail.qml" line="+704"/>
         <location line="+4"/>
-        <location line="+927"/>
+        <location line="+924"/>
         <location line="+153"/>
         <source>Folder</source>
         <translation>Папка</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1078"/>
         <source>Folder: %1</source>
         <translation>Папка: %1</translation>
     </message>
@@ -44459,7 +44487,7 @@ Proposed audience
         <translation>Меню на акаунта за %1</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+35"/>
         <location line="+3"/>
         <source>Connected</source>
         <translation>Свързан</translation>
@@ -48935,14 +48963,14 @@ Proposed audience
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
-        <location filename="../qml/TimelinePane.qml" line="+402"/>
+        <location filename="../qml/TimelinePane.qml" line="+401"/>
         <location line="+6417"/>
         <source>Space</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7405"/>
-        <location line="+989"/>
+        <location filename="../qml/TimelinePane.qml" line="-7404"/>
+        <location line="+988"/>
         <source>Home</source>
         <translation>Начало</translation>
     </message>
@@ -49766,9 +49794,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7903"/>
+        <location filename="../qml/TimelinePane.qml" line="-7902"/>
         <location line="+5"/>
-        <location line="+8075"/>
+        <location line="+8074"/>
         <source>Room</source>
         <translation>Стая</translation>
     </message>
@@ -49835,8 +49863,8 @@ Proposed audience
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-7019"/>
-        <location line="+65"/>
+        <location line="-7018"/>
+        <location line="+64"/>
         <source>View profile</source>
         <translation>Преглед на профила</translation>
     </message>
