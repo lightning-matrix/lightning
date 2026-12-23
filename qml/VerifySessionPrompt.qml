@@ -1,10 +1,9 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Layouts
 import MatrixClient
 
-Rectangle {
+PromptCard {
     id: root
 
     property bool suppressed: false
@@ -34,106 +33,59 @@ Rectangle {
             event.accepted = true
         }
     }
-    visible: opacity > 0
-    opacity: shouldShow ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 140 } }
-
-    width: 316
-    implicitHeight: promptColumn.implicitHeight + AppTheme.spacing16 * 2
-    height: implicitHeight
-    radius: AppTheme.radiusLg
-    color: AppTheme.stormPanel
+    shown: shouldShow
+    iconName: "warning"
+    iconColor: AppTheme.stormDanger
     border.color: AppTheme.stormDanger
-    border.width: 1
-
-    Accessible.role: Accessible.AlertMessage
+    title: qsTr("Verify this session")
+    body: qsTr("Until you do, your other sessions won't share "
+               + "encryption keys with this one, so some encrypted "
+               + "messages may stay unreadable here.")
     Accessible.name: qsTr("This session is not verified")
 
-    ColumnLayout {
-        id: promptColumn
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: AppTheme.spacing16
-        anchors.rightMargin: AppTheme.spacing16
+    RowLayout {
+        Layout.fillWidth: true
         spacing: AppTheme.spacing8
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Icon {
-                name: "warning"
-                size: 18
-                color: AppTheme.stormDanger
-                Layout.alignment: Qt.AlignVCenter
-            }
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Verify this session")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightBold
-                elide: Label.ElideRight
-            }
-        }
-
-        Label {
-            Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightCompact
-            lineHeightMode: Text.ProportionalHeight
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
-            text: qsTr("Until you do, your other sessions won't share "
-                       + "encryption keys with this one, so some encrypted "
-                       + "messages may stay unreadable here.")
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            AppButton {
-                id: verifyButton
-                objectName: "verifySessionPromptVerify"
-                Keys.onEscapePressed: app.dismissVerificationWarning()
-                storm: true
-                kind: "primary"
-                Layout.fillWidth: true
-                text: qsTr("Verify")
-                onClicked: {
-                    root.suppressed = true
-                    app.startOwnVerification()
-                }
-            }
-            AppButton {
-                objectName: "verifySessionPromptDismiss"
-                Keys.onEscapePressed: app.dismissVerificationWarning()
-                storm: true
-                Layout.fillWidth: true
-                text: qsTr("Not now")
-                onClicked: app.dismissVerificationWarning()
-            }
-        }
-
         AppButton {
-            objectName: "verifySessionPromptRecoveryToggle"
+            id: verifyButton
+            objectName: "verifySessionPromptVerify"
+            Keys.onEscapePressed: app.dismissVerificationWarning()
             storm: true
-            kind: "ghost"
-            size: "sm"
-            visible: app.backendName === "rust"
-            Layout.alignment: Qt.AlignLeft
-            text: recoveryEntry.visible ? qsTr("Hide recovery key")
-                                        : qsTr("Use recovery key instead")
-            Accessible.name: text
-            onClicked: recoveryEntry.visible = !recoveryEntry.visible
-        }
-        RecoveryKeyEntry {
-            id: recoveryEntry
-            objectName: "verifySessionPromptRecoveryEntry"
+            kind: "primary"
             Layout.fillWidth: true
-            visible: false
-            fieldObjectName: "verifySessionPromptRecoveryField"
-            buttonText: qsTr("Use key")
+            text: qsTr("Verify")
+            onClicked: {
+                root.suppressed = true
+                app.startOwnVerification()
+            }
         }
+        AppButton {
+            objectName: "verifySessionPromptDismiss"
+            Keys.onEscapePressed: app.dismissVerificationWarning()
+            storm: true
+            Layout.fillWidth: true
+            text: qsTr("Not now")
+            onClicked: app.dismissVerificationWarning()
+        }
+    }
+
+    SettingsButton {
+        objectName: "verifySessionPromptRecoveryToggle"
+        kind: "ghost"
+        size: "sm"
+        visible: app.backendName === "rust"
+        Layout.alignment: Qt.AlignLeft
+        text: recoveryEntry.visible ? qsTr("Hide recovery key")
+                                    : qsTr("Use recovery key instead")
+        Accessible.name: text
+        onClicked: recoveryEntry.visible = !recoveryEntry.visible
+    }
+    RecoveryKeyEntry {
+        id: recoveryEntry
+        objectName: "verifySessionPromptRecoveryEntry"
+        Layout.fillWidth: true
+        visible: false
+        fieldObjectName: "verifySessionPromptRecoveryField"
+        buttonText: qsTr("Use key")
     }
 }

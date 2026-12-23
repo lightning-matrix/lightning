@@ -41,6 +41,11 @@ public:
     Q_INVOKABLE void roomViewClosed(const QString &roomId);
 
     Q_INVOKABLE int warningCount(const QString &roomId) const;
+    /// The warnings worth a banner. In a large room a changed identity of
+    /// someone the user never verified and has no direct chat with is left to
+    /// warnings() and the member list; a broken verification always counts,
+    /// and so does everyone while the size of the room is not known.
+    Q_INVOKABLE int bannerCount(const QString &roomId) const;
     Q_INVOKABLE int loadState(const QString &roomId) const;
     Q_INVOKABLE QVariantList warnings(const QString &roomId) const;
     Q_INVOKABLE QString warningKind(const QString &roomId,

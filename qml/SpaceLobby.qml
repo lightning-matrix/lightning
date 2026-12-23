@@ -215,6 +215,7 @@ ColumnLayout {
         }
     }
     AppTextField {
+        storm: true
         objectName: "spaceChildFilterField"
         Layout.fillWidth: true
         searchIcon: true
@@ -299,7 +300,7 @@ ColumnLayout {
         Layout.fillWidth: true
         radius: AppTheme.radiusMd
         color: AppTheme.cardElevated
-        border.color: AppTheme.border
+        border.color: AppTheme.settingsDivider
         border.width: 1
         implicitHeight: emptyCol.implicitHeight + AppTheme.spacing16 * 2
         ColumnLayout {
@@ -551,7 +552,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 radius: AppTheme.radiusMd
                 color: AppTheme.cardElevated
-                border.color: AppTheme.border
+                border.color: AppTheme.settingsDivider
                 border.width: 1
                 implicitHeight: sectionRows.implicitHeight
                                 + AppTheme.spacingXS * 2

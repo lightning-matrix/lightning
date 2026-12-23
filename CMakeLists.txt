@@ -1794,6 +1794,7 @@ set(APP_QML_FILES
     qml/EncryptionBrokenPrompt.qml
     qml/PlainToolTip.qml
     qml/PanelHeader.qml
+    qml/PromptCard.qml
     qml/QuickReactionStrip.qml
     qml/IdentityCard.qml
     qml/AccountActivityBadge.qml

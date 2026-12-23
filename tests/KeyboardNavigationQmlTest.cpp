@@ -218,7 +218,7 @@ Window {
                                    QStringLiteral("    function insideComposer("));
         const QString cardKeys = slice(QStringLiteral("VerifySessionPrompt.qml"),
                                        QStringLiteral("    signal regionCycleRequested("),
-                                       QStringLiteral("    visible: opacity > 0\n"));
+                                       QStringLiteral("    shown: shouldShow\n"));
         QVERIFY2(!body.isEmpty(), "F6 region code missing from MainScreen.qml");
         QVERIFY2(!cardKeys.isEmpty(), "the card's F6 hand-off is missing");
         const QString scene = QStringLiteral(R"QML(

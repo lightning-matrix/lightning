@@ -2511,7 +2511,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Влезте в този акаунт отново, за да продължите да получавате съобщенията му.</translation>
     </message>
     <message>
-        <location filename="../qml/LoginScreen.qml" line="+446"/>
+        <location filename="../qml/LoginScreen.qml" line="+439"/>
         <location filename="../src/app/AppController.cpp" line="-3478"/>
         <location line="+25"/>
         <location line="+876"/>
@@ -2842,7 +2842,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Вашата тема</translation>
     </message>
     <message numerus="yes">
-        <location line="+955"/>
+        <location line="+957"/>
         <source>%n colour(s)</source>
         <comment>custom theme, edited colours</comment>
         <translation type="unfinished">
@@ -4342,7 +4342,7 @@ EXIF ориентация: %4</translation>
 <context>
     <name>BackgroundSyncPrompt</name>
     <message>
-        <location filename="../qml/BackgroundSyncPrompt.qml" line="+64"/>
+        <location filename="../qml/BackgroundSyncPrompt.qml" line="+27"/>
         <source>Chat backgrounds on your homeserver</source>
         <translation>Фонове на чатовете на вашия домашен сървър</translation>
     </message>
@@ -4352,7 +4352,7 @@ EXIF ориентация: %4</translation>
         <translation>Два различни фона</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+4"/>
         <source>Lightning will now keep your chat backgrounds on your homeserver, encrypted, so they follow you to your other devices. The key to each picture is kept in your account data, which your homeserver&apos;s administrator can read.</source>
         <translation>Lightning ще пази от сега нататък фоновете на вашите чатове на вашия домашен сървър, криптирани, така че да ви следват до другите ви устройства. Ключът към всяка снимка се пази в данните на вашия акаунт, които администраторът на вашия домашен сървър може да чете.</translation>
     </message>
@@ -4866,24 +4866,24 @@ EXIF ориентация: %4</translation>
 <context>
     <name>CallAgendaPanel</name>
     <message>
-        <location filename="../qml/CallAgendaPanel.qml" line="+93"/>
-        <location line="+65"/>
+        <location filename="../qml/CallAgendaPanel.qml" line="+83"/>
+        <location line="+55"/>
         <source>Meeting notes</source>
         <translation>Бележки от срещата</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+253"/>
+        <location line="-40"/>
+        <location line="+240"/>
         <source>Export meeting notes</source>
         <translation>Експорт на бележките от срещата</translation>
     </message>
     <message>
-        <location line="-245"/>
+        <location line="-254"/>
         <source>Close meeting notes</source>
         <translation>Затваряне на бележките от срещата</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+28"/>
         <source>Agenda</source>
         <translation>Дневен ред</translation>
     </message>
@@ -4893,12 +4893,12 @@ EXIF ориентация: %4</translation>
         <translation>Последващи действия</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+9"/>
         <source>Kept on this device until you export it. Nothing is sent to the room.</source>
         <translation>Пазят се на това устройство, докато не ги експортирате. Нищо не се изпраща до стаята.</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+50"/>
         <source>Done</source>
         <translation>Готово</translation>
     </message>
@@ -6972,33 +6972,33 @@ EXIF ориентация: %4</translation>
         <translation>Видео не може да се показва на този компютър — няма работещо хардуерно ускорение, така че камерите и споделените екрани няма да се появяват. Аудиото не се засяга.</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <source>Cancel move</source>
         <translation>Отказ от преместването</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Leave here</source>
         <translation>Напускане тук</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Microphone</source>
         <translation>Микрофон</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Camera</source>
         <translation>Камера</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Move call back here</source>
         <translation>Преместване на обаждането обратно тук</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Dismiss</source>
         <translation>Отхвърляне</translation>
     </message>
@@ -7259,7 +7259,7 @@ EXIF ориентация: %4</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/SpaceLobby.qml" line="+367"/>
+        <location filename="../qml/SpaceLobby.qml" line="+368"/>
         <source>%1, collapsed</source>
         <translation>%1, свито</translation>
     </message>
@@ -12142,17 +12142,17 @@ Size: %3</source>
 <context>
     <name>EncryptionBrokenPrompt</name>
     <message>
-        <location filename="../qml/EncryptionBrokenPrompt.qml" line="+37"/>
+        <location filename="../qml/EncryptionBrokenPrompt.qml" line="+38"/>
         <source>This session cannot read encrypted messages</source>
         <translation>Тази сесия не може да чете криптирани съобщения</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="-10"/>
         <source>Encrypted messages can&apos;t be opened</source>
         <translation>Криптираните съобщения не могат да бъдат отворени</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+2"/>
         <source>The encryption keys this session published no longer match the ones it holds, so nothing sent to it can be unlocked. Encrypted messages stay on &quot;Waiting for keys&quot;, and in a call others hear you while you hear nothing. Sending is unaffected, so everything looks normal from your side.
 
 Signing out and signing in again is the only fix.</source>
@@ -12161,7 +12161,7 @@ Signing out and signing in again is the only fix.</source>
 Излизането и повторното влизане е единствената поправка.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Sign out and back in</source>
         <translation>Изход и обратно влизане</translation>
     </message>
@@ -12171,7 +12171,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не сега</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <source>Sign out and sign in again?</source>
         <translation>Изход и повторно влизане?</translation>
     </message>
@@ -14438,7 +14438,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Офлайн: проксито или домашният сървър на този акаунт не може да бъде достигнат. Lightning продължава да опитва чрез проксито, никога директно — вашите стаи остават налични.</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+189"/>
         <source>Enter recovery key</source>
         <translation>Въвеждане на ключ за възстановяване</translation>
     </message>
@@ -14468,17 +14468,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Разглеждане на стаи</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <source>Jump to anything with</source>
         <translation>Преминаване към нещо с</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+15"/>
         <source>Jump back in</source>
         <translation>Скачване обратно</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+32"/>
         <source>Open %1</source>
         <translation>Отваряне на %1</translation>
     </message>
@@ -14488,12 +14488,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Разговор</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+75"/>
         <source>Your spaces</source>
         <translation>Вашите пространства</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+21"/>
         <source>Open Space %1</source>
         <translation>Отваряне на пространство %1</translation>
     </message>
@@ -14503,12 +14503,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+18"/>
         <source>Make it yours</source>
         <translation>Направете го ваше</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+8"/>
         <source>Theme and colours</source>
         <translation>Тема и цветове</translation>
     </message>
@@ -15093,7 +15093,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Това обаждане не можа да бъде прието.</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+202"/>
         <source>Calling…</source>
         <translation>Обаждане…</translation>
     </message>
@@ -15128,7 +15128,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Входящо гласово обаждане</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="-16"/>
         <source>Silence ringer</source>
         <translation>Тих сигнал</translation>
     </message>
@@ -15138,7 +15138,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Заглушаване на сигнала за това обаждане</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="-39"/>
         <source>%1 started a call.</source>
         <translation>%1 стартира обаждане.</translation>
     </message>
@@ -15183,7 +15183,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Отговарянето на това устройство все още не се поддържа.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+48"/>
         <source>Join</source>
         <translation>Присъединяване</translation>
     </message>
@@ -15216,13 +15216,12 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>IndexAllPrompt</name>
     <message>
-        <location filename="../qml/IndexAllPrompt.qml" line="+32"/>
-        <location line="+23"/>
+        <location filename="../qml/IndexAllPrompt.qml" line="+21"/>
         <source>Index encrypted messages now?</source>
         <translation>Индексиране на криптираните съобщения сега?</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+2"/>
         <source>So search can find older messages in encrypted rooms later. It can take a while, uses bandwidth, and stores the decrypted text on this device. You can also do it later in Settings.</source>
         <translation>За да може търсенето да намери по-старите съобщения в криптирани стаи по-късно. Може да отнеме време, използва честотна лента и съхранява дешифрирания текст на това устройство. Можете да направите и по-късно в Настройки.</translation>
     </message>
@@ -16262,7 +16261,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Тази парола не е правилна.</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+55"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -16277,12 +16276,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Въведете паролата си, за да виждате чатове.</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+22"/>
         <source>Passcode</source>
         <translation>Парола</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+18"/>
         <source>Unlock</source>
         <translation>Отключване</translation>
     </message>
@@ -16582,7 +16581,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>LoginScreen</name>
     <message>
-        <location filename="../qml/LoginScreen.qml" line="-118"/>
+        <location filename="../qml/LoginScreen.qml" line="-111"/>
         <source>Back to the app</source>
         <translation>Назад към приложението</translation>
     </message>
@@ -16592,18 +16591,18 @@ Signing out and signing in again is the only fix.</source>
         <translation>← Назад</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+19"/>
         <source>Already on this device</source>
         <translation>Вече на това устройство</translation>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+1243"/>
+        <location line="+1239"/>
         <source>Open %1</source>
         <translation>Отваряне на %1</translation>
     </message>
     <message>
-        <location line="-1128"/>
+        <location line="-1125"/>
         <source>Fix this account</source>
         <translation>Поправяне на този акаунт</translation>
     </message>
@@ -16614,12 +16613,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+447"/>
+        <location line="+449"/>
         <source>Sign in</source>
         <translation>Влизане</translation>
     </message>
     <message>
-        <location line="-435"/>
+        <location line="-437"/>
         <source>Mock backend — any credentials work</source>
         <translation>Mock бекенд — всякакви данни за вход работят</translation>
     </message>
@@ -16630,7 +16629,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+345"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Password</source>
         <translation>Парола</translation>
     </message>
@@ -16645,7 +16644,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Показване на паролата</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+60"/>
         <source>Connecting…</source>
         <translation>Свързване…</translation>
     </message>
@@ -16668,7 +16667,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+207"/>
+        <location line="+205"/>
         <source>Waiting for your browser…</source>
         <translation>Изчакване на вашия браузър…</translation>
     </message>
@@ -16696,14 +16695,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>Завършете влизането със страницата, която се отвори във вашия браузър, след това се върнете към Lightning.</translation>
     </message>
     <message>
-        <location line="-207"/>
-        <location line="+229"/>
-        <location line="+539"/>
+        <location line="-205"/>
+        <location line="+227"/>
+        <location line="+545"/>
         <source>Cancel</source>
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-537"/>
+        <location line="-543"/>
         <source>Cancel browser sign-in</source>
         <translation>Отказ от влизане чрез браузър</translation>
     </message>
@@ -16714,7 +16713,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="-486"/>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Server</source>
         <extracomment>Label above the field for the Matrix server the account is on, e.g. matrix.org.</extracomment>
         <translation>Сървър</translation>
@@ -16736,7 +16735,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Връзката към този сървър не е криптирана (http).</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Change</source>
         <translation>Промяна</translation>
     </message>
@@ -16777,22 +16776,22 @@ Signing out and signing in again is the only fix.</source>
         <translation>Къде е вашият акаунт, като matrix.org</translation>
     </message>
     <message>
-        <location line="-270"/>
-        <location line="+291"/>
-        <location line="+848"/>
+        <location line="-269"/>
+        <location line="+290"/>
+        <location line="+845"/>
         <location line="+9"/>
         <source>Try again</source>
         <translation>Опитайте отново</translation>
     </message>
     <message>
-        <location line="-808"/>
-        <location line="+303"/>
+        <location line="-806"/>
+        <location line="+304"/>
         <source>Opens %1&apos;s sign-in page in your browser.</source>
         <translation>Отваря страницата за влизане на %1 във вашия браузър.</translation>
     </message>
     <message>
-        <location line="-273"/>
-        <location line="+15"/>
+        <location line="-274"/>
+        <location line="+16"/>
         <source>Username</source>
         <translation>Потребителско име</translation>
     </message>
@@ -16803,19 +16802,19 @@ Signing out and signing in again is the only fix.</source>
         <translation>потребителско име</translation>
     </message>
     <message>
-        <location line="-55"/>
-        <location line="+274"/>
+        <location line="-56"/>
+        <location line="+275"/>
         <location line="+8"/>
         <source>Continue with %1</source>
         <translation>Продължаване с %1</translation>
     </message>
     <message>
-        <location line="-281"/>
+        <location line="-282"/>
         <source>Continue</source>
         <translation>Продължаване</translation>
     </message>
     <message>
-        <location line="+461"/>
+        <location line="+459"/>
         <location line="+2"/>
         <location line="+2"/>
         <source>This local session doesn&apos;t match this account</source>
@@ -16873,12 +16872,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Тази сесия беше излезла отдалечено</translation>
     </message>
     <message>
-        <location line="-107"/>
+        <location line="-106"/>
         <source>Create account</source>
         <translation>Създаване на акаунт</translation>
     </message>
     <message>
-        <location line="-874"/>
+        <location line="+472"/>
         <source>Open offline archive…</source>
         <translation>Отваряне на офлайн архив…</translation>
     </message>
@@ -16888,7 +16887,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Отваряне на офлайн архив</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="-1278"/>
         <source>Lightning found data on this computer for an account it doesn&apos;t list, for example from a sign-in that didn&apos;t finish. Sign in to that account to use it again. Nothing has been deleted.</source>
         <translation>Lightning намери данни на този компютър за акаунт, който не изброява, например от влизане, което не завърши. Влезте в този акаунт, за да го използвате отново. Нищо не е изтрито.</translation>
     </message>
@@ -16898,13 +16897,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning не успя да прочете запазените си настройки, така че акаунтите на този компютър може да не са изброени. Данните им не са изтрити.</translation>
     </message>
     <message>
-        <location line="+292"/>
-        <location line="+241"/>
+        <location line="+291"/>
+        <location line="+243"/>
         <source>Too many attempts. Retrying…</source>
         <translation>Твърде много опити. Повторен опит…</translation>
     </message>
     <message>
-        <location line="-229"/>
+        <location line="-231"/>
         <source>Can&apos;t reach the proxy. Check that the proxy is running and its address and port are right.</source>
         <translation>Не може да достигне проксито. Проверете дали проксито работи и дали адресът и портът му са правилни.</translation>
     </message>
@@ -16924,7 +16923,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не може да достигне сървъра през проксито. Проверете адреса на сървъра.</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+37"/>
         <source>Network / proxy</source>
         <translation>Мрежа / прокси</translation>
     </message>
@@ -16934,24 +16933,24 @@ Signing out and signing in again is the only fix.</source>
         <translation>Настройки за мрежа и прокси за това влизане</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>Sign in with password</source>
         <translation>Влизане с парола</translation>
     </message>
     <message>
-        <location line="+111"/>
-        <location line="+254"/>
+        <location line="+113"/>
+        <location line="+253"/>
         <source>The server is limiting sign-ins; retrying in %1 s</source>
         <translation>Сървърът ограничава влизанията; повторен опит след %1 сек</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-213"/>
         <source>Cancel sign-in</source>
         <translation>Отказ от влизане</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+165"/>
+        <location line="+163"/>
         <source>Retry browser sign-in</source>
         <translation>Повторен опит за влизане чрез браузър</translation>
     </message>
@@ -16961,12 +16960,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Вместо това влезте с вашия браузър</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+227"/>
         <source>Opens %1&apos;s sign-up page in your browser.</source>
         <translation>Отваря страницата за регистрация на %1 във вашия браузър.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <source>Forgot password?</source>
         <translation>Забравена парола?</translation>
     </message>
@@ -17066,9 +17065,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning не успя напълно да изчисти локалните файлове за този акаунт. Проверете дали Lightning има разрешение да променя папката си с данни, след това опитайте отново.</translation>
     </message>
     <message>
-        <location line="-511"/>
-        <location line="+165"/>
-        <location line="+351"/>
+        <location line="-506"/>
+        <location line="+163"/>
+        <location line="+348"/>
         <source>Retry</source>
         <translation>Повторен опит</translation>
     </message>
@@ -17108,7 +17107,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Копиране на изчистени диагностики</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+36"/>
         <source>Remove account?</source>
         <translation>Премахване на акаунта?</translation>
     </message>
@@ -17224,12 +17223,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning чертае на процесора, а не на вашата графична карта, така че превъртането може да е бавно. Това обикновено означава, че не му е наличен графичен драйвер, например във виртуална машина или сесия за отдалечен работен плот.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>How to fix</source>
         <translation>Как да поправите</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
@@ -28870,7 +28869,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Следване на подразбирането на акаунта</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+51"/>
         <source>Couldn&apos;t save to the server — kept on this device. Retried when you reconnect.</source>
         <translation>Неуспешно запазване на сървъра — пазено на това устройство. Повторва се при възстановяване на връзката.</translation>
     </message>
@@ -28885,7 +28884,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Локална настройка: тя не променя сървърните push правила на тази стая.</translation>
     </message>
     <message>
-        <location line="-281"/>
+        <location line="-275"/>
         <source>(unnamed room)</source>
         <translation>(стая без име)</translation>
     </message>
@@ -28905,12 +28904,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Джаджи</translation>
     </message>
     <message>
-        <location line="+2411"/>
+        <location line="+2373"/>
         <source>Open</source>
         <translation>Отваряне</translation>
     </message>
     <message>
-        <location line="-1798"/>
+        <location line="-1760"/>
         <source>Export room…</source>
         <translation>Експорт на стаята…</translation>
     </message>
@@ -28991,12 +28990,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Права на стаята</translation>
     </message>
     <message>
-        <location line="+395"/>
+        <location line="+389"/>
         <source>This room has no override — your account&apos;s notification settings apply.</source>
         <translation>Тази стая няма замяна — прилагат се настройките за известия на вашия акаунт.</translation>
     </message>
     <message>
-        <location line="-241"/>
+        <location line="-235"/>
         <source>Copy room address</source>
         <translation>Копиране на адреса на стаята</translation>
     </message>
@@ -29072,7 +29071,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Копиране на ID на стаята</translation>
     </message>
     <message>
-        <location line="+133"/>
+        <location line="+127"/>
         <source>Chat background</source>
         <translation>Фон на чата</translation>
     </message>
@@ -29115,12 +29114,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+7"/>
         <location line="+23"/>
         <location line="+57"/>
-        <location line="+371"/>
+        <location line="+364"/>
         <source>Save</source>
         <translation>Запазване</translation>
     </message>
     <message>
-        <location line="-435"/>
+        <location line="-428"/>
         <source>Topic</source>
         <translation>Тема</translation>
     </message>
@@ -29175,7 +29174,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Искане за присъединяване (почука)</translation>
     </message>
     <message>
-        <location line="+241"/>
+        <location line="+234"/>
         <source>Published address</source>
         <translation>Публикуван адрес</translation>
     </message>
@@ -29191,13 +29190,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1065"/>
+        <location line="+1040"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>Премахване</translation>
     </message>
     <message>
-        <location line="-1106"/>
+        <location line="-1081"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29207,7 +29206,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Добавяне</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+25"/>
         <source>Publishing an address lets people find and join this room by name. Leave it empty to remove it.</source>
         <translation>Публикуването на адрес позволява на хората да намерят и да се присъединят към тази стая по име. Оставете го празно, за да го премахнете.</translation>
     </message>
@@ -29245,7 +29244,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+14"/>
         <source>Showing the most recent pins. This room pins more than Lightning loads at once.</source>
         <translation>Показват се най-скорошните закачвания. Тази стая закача повече, отколкото Lightning зарежда наведнъж.</translation>
     </message>
@@ -29401,12 +29400,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+532"/>
+        <location line="+519"/>
         <source>End poll</source>
         <translation>Приключване на анкетата</translation>
     </message>
     <message>
-        <location line="-518"/>
+        <location line="-505"/>
         <source>Look further back</source>
         <translation>Търсене по-надалеч назад</translation>
     </message>
@@ -29456,7 +29455,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Сортирано по роля — щракнете за А до Я</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+51"/>
         <source>No members match this name.</source>
         <translation>Нито един член не съвпада с това име.</translation>
     </message>
@@ -29486,7 +29485,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+319"/>
+        <location line="+311"/>
         <source>End poll?</source>
         <translation>Приключване на анкетата?</translation>
     </message>
@@ -29496,12 +29495,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Това затваря гласуването и публикува резултата. Анкета не може да бъде отворена отново.</translation>
     </message>
     <message>
-        <location line="-436"/>
+        <location line="-423"/>
         <source>Invite people to this room</source>
         <translation>Поканване на хора в тази стая</translation>
     </message>
     <message>
-        <location line="-1018"/>
+        <location line="-999"/>
         <source>Members of selected spaces can join</source>
         <translation>Членове на избрани пространства могат да се присъединяват</translation>
     </message>
@@ -29571,7 +29570,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Изброена в директорията на стаите</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+34"/>
         <source>Room version %1</source>
         <translation>Версия на стаята %1</translation>
     </message>
@@ -29581,7 +29580,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Надграждане на стаята…</translation>
     </message>
     <message>
-        <location line="+816"/>
+        <location line="+804"/>
         <source>Invite people</source>
         <translation>Поканване на хора</translation>
     </message>
@@ -29596,7 +29595,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Показване на първите %1 членове от %2.</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+166"/>
         <source>Invited</source>
         <translation>Поканен</translation>
     </message>
@@ -29616,17 +29615,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Предупреждение за проверка</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+45"/>
         <source>Widgets are not supported by this build.</source>
         <translation>Джаджите не се поддържат от тази версия.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+5"/>
         <source>No widgets in this room.</source>
         <translation>Няма джаджи в тази стая.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+11"/>
         <source>You do not have permission to change widgets here.</source>
         <translation>Нямате разрешение да променяте джаджи тук.</translation>
     </message>
@@ -30808,7 +30807,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Споделен пакет стикери</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+4"/>
         <source>Every member of %1 can see and use this pack, and each change to it appears in the room&apos;s history. For a pack only you can use, add a sticker from the sticker picker instead.</source>
         <translation>Всеки член на %1 може да вижда и да използва този пакет, и всяка промяна по него се появява в историята на стаята. За пакет, който само вие можете да използвате, вместо това добавете стикер от избора на стикери.</translation>
     </message>
@@ -32871,7 +32870,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+263"/>
+        <location line="+257"/>
         <source>Find in loaded messages</source>
         <translation>Търсене в заредените съобщения</translation>
     </message>
@@ -32881,7 +32880,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Отваряне на съобщение от %1</translation>
     </message>
     <message>
-        <location line="-307"/>
+        <location line="-301"/>
         <source>Search could not be completed.</source>
         <translation>Търсенето не можа да бъде завършено.</translation>
     </message>
@@ -32941,7 +32940,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Търсенето на вашия домашен сървър. Обхваща история, която това устройство никога не е виждало, и не може да чете криптирани стаи.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+14"/>
         <source>Searching Lightning&apos;s own index. Works in encrypted rooms.</source>
         <translation>Търсене в собствения индекс на Lightning. Работи в криптирани стаи.</translation>
     </message>
@@ -32951,7 +32950,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Търсене на вашия домашен сървър. Той не може да чете криптирани стаи и игнорира много често срещани думи. Допълнителните филтри се прилагат към ограничен прозорец с резултати.</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+11"/>
         <source>The Sticker and mention filters are not applied to indexed search. Switch to Server to use them.</source>
         <translation>Филтрите Стикер и Споменавания не се прилагат към индексираното търсене. Превключете към Сървър, за да ги използвате.</translation>
     </message>
@@ -33057,8 +33056,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Изчистване на филтрите</translation>
     </message>
     <message>
-        <location line="-491"/>
-        <location line="+500"/>
+        <location line="-485"/>
+        <location line="+494"/>
         <source>Cancel</source>
         <translation>Отказ</translation>
     </message>
@@ -47815,43 +47814,43 @@ Proposed audience
     <message>
         <location filename="../qml/ThemePreviewDemo.qml" line="+287"/>
         <location line="+12"/>
-        <location line="+755"/>
+        <location line="+758"/>
         <source>Design</source>
         <translation>Дизайн</translation>
     </message>
     <message>
-        <location line="-767"/>
+        <location line="-770"/>
         <source>Shipped the new palette</source>
         <translation>Отправено новата палитра</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+12"/>
-        <location line="+466"/>
+        <location line="+469"/>
         <location line="+287"/>
         <location line="+71"/>
-        <location line="+871"/>
+        <location line="+875"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-1707"/>
+        <location line="-1714"/>
         <source>Storm looks good now</source>
         <translation>Storm изглежда добре сега</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+16"/>
-        <location line="+750"/>
-        <location line="+445"/>
+        <location line="+753"/>
+        <location line="+449"/>
         <location line="+371"/>
-        <location line="+193"/>
+        <location line="+195"/>
         <location line="+28"/>
         <source>Alex</source>
         <translation>Alex</translation>
     </message>
     <message>
-        <location line="-1803"/>
+        <location line="-1812"/>
         <source>See you at six</source>
         <translation>Ще се видим в шест</translation>
     </message>
@@ -47863,35 +47862,35 @@ Proposed audience
     </message>
     <message>
         <location line="+4"/>
-        <location line="+891"/>
-        <location line="+448"/>
+        <location line="+894"/>
+        <location line="+452"/>
         <location line="+227"/>
-        <location line="+192"/>
+        <location line="+194"/>
         <location line="+76"/>
         <source>Sam</source>
         <translation>Sam</translation>
     </message>
     <message>
-        <location line="-1834"/>
-        <location line="+1566"/>
-        <location line="+194"/>
+        <location line="-1843"/>
+        <location line="+1573"/>
+        <location line="+196"/>
         <source>Robin</source>
         <translation>Robin</translation>
     </message>
     <message>
-        <location line="-1760"/>
-        <location line="+1547"/>
-        <location line="+214"/>
+        <location line="-1769"/>
+        <location line="+1554"/>
+        <location line="+216"/>
         <source>Kim</source>
         <translation>Kim</translation>
     </message>
     <message>
-        <location line="-1259"/>
+        <location line="-1265"/>
         <source>Search</source>
         <translation>Търсене</translation>
     </message>
     <message>
-        <location line="-510"/>
+        <location line="-513"/>
         <source>Rooms</source>
         <translation>Стаи</translation>
     </message>
@@ -47927,12 +47926,12 @@ Proposed audience
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1507"/>
+        <location line="+1514"/>
         <source>Creative Studio</source>
         <translation>Творческо студио</translation>
     </message>
     <message>
-        <location line="-1016"/>
+        <location line="-1020"/>
         <source>Ctrl+K</source>
         <translation type="unfinished"></translation>
     </message>
@@ -47987,8 +47986,8 @@ Proposed audience
         <translation>Бележки за изданието</translation>
     </message>
     <message>
-        <location line="+27"/>
-        <location line="+537"/>
+        <location line="+29"/>
+        <location line="+539"/>
         <source>+2</source>
         <translation>+2</translation>
     </message>
@@ -48083,7 +48082,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>This call is also open on another device.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48219,7 +48218,7 @@ Proposed audience
         <translation type="unfinished">Напускане</translation>
     </message>
     <message>
-        <location line="-677"/>
+        <location line="-679"/>
         <source>Verified</source>
         <translation>Проверен</translation>
     </message>
@@ -48565,13 +48564,13 @@ Proposed audience
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+735"/>
-        <location line="+52"/>
+        <location filename="../qml/ThreadPanel.qml" line="+760"/>
+        <location line="+60"/>
         <source>Mark this thread read</source>
         <translation>Маркиране на тази нишка като прочетена</translation>
     </message>
     <message>
-        <location line="+1822"/>
+        <location line="+1825"/>
         <source>Jump to the newest reply</source>
         <translation>Прескачане към най-новия отговор</translation>
     </message>
@@ -48584,7 +48583,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2507"/>
+        <location line="-2533"/>
         <source>This room has been replaced.</source>
         <translation>Тази стая е била заменена.</translation>
     </message>
@@ -48599,7 +48598,7 @@ Proposed audience
         <translation>Вчера</translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+217"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>Назад към стаята</translation>
@@ -48640,7 +48639,7 @@ Proposed audience
         <translation>Следене на тази нишка</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+38"/>
         <source>Show the thread in the side panel</source>
         <translation>Показване на нишката в страничния панел</translation>
     </message>
@@ -48650,12 +48649,12 @@ Proposed audience
         <translation>Показване на нишката в основния изглед</translation>
     </message>
     <message>
-        <location line="-101"/>
+        <location line="-115"/>
         <source>Close thread</source>
         <translation>Затваряне на нишката</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+234"/>
         <source>Loading threads…</source>
         <translation>Зареждане на нишките…</translation>
     </message>
@@ -48715,7 +48714,7 @@ Proposed audience
         <translation>Отваряне в стаята</translation>
     </message>
     <message>
-        <location line="-952"/>
+        <location line="-975"/>
         <source>Message deleted</source>
         <translation>Съобщението е изтрито</translation>
     </message>
@@ -48730,18 +48729,18 @@ Proposed audience
         <translation>Копирано</translation>
     </message>
     <message>
-        <location line="+299"/>
-        <location line="+107"/>
+        <location line="+300"/>
+        <location line="+129"/>
         <source>Open in new pane</source>
         <translation>Отваряне в нов панел</translation>
     </message>
     <message>
-        <location line="-49"/>
+        <location line="-57"/>
         <source>More actions</source>
         <translation>Още действия</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+36"/>
         <source>Summarize thread… (experimental)</source>
         <translation>Обобщаване на нишката… (експериментално)</translation>
     </message>
@@ -48863,22 +48862,23 @@ Proposed audience
         <translation>Повторен опит</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Search replies</source>
         <translation>Търсене на отговори</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-1013"/>
+        <location line="+1014"/>
         <source>Search replies in this thread</source>
         <translation>Търсене на отговори в тази нишка</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+10"/>
         <source>Clear thread search</source>
         <translation>Изчистване на търсенето в нишката</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+9"/>
         <source>No replies yet. Start the conversation below.</source>
         <translation>Все още няма отговори. Започнете разговора по-долу.</translation>
     </message>
@@ -49496,12 +49496,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6536"/>
+        <location line="+6541"/>
         <source>Space</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7540"/>
+        <location filename="../qml/TimelinePane.qml" line="-7545"/>
         <location line="+1005"/>
         <source>Home</source>
         <translation>Начало</translation>
@@ -49614,12 +49614,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4739"/>
+        <location line="+4744"/>
         <source>Room information</source>
         <translation>Информация за стаята</translation>
     </message>
     <message>
-        <location line="-4728"/>
+        <location line="-4733"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Още действия за стаята</translation>
@@ -49721,7 +49721,7 @@ Proposed audience
         <translation>Преглед</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Review identity warnings</source>
         <translation>Преглед на предупреждения за идентичност</translation>
     </message>
@@ -49741,7 +49741,7 @@ Proposed audience
         <translation>Продължаване в нова стая</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Continue in the new room</source>
         <translation>Продължаване в новата стая</translation>
     </message>
@@ -49761,7 +49761,7 @@ Proposed audience
         <translation>Предишна стая</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Open the previous room</source>
         <translation>Отваряне на предишната стая</translation>
     </message>
@@ -49791,7 +49791,7 @@ Proposed audience
         <translation>Присъединяване…</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>Dismiss this notice for this Space</source>
         <translation>Отхвърляне на това известие за това пространство</translation>
     </message>
@@ -50106,7 +50106,7 @@ Proposed audience
         <translation>Банерът не можа да бъде запазен (%1).</translation>
     </message>
     <message numerus="yes">
-        <location line="+487"/>
+        <location line="+478"/>
         <source>Remove %n room(s) from %1?</source>
         <translation>
             <numerusform>Премахване на %n стая от %1?</numerusform>
@@ -50128,7 +50128,7 @@ Proposed audience
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/TimelinePane.qml" line="-467"/>
+        <location filename="../qml/TimelinePane.qml" line="-458"/>
         <source>%n joined room(s)</source>
         <comment>joined rooms inside a Space</comment>
         <translation>
@@ -50182,22 +50182,22 @@ Proposed audience
         <translation>Показване на банер</translation>
     </message>
     <message>
-        <location line="+295"/>
+        <location line="+294"/>
         <source>People in this Space</source>
         <translation>Хора в това пространство</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+2"/>
         <source>Members of the Space itself. Its rooms each have their own members.</source>
         <translation>Членове на самото пространство. Неговите стаи всяка има собствени членове.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+27"/>
         <source>Showing the first 60 of %1.</source>
         <translation>Показване на първите 60 от %1.</translation>
     </message>
     <message>
-        <location line="-304"/>
+        <location line="-295"/>
         <source>Choose Space avatar</source>
         <translation>Избор на аватар на пространството</translation>
     </message>
@@ -50258,17 +50258,17 @@ Proposed audience
     </message>
     <message>
         <location line="+27"/>
-        <location line="+249"/>
+        <location line="+240"/>
         <source>Leave Space</source>
         <translation>Напускане на пространството</translation>
     </message>
     <message>
-        <location line="-243"/>
+        <location line="-234"/>
         <source>Leaving does not remove the rooms inside it.</source>
         <translation>Напускането не премахва стаите вътре в него.</translation>
     </message>
     <message>
-        <location filename="../qml/SpaceLobby.qml" line="-306"/>
+        <location filename="../qml/SpaceLobby.qml" line="-307"/>
         <source>ROOMS AND SPACES</source>
         <translation>СТАИ И ПРОСТРАНСТВА</translation>
     </message>
@@ -50282,19 +50282,19 @@ Proposed audience
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+184"/>
+        <location filename="../qml/TimelinePane.qml" line="+175"/>
         <source>Remove</source>
         <translation>Премахване</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+641"/>
+        <location line="+642"/>
         <source>Mark as not suggested</source>
         <translation>Маркиране като не е предложено</translation>
     </message>
     <message>
-        <location line="-640"/>
-        <location line="+641"/>
+        <location line="-641"/>
+        <location line="+642"/>
         <source>Mark as suggested</source>
         <translation>Маркиране като предложено</translation>
     </message>
@@ -50326,9 +50326,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-8000"/>
+        <location filename="../qml/TimelinePane.qml" line="-7996"/>
         <location line="+5"/>
-        <location line="+8138"/>
+        <location line="+8134"/>
         <source>Room</source>
         <translation>Стая</translation>
     </message>
@@ -50387,19 +50387,19 @@ Proposed audience
         <translation>Стаите продължават да съществуват и вие оставате в тях — те просто напускат списъка на това пространство.</translation>
     </message>
     <message>
-        <location line="-1625"/>
-        <location line="+1681"/>
+        <location line="-1616"/>
+        <location line="+1672"/>
         <source>Cancel</source>
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-7081"/>
+        <location line="-7077"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>Преглед на профила</translation>
     </message>
     <message>
-        <location line="+6355"/>
+        <location line="+6360"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Изображения (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50414,7 +50414,7 @@ Proposed audience
         <translation>Само администратори на пространството могат да променят това.</translation>
     </message>
     <message>
-        <location line="+299"/>
+        <location line="+290"/>
         <source>Leave %1?</source>
         <translation>Напускане на %1?</translation>
     </message>
@@ -50476,13 +50476,13 @@ Proposed audience
         <translation>Пускане на файлове за прикачване</translation>
     </message>
     <message>
-        <location line="-6215"/>
+        <location line="-6208"/>
         <source>Join space</source>
         <translation>Присъединяване към пространството</translation>
     </message>
     <message>
-        <location line="-286"/>
-        <location line="+301"/>
+        <location line="-289"/>
+        <location line="+305"/>
         <source>Dismiss</source>
         <translation>Отхвърляне</translation>
     </message>
@@ -50845,22 +50845,22 @@ Proposed audience
 <context>
     <name>UpdateAvailablePrompt</name>
     <message>
-        <location filename="../qml/UpdateAvailablePrompt.qml" line="+64"/>
+        <location filename="../qml/UpdateAvailablePrompt.qml" line="+29"/>
         <source>Lightning %1 is available</source>
         <translation>Lightning %1 е наличен</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+1"/>
         <source>You have %1.</source>
         <translation>Вие имате %1.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+9"/>
         <source>Not now</source>
         <translation>Не сега</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Update</source>
         <translation>Актуализация</translation>
     </message>
@@ -51437,17 +51437,17 @@ Proposed audience
 <context>
     <name>VerifySessionPrompt</name>
     <message>
-        <location filename="../qml/VerifySessionPrompt.qml" line="+50"/>
+        <location filename="../qml/VerifySessionPrompt.qml" line="+44"/>
         <source>This session is not verified</source>
         <translation>Тази сесия не е проверена</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="-4"/>
         <source>Verify this session</source>
         <translation>Проверка на тази сесия</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+1"/>
         <source>Until you do, your other sessions won&apos;t share encryption keys with this one, so some encrypted messages may stay unreadable here.</source>
         <translation>Докато не го направите, вашите други сесии няма да споделят ключове за криптиране с тази, така че някои криптирани съобщения може да останат нечетими тук.</translation>
     </message>
@@ -51462,7 +51462,7 @@ Proposed audience
         <translation>Не сега</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+11"/>
         <source>Hide recovery key</source>
         <translation>Скриване на ключа за възстановяване</translation>
     </message>

@@ -3937,6 +3937,11 @@ profile edits never become identity warnings
 (`ProfileActivityTest::profileChangesNeverBecomeIdentityWarnings`,
 `ProfileActivityTest::keyResetWarningSurvivesProfileChangesAndDeparture`).
 
+**The banner is quieter in large rooms.** Above 50 joined members it counts a
+changed identity only for someone the user has a direct chat with; a
+`VerificationViolation` always counts, and so does everything while the member
+count is unknown. The member list and the review dialog still list all of them.
+
 **Pin is acknowledgement, not verification.** `mx_rust_identity_pin` calls the
 SDK's `UserIdentity::pin()`, which records the identity presently shown as
 acceptable and clears its pin violation. It does not verify the peer, must

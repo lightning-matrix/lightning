@@ -47,7 +47,7 @@ Item {
                 id: noticeIcon
                 name: "warning"
                 size: 16
-                color: AppTheme.warning
+                color: AppTheme.warningFillInk
                 Layout.alignment: Qt.AlignVCenter
             }
             Text {
@@ -55,7 +55,7 @@ Item {
                 visible: plate.roomy
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: AppTheme.stormText
+                color: AppTheme.warningFillInk
                 font.pixelSize: AppTheme.textMeta
                 textFormat: Text.PlainText
                 text: root.message

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Rectangle {
+PromptCard {
     id: root
 
     property bool blocked: false
@@ -22,120 +22,67 @@ Rectangle {
                                        && (noticeShown || conflict !== null)
 
     objectName: "backgroundSyncPrompt"
-    visible: opacity > 0
-    opacity: shouldShow ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 140 } }
+    shown: shouldShow
+    iconName: "image"
+    title: root.noticeShown ? qsTr("Chat backgrounds on your homeserver")
+                            : qsTr("Two different backgrounds")
+    titleLabel.objectName: "backgroundSyncPromptTitle"
+    body: {
+        if (root.noticeShown)
+            return qsTr("Lightning will now keep your chat backgrounds "
+                        + "on your homeserver, encrypted, so they follow "
+                        + "you to your other devices. The key to each "
+                        + "picture is kept in your account data, which "
+                        + "your homeserver's administrator can read.")
+        if (!root.conflict)
+            return ""
+        // Room names are remote text: plain text only (textFormat).
+        // Only a picture that really differs gets here: the same
+        // picture coming back is recognised and adopted silently.
+        const body = root.conflict.scope === ""
+               ? qsTr("A different background for every room came "
+                      + "from your other device.")
+               : qsTr("A different background for %1 came from your "
+                      + "other device.")
+                 .arg(root.conflict.name !== "" ? root.conflict.name
+                                                : qsTr("a room"))
+        return root.syncedPreselected
+               ? body + " " + qsTr("They look the same.")
+               : body
+    }
+    bodyLabel.objectName: "backgroundSyncPromptBody"
 
-    width: 316
-    implicitHeight: promptColumn.implicitHeight + AppTheme.spacing16 * 2
-    height: implicitHeight
-    radius: AppTheme.radiusLg
-    color: AppTheme.stormPanel
-    border.color: AppTheme.stormBorder
-    border.width: 1
-
-    Accessible.role: Accessible.AlertMessage
-    Accessible.name: titleLabel.text
-
-    ColumnLayout {
-        id: promptColumn
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: AppTheme.spacing16
-        anchors.rightMargin: AppTheme.spacing16
-        spacing: AppTheme.spacing8
-
-        RowLayout {
+    GridLayout {
+        objectName: "backgroundSyncPromptButtons"
+        Layout.fillWidth: true
+        columns: root.noticeShown ? 1 : 2
+        rowSpacing: AppTheme.spacing8
+        columnSpacing: AppTheme.spacing8
+        AppButton {
+            objectName: "backgroundSyncPromptPrimary"
+            storm: true
+            kind: root.syncedPreselected ? "secondary" : "primary"
             Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Icon {
-                name: "image"
-                size: 18
-                color: AppTheme.stormTextMuted
-                Layout.alignment: Qt.AlignVCenter
-            }
-            Label {
-                id: titleLabel
-                objectName: "backgroundSyncPromptTitle"
-                Layout.fillWidth: true
-                textFormat: Text.PlainText
-                text: root.noticeShown
-                      ? qsTr("Chat backgrounds on your homeserver")
-                      : qsTr("Two different backgrounds")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightBold
-                wrapMode: Text.WordWrap
-            }
-        }
-
-        Label {
-            objectName: "backgroundSyncPromptBody"
-            Layout.fillWidth: true
-            textFormat: Text.PlainText
-            lineHeight: AppTheme.lineHeightCompact
-            lineHeightMode: Text.ProportionalHeight
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
-            text: {
+            text: root.noticeShown ? qsTr("OK") : qsTr("Use this one")
+            onClicked: {
                 if (root.noticeShown)
-                    return qsTr("Lightning will now keep your chat backgrounds "
-                                + "on your homeserver, encrypted, so they follow "
-                                + "you to your other devices. The key to each "
-                                + "picture is kept in your account data, which "
-                                + "your homeserver's administrator can read.")
-                if (!root.conflict)
-                    return ""
-                // Room names are remote text: plain text only (textFormat).
-                // Only a picture that really differs gets here: the same
-                // picture coming back is recognised and adopted silently.
-                const body = root.conflict.scope === ""
-                       ? qsTr("A different background for every room came "
-                              + "from your other device.")
-                       : qsTr("A different background for %1 came from your "
-                              + "other device.")
-                         .arg(root.conflict.name !== "" ? root.conflict.name
-                                                        : qsTr("a room"))
-                return root.syncedPreselected
-                       ? body + " " + qsTr("They look the same.")
-                       : body
+                    app.backdrops.acknowledgeMigration(false)
+                else if (root.conflict)
+                    app.backdrops.resolveConflict(root.conflict.scope, true)
             }
         }
-
-        GridLayout {
-            objectName: "backgroundSyncPromptButtons"
+        AppButton {
+            objectName: "backgroundSyncPromptSecondary"
+            storm: true
+            kind: root.syncedPreselected ? "primary" : "secondary"
             Layout.fillWidth: true
-            columns: root.noticeShown ? 1 : 2
-            rowSpacing: AppTheme.spacing8
-            columnSpacing: AppTheme.spacing8
-            AppButton {
-                objectName: "backgroundSyncPromptPrimary"
-                storm: true
-                kind: root.syncedPreselected ? "secondary" : "primary"
-                Layout.fillWidth: true
-                text: root.noticeShown ? qsTr("OK") : qsTr("Use this one")
-                onClicked: {
-                    if (root.noticeShown)
-                        app.backdrops.acknowledgeMigration(false)
-                    else if (root.conflict)
-                        app.backdrops.resolveConflict(root.conflict.scope, true)
-                }
-            }
-            AppButton {
-                objectName: "backgroundSyncPromptSecondary"
-                storm: true
-                kind: root.syncedPreselected ? "primary" : "secondary"
-                Layout.fillWidth: true
-                text: root.noticeShown ? qsTr("Don't keep them on my homeserver")
-                                       : qsTr("Use the synced one")
-                onClicked: {
-                    if (root.noticeShown)
-                        app.backdrops.acknowledgeMigration(true)
-                    else if (root.conflict)
-                        app.backdrops.resolveConflict(root.conflict.scope, false)
-                }
+            text: root.noticeShown ? qsTr("Don't keep them on my homeserver")
+                                   : qsTr("Use the synced one")
+            onClicked: {
+                if (root.noticeShown)
+                    app.backdrops.acknowledgeMigration(true)
+                else if (root.conflict)
+                    app.backdrops.resolveConflict(root.conflict.scope, false)
             }
         }
     }
