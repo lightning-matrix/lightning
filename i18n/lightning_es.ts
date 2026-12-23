@@ -17038,12 +17038,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Zoom de la interfaz %1 %: se aplica al reiniciar</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Undo</source>
         <translation type="unfinished">Deshacer</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+46"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>Lightning dibuja con la CPU, no con tu tarjeta gráfica, así que el desplazamiento puede ir lento. Es habitual con el AppImage en NixOS.</translation>
     </message>
@@ -17069,13 +17069,13 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+459"/>
+        <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>Descartar</translation>
     </message>
     <message>
-        <location line="-410"/>
+        <location line="-414"/>
         <source>This message&apos;s edits could not be read. Check your connection and try again.</source>
         <translation>No se han podido leer las ediciones de este mensaje. Comprueba tu conexión e inténtalo de nuevo.</translation>
     </message>
@@ -17160,7 +17160,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Se añadió :%1: a tus emojis</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+271"/>
         <location line="+15"/>
         <source>Connected</source>
         <translation>Conectado</translation>
@@ -49071,7 +49071,7 @@ Audiencia propuesta
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1072"/>
+        <location filename="../qml/TimelinePane.qml" line="+1075"/>
         <source>Seen by 1 person</source>
         <translation>Visto por 1 persona</translation>
     </message>

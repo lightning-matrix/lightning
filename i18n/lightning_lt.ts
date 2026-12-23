@@ -17101,12 +17101,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Sąsajos mastelio keitimas %1% – įsigalios paleidus iš naujo</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Undo</source>
         <translation type="unfinished">Atšaukti</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+46"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>„Lightning“ piešia procesoriumi, o ne vaizdo plokšte, todėl slinkimas gali būti lėtas. Tai įprasta naudojant AppImage sistemoje NixOS.</translation>
     </message>
@@ -17132,13 +17132,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+459"/>
+        <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>Paslėpti</translation>
     </message>
     <message>
-        <location line="-410"/>
+        <location line="-414"/>
         <source>This message&apos;s edits could not be read. Check your connection and try again.</source>
         <translation>Nepavyko perskaityti šios žinutės pakeitimų. Patikrinkite ryšį ir bandykite dar kartą.</translation>
     </message>
@@ -17223,7 +17223,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Į jūsų jaustukus pridėta :%1:</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+271"/>
         <location line="+15"/>
         <source>Connected</source>
         <translation>Prisijungta</translation>
@@ -49298,7 +49298,7 @@ Siūloma auditorija
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1072"/>
+        <location filename="../qml/TimelinePane.qml" line="+1075"/>
         <source>Seen by 1 person</source>
         <translation>Matė 1 žmogus</translation>
     </message>

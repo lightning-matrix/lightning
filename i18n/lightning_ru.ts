@@ -17101,12 +17101,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Масштаб интерфейса %1 % — вступит в силу после перезапуска</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Undo</source>
         <translation type="unfinished">Отменить</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+46"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>Lightning рисует на процессоре, а не на видеокарте, поэтому прокрутка может быть медленной. Это часто бывает с AppImage на NixOS.</translation>
     </message>
@@ -17132,13 +17132,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+459"/>
+        <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>Скрыть</translation>
     </message>
     <message>
-        <location line="-410"/>
+        <location line="-414"/>
         <source>This message&apos;s edits could not be read. Check your connection and try again.</source>
         <translation>Не удалось прочитать правки этого сообщения. Проверьте подключение и повторите попытку.</translation>
     </message>
@@ -17223,7 +17223,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Добавлено :%1: в ваши смайлики</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+271"/>
         <location line="+15"/>
         <source>Connected</source>
         <translation>Подключено</translation>
@@ -49298,7 +49298,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1072"/>
+        <location filename="../qml/TimelinePane.qml" line="+1075"/>
         <source>Seen by 1 person</source>
         <translation>Прочитал 1 человек</translation>
     </message>

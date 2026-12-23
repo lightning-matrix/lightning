@@ -17042,12 +17042,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Мащаб на интерфейса %1% — влиза в сила след рестартиране</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Undo</source>
         <translation>Отмяна</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+46"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>Lightning чертае на процесора, а не на вашата графична карта, така че превъртането може да е бавно. Това е често при AppImage на NixOS.</translation>
     </message>
@@ -17073,13 +17073,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+459"/>
+        <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>Отхвърляне</translation>
     </message>
     <message>
-        <location line="-410"/>
+        <location line="-414"/>
         <source>This message&apos;s edits could not be read. Check your connection and try again.</source>
         <translation>Редакциите на това съобщение не можаха да бъдат прочетени. Проверете връзката си и опитайте отново.</translation>
     </message>
@@ -17164,7 +17164,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Добавено :%1: към вашите емоджи</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+271"/>
         <location line="+15"/>
         <source>Connected</source>
         <translation>Свързан</translation>
@@ -49076,7 +49076,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1072"/>
+        <location filename="../qml/TimelinePane.qml" line="+1075"/>
         <source>Seen by 1 person</source>
         <translation>Видяно от 1 човек</translation>
     </message>

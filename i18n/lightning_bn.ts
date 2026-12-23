@@ -17038,12 +17038,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>ইন্টারফেস জুম %1% — পুনরায় চালু করার পর কার্যকর হবে</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Undo</source>
         <translation type="unfinished">পূর্বাবস্থা</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+46"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>Lightning আপনার গ্রাফিক্স কার্ডের বদলে CPU দিয়ে আঁকছে, তাই স্ক্রল ধীর হতে পারে। NixOS-এ AppImage-এর ক্ষেত্রে এটি সাধারণ।</translation>
     </message>
@@ -17069,13 +17069,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+459"/>
+        <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>বন্ধ করুন</translation>
     </message>
     <message>
-        <location line="-410"/>
+        <location line="-414"/>
         <source>This message&apos;s edits could not be read. Check your connection and try again.</source>
         <translation>এই বার্তার সম্পাদনাগুলি পড়া যায়নি। আপনার সংযোগ দেখে আবার চেষ্টা করুন।</translation>
     </message>
@@ -17160,7 +17160,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>আপনার ইমোজিতে :%1: যোগ করা হয়েছে</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+271"/>
         <location line="+15"/>
         <source>Connected</source>
         <translation>সংযুক্ত</translation>
@@ -49071,7 +49071,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1072"/>
+        <location filename="../qml/TimelinePane.qml" line="+1075"/>
         <source>Seen by 1 person</source>
         <translation>১ জন দেখেছেন</translation>
     </message>

@@ -17105,12 +17105,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Powiększenie interfejsu %1% — zadziała po ponownym uruchomieniu</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Undo</source>
         <translation>Cofnij</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+46"/>
         <source>Lightning is drawing on the CPU, not your graphics card, so scrolling may be slow. This is common with the AppImage on NixOS.</source>
         <translation>Lightning rysuje przy użyciu procesora, a nie karty graficznej, więc przewijanie może być wolne. To częste w przypadku AppImage na NixOS.</translation>
     </message>
@@ -17136,13 +17136,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+459"/>
+        <location line="+463"/>
         <location line="+3"/>
         <source>Dismiss</source>
         <translation>Odrzuć</translation>
     </message>
     <message>
-        <location line="-410"/>
+        <location line="-414"/>
         <source>This message&apos;s edits could not be read. Check your connection and try again.</source>
         <translation>Nie udało się odczytać edycji tej wiadomości. Sprawdź połączenie i spróbuj ponownie.</translation>
     </message>
@@ -17227,7 +17227,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Dodano :%1: do Twoich emoji</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+271"/>
         <location line="+15"/>
         <source>Connected</source>
         <translation>Połączono</translation>
@@ -49317,7 +49317,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8503"/>
+        <location filename="../qml/TimelinePane.qml" line="+8506"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
