@@ -27,7 +27,12 @@ Rectangle {
     property string dateError: ""
     property bool savingView: false
 
-    color: AppTheme.surface
+    color: AppTheme.sidePanel
+    ThemedSurface {
+        anchors.fill: parent
+        role: "sidePanel"
+        flatFill: false
+    }
 
     function cloneStrings(value) {
         var out = []
@@ -278,7 +283,7 @@ Rectangle {
             }
         }
 
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.border }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.headerDivider }
 
         ColumnLayout {
             visible: !root.filterEditing

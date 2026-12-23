@@ -347,7 +347,6 @@ Rectangle {
 
         PanelHeader {
             id: headerRow
-            color: AppTheme.surface
             leadingInset: AppTheme.spacing12
             closeLabel: qsTr("Close room information")
             onCloseClicked: root.closeRequested()
