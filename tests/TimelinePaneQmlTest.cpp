@@ -22,6 +22,7 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QTimeZone>
@@ -917,7 +918,18 @@ QtObject {
         return best;
     }
 
+    QTemporaryDir m_home;
+
 private Q_SLOTS:
+    // Settings an earlier run of this suite left behind must not reach this one.
+    void initTestCase()
+    {
+        QVERIFY(m_home.isValid());
+        qputenv("XDG_CONFIG_HOME", (m_home.path() + "/config").toUtf8());
+        qputenv("XDG_CACHE_HOME", (m_home.path() + "/cache").toUtf8());
+        QSettings().clear();
+    }
+
     void roomActivityComponentExpandsVisibleTypedEntries()
     {
         QQmlApplicationEngine engine;
@@ -10357,10 +10369,11 @@ QVERIFY(timeline->setProperty("stickToBottom", false));
         QVERIFY(anchorItem != nullptr);
         const double realItemY = anchorItem->y();
 
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(360, 400));
+        // A finger pans the view; a mouse drag selects text instead.
+        static QPointingDevice *touch = QTest::createTouchDevice();
+        QTest::touchEvent(&window, touch).press(0, QPoint(360, 400));
         for (int step = 1; step <= 8; ++step) {
-            QTest::mouseMove(&window, QPoint(360, 400 + step * 14));
+            QTest::touchEvent(&window, touch).move(0, QPoint(360, 400 + step * 14));
             QCoreApplication::processEvents();
         }
         QVERIFY2(timeline->property("moving").toBool(),
@@ -10380,8 +10393,7 @@ QVERIFY(timeline->setProperty("stickToBottom", false));
         const double afterY = timeline->property("contentY").toDouble();
         const double baselineAfter =
             timeline->property("viewAnchorLastY").toDouble();
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier,
-                            QPoint(360, 512));
+        QTest::touchEvent(&window, touch).release(0, QPoint(360, 512));
 
         Q_UNUSED(baselineAfter);
         QCOMPARE(afterY, beforeY);
@@ -10847,10 +10859,11 @@ false);
         QVERIFY2(opened, "a touchpad delta must open the scroll session");
         QVERIFY(timeline->property("diagActive").toBool());
 
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(360, 400));
+        // A finger pans the view; a mouse drag selects text instead.
+        static QPointingDevice *touch = QTest::createTouchDevice();
+        QTest::touchEvent(&window, touch).press(0, QPoint(360, 400));
         for (int step = 1; step <= 8; ++step) {
-            QTest::mouseMove(&window, QPoint(360, 400 + step * 14));
+            QTest::touchEvent(&window, touch).move(0, QPoint(360, 400 + step * 14));
             QCoreApplication::processEvents();
         }
         QVERIFY2(timeline->property("moving").toBool(),
@@ -10869,8 +10882,7 @@ false);
         QVERIFY(QMetaObject::invokeMethod(timeline, "maintainViewAnchor"));
         const double afterY = timeline->property("contentY").toDouble();
 
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier,
-                            QPoint(360, 512));
+        QTest::touchEvent(&window, touch).release(0, QPoint(360, 512));
 
         QCOMPARE(afterY, beforeY);
         QCOMPARE(timeline->property("diagDragDeferrals").toInt(),

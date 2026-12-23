@@ -5,7 +5,6 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlExpression>
-#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QDateTime>
@@ -1636,8 +1635,10 @@ ApplicationWindow {
         QVERIFY2(!scale.hasError(), qPrintable(scale.error().toString()));
 
         QVERIFY(testsupport::clickWhenSettled(m_window, chip));
+        auto *paneRoot = item("timelinePane");
+        QVERIFY(paneRoot);
         QObject *menu = nullptr;
-        QTRY_VERIFY((menu = objectNamed(
+        QTRY_VERIFY((menu = paneRoot->findChild<QObject *>(
                          QStringLiteral("composerThreadTargetMenu"))) != nullptr);
         QTRY_VERIFY(menu->property("opened").toBool());
         QTRY_VERIFY(item("composerThreadTargetEntry"));
@@ -2032,6 +2033,65 @@ ApplicationWindow {
         return r.toBool();
     }
 
+    static QByteArray listState(QQuickItem *list)
+    {
+        QString out = QStringLiteral("contentY %1 originY %2 contentHeight %3 "
+                                     "height %4 follow %5 moving %6 rows")
+                          .arg(list->property("contentY").toReal())
+                          .arg(list->property("originY").toReal())
+                          .arg(list->property("contentHeight").toReal())
+                          .arg(list->height())
+                          .arg(list->property("followLatest").toBool())
+                          .arg(list->property("moving").toBool());
+        const int count = list->property("count").toInt();
+        for (int i = 0; i < count; ++i) {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(list, "itemAtIndex",
+                                      Q_RETURN_ARG(QQuickItem *, row),
+                                      Q_ARG(int, i));
+            if (row)
+                out += QStringLiteral(" %1@%2+%3").arg(i).arg(row->y())
+                           .arg(row->height());
+        }
+        return out.toUtf8();
+    }
+
+    // Real replies rather than one row with a seeded height: a seed belongs to
+    // the delegate and is lost when the list rebuilds that row.
+    void openTallThreadPanel(QString *rootOut)
+    {
+        openThreadPanel(rootOut);
+        if (QTest::currentTestFailed())
+            return;
+        const QString composite = MatrixClient::threadTimelineId(
+            QString::fromLatin1(kDevRoom), *rootOut);
+        auto events = mock()->timeline(composite);
+        QVERIFY(!events.isEmpty());
+        const QDateTime base = events.last().timestamp;
+        for (int i = 0; i < 80; ++i) {
+            TimelineEvent e;
+            e.eventId = QStringLiteral("$tall%1").arg(i);
+            e.itemId = QStringLiteral("uid-tall%1").arg(i);
+            e.threadRootId = *rootOut;
+            e.sender = i % 2 ? QStringLiteral("@bob:mock.local")
+                             : QStringLiteral("@carol:mock.local");
+            e.senderDisplayName = i % 2 ? QStringLiteral("Bob")
+                                        : QStringLiteral("Carol");
+            e.body = QStringLiteral("tall thread reply %1").arg(i);
+            e.timestamp = base.addSecs(i + 1);
+            events.append(e);
+        }
+        mock()->resetTimelineForTest(composite, events, 0);
+        auto *list = item("threadReplyList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), int(events.size()));
+        QTRY_VERIFY(list->property("contentHeight").toReal() > 3 * list->height());
+        QTRY_VERIFY2(atBottomEdge(list), listState(list).constData());
+        QTest::qWait(300);
+        QVERIFY2(atBottomEdge(list), listState(list).constData());
+        QVERIFY(list->property("followLatest").toBool());
+    }
+
     void aFollowedThreadStaysOnItsNewestReplyWhenARowGrowsByViewports()
     {
         QString root;
@@ -2088,64 +2148,75 @@ ApplicationWindow {
     void scrollingAFollowedThreadUpIsNotSnappedBack()
     {
         QString root;
-        openThreadPanel(&root);
+        openTallThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
         auto *list = item("threadReplyList");
         QVERIFY(list);
-        QTRY_VERIFY(list->property("followLatest").toBool());
-        QTRY_VERIFY(list->property("atYEnd").toBool());
-        // The mock thread fits in the view; make it taller than the view so
-        // there is somewhere to scroll (the pin keeps the end in view).
-        const int count = list->property("count").toInt();
-        QVERIFY(count >= 2);
-        QQuickItem *row = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
-                                          Q_RETURN_ARG(QQuickItem *, row),
-                                          Q_ARG(int, count - 2)));
-        QVERIFY(row);
-        row->setProperty("heightSeed", row->implicitHeight() + list->height());
-        row->setProperty("heightSeedActive", true);
-        QTRY_VERIFY(list->property("contentHeight").toReal() > list->height() + 100);
-        QTRY_VERIFY(atBottomEdge(list));
+        // A finger pans the list; a mouse drag selects text instead.
+        static QPointingDevice *touch = QTest::createTouchDevice();
         const QPointF top = list->mapToScene(QPointF(list->width() / 2, 40));
         const QPointF bottom =
             list->mapToScene(QPointF(list->width() / 2, list->height() - 40));
-        QTest::mousePress(m_window, Qt::LeftButton, {}, top.toPoint());
+        QSignalSpy started(list, SIGNAL(movementStarted()));
+        QVERIFY(started.isValid());
+        QTest::touchEvent(m_window, touch).press(0, top.toPoint());
         for (int i = 1; i <= 10; ++i) {
             const QPointF p = top + (bottom - top) * (i / 10.0);
-            QTest::mouseMove(m_window, p.toPoint(), 16);
+            QTest::qWait(16);
+            QTest::touchEvent(m_window, touch).move(0, p.toPoint());
         }
-        QTest::mouseRelease(m_window, Qt::LeftButton, {}, bottom.toPoint(), 16);
+        QTest::touchEvent(m_window, touch).release(0, bottom.toPoint());
+        QCOMPARE(started.count(), 1);
         QTRY_VERIFY(!list->property("moving").toBool());
+        const qreal rested = list->property("contentY").toReal();
         QTest::qWait(400);
-        QVERIFY2(!list->property("atYEnd").toBool(),
-                 "a thread scrolled up must stay where the reader left it");
+        QVERIFY2(!atBottomEdge(list), listState(list).constData());
+        QVERIFY2(qAbs(list->property("contentY").toReal() - rested) < 1.0,
+                 listState(list).constData());
         QVERIFY(!list->property("followLatest").toBool());
+    }
+
+    void aMouseDragUpAThreadSelectsInsteadOfPanning()
+    {
+        QString root;
+        openTallThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
+        auto *list = item("threadReplyList");
+        QVERIFY(list);
+        auto *selection = item("threadDragSelection");
+        QVERIFY(selection);
+        const qreal before = list->property("contentY").toReal();
+        const QPointF from =
+            list->mapToScene(QPointF(list->width() / 2, list->height() - 60));
+        const QPointF to = list->mapToScene(QPointF(list->width() / 2, 60));
+        QTest::mousePress(m_window, Qt::LeftButton, {}, from.toPoint());
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(m_window, (from + (to - from) * (i / 10.0)).toPoint(), 16);
+        QTRY_VERIFY(selection->property("active").toBool());
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, to.toPoint(), 16);
+        QVERIFY2(qAbs(list->property("contentY").toReal() - before) < 1.0,
+                 listState(list).constData());
+        QVERIFY(selection->property("active").toBool());
     }
 
     void aReplyArrivingWhileInHistoryIsCountedNotJumpedTo()
     {
         QString root;
-        openThreadPanel(&root);
+        openTallThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
         auto *list = item("threadReplyList");
         QVERIFY(list);
-        QTRY_VERIFY(list->property("atYEnd").toBool());
-        // Make the thread taller than the view so the top is genuinely in
-        // history (the mock thread fits, so its top would also be its end).
-        const int count = list->property("count").toInt();
-        QVERIFY(count >= 2);
-        QQuickItem *row = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
-                                          Q_RETURN_ARG(QQuickItem *, row),
-                                          Q_ARG(int, count - 2)));
-        QVERIFY(row);
-        row->setProperty("heightSeed", row->implicitHeight() + 2 * list->height());
-        row->setProperty("heightSeedActive", true);
-        QTRY_VERIFY(list->property("contentHeight").toReal() > list->height() * 2);
-        QTRY_VERIFY(atBottomEdge(list));
-        QTest::qWait(100);
         list->setProperty("followLatest", false);
         QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
-        QTRY_VERIFY(!list->property("atYEnd").toBool());
+        QTest::qWait(300);
+        QVERIFY2(!atBottomEdge(list), listState(list).constData());
+        QVERIFY2(list->property("atYBeginning").toBool()
+                     || list->property("contentY").toReal()
+                            - list->property("originY").toReal() < 20,
+                 listState(list).constData());
         const qreal parkedAt = list->property("contentY").toReal()
                                - list->property("originY").toReal();
         const int readsBefore = mock()->markThreadReadCallsForTest();
@@ -2178,25 +2249,15 @@ ApplicationWindow {
                      QStringLiteral("Ctrl+Alt+L")),
                  QString());
         QString root;
-        openThreadPanel(&root);
+        openTallThreadPanel(&root);
         if (QTest::currentTestFailed())
             return;
         auto *list = item("threadReplyList");
         QVERIFY(list);
-        QTRY_VERIFY(atBottomEdge(list));
-        QQuickItem *row = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(
-            list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row),
-            Q_ARG(int, list->property("count").toInt() - 2)));
-        QVERIFY(row);
-        row->setProperty("heightSeed", row->implicitHeight() + 2 * list->height());
-        row->setProperty("heightSeedActive", true);
-        QTRY_VERIFY(list->property("contentHeight").toReal() > list->height() * 2);
-        QTRY_VERIFY(atBottomEdge(list));
-        QTest::qWait(100);
         list->setProperty("followLatest", false);
         QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
-        QTRY_VERIFY(!atBottomEdge(list));
+        QTest::qWait(300);
+        QVERIFY2(!atBottomEdge(list), listState(list).constData());
 
         auto *editor = item("threadComposerInput");
         QVERIFY(editor);
