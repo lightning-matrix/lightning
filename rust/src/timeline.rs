@@ -530,7 +530,7 @@ fn unwedge_send_queue(timeline: &Timeline) {
 }
 
 pub const SHUTDOWN_ABORTED_JOIN_MS: u64 = 250;
-const SHUTDOWN_SEND_DRAIN: std::time::Duration = std::time::Duration::from_secs(1);
+pub const SHUTDOWN_SEND_DRAIN_MS: u64 = 1000;
 
 type EventQueue = Arc<Mutex<VecDeque<String>>>;
 
@@ -3602,7 +3602,8 @@ impl TimelineRegistry {
                     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
                 }
             };
-            let _ = tokio::time::timeout(SHUTDOWN_SEND_DRAIN, drained).await;
+            let limit = std::time::Duration::from_millis(SHUTDOWN_SEND_DRAIN_MS);
+            let _ = tokio::time::timeout(limit, drained).await;
         });
     }
 
