@@ -51,7 +51,7 @@ Dialog {
         blocked.length > 0 && blocked.length >= app.forward.selectedCount
     property bool blockedOpen: false
     readonly property bool shortPanel:
-        picking && parent !== null && parent.height < 470
+        picking && parent !== null && parent.height > 0 && parent.height < 470
     // A short window has no room for both lists.
     readonly property bool roomsHidden:
         shortPanel && blockedOpen && blocked.length > 0
