@@ -657,7 +657,7 @@ Rectangle {
                 + AppTheme.headerActionGutter + AppTheme.headerActionSize
                 + (backToRoomButton.visible ? backToRoomButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (backToListButton.visible ? backToListButton.implicitWidth + AppTheme.headerActionSpacing : 0)
-                + threadGlyph.implicitWidth + threadTitle.implicitWidth
+                + threadGlyph.implicitWidth + titleItem.implicitWidth
                 + 3 * AppTheme.headerActionSpacing
                 + (canOpenInNewPane ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (pane.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
@@ -666,54 +666,38 @@ Rectangle {
                    ? AppTheme.headerActionSize + AppTheme.headerActionSpacing : 0)
             readonly property bool foldActions: pane.thread.active
                                                 && panel.width < inlineWidth
-            IconButton {
-                id: backToRoomButton
-                objectName: "threadBackToRoomButton"
-                visible: panel.inMainView && pane.thread.active
-                         && !pane.thread.listOpen
-                iconName: "arrow_back"
-                iconSize: 18
-                Accessible.name: qsTr("Back to the room")
-                ToolTip.text: qsTr("Back to the room")
-                ToolTip.visible: hovered
-                ToolTip.delay: 500
-                onClicked: panel.closeRequested()
-            }
-            IconButton {
-                id: backToListButton
-                objectName: "threadBackToListButton"
-                visible: pane.thread.active && pane.thread.listOpen
-                iconName: "arrow_back"
-                iconSize: 18
-                Accessible.name: qsTr("Back to threads")
-                onClicked: pane.thread.close()
-            }
-            Icon {
-                id: threadGlyph
-                name: "forum"
-                size: 20
-                color: AppTheme.accent
-            }
-            Label {
-                id: threadTitle
-                elide: Label.ElideRight
-                text: pane.thread.active ? qsTr("Thread") : qsTr("Threads")
-                color: AppTheme.textPrimary
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
-            Label {
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                text: panel.panelRoomName
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
-                elide: Label.ElideRight
-                HoverHandler { id: roomNameHover }
-                ToolTip.visible: roomNameHover.hovered && truncated
-                ToolTip.delay: 500
-                ToolTip.text: text
-            }
+            title: pane.thread.active ? qsTr("Thread") : qsTr("Threads")
+            subtitle: panel.panelRoomName
+            leading: [
+                IconButton {
+                    id: backToRoomButton
+                    objectName: "threadBackToRoomButton"
+                    visible: panel.inMainView && pane.thread.active
+                             && !pane.thread.listOpen
+                    iconName: "arrow_back"
+                    iconSize: 18
+                    Accessible.name: qsTr("Back to the room")
+                    ToolTip.text: qsTr("Back to the room")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    onClicked: panel.closeRequested()
+                },
+                IconButton {
+                    id: backToListButton
+                    objectName: "threadBackToListButton"
+                    visible: pane.thread.active && pane.thread.listOpen
+                    iconName: "arrow_back"
+                    iconSize: 18
+                    Accessible.name: qsTr("Back to threads")
+                    onClicked: pane.thread.close()
+                },
+                Icon {
+                    id: threadGlyph
+                    name: "forum"
+                    size: 20
+                    color: AppTheme.accent
+                }
+            ]
             IconButton {
                 id: openInNewPaneButton
                 objectName: "threadOpenInNewPaneButton"
@@ -912,7 +896,7 @@ Rectangle {
                     color: AppTheme.textMuted
                     font.pixelSize: AppTheme.textMeta
                     wrapMode: Text.Wrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                 }
             }
@@ -1708,7 +1692,7 @@ Rectangle {
                     font.pixelSize: AppTheme.textSubtitle
                     font.weight: AppTheme.weightStrong
                     wrapMode: Text.Wrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                 }
                 AppButton {

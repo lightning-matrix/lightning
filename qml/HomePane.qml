@@ -214,7 +214,7 @@ Item {
                 font.family: AppTheme.uiFont
                 font.pixelSize: AppTheme.textBody
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
             }
 
@@ -241,7 +241,7 @@ Item {
                         color: AppTheme.textPrimary
                         font.pixelSize: AppTheme.textMeta
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                     }
                 }
@@ -272,7 +272,7 @@ Item {
                         color: AppTheme.textPrimary
                         font.pixelSize: AppTheme.textMeta
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                     }
                     AppButton {
@@ -704,7 +704,7 @@ Item {
                         color: AppTheme.textSecondary
                         font.pixelSize: AppTheme.textMeta
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                     }
                 }

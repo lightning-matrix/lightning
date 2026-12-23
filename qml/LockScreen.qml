@@ -250,7 +250,7 @@ Item {
                     .arg(app.appLock.accountCount)
                 color: AppTheme.stormTextSecondary
                 font.pixelSize: AppTheme.textBody
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
             }
             AppTextField {

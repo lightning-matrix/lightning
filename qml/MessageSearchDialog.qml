@@ -208,7 +208,7 @@ Dialog {
                        + "encrypted rooms are not included.")
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
         }
@@ -341,7 +341,7 @@ Dialog {
                             color: AppTheme.stormTextSecondary
                             font.family: AppTheme.menuFont
                             font.pixelSize: AppTheme.textMeta
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.Wrap
                             maximumLineCount: 2

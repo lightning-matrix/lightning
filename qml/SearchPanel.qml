@@ -240,15 +240,8 @@ Rectangle {
                                            : qsTr("Close search")
             onCloseClicked: root.filterEditing ? root.filterEditing = false
                                                : root.closeRequested()
-            Label {
-                text: root.filterEditing ? qsTr("Search filters")
-                                         : qsTr("Search messages")
-                color: AppTheme.textPrimary
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-                elide: Label.ElideRight
-                Layout.fillWidth: true
-            }
+            title: root.filterEditing ? qsTr("Search filters")
+                                      : qsTr("Search messages")
             IconButton {
                 objectName: "roomSearchSaveViewButton"
                 visible: !root.filterEditing
@@ -368,7 +361,7 @@ Rectangle {
                         text: qsTr("The server cannot search end-to-end encrypted room history. You can still find text in messages currently loaded on this device.")
                         color: AppTheme.textSecondary
                         font.pixelSize: AppTheme.textBody
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                     }
@@ -411,7 +404,7 @@ Rectangle {
                       : qsTr("Searching your homeserver. It cannot read encrypted rooms and ignores very common words. Additional filters are applied to a bounded result window.")
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.Wrap
             }
@@ -427,7 +420,7 @@ Rectangle {
                 text: qsTr("The Sticker and mention filters are not applied to indexed search. Switch to Server to use them.")
                 color: AppTheme.warning
                 font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.Wrap
             }
@@ -559,7 +552,7 @@ Rectangle {
                                 text: resultDelegate.body
                                 color: AppTheme.textSecondary
                                 font.pixelSize: AppTheme.textMeta
-                                lineHeight: AppTheme.lineHeightBody
+                                lineHeight: AppTheme.lineHeightCompact
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.Wrap
                                 maximumLineCount: 3
@@ -742,7 +735,7 @@ Rectangle {
                         text: root.dateError
                         color: AppTheme.danger
                         font.pixelSize: AppTheme.textMeta
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                     }

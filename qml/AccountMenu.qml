@@ -863,7 +863,7 @@ Popup {
                              + "from this computer only. Messages stay on the "
                              + "server, and other accounts are not affected.")
                         .arg(removeConfirm.targetUserId)
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormText
@@ -981,7 +981,7 @@ Popup {
                            + "removed from this computer; your messages stay "
                            + "on the server, and encrypted history may need "
                            + "your recovery key after the next sign-in.")
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormText
@@ -997,7 +997,7 @@ Popup {
                 text: qsTr("%n of your chat backgrounds is not saved on your "
                            + "homeserver yet. Signing out now deletes it from "
                            + "this device.", "", unsaved)
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormDanger
@@ -1013,7 +1013,7 @@ Popup {
                 text: qsTr("%n chat background you removed is still on your "
                            + "homeserver and comes back when you sign in "
                            + "again.", "", owed)
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormDanger
@@ -1055,7 +1055,7 @@ Popup {
                         t += " " + qsTr("You have no other verified session.")
                     return t
                 }
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: level === "checking" ? AppTheme.stormTextMuted

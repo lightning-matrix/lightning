@@ -9,7 +9,7 @@ TextField {
     property bool clearButton: false
     property bool storm: false
 
-    implicitHeight: AppTheme.buttonHeight
+    implicitHeight: AppTheme.settingsFieldHeight
     hoverEnabled: true
     property real iconSidePadding: searchIcon ? 32 : AppTheme.buttonPaddingH
     readonly property real clearSidePadding:
@@ -25,26 +25,18 @@ TextField {
 
     background: Rectangle {
         radius: AppTheme.radiusMd
-        color: root.storm ? AppTheme.stormInset : AppTheme.inputBackground
+        color: !root.storm ? AppTheme.inputBackground
+             : root.enabled ? AppTheme.settingsPage : AppTheme.stormInset
         border.width: root.activeFocus ? AppTheme.focusRingWidth : 1
         border.color: {
             if (root.storm)
-                return root.activeFocus ? AppTheme.bolt
-                     : root.hovered ? AppTheme.stormBorderStrong
-                     : AppTheme.stormFieldBorder
+                return root.activeFocus ? AppTheme.switchOnEdge
+                     : !root.enabled ? AppTheme.stormBorderStrong
+                     : root.hovered ? AppTheme.stormText
+                     : AppTheme.settingsControlEdge
             return root.activeFocus ? AppTheme.focusRing
                  : root.hovered ? AppTheme.borderStrong
                  : AppTheme.fieldBorder
-        }
-
-        Rectangle {
-            visible: root.storm && root.activeFocus
-            anchors.fill: parent
-            anchors.margins: -3
-            radius: parent.radius + 3
-            color: "transparent"
-            border.width: 3
-            border.color: AppTheme.stormBoltGlow
         }
     }
 

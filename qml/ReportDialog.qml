@@ -261,7 +261,7 @@ Dialog {
                        + "moderators.").arg(root.active ? root.draft.recipient : "")
             color: AppTheme.stormTextSecondary
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             textFormat: Text.PlainText

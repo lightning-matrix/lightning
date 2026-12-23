@@ -342,7 +342,7 @@ Item {
                         textFormat: Text.PlainText
                         color: AppTheme.textMuted
                         font.pixelSize: AppTheme.textMeta
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
                         Accessible.name: text

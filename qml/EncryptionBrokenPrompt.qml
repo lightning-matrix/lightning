@@ -68,7 +68,7 @@ Rectangle {
         Label {
             objectName: "encryptionBrokenPromptBody"
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
@@ -159,7 +159,7 @@ Rectangle {
                            + "• Lightning's local data for this account on "
                            + "this computer is removed. Your messages stay on "
                            + "the server.")
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormText

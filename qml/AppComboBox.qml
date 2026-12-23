@@ -200,8 +200,7 @@ ComboBox {
         event.accepted = true
     }
 
-    implicitHeight: Math.max(AppTheme.buttonHeight,
-                             AppTheme.settingsControlMinHeight)
+    implicitHeight: AppTheme.settingsButtonHeight
     font.pixelSize: AppTheme.settingsOptionSize
     hoverEnabled: true
 
@@ -231,16 +230,23 @@ ComboBox {
 
     background: Rectangle {
         radius: AppTheme.radiusMd
-        color: root.storm ? AppTheme.stormInset : AppTheme.inputBackground
-        border.width: root.visualFocus ? AppTheme.focusRingWidth : 1
+        color: !root.storm ? AppTheme.inputBackground
+             : root.enabled ? AppTheme.settingsPage : AppTheme.stormInset
+        border.width: !root.storm && root.visualFocus ? AppTheme.focusRingWidth : 1
         border.color: {
             if (root.storm)
-                return root.visualFocus ? AppTheme.bolt
-                     : root.hovered ? AppTheme.stormBorderStrong
-                     : AppTheme.stormBorder
+                return !root.enabled ? AppTheme.stormBorderStrong
+                     : root.popup.visible ? AppTheme.bolt
+                     : root.hovered ? AppTheme.stormText
+                     : AppTheme.settingsControlEdge
             return root.visualFocus ? AppTheme.focusRing
                  : root.hovered ? AppTheme.borderStrong
                  : AppTheme.border
+        }
+
+        SettingsFocusRing {
+            visible: root.storm && root.visualFocus
+            cornerRadius: parent.radius
         }
     }
 

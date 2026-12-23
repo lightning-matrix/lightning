@@ -760,7 +760,7 @@ ColumnLayout {
         }
     }
 
-    SettingsConfirmDialog {
+    ConfirmDialog {
         id: removeKeywordConfirm
         objectName: "pushKeywordRemoveConfirm"
         property string keyword: ""

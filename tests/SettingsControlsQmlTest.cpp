@@ -75,7 +75,8 @@ ApplicationWindow {
         }
         SettingsButton { objectName: "pill"; text: "Pill" }
         SettingsButton { objectName: "link"; kind: "ghost"; text: "Link" }
-        AppButton { objectName: "square"; text: "Square" }
+        AppButton { objectName: "plain"; text: "Plain" }
+        AppButton { objectName: "plainGhost"; kind: "ghost"; text: "Ghost" }
         SettingsCard {
             objectName: "firstCard"
             separated: false
@@ -91,7 +92,17 @@ ApplicationWindow {
             Label { text: "danger" }
         }
     }
-    SettingsConfirmDialog {
+    AppDialog {
+        objectName: "tall"
+        width: 300
+        title: "Tall"
+        showClose: true
+        contentItem: DialogBody {
+            Repeater { model: 60; Label { text: "Row " + index } }
+            AppButton { objectName: "tallLast"; text: "Last" }
+        }
+    }
+    ConfirmDialog {
         objectName: "dialog"
         title: "Really?"
         message: "A sentence that explains what is about to happen, long enough to wrap."
@@ -350,14 +361,17 @@ private slots:
         m_root->setProperty("owner", QStringLiteral("@alice:example.org"));
     }
 
-    void onlySettingsButtonsArePills()
+    void everyButtonIsAPillAndOnlyASettingsGhostIsALink()
     {
         const auto radius = [this](const char *name) {
             auto *bg = item(name)->property("background").value<QQuickItem *>();
             return bg->property("radius").toReal() / bg->height();
         };
         QCOMPARE(radius("pill"), 0.5);
-        QVERIFY(radius("square") < 0.4);
+        QCOMPARE(radius("plain"), 0.5);
+        QVERIFY(item("plainGhost")->property("leftPadding").toReal() > 0.0);
+        QVERIFY(!findItem(item("plainGhost"), QStringLiteral("buttonLabel"))
+                     ->property("font").value<QFont>().underline());
         auto *link = item("link");
         QCOMPARE(link->property("leftPadding").toReal(), 0.0);
         auto *label = findItem(link, QStringLiteral("buttonLabel"));
@@ -410,6 +424,28 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(m_root->property("accepted").toInt(), 1);
         QCOMPARE(m_root->property("confirmed").toInt(), 1);
+    }
+
+    void aTallDialogStaysInsideTheWindowAndScrolls()
+    {
+        auto *dialog = m_root->findChild<QObject *>(QStringLiteral("tall"));
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(dialog->property("implicitHeight").toReal() > m_window->height());
+        QCOMPARE(dialog->property("height").toReal(), m_window->height() - 32.0);
+        auto *body = dialog->property("contentItem").value<QQuickItem *>();
+        QVERIFY(body && body->property("overflowing").toBool());
+        auto *last = findItem(body, QStringLiteral("tallLast"));
+        QVERIFY(last);
+        last->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(last->mapToItem(body, QPointF(0, last->height())).y()
+                    <= body->height() + 1.0);
+        auto *close = findItem(dialog->property("header").value<QQuickItem *>(),
+                               QStringLiteral("dialogCloseButton"));
+        QVERIFY(close);
+        click(close);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
     }
 
     void aConfirmThatCanFailStaysOpen()

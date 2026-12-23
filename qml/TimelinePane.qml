@@ -2540,7 +2540,7 @@ Rectangle {
                     font.weight: AppTheme.weightMedium
                     font.family: AppTheme.uiFont
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     Accessible.role: Accessible.StaticText
                     Accessible.name: text
@@ -2601,7 +2601,7 @@ Rectangle {
                         font.weight: AppTheme.weightMedium
                         font.family: AppTheme.uiFont
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         Accessible.role: Accessible.StaticText
                         Accessible.name: text
@@ -2628,7 +2628,7 @@ Rectangle {
                     font.pixelSize: AppTheme.textMeta
                     font.family: AppTheme.uiFont
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     Accessible.role: Accessible.StaticText
                     Accessible.name: text
@@ -2652,7 +2652,7 @@ Rectangle {
                         font.pixelSize: AppTheme.textMeta
                         font.family: AppTheme.uiFont
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         Accessible.role: Accessible.StaticText
                         Accessible.name: text
@@ -6719,7 +6719,7 @@ Rectangle {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         text: root.currentRoom.isDirect === true
                               ? qsTr("No messages here yet. Say hello.")

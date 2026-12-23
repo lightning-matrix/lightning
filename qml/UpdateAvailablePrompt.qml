@@ -55,7 +55,7 @@ Rectangle {
             }
             Label {
                 Layout.fillWidth: true
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormText
@@ -68,7 +68,7 @@ Rectangle {
 
         Label {
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextSecondary

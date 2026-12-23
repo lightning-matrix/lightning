@@ -114,7 +114,7 @@ Popup {
                 Layout.leftMargin: AppTheme.spacing16
                 Layout.rightMargin: AppTheme.spacing16
                 Layout.bottomMargin: AppTheme.spacing8
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted

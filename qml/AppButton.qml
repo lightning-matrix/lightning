@@ -11,8 +11,9 @@ AbstractButton {
     property string iconName: ""
     property int minWidth: AppTheme.buttonMinWidth
     property bool busy: false
-    // The rounded settings button. A ghost pill is a link: no box, underlined.
-    property bool pill: false
+    property bool pill: true
+    // Settings: a ghost is a link there, no box and underlined.
+    property bool linkGhost: false
     // A caller-provided ink that wins over the kind's default (e.g. a muted
     // low-confidence segment). Transparent keeps the kind's ink.
     property color inkOverride: "transparent"
@@ -23,7 +24,7 @@ AbstractButton {
     readonly property bool ghost: kind === "ghost"
 
     readonly property bool _filled: primary || dangerPrimary
-    readonly property bool _link: pill && ghost
+    readonly property bool _link: linkGhost && ghost
 
     readonly property int _height: pill ? (size === "sm" ? AppTheme.settingsButtonHeightSm
                                                          : AppTheme.settingsButtonHeight)
@@ -35,7 +36,7 @@ AbstractButton {
                                                        : AppTheme.spacing16)
                                : size === "sm" ? AppTheme.buttonPaddingHSm
                                                : AppTheme.buttonPaddingH
-    readonly property int _radius: pill ? _height / 2 : AppTheme.buttonRadius
+    readonly property real _radius: pill ? Math.min(width, height) / 2 : AppTheme.buttonRadius
 
     readonly property color _ink: {
         if (inkOverride.a > 0)
@@ -45,7 +46,8 @@ AbstractButton {
         if (primary) return AppTheme.buttonPrimaryInk
         if (dangerPrimary) return AppTheme.buttonDangerInk
         if (danger) return storm ? AppTheme.stormDanger : AppTheme.danger
-        if (pill) return AppTheme.stormText
+        if (pill && !(ghost && !_link))
+            return storm ? AppTheme.stormText : AppTheme.textPrimary
         if (ghost) return storm ? AppTheme.stormTextSecondary
                                 : AppTheme.buttonGhostInk
         return storm ? AppTheme.stormTextSecondary : AppTheme.buttonNeutralInk
@@ -207,7 +209,7 @@ AbstractButton {
                      : "transparent"
             return root.down ? AppTheme.buttonGhostPressed
                  : root.hovered ? AppTheme.buttonGhostHover
-                 : AppTheme.buttonSecondaryFill
+                 : root.pill ? "transparent" : AppTheme.buttonSecondaryFill
         }
         border.width: root.ghost ? 0
                     : root._filled && (root.enabled || root.pill) ? 0 : 1

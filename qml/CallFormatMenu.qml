@@ -77,7 +77,7 @@ AppMenu {
     AppMenuSeparator {}
 
     MenuSectionLabel {
-        leftPadding: AppTheme.spacing12
+        inMenu: true
         text: qsTr("Call type")
     }
 
@@ -105,6 +105,7 @@ AppMenu {
         onTriggered: app.settings.callFormat = "legacy"
     }
     MenuSectionLabel {
+        inMenu: true
         objectName: "callFormatMenuReason"
         readonly property string note: {
             var parts = []
@@ -117,7 +118,6 @@ AppMenu {
         visible: note.length > 0
         text: note
         width: root.availableWidth
-        leftPadding: AppTheme.spacing12
         rightPadding: AppTheme.spacing12
         topPadding: AppTheme.spacing4
         bottomPadding: AppTheme.spacing6

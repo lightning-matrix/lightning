@@ -58,7 +58,7 @@ ColumnLayout {
         Label {
             objectName: "verificationStatusLabel"
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
@@ -154,7 +154,7 @@ ColumnLayout {
 
         Label {
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
@@ -169,7 +169,7 @@ ColumnLayout {
         Label {
             Layout.fillWidth: true
             visible: app.verificationTargetDisplayName !== ""
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
@@ -183,7 +183,7 @@ ColumnLayout {
         Label {
             Layout.fillWidth: true
             visible: app.verificationState === "confirm_target"
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
@@ -235,7 +235,7 @@ ColumnLayout {
             objectName: "verificationQrHint"
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             font.pixelSize: AppTheme.textMeta
@@ -304,7 +304,7 @@ ColumnLayout {
                         font.pixelSize: AppTheme.textMeta
                         color: AppTheme.stormTextMuted
                         horizontalAlignment: Text.AlignHCenter
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                         maximumLineCount: 2

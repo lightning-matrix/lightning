@@ -1471,6 +1471,7 @@ set(APP_QML_FILES
     qml/SwitchTrack.qml
     # Themed replacements for the unstyled Qt Basic controls.
     qml/AppDialog.qml
+    qml/DialogBody.qml
     qml/ImageCropDialog.qml
     qml/AttachmentReviewDialogs.qml
     qml/AttachmentImageEditDialog.qml
@@ -1499,7 +1500,7 @@ set(APP_QML_FILES
     qml/SettingsButton.qml
     qml/SettingsCard.qml
     qml/SettingsComboBox.qml
-    qml/SettingsConfirmDialog.qml
+    qml/ConfirmDialog.qml
     qml/SettingsEditField.qml
     qml/SettingsFocusRing.qml
     qml/SettingsHeading.qml

@@ -818,7 +818,7 @@ AnchoredPopup {
             color: AppTheme.stormTextMuted
             font.family: AppTheme.uiFont
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             text: {
                 if (picker.tab === "saved")

@@ -129,7 +129,7 @@ Dialog {
             color: AppTheme.stormDanger
             wrapMode: Text.WordWrap
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
         }
 
@@ -177,7 +177,7 @@ Dialog {
             color: AppTheme.stormTextMuted
             wrapMode: Text.WordWrap
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
         }
 

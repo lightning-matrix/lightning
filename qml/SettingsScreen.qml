@@ -2354,7 +2354,7 @@ Item {
         }
     }
 
-    SettingsConfirmDialog {
+    ConfirmDialog {
         id: clearIndexConfirm
         title: qsTr("Clear the search index?")
         confirmText: qsTr("Clear index")
@@ -2366,7 +2366,7 @@ Item {
             + "built so it can search.")
     }
 
-    SettingsConfirmDialog {
+    ConfirmDialog {
         id: gifClearConfirm
         property string kind: ""
         function open(k) { kind = k; title = k === "favorites"
@@ -2384,7 +2384,7 @@ Item {
         }
     }
 
-    SettingsConfirmDialog {
+    ConfirmDialog {
         id: starredGifsClearConfirm
         objectName: "starredGifsClearConfirm"
         title: qsTr("Clear images saved on this device?")
@@ -2396,7 +2396,7 @@ Item {
         onAccepted: app.gif.starredStore.clearAll()
     }
 
-    SettingsConfirmDialog {
+    ConfirmDialog {
         id: displayNameClearConfirm
         objectName: "displayNameClearConfirm"
         title: qsTr("Clear your display name?")
@@ -11748,7 +11748,7 @@ Item {
                                         resetStatus.text = message
                                     }
                                 }
-                                SettingsConfirmDialog {
+                                ConfirmDialog {
                                     id: resetConfirmDialog
                                     title: qsTr("Reset local Lightning session?")
                                     confirmText: qsTr("Reset")

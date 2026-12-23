@@ -92,7 +92,7 @@ ColumnLayout {
         objectName: "deactivateAccountDialogLoader"
         active: false
         visible: false
-        sourceComponent: SettingsConfirmDialog {
+        sourceComponent: ConfirmDialog {
             id: dialog
             objectName: "deactivateAccountDialog"
 

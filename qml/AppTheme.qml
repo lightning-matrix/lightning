@@ -1724,7 +1724,7 @@ QtObject {
     readonly property int menuPadding:        compactDensity ? spacing4 : spacing6
     readonly property int menuRadius:         radiusLg
     readonly property int menuItemHeight:     compactDensity ? 28 : 32
-    readonly property int dialogInset:        compactDensity ? spacing16 : spacing20
+    readonly property int dialogInset:        compactDensity ? spacing12 : spacing16
     readonly property int dialogFooterGap:    compactDensity ? spacing12 : spacing16
     readonly property int menuItemRadius:     radiusMd
     readonly property int menuItemPadding:    spacing8

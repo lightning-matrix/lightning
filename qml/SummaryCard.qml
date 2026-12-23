@@ -141,7 +141,7 @@ Rectangle {
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.settingsHintSize
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
         }
 
@@ -260,7 +260,7 @@ Rectangle {
                     color: AppTheme.stormTextMuted
                     font.pixelSize: AppTheme.textMeta
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                 }
                 Label {

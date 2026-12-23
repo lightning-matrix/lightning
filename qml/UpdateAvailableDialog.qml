@@ -86,7 +86,7 @@ Dialog {
         Label {
             objectName: "updateDialogVersionLabel"
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             color: AppTheme.stormTextSecondary
@@ -103,7 +103,7 @@ Dialog {
         }
         Label {
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             color: AppTheme.stormTextMuted
@@ -116,7 +116,7 @@ Dialog {
             objectName: "updateDialogNoPackageLabel"
             visible: root.um && !root.packageManaged && !root.downloadAvailable
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
@@ -171,7 +171,7 @@ Dialog {
             objectName: "updateDialogManagedMessage"
             visible: root.packageManaged
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             color: AppTheme.stormTextSecondary
@@ -194,7 +194,7 @@ Dialog {
             spacing: AppTheme.spacing4
             Label {
                 Layout.fillWidth: true
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.Wrap
                 color: AppTheme.stormTextMuted

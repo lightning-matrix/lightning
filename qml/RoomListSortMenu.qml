@@ -40,7 +40,7 @@ AppMenu {
             ? qsTr("Within each section: your room arrangement, then the space's default order.")
             : qsTr("Within each section: newest activity first. Unread status does not change the order.")
 
-    MenuSectionLabel { text: qsTr("Sort rooms by") }
+    MenuSectionLabel { inMenu: true; text: qsTr("Sort rooms by") }
     Label {
         objectName: "roomOrderExplanation"
         width: root.menuWidth - 24
@@ -90,6 +90,7 @@ AppMenu {
     }
 
     MenuSectionLabel {
+        inMenu: true
         visible: app.settings.roomNavigationLayout === 1
         text: qsTr("Home")
     }
@@ -102,6 +103,7 @@ AppMenu {
         onTriggered: app.spaceChannels.homeChatsMerged = !app.spaceChannels.homeChatsMerged
     }
     MenuSectionLabel {
+        inMenu: true
         visible: app.settings.roomNavigationLayout === 1
         text: qsTr("Collapsed groups")
     }
@@ -120,6 +122,7 @@ AppMenu {
     readonly property int archivedUnread: root.channelsLayout
         ? app.spaceChannels.archivedUnreadCount : app.roomList.archivedUnreadCount
     MenuSectionLabel {
+        inMenu: true
         visible: root.archivedCount > 0
         text: qsTr("Archive")
     }

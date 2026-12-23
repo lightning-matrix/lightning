@@ -3,11 +3,13 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+// Asks before something is done. Cancel has the focus.
+AppDialog {
     id: dialog
 
     property string message: ""
     property string confirmText: qsTr("Confirm")
+    property string cancelText: qsTr("Cancel")
     property string confirmKind: "primary"
     property bool confirmEnabled: true
     // Off when the action can still fail: confirmed() then keeps it open.
@@ -18,11 +20,7 @@ Dialog {
     property alias cancelName: cancelButton.objectName
     property alias confirmName: confirmButton.objectName
 
-    anchors.centerIn: parent
-    modal: true
-    width: Math.min(420, (parent ? parent.width : 420) - 32)
-    padding: 20
-    topPadding: AppTheme.spacing16
+    width: Math.min(400, (parent ? parent.width : 400) - 32)
     bottomPadding: 0
 
     onAboutToShow: {
@@ -36,37 +34,14 @@ Dialog {
         focusBeforeOpen = null
     }
 
-    background: Rectangle {
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorderStrong
-        border.width: 1
-        radius: AppTheme.radiusLg
-    }
     // Sized from the dialog's own width: a wrapping label that waits for the
     // dialog to lay it out is a binding loop on implicitHeight.
-    header: Item {
-        visible: dialog.title.length > 0
-        implicitHeight: titleLabel.implicitHeight + 20
-        Label {
-            id: titleLabel
-            x: 20
-            y: 20
-            width: dialog.width - 20 * 2
-            text: dialog.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.settingsTitleSize
-            font.weight: AppTheme.weightStrong
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-        }
-    }
     contentItem: Item {
         implicitHeight: body.implicitHeight
         Label {
             id: body
             objectName: "confirmDialogMessage"
-            width: dialog.width - 20 * 2
+            width: dialog.width - AppTheme.dialogInset * 2
             text: dialog.message
             color: AppTheme.stormTextSecondary
             font.pixelSize: AppTheme.settingsOptionSize
@@ -80,26 +55,28 @@ Dialog {
         }
     }
     footer: Item {
-        implicitHeight: footerButtons.implicitHeight + 20 * 2
+        implicitHeight: footerButtons.implicitHeight + AppTheme.dialogInset * 2
         GridLayout {
             id: footerButtons
             anchors.right: parent.right
-            anchors.rightMargin: 20
-            y: 20
-            width: Math.min(implicitWidth, dialog.width - 20 * 2)
+            anchors.rightMargin: AppTheme.dialogInset
+            y: AppTheme.dialogInset
+            width: Math.min(implicitWidth, dialog.width - AppTheme.dialogInset * 2)
             columns: cancelButton.implicitWidth + confirmButton.implicitWidth
-                     + columnSpacing > dialog.width - 20 * 2 ? 1 : 2
-            columnSpacing: AppTheme.spacing12
+                     + columnSpacing > dialog.width - AppTheme.dialogInset * 2 ? 1 : 2
+            columnSpacing: AppTheme.spacing8
             rowSpacing: AppTheme.spacing8
-            SettingsButton {
+            AppButton {
+                storm: true
                 id: cancelButton
                 objectName: "confirmDialogCancel"
                 Layout.alignment: Qt.AlignRight
                 Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                text: qsTr("Cancel")
+                text: dialog.cancelText
                 onClicked: dialog.reject()
             }
-            SettingsButton {
+            AppButton {
+                storm: true
                 id: confirmButton
                 objectName: "confirmDialogConfirm"
                 Layout.alignment: Qt.AlignRight

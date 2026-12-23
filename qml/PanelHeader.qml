@@ -8,6 +8,11 @@ import MatrixClient
 Rectangle {
     id: root
 
+    // In order: leading, title, subtitle, content, close button.
+    property alias leading: leadingRow.data
+    property string title: ""
+    property string subtitle: ""
+    property alias titleItem: titleLabel
     default property alias content: contentRow.data
     property alias closeButton: closeButton
     property string closeLabel: ""
@@ -25,8 +30,48 @@ Rectangle {
         spacing: AppTheme.headerActionSpacing
 
         RowLayout {
-            id: contentRow
+            id: leadingRow
+            visible: children.length > 0
+            Layout.fillHeight: true
+            spacing: AppTheme.headerActionSpacing
+        }
+        Label {
+            id: titleLabel
+            objectName: "panelHeaderTitle"
+            visible: root.title.length > 0
+            Layout.fillWidth: root.subtitle.length === 0
+            // Gives way to nothing but its own fill.
+            Layout.maximumWidth: root.subtitle.length === 0 ? Number.POSITIVE_INFINITY
+                                                            : Math.ceil(implicitWidth) + 1
+            text: root.title
+            textFormat: Text.PlainText
+            color: AppTheme.settingsHeading
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHeadingSize
+            font.weight: AppTheme.weightStrong
+            elide: Label.ElideRight
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+        Label {
+            id: subtitleLabel
+            objectName: "panelHeaderSubtitle"
+            visible: root.subtitle.length > 0
             Layout.fillWidth: true
+            text: root.subtitle
+            textFormat: Text.PlainText
+            color: AppTheme.textMuted
+            font.pixelSize: AppTheme.settingsHintSize
+            elide: Label.ElideRight
+            HoverHandler { id: subtitleHover }
+            ToolTip.visible: subtitleHover.hovered && truncated
+            ToolTip.delay: 500
+            ToolTip.text: text
+        }
+        RowLayout {
+            id: contentRow
+            visible: children.length > 0
+            Layout.fillWidth: root.title.length === 0
             Layout.fillHeight: true
             spacing: AppTheme.headerActionSpacing
         }

@@ -1200,7 +1200,7 @@ Popup {
                     color: root.trustState === "changed"
                            ? AppTheme.stormDanger : AppTheme.stormTextMuted
                     font.pixelSize: AppTheme.textMeta
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.Wrap
                     Accessible.name: text
@@ -1730,7 +1730,7 @@ Popup {
                     text: root.roleError
                     color: AppTheme.danger
                     font.pixelSize: AppTheme.textMeta
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.Wrap
                     Accessible.name: text
@@ -1827,7 +1827,7 @@ Popup {
                 color: AppTheme.warning
                 font.pixelSize: AppTheme.textMeta
                 font.weight: AppTheme.weightStrong
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.Wrap
             }
@@ -1839,7 +1839,7 @@ Popup {
                 color: root.ignoreNoticeError ? AppTheme.danger
                                               : AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.Wrap
                 Accessible.name: text
@@ -1862,7 +1862,7 @@ Popup {
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textBody
                     font.weight: AppTheme.weightBold
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.Wrap
                 }
@@ -1888,7 +1888,7 @@ Popup {
                         text: qsTr("Invite back after unbanning")
                         color: AppTheme.stormTextSecondary
                         font.pixelSize: AppTheme.textBody
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                         TapHandler {
@@ -1941,7 +1941,7 @@ Popup {
                     text: root.modError
                     color: AppTheme.danger
                     font.pixelSize: AppTheme.textMeta
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.Wrap
                     Accessible.name: text

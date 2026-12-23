@@ -709,7 +709,7 @@ Dialog {
                         text: root.dateErrorText()
                         color: AppTheme.stormDanger
                         font.pixelSize: AppTheme.textMeta
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                     }
@@ -733,7 +733,7 @@ Dialog {
                                     color: AppTheme.stormText
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     wrapMode: Text.Wrap
                                 }
@@ -743,7 +743,7 @@ Dialog {
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.textMeta
                                     Layout.fillWidth: true
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     wrapMode: Text.Wrap
                                 }
@@ -766,7 +766,7 @@ Dialog {
                                 color: AppTheme.stormText
                                 font.pixelSize: AppTheme.textBody
                                 Layout.fillWidth: true
-                                lineHeight: AppTheme.lineHeightBody
+                                lineHeight: AppTheme.lineHeightCompact
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.Wrap
                             }
@@ -791,7 +791,7 @@ Dialog {
                                     color: AppTheme.stormText
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     wrapMode: Text.Wrap
                                 }
@@ -802,7 +802,7 @@ Dialog {
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.textMeta
                                     Layout.fillWidth: true
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     wrapMode: Text.Wrap
                                 }
@@ -849,7 +849,7 @@ Dialog {
                             text: qsTr("Enter a close date and time in the future.")
                             color: AppTheme.stormDanger
                             font.pixelSize: AppTheme.textMeta
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.Wrap
                         }
@@ -894,7 +894,7 @@ Dialog {
                                        ? AppTheme.stormText : AppTheme.stormTextMuted
                                 font.pixelSize: AppTheme.textSubtitle
                                 font.weight: AppTheme.weightBold
-                                lineHeight: AppTheme.lineHeightBody
+                                lineHeight: AppTheme.lineHeightCompact
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.Wrap
                             }
@@ -939,7 +939,7 @@ Dialog {
                                     text: qsTr("Options appear here as you type them.")
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.textMeta
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     wrapMode: Text.WordWrap
                                     Layout.fillWidth: true
