@@ -903,12 +903,12 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     </message>
     <message>
         <location line="+47"/>
-        <location line="+400"/>
+        <location line="+431"/>
         <source>Activity</source>
         <translation>Aktivität</translation>
     </message>
     <message numerus="yes">
-        <location line="-389"/>
+        <location line="-420"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n neu</numerusform>
@@ -1034,12 +1034,12 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+548"/>
+        <location line="+579"/>
         <source>Following</source>
         <translation>Nachfolgend</translation>
     </message>
     <message>
-        <location line="-546"/>
+        <location line="-577"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>Threads, in denen du etwas markiert, gespeichert oder eine Erinnerung gesetzt hast</translation>
     </message>
@@ -1064,7 +1064,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Stichwort-Einstellungen öffnen</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+101"/>
         <source>Unseen only</source>
         <translation>Nur Ungesehenes</translation>
     </message>
@@ -1232,12 +1232,12 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Wird geladen …</translation>
     </message>
     <message>
-        <location line="-505"/>
+        <location line="-536"/>
         <source>Messages and files waiting to send or needing attention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+372"/>
         <location line="+166"/>
         <source>Retry older activity</source>
         <translation>Ältere Aktivität erneut versuchen</translation>
@@ -17510,13 +17510,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <name>MediaBrowser</name>
     <message>
         <location filename="../qml/MediaBrowser.qml" line="+36"/>
-        <location line="+425"/>
+        <location line="+436"/>
         <location line="+37"/>
         <source>Media</source>
         <translation>Medien</translation>
     </message>
     <message>
-        <location line="-461"/>
+        <location line="-472"/>
         <source>Images</source>
         <translation>Bilder</translation>
     </message>
@@ -17551,12 +17551,22 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Links</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Use real dates in YYYY-MM-DD format, with From not after To.</source>
         <translation>Verwende gültige Daten im Format JJJJ-MM-TT, wobei „Von“ nicht nach „Bis“ liegen darf.</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+58"/>
+        <source>Kind of media</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Filter by date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+136"/>
         <source>Not kept for offline reading.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17615,7 +17625,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+14"/>
+        <location line="+9"/>
         <source>At least %n message(s) could not be decrypted.</source>
         <translation type="unfinished">
             <numerusform>Mindestens %n Nachricht konnte nicht entschlüsselt werden.</numerusform>
@@ -17669,13 +17679,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-131"/>
         <source>From date</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Format: YYYY-MM-DD</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17685,23 +17695,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-31"/>
         <location line="+2"/>
         <source>Search this room&apos;s media</source>
         <translation>Medien dieses Raums durchsuchen</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>List</source>
-        <translation>Liste</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Grid</source>
-        <translation>Raster</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-20"/>
         <source>Show as a list</source>
         <translation>Als Liste anzeigen</translation>
     </message>
@@ -17711,17 +17711,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Als Raster anzeigen</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Dates</source>
-        <translation>Daten</translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+41"/>
         <source>Show media from this date</source>
         <translation>Medien ab diesem Datum anzeigen</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Show media up to and including this date</source>
         <translation>Medien bis einschließlich zu diesem Datum anzeigen</translation>
     </message>
@@ -17731,7 +17726,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Von</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Anyone</source>
         <translation>Beliebig</translation>
     </message>
@@ -17741,7 +17736,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Nach Absender filtern</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+103"/>
         <source>This backend cannot browse room history.</source>
         <translation>Dieses Backend kann den Raumverlauf nicht durchsuchen.</translation>
     </message>
@@ -28892,7 +28887,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Deinen Avatar für diesen Raum auswählen</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+43"/>
         <source>Room information</source>
         <translation>Rauminformationen</translation>
     </message>
@@ -28922,7 +28917,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Rauminformationen schließen</translation>
     </message>
     <message>
-        <location line="-318"/>
+        <location line="-317"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28952,7 +28947,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Letzte Nachrichten entfernen…</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+428"/>
         <source>Notifications</source>
         <translation>Benachrichtigungen</translation>
     </message>
@@ -28962,7 +28957,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Benachrichtigungen (dieses Gerät)</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+9"/>
         <location line="+6"/>
         <source>All messages</source>
         <translation>Alle Nachrichten</translation>
@@ -29005,7 +29000,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Lokale Einstellung: Sie ändert die Server-Push-Regeln dieses Raums nicht.</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="-281"/>
         <source>(unnamed room)</source>
         <translation>(unbenannter Raum)</translation>
     </message>
@@ -29066,7 +29061,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Überbrückt über %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+15"/>
         <source>Moderation rules…</source>
         <translation>Moderationsregeln …</translation>
     </message>
@@ -29101,17 +29096,32 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Raum-ID kopieren</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+133"/>
         <source>Chat background</source>
         <translation>Chat-Hintergrund</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+4"/>
+        <source>None</source>
+        <translation type="unfinished">Keine</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Choose…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Choose a background picture</source>
+        <translation type="unfinished">Hintergrundbild auswählen</translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>Edit room</source>
         <translation>Raum bearbeiten</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+6"/>
         <source>Change avatar…</source>
         <translation>Avatar ändern …</translation>
     </message>
@@ -29121,35 +29131,35 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Avatar entfernen</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Room name</source>
         <translation>Raumname</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+22"/>
-        <location line="+73"/>
-        <location line="+445"/>
+        <location line="+23"/>
+        <location line="+57"/>
+        <location line="+371"/>
         <source>Save</source>
         <translation>Speichern</translation>
     </message>
     <message>
-        <location line="-525"/>
+        <location line="-435"/>
         <source>Topic</source>
         <translation>Thema</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+43"/>
         <source>Your profile in this room</source>
         <translation>Dein Profil in diesem Raum</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+2"/>
         <source>Only affects this room. Everyone here sees it; other rooms keep your usual name and picture.</source>
         <translation>Betrifft nur diesen Raum. Alle hier sehen es; in anderen Räumen behältst du deinen üblichen Namen und dein übliches Bild.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+14"/>
         <source>Your name in this room</source>
         <translation>Dein Name in diesem Raum</translation>
     </message>
@@ -29164,17 +29174,17 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Auf global zurücksetzen</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+47"/>
         <source>Access</source>
         <translation>Zugriff</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+9"/>
         <source>Who can join</source>
         <translation>Wer beitreten darf</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
         <source>Invited people only</source>
         <translation>Nur eingeladene Personen</translation>
     </message>
@@ -29189,42 +29199,42 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Beitritt anfragen (Knock)</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>Members of selected spaces can join</source>
         <translation>Mitglieder ausgewählter Spaces dürfen beitreten</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+40"/>
         <source>Spaces whose members may join</source>
         <translation>Spaces, deren Mitglieder beitreten dürfen</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+32"/>
         <source>Join a space first; only spaces you are in can be chosen.</source>
         <translation>Tritt zuerst einem Space bei; es können nur Spaces gewählt werden, in denen du bist.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+5"/>
         <source>This room also allows joins by a rule Lightning can&apos;t show. It is kept when you save.</source>
         <translation>Dieser Raum erlaubt Beitritte außerdem durch eine Regel, die Lightning nicht anzeigen kann. Sie bleibt beim Speichern erhalten.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+6"/>
         <source>Others may ask to join (knock)</source>
         <translation>Andere dürfen den Beitritt anfragen (Knock)</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+12"/>
         <source>Restrict to these spaces</source>
         <translation>Auf diese Spaces beschränken</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Who can read history</source>
         <translation>Wer den Verlauf lesen darf</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+7"/>
         <source>Members, from when they were invited</source>
         <translation>Mitglieder, ab dem Zeitpunkt ihrer Einladung</translation>
     </message>
@@ -29244,12 +29254,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Alle, auch ohne Beitritt</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>Guests can join</source>
         <translation>Gäste dürfen beitreten</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+11"/>
         <source>Listed in the room directory (checking…)</source>
         <translation>Im Raumverzeichnis aufgeführt (wird geprüft …)</translation>
     </message>
@@ -29259,22 +29269,22 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Im Raumverzeichnis aufgeführt</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+41"/>
         <source>Room version %1</source>
         <translation>Raumversion %1</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
         <source>Upgrade room…</source>
         <translation>Raum aktualisieren …</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+13"/>
         <source>Published address</source>
         <translation>Veröffentlichte Adresse</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+10"/>
         <source>#room-name</source>
         <translation>#raumname</translation>
     </message>
@@ -29284,8 +29294,8 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Alternative Adressen</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <location line="+1064"/>
+        <location line="+19"/>
+        <location line="+1065"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
@@ -29306,7 +29316,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Wenn du eine Adresse veröffentlichst, können Personen diesen Raum über den Namen finden und ihm beitreten. Lass das Feld leer, um sie zu entfernen.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+21"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29326,7 +29336,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Vom Server löschen …</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>No pinned messages</source>
         <translation>Keine angepinnten Nachrichten</translation>
     </message>
@@ -29339,7 +29349,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         </translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+20"/>
         <source>Showing the most recent pins. This room pins more than Lightning loads at once.</source>
         <translation>Es werden die neuesten Pins angezeigt. Dieser Raum pinnt mehr, als Lightning auf einmal lädt.</translation>
     </message>
@@ -29450,7 +29460,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+15"/>
         <source>Active</source>
         <translation type="unfinished">Aktiv</translation>
     </message>
@@ -29495,17 +29505,17 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+593"/>
+        <location line="+594"/>
         <source>End poll</source>
         <translation type="unfinished">Umfrage beenden</translation>
     </message>
     <message>
-        <location line="-579"/>
+        <location line="-580"/>
         <source>Look further back</source>
         <translation type="unfinished">Weiter zurückgehen</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Type name…</source>
         <translation>Name eingeben …</translation>
     </message>
@@ -30838,7 +30848,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+9"/>
         <source>Every member of %1 can see and use this pack, and each change to it appears in the room&apos;s history. For a pack only you can use, add a sticker from the sticker picker instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30902,7 +30912,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
 <context>
     <name>RoomSearchCoverage</name>
     <message>
-        <location filename="../qml/RoomSearchCoverage.qml" line="+50"/>
+        <location filename="../qml/RoomSearchCoverage.qml" line="+46"/>
         <source>Type at least %1 characters.</source>
         <translation>Gib mindestens %1 Zeichen ein.</translation>
     </message>
@@ -30986,7 +30996,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Älteste gescannte Nachricht: %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Cancel indexing</source>
         <translation>Indizierung abbrechen</translation>
     </message>
@@ -31182,13 +31192,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+1"/>
-        <location line="+822"/>
+        <location line="+860"/>
         <location line="+1"/>
         <source>Search rooms</source>
         <translation>Räume suchen</translation>
     </message>
     <message>
-        <location line="-727"/>
+        <location line="-765"/>
         <location line="+1"/>
         <source>Room list options</source>
         <translation>Optionen der Raumliste</translation>
@@ -31230,7 +31240,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message numerus="yes">
         <location line="+15"/>
-        <location line="+652"/>
+        <location line="+690"/>
         <source>Activity, %n unseen</source>
         <translation>
             <numerusform>Aktivität, %n ungesehen</numerusform>
@@ -31238,14 +31248,14 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         </translation>
     </message>
     <message>
-        <location line="-651"/>
+        <location line="-689"/>
         <location line="+1"/>
-        <location line="+651"/>
+        <location line="+689"/>
         <source>Activity</source>
         <translation>Aktivität</translation>
     </message>
     <message>
-        <location line="-518"/>
+        <location line="-556"/>
         <location line="+5"/>
         <location line="+4"/>
         <source>All</source>
@@ -31318,7 +31328,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Schließen</translation>
     </message>
     <message numerus="yes">
-        <location line="+90"/>
+        <location line="+103"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n ausgewählt</numerusform>
@@ -31326,7 +31336,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         </translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>Read</source>
         <translation>Lesen</translation>
     </message>
@@ -31336,7 +31346,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Favorit</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
+        <source>More</source>
+        <translation type="unfinished">Mehr</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Unfavourite</source>
         <translation>Aus Favoriten entfernen</translation>
     </message>
@@ -31361,7 +31376,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Aus dem Archiv holen</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
+        <source>Notifications</source>
+        <translation type="unfinished">Benachrichtigungen</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Notify all</source>
         <translation>Alle benachrichtigen</translation>
     </message>
@@ -31381,7 +31401,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Standard</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-21"/>
         <source>Leave…</source>
         <translation>Verlassen…</translation>
     </message>
@@ -31391,8 +31411,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Fehlgeschlagene wiederholen</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+54"/>
+        <location line="-12"/>
+        <location line="+87"/>
         <source>Done</source>
         <translation>Fertig</translation>
     </message>
@@ -31430,7 +31450,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Ausstehend</translation>
     </message>
     <message numerus="yes">
-        <location line="-123"/>
+        <location line="-161"/>
         <source>Leave %n room(s)?</source>
         <translation>
             <numerusform>%n Raum verlassen?</numerusform>
@@ -31458,7 +31478,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Räume verlassen</translation>
     </message>
     <message>
-        <location line="+188"/>
+        <location line="+226"/>
         <source>Expand %1 room list</source>
         <translation>Raumliste von %1 aufklappen</translation>
     </message>
@@ -32801,7 +32821,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
 <context>
     <name>SearchMemberSection</name>
     <message>
-        <location filename="../qml/SearchMemberSection.qml" line="+40"/>
+        <location filename="../qml/SearchMemberSection.qml" line="+30"/>
         <source>%1 selected</source>
         <translation>%1 ausgewählt</translation>
     </message>
@@ -32811,7 +32831,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Raummitglieder auswählen</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Search room members…</source>
         <translation>Raummitglieder suchen …</translation>
     </message>
@@ -32829,7 +32849,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
 <context>
     <name>SearchPanel</name>
     <message>
-        <location filename="../qml/SearchPanel.qml" line="+142"/>
+        <location filename="../qml/SearchPanel.qml" line="+147"/>
         <source>Use dates in YYYY-MM-DD format.</source>
         <translation>Verwende Daten im Format JJJJ-MM-TT.</translation>
     </message>
@@ -32920,12 +32940,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Search room history…</source>
         <translation>Raumverlauf durchsuchen …</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Name this search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33036,12 +33056,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Verwende lokale Daten im Format JJJJ-MM-TT</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>On or after, YYYY-MM-DD</source>
         <translation>Am oder nach, JJJJ-MM-TT</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Before, YYYY-MM-DD</source>
         <translation>Vor, JJJJ-MM-TT</translation>
     </message>
@@ -33056,23 +33076,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Enthält einen beliebigen ausgewählten Inhaltstyp</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+4"/>
         <source>Sticker and Mentions need Server search; the local index does not store them.</source>
         <translation>„Sticker“ und „Erwähnungen“ erfordern die Serversuche; der lokale Index speichert sie nicht.</translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+4"/>
+        <location line="+27"/>
+        <location line="+5"/>
         <source>Pinned</source>
         <translation>Angepinnt</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-4"/>
         <source>Whether the message is pinned</source>
         <translation>Ob die Nachricht angepinnt ist</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Any</source>
         <translation>Beliebig</translation>
     </message>
@@ -33087,8 +33107,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Filter zurücksetzen</translation>
     </message>
     <message>
-        <location line="-492"/>
-        <location line="+501"/>
+        <location line="-491"/>
+        <location line="+500"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -48601,7 +48621,7 @@ Vorgeschlagene Zielgruppe
         <translation>Diesen Thread als gelesen markieren</translation>
     </message>
     <message>
-        <location line="+1819"/>
+        <location line="+1822"/>
         <source>Jump to the newest reply</source>
         <translation>Zur neuesten Antwort springen</translation>
     </message>
@@ -48614,7 +48634,7 @@ Vorgeschlagene Zielgruppe
         </translation>
     </message>
     <message>
-        <location line="-2504"/>
+        <location line="-2507"/>
         <source>This room has been replaced.</source>
         <translation>Dieser Raum wurde ersetzt.</translation>
     </message>
@@ -48705,7 +48725,7 @@ Vorgeschlagene Zielgruppe
         <translation>Antworte im Nachrichtenmenü „Im Thread antworten“, um einen zu beginnen.</translation>
     </message>
     <message numerus="yes">
-        <location line="+146"/>
+        <location line="+148"/>
         <location line="+122"/>
         <source>%n reply(s)</source>
         <translation>
@@ -48745,7 +48765,7 @@ Vorgeschlagene Zielgruppe
         <translation>Im Raum öffnen</translation>
     </message>
     <message>
-        <location line="-950"/>
+        <location line="-952"/>
         <source>Message deleted</source>
         <translation>Nachricht gelöscht</translation>
     </message>
@@ -48781,7 +48801,7 @@ Vorgeschlagene Zielgruppe
         <translation>Keine Threads passen zu diesem Filter.</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+94"/>
         <source>Latest activity</source>
         <translation>Letzte Aktivität</translation>
     </message>
@@ -48801,7 +48821,7 @@ Vorgeschlagene Zielgruppe
         <translation>Threads sortieren</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>All threads</source>
         <translation>Alle Threads</translation>
     </message>
@@ -48893,7 +48913,7 @@ Vorgeschlagene Zielgruppe
         <translation>Wiederholen</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Search replies</source>
         <translation>Suchantworten</translation>
     </message>

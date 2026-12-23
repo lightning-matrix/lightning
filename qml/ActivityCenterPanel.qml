@@ -367,8 +367,8 @@ Dialog {
                 text: qsTr("Activity")
                 color: AppTheme.stormText
                 font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
+                font.pixelSize: AppTheme.settingsHeadingSize
+                font.weight: AppTheme.weightStrong
             }
             StatusChip {
                 storm: true
@@ -569,10 +569,41 @@ Dialog {
             visible: !root.showingFollowUps && !root.showingUnsent
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
+            // Not an AppTextField: that one keeps Ctrl+C with nothing selected,
+            // which here belongs to the dialog's own keys.
             TextField {
                 id: activitySearch
                 objectName: "activitySearch"
                 Layout.fillWidth: true
+                implicitHeight: AppTheme.settingsFieldHeight
+                topPadding: 0
+                bottomPadding: 0
+                readonly property real iconPad: AppTheme.spacing8 * 2 + 16
+                leftPadding: LayoutMirroring.enabled ? AppTheme.spacing12 : iconPad
+                rightPadding: LayoutMirroring.enabled ? iconPad : AppTheme.spacing12
+                verticalAlignment: TextInput.AlignVCenter
+                hoverEnabled: true
+                color: AppTheme.stormFieldText
+                placeholderTextColor: AppTheme.placeholderInk
+                selectionColor: AppTheme.textSelection
+                selectedTextColor: AppTheme.stormFieldText
+                font.pixelSize: AppTheme.settingsOptionSize
+                background: Rectangle {
+                    radius: AppTheme.radiusMd
+                    color: AppTheme.settingsPage
+                    border.width: activitySearch.activeFocus ? AppTheme.focusRingWidth : 1
+                    border.color: activitySearch.activeFocus ? AppTheme.switchOnEdge
+                                : activitySearch.hovered ? AppTheme.stormText
+                                                         : AppTheme.settingsControlEdge
+                    Icon {
+                        anchors.left: parent.left
+                        anchors.leftMargin: AppTheme.spacing8
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "search"
+                        size: 16
+                        color: AppTheme.stormTextMuted
+                    }
+                }
                 placeholderText: qsTr("Search loaded activity")
                 Accessible.name: placeholderText
                 text: root.activity ? root.activity.searchQuery : ""

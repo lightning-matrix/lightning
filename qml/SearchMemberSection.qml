@@ -18,22 +18,12 @@ ColumnLayout {
     signal needleChangedByUser(string value)
     signal userToggled(string userId)
 
-    spacing: AppTheme.spacing6
+    spacing: AppTheme.spacing4
     Layout.leftMargin: AppTheme.spacing12
     Layout.rightMargin: AppTheme.spacing12
 
-    Label {
-        text: root.title
-        color: AppTheme.textPrimary
-        font.weight: AppTheme.weightBold
-    }
-    Label {
-        Layout.fillWidth: true
-        text: root.description
-        color: AppTheme.textMuted
-        font.pixelSize: AppTheme.textMeta
-        wrapMode: Text.Wrap
-    }
+    SettingsLabel { text: root.title }
+    SettingsHint { text: root.description }
     AppButton {
         Layout.fillWidth: true
         text: root.selectedValues.length > 0
@@ -44,6 +34,7 @@ ColumnLayout {
     AppTextField {
         visible: root.expanded
         Layout.fillWidth: true
+        storm: true
         searchIcon: true
         clearButton: true
         placeholderText: qsTr("Search room members…")

@@ -83,17 +83,11 @@ RowLayout {
                 color: {
                     if (root.storm)
                         return !segment.enabled ? AppTheme.stormTextFaint
-                             : segment.selected ? AppTheme.stormText
-                             : AppTheme.stormTextMuted
-                    // accentSoft is a tint of the surface, so its ink must be a
-                    // surface ink (selectedText); accentText is for solid
-                    // accent fills and is unreadable on the tint in several
-                    // themes. ThemeTokensTest pins the contrast. Storm keeps
-                    // its solid-bolt treatment.
+                             : !segment.selected ? AppTheme.stormTextMuted
+                             : root.pill ? AppTheme.stormText
+                                         : AppTheme.selectedText
                     return !segment.enabled ? AppTheme.textDisabled
-                         : segment.selected ? (AppTheme.storm
-                                               ? AppTheme.stormText
-                                               : AppTheme.selectedText)
+                         : segment.selected ? AppTheme.selectedText
                          : AppTheme.textSecondary
                 }
                 font.family: root.storm ? AppTheme.menuFont : AppTheme.uiFont
@@ -106,11 +100,13 @@ RowLayout {
                 wrapMode: root.wrap ? Text.WordWrap : Text.NoWrap
             }
             background: Rectangle {
-                radius: root.pill ? height / 2 : AppTheme.buttonRadius
+                radius: height / 2
                 color: {
                     if (!segment.enabled)
                         return Qt.alpha(AppTheme.borderStrong,
                                         segment.selected ? 0.60 : 0.35)
+                    if (segment.selected && !root.pill)
+                        return AppTheme.selected
                     if (root.storm)
                         return segment.selected ? AppTheme.stormSelection
                              : (segment.down || segment.hovered)
@@ -122,19 +118,15 @@ RowLayout {
                          : segment.hovered ? AppTheme.buttonGhostHover
                          : "transparent"
                 }
-                border.width: root.storm && (segment.selected || root.pill) ? 1 : 0
-                border.color: segment.selected && root.pill ? AppTheme.switchOnEdge
-                                                            : AppTheme.stormBorderStrong
+                border.width: root.storm && root.pill ? 1 : 0
+                border.color: segment.selected ? AppTheme.switchOnEdge
+                                               : AppTheme.stormBorderStrong
             }
             Rectangle {
                 anchors.fill: parent
-                radius: root.pill ? height / 2 : AppTheme.buttonRadius
+                radius: height / 2
                 color: "transparent"
-                border.color: {
-                    if (segment.selected && AppTheme.storm && !root.storm)
-                        return AppTheme.boltInk
-                    return root.storm ? AppTheme.bolt : AppTheme.focusRing
-                }
+                border.color: root.storm ? AppTheme.bolt : AppTheme.focusRing
                 border.width: 2
                 visible: segment.visualFocus
             }

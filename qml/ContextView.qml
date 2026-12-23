@@ -355,7 +355,7 @@ Rectangle {
                     text: qsTr("Viewing an older message")
                     color: AppTheme.textPrimary
                     font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightBold
+                    font.weight: AppTheme.weightStrong
                     elide: Text.ElideRight
                 }
                 AppButton {

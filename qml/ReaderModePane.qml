@@ -67,7 +67,7 @@ FocusScope {
                 textFormat: Text.PlainText
                 color: AppTheme.textPrimary
                 font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
+                font.weight: AppTheme.weightStrong
                 elide: Label.ElideRight
             }
             Label {
