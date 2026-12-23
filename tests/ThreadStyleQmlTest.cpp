@@ -1380,7 +1380,7 @@ ApplicationWindow {
                 ++identityRows;
             } else if (r->property("messageTopSpacing").isValid()
                        && !r->property("isVirtualRow").toBool()) {
-                QCOMPARE(r->property("messageTopSpacing").toReal(), 2.0);
+                QCOMPARE(r->property("messageTopSpacing").toReal(), 5.0);
                 ++continuationRows;
             }
         }

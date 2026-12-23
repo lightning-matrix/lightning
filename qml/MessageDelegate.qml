@@ -756,7 +756,7 @@ Item {
         ? Math.max(0, (compactMode ? 2 : smallAvatarMode ? 6
                                        : AppTheme.spacingM)
                       + AppTheme.messageGroupGapExtra)
-        : Math.max(0, (compactMode ? 0 : smallAvatarMode ? 2 : 1)
+        : Math.max(0, (compactMode ? 0 : smallAvatarMode ? 5 : 4)
                       + AppTheme.messageContinuationGapExtra)
     readonly property bool gutterAvatarsHidden:
         avatarsMode === 2 && !compactMode && !smallAvatarMode
