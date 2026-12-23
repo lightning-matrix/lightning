@@ -2602,6 +2602,9 @@ int main(int argc, char *argv[])
         }
         if (!glUsable) {
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+#ifdef HAVE_LIGHTNING_WEBRTC
+            SfuMediaEngine::setOpenGlUnavailable();
+#endif
             qWarning("lightning: no usable OpenGL context on the \"%s\" "
                      "platform - falling back to the software renderer. "
                      "CALL AND SCREEN-SHARE VIDEO WILL NOT BE DISPLAYED on "

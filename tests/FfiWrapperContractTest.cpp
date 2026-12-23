@@ -997,6 +997,12 @@ void FfiWrapperContractTest::mediaSendsNeedNoOpenView()
                 issues.append(QStringLiteral("%1 ignores a closed room").arg(range.name));
             if (!text.contains(QLatin1String("textSendFailed(")))
                 issues.append(QStringLiteral("%1 loses a refused text").arg(range.name));
+            // The roomless send has no refusal that names a draft.
+            const qsizetype roomless = text.indexOf(QLatin1String("mx_rust_send_text("));
+            if (roomless >= 0
+                && !text.left(roomless).contains(QLatin1String("textSendId() != 0")))
+                issues.append(QStringLiteral("%1 sends a composer's text without its room")
+                                  .arg(range.name));
         }
         if (!wanted.remove(range.name))
             continue;

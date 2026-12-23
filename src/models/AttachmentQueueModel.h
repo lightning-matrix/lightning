@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QImage>
 #include <QList>
+#include <QPointer>
 #include <QPromise>
 #include <QRunnable>
 #include <QSize>
@@ -14,6 +15,7 @@
 #include <QVariantList>
 
 #include "app/WorkPermits.h"
+#include "matrix/MatrixClient.h"
 #include "media/ImageSendPrep.h"
 #include "media/FolderArchive.h"
 
@@ -31,8 +33,6 @@ struct Result;
 namespace lightning::logexport {
 struct ZipEntry;
 }
-
-class MatrixClient;
 class StagedImageStore;
 class VideoPosterExtractor;
 class AttachmentArtifactStore;
@@ -384,7 +384,7 @@ private:
     // it, or the bytes are held for the whole session.
     void releaseStaged(const Entry &entry);
 
-    MatrixClient *m_client = nullptr;
+    QPointer<MatrixClient> m_client;
     StagedImageStore *m_stagedImages = nullptr;
     QList<Entry> m_entries;
     VideoPosterExtractor *m_posterExtractor = nullptr;

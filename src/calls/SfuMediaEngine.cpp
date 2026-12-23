@@ -4728,8 +4728,17 @@ bool SfuMediaEngine::jpegCameraChainAvailable()
     return available;
 }
 
+static std::atomic_bool g_openGlUnavailable{false};
+
+void SfuMediaEngine::setOpenGlUnavailable()
+{
+    g_openGlUnavailable.store(true);
+}
+
 bool SfuMediaEngine::gpuShareChainUsable()
 {
+    if (g_openGlUnavailable.load())
+        return false;
     static const bool usable = [] {
         const QString desc =
             QStringLiteral("videotestsrc num-buffers=1 ! ")

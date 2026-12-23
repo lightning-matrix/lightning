@@ -15246,6 +15246,13 @@ false, -1, -1);
         QCOMPARE(sender.teardownsWhileGatheringForTest(), 0);
     }
 
+
+    // Last: the flag stays set for the rest of the process.
+    void zzWithoutOpenGlTheGpuShareIsNeverProbed()
+    {
+        SfuMediaEngine::setOpenGlUnavailable();
+        QVERIFY(!SfuMediaEngine::gpuShareChainUsable());
+    }
 };
 
 QTEST_MAIN(SfuMediaEngineTest)

@@ -839,18 +839,24 @@ char *mx_rust_timeline_paginate_back(void *client,
  * NULL/empty is the historical markdown path exactly. "plain" sends the body
  * verbatim (no markdown parsing); "html" sends the caller's plain body plus
  * the given Matrix-subset formatted body (strict-sanitized again in Rust).
- * Unknown values are refused with an error, never defaulted. */
+ * Unknown values are refused with an error, never defaulted.
+ *
+ * A nonzero `send_id` comes back once: in text_send_settled {send_id} when the
+ * queue took the message or the user cancelled it while it waited, or in
+ * timeline_send_failed / thread_send_failed {send_id} when it was refused. */
 char *mx_rust_timeline_send_text(void *client,
                                  const char *room_id,
                                  const char *body,
                                  const char *mention_user_ids,
-                                 const char *body_spec);
+                                 const char *body_spec,
+                                 unsigned long long send_id);
 char *mx_rust_timeline_send_reply(void *client,
                                   const char *room_id,
                                   const char *in_reply_to_event_id,
                                   const char *body,
                                   const char *mention_user_ids,
-                                  const char *body_spec);
+                                  const char *body_spec,
+                                  unsigned long long send_id);
 /* Read-only event context view: a separate event-focused timeline built from
  * /context, with its own generation. Events: context_reset, context_diff,
  * context_pagination, context_error, context_closed. Closed by room switches
@@ -889,7 +895,8 @@ char *mx_rust_thread_send_text(void *client,
                                const char *body,
                                const char *in_reply_to,
                                const char *mention_user_ids,
-                               const char *body_spec);
+                               const char *body_spec,
+                               unsigned long long send_id);
 /* Plain thread message on the same thread-focused path, answered by
  * acked_send_result {op_id, room_id, ok, category}; category "pending" means
  * unconfirmed and possibly sent. */

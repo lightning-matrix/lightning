@@ -169,6 +169,7 @@ private Q_SLOTS:
     void nonGifMimeRejected();
     void rejectsNonProviderHost();
     void cancelAllDropsPending();
+    void theReservedPlaceEndsBeforeAnySignal();
     void logoutCancels();
     void aGifKeepsItsPlaceWhileItDownloads();
 
@@ -344,6 +345,24 @@ void GifSendControllerTest::cancelAllDropsPending()
     client->finishDownload(client->dlOp, true, realGif(),
                            QStringLiteral("image/gif"), 200, 150, QString());
     QVERIFY(client->sends.isEmpty());
+}
+
+void GifSendControllerTest::theReservedPlaceEndsBeforeAnySignal()
+{
+    setup();
+    for (const bool ok : { true, false }) {
+        send->sendToRoom(QStringLiteral("!room:hs"),
+                         gifMap("giphy", "x", "media.giphy.com"));
+        QString lastPlaceCall;
+        const auto connection =
+            connect(send, &GifSendController::activeCountChanged, this, [&] {
+                lastPlaceCall = client->places.value(client->places.size() - 1);
+            });
+        client->finishDownload(client->dlOp, ok, realGif(),
+                               QStringLiteral("image/gif"), 200, 150, QString());
+        disconnect(connection);
+        QCOMPARE(lastPlaceCall, QStringLiteral("end 9 sends 1"));
+    }
 }
 
 void GifSendControllerTest::logoutCancels()

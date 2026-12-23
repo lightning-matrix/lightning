@@ -22,6 +22,7 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QTimeZone>
@@ -917,7 +918,18 @@ QtObject {
         return best;
     }
 
+    QTemporaryDir m_home;
+
 private Q_SLOTS:
+    // Settings an earlier run of this suite left behind must not reach this one.
+    void initTestCase()
+    {
+        QVERIFY(m_home.isValid());
+        qputenv("XDG_CONFIG_HOME", (m_home.path() + "/config").toUtf8());
+        qputenv("XDG_CACHE_HOME", (m_home.path() + "/cache").toUtf8());
+        QSettings().clear();
+    }
+
     void roomActivityComponentExpandsVisibleTypedEntries()
     {
         QQmlApplicationEngine engine;
@@ -3624,6 +3636,31 @@ false, rows, threshold));
         }
         QVERIFY2(editAt >= 0 && saveAt >= 0 && editAt < saveAt,
                  qPrintable(QStringLiteral("Edit at %1, Save message at %2").arg(editAt).arg(saveAt)));
+
+        // The window is too low for the whole menu: the three most used entries
+        // follow each other at the top, and the menu shows that it scrolls.
+        int forwardAt = -1, deleteAt = -1, copyAt = -1;
+        for (int i = 0; i < count; ++i) {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item),
+                                      Q_ARG(int, i));
+            const QString name = item ? item->objectName() : QString();
+            if (name == QLatin1String("forwardMessageMenuItem"))
+                forwardAt = i;
+            else if (name == QLatin1String("deleteMessageMenuItem"))
+                deleteAt = i;
+            else if (name == QLatin1String("copyTextMenuItem"))
+                copyAt = i;
+        }
+        QVERIFY2(forwardAt >= 0 && saveAt == forwardAt + 1 && deleteAt == saveAt + 1
+                     && deleteAt < copyAt,
+                 qPrintable(QStringLiteral("Forward %1, Save %2, Delete %3, Copy text %4")
+                                .arg(forwardAt).arg(saveAt).arg(deleteAt).arg(copyAt)));
+        auto *background = menu->property("background").value<QQuickItem *>();
+        QVERIFY(background);
+        auto *mark = background->findChild<QQuickItem *>(QStringLiteral("appMenuOverflowMark"));
+        QVERIFY(mark);
+        QVERIFY2(mark->isVisible(), "a cut-off menu does not show that it scrolls");
     }
 
     void anOwnMessageMenuStaysInsideTheWindowAtEveryWidth()
@@ -10332,10 +10369,11 @@ QVERIFY(timeline->setProperty("stickToBottom", false));
         QVERIFY(anchorItem != nullptr);
         const double realItemY = anchorItem->y();
 
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(360, 400));
+        // A finger pans the view; a mouse drag selects text instead.
+        static QPointingDevice *touch = QTest::createTouchDevice();
+        QTest::touchEvent(&window, touch).press(0, QPoint(360, 400));
         for (int step = 1; step <= 8; ++step) {
-            QTest::mouseMove(&window, QPoint(360, 400 + step * 14));
+            QTest::touchEvent(&window, touch).move(0, QPoint(360, 400 + step * 14));
             QCoreApplication::processEvents();
         }
         QVERIFY2(timeline->property("moving").toBool(),
@@ -10355,8 +10393,7 @@ QVERIFY(timeline->setProperty("stickToBottom", false));
         const double afterY = timeline->property("contentY").toDouble();
         const double baselineAfter =
             timeline->property("viewAnchorLastY").toDouble();
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier,
-                            QPoint(360, 512));
+        QTest::touchEvent(&window, touch).release(0, QPoint(360, 512));
 
         Q_UNUSED(baselineAfter);
         QCOMPARE(afterY, beforeY);
@@ -10822,10 +10859,11 @@ false);
         QVERIFY2(opened, "a touchpad delta must open the scroll session");
         QVERIFY(timeline->property("diagActive").toBool());
 
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(360, 400));
+        // A finger pans the view; a mouse drag selects text instead.
+        static QPointingDevice *touch = QTest::createTouchDevice();
+        QTest::touchEvent(&window, touch).press(0, QPoint(360, 400));
         for (int step = 1; step <= 8; ++step) {
-            QTest::mouseMove(&window, QPoint(360, 400 + step * 14));
+            QTest::touchEvent(&window, touch).move(0, QPoint(360, 400 + step * 14));
             QCoreApplication::processEvents();
         }
         QVERIFY2(timeline->property("moving").toBool(),
@@ -10844,8 +10882,7 @@ false);
         QVERIFY(QMetaObject::invokeMethod(timeline, "maintainViewAnchor"));
         const double afterY = timeline->property("contentY").toDouble();
 
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier,
-                            QPoint(360, 512));
+        QTest::touchEvent(&window, touch).release(0, QPoint(360, 512));
 
         QCOMPARE(afterY, beforeY);
         QCOMPARE(timeline->property("diagDragDeferrals").toInt(),

@@ -275,6 +275,15 @@ enum WaitingState {
     Cancelled,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WaitingCancel {
+    /// The transaction belongs to the SDK's queue.
+    NotWaiting,
+    Cancelled,
+    /// Already handed to the SDK's queue; it is sent.
+    TooLate,
+}
+
 struct WaitingRow {
     id: u64,
     lane: String,
@@ -334,6 +343,7 @@ impl WaitingSend {
         Self(None)
     }
 
+    /// Called last before the queue push, as a cancel is refused after it.
     /// False when the user cancelled the message while it waited.
     pub(crate) fn start(&self) -> bool {
         let Some((board, id)) = &self.0 else { return true };
@@ -477,22 +487,29 @@ impl SendBoard {
         WaitingSend(Some((Arc::clone(self), id)))
     }
 
-    /// True when `transaction_id` names a waiting row; one that is already
-    /// being sent keeps going and is cancelled through its echo.
-    pub(crate) fn cancel(&self, transaction_id: &str) -> bool {
-        let Some(id) = transaction_id.strip_prefix(WAITING_PREFIX) else { return false };
-        if let Ok(id) = id.parse::<u64>() {
-            if let Some(row) = self
-                .lock()
+    pub(crate) fn cancel(&self, transaction_id: &str) -> WaitingCancel {
+        let Some(id) = transaction_id.strip_prefix(WAITING_PREFIX) else {
+            return WaitingCancel::NotWaiting;
+        };
+        let cancelled = id.parse::<u64>().is_ok_and(|id| {
+            let mut state = self.lock();
+            let row = state
                 .waiting
                 .iter_mut()
-                .find(|row| row.id == id && row.state == WaitingState::Waiting)
-            {
-                row.state = WaitingState::Cancelled;
+                .find(|row| row.id == id && row.state == WaitingState::Waiting);
+            match row {
+                Some(row) => {
+                    row.state = WaitingState::Cancelled;
+                    true
+                }
+                None => false,
             }
-            self.changed();
+        });
+        if !cancelled {
+            return WaitingCancel::TooLate;
         }
-        true
+        self.changed();
+        WaitingCancel::Cancelled
     }
 
     #[cfg(test)]
@@ -872,10 +889,24 @@ mod place_tests {
         let (_id, _turn) = board.reserve("room");
         let waiting = board.wait("room", || json!({}));
         let txn = board.waiting(|_| true)[0].1["transaction_id"].as_str().unwrap().to_owned();
-        assert!(!board.cancel("an-sdk-transaction"));
-        assert!(board.cancel(&txn));
+        assert_eq!(board.cancel("an-sdk-transaction"), WaitingCancel::NotWaiting);
+        assert_eq!(board.cancel(&txn), WaitingCancel::Cancelled);
         assert!(!board.has_waiting());
         assert!(!waiting.start());
+    }
+
+    #[test]
+    fn a_send_already_handed_over_is_too_late_to_cancel_and_keeps_its_row() {
+        let board = SendBoard::new();
+        let (_id, _turn) = board.reserve("room");
+        let waiting = board.wait("room", || json!({}));
+        let txn = board.waiting(|_| true)[0].1["transaction_id"].as_str().unwrap().to_owned();
+        assert!(waiting.start());
+        let views = board.subscribe();
+        assert_eq!(board.cancel(&txn), WaitingCancel::TooLate);
+        assert!(!views.has_changed().unwrap(), "the refused cancel hid the row");
+        drop(waiting);
+        assert_eq!(board.cancel(&txn), WaitingCancel::TooLate);
     }
 
     #[test]
