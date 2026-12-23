@@ -725,3 +725,17 @@ write_sha256() {
     local path="$1"
     ( cd "$(dirname "$path")" && sha256_of "$(basename "$path")" >"$(basename "$path").sha256" )
 }
+
+# A --build-info transcript must name the expected install type. Sources older
+# than 0.11.1 do not print the line, and attach-existing still validates them.
+#   $1 format label  $2 transcript  $3 expected type  $4 application version
+assert_install_type() {
+    local label="$1" log="$2" expected="$3" version="$4"
+    if ! grep -q '^install_type: ' "$log" && \
+       [[ "$(printf '%s\n' "$version" 0.11.1 | sort -V | head -n 1)" != 0.11.1 ]]; then
+        printf '%s: %s predates install_type; not checked\n' "$label" "$version"
+        return 0
+    fi
+    grep -qx "install_type: $expected" "$log" || \
+        die "$label: the installed package does not report install_type: $expected"
+}
