@@ -100,6 +100,7 @@ AppMenu {
     }
 
     MenuSectionLabel {
+        inMenu: true
         text: root.kind === "speaker" ? qsTr("Output device")
                                       : (root.kind === "camera"
                                          ? qsTr("Camera") : qsTr("Microphone"))
@@ -491,6 +492,7 @@ AppMenu {
     AppMenuSeparator { visible: root.isMicrophone }
 
     MenuSectionLabel {
+        inMenu: true
         objectName: "callMenuNoiseHeading"
         visible: root.isMicrophone
         text: qsTr("Noise suppression")

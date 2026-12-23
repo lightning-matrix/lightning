@@ -74,7 +74,7 @@ Rectangle {
             objectName: "backgroundSyncPromptBody"
             Layout.fillWidth: true
             textFormat: Text.PlainText
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted

@@ -328,7 +328,7 @@ ColumnLayout {
                 font.family: AppTheme.uiFont
                 font.pixelSize: AppTheme.textMeta
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
             }
         }

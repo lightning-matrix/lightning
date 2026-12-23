@@ -178,8 +178,6 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         SettingsButton {
             id: saveButton
-            // The sign-in screen has square buttons.
-            pill: !section.pendingMode
             objectName: "networkRouteSaveButton"
             kind: "primary"
             text: qsTr("Save")

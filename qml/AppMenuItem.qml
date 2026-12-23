@@ -105,7 +105,7 @@ MenuItem {
             elide: root.wrapText ? Label.ElideNone : Label.ElideRight
             font.family: AppTheme.menuFont
             font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
+            font.weight: AppTheme.weightMedium
             color: root.radio && !root.radioSelected && root.enabled
                    && !root._active ? AppTheme.stormTextMuted : root._ink
         }

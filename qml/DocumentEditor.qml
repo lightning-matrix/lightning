@@ -3,19 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "documentEditor"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.NoAutoClose
     parent: Overlay.overlay
     width: Math.min(720, parent ? parent.width - AppTheme.spacing24 * 2 : 720)
     height: Math.min(560, parent ? parent.height - AppTheme.spacing24 * 2 : 560)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property var controller: (typeof app !== "undefined" && app && app.document)
                              ? app.document : null
@@ -490,8 +486,8 @@ Dialog {
             horizontalAlignment: Text.AlignLeft
             textFormat: Text.PlainText
             color: AppTheme.stormText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textTitle
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHeadingSize
             font.weight: AppTheme.weightStrong
             elide: Label.ElideRight
         }
@@ -510,8 +506,8 @@ Dialog {
                 horizontalAlignment: Text.AlignLeft
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHintSize
                 Layout.minimumWidth: 0
                 elide: Text.ElideRight
                 Accessible.role: Accessible.StaticText
@@ -531,12 +527,11 @@ Dialog {
                 Accessible.name: qsTr("Versions")
                 onClicked: versionsSheet.openSheet()
             }
-            AppButton {
+            IconButton {
                 objectName: "documentCloseButton"
-                Layout.minimumWidth: 0
-                text: qsTr("Close")
-                kind: "ghost"
                 storm: true
+                size: "sm"
+                iconName: "close"
                 Accessible.name: qsTr("Close document")
                 onClicked: root.requestClose()
             }
@@ -550,8 +545,8 @@ Dialog {
             text: root.detailText()
             textFormat: Text.PlainText
             color: AppTheme.stormDanger
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHintSize
         }
         TextArea {
             id: area
@@ -566,15 +561,9 @@ Dialog {
             placeholderText: qsTr("Start writing…")
             color: AppTheme.stormText
             selectionColor: AppTheme.stormSelection
-            font.family: AppTheme.uiFont
+            font.family: AppTheme.menuFont
             font.pixelSize: AppTheme.textBody
-            background: Rectangle {
-                color: AppTheme.stormInset
-                border.color: area.activeFocus ? AppTheme.stormBorderStrong
-                                               : AppTheme.stormFieldBorder
-                border.width: area.activeFocus ? 2 : 1
-                radius: AppTheme.radiusMd
-            }
+            background: FieldFrame { control: area }
             Keys.onShortcutOverride: (event) => {
                 if ((event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0
                         && (event.key === Qt.Key_Z || event.key === Qt.Key_Y))
@@ -629,8 +618,8 @@ Dialog {
             text: qsTr("Undo is unavailable for shared documents; use Versions to restore an earlier version.")
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHintSize
         }
         ColumnLayout {
             objectName: "documentCloseConfirm"
@@ -643,7 +632,7 @@ Dialog {
                 text: qsTr("You have unsaved changes that exist only in memory.")
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
-                font.family: AppTheme.uiFont
+                font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.textBody
             }
             RowLayout {

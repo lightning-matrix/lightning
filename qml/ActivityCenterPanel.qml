@@ -413,10 +413,7 @@ Dialog {
 
                     MenuSectionLabel {
                         text: qsTr("Hide read activity older than")
-                        leftPadding: AppTheme.spacing12
-                        rightPadding: AppTheme.spacing12
-                        topPadding: AppTheme.spacing4
-                        bottomPadding: AppTheme.spacing4
+                        inMenu: true
                     }
                     Repeater {
                         model: root.horizonChoices
@@ -438,10 +435,7 @@ Dialog {
                     }
                     MenuSectionLabel {
                         text: qsTr("Unread rows are always shown")
-                        leftPadding: AppTheme.spacing12
-                        rightPadding: AppTheme.spacing12
-                        topPadding: AppTheme.spacing4
-                        bottomPadding: AppTheme.spacing4
+                        inMenu: true
                     }
                 }
             }

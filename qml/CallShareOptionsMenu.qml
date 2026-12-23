@@ -35,8 +35,8 @@ AppMenu {
         app.groupCall ? app.groupCall.shareAudioMode : 0
 
     MenuSectionLabel {
+        inMenu: true
         visible: root._soundShown
-        height: root._soundShown ? implicitHeight : 0
         text: qsTr("Screen share sound")
     }
 
@@ -146,7 +146,7 @@ AppMenu {
         onTriggered: menu.actAndStayOpen(() => { app.settings.shareBitrateCapKbps = value; })
     }
 
-    MenuSectionLabel { text: qsTr("Resolution") }
+    MenuSectionLabel { inMenu: true; text: qsTr("Resolution") }
     HeightRow { text: qsTr("Auto"); value: 0 }
     HeightRow { text: qsTr("720p"); value: 720 }
     HeightRow { text: qsTr("1080p"); value: 1080 }
@@ -155,7 +155,7 @@ AppMenu {
 
     AppMenuSeparator {}
 
-    MenuSectionLabel { text: qsTr("Frame rate") }
+    MenuSectionLabel { inMenu: true; text: qsTr("Frame rate") }
     FpsRow { label: qsTr("Auto"); value: 0 }
     FpsRow { label: qsTr("15 fps"); value: 15 }
     FpsRow { label: qsTr("30 fps"); value: 30 }
@@ -163,7 +163,7 @@ AppMenu {
 
     AppMenuSeparator {}
 
-    MenuSectionLabel { text: qsTr("Bitrate limit") }
+    MenuSectionLabel { inMenu: true; text: qsTr("Bitrate limit") }
     BitrateRow { text: qsTr("Auto"); value: 0 }
     BitrateRow { text: qsTr("0.5 Mbps"); value: 500 }
     BitrateRow { text: qsTr("1 Mbps"); value: 1000 }

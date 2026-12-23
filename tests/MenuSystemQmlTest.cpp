@@ -223,6 +223,7 @@ ApplicationWindow {
     MenuKeycap { objectName: "keycapText"; keys: "ESC"; header: true; x: 24; y: 420 }
     MenuKeycap { objectName: "keycapIcon"; iconName: "keyboard_return"; x: 96; y: 420 }
     MenuSectionLabel { objectName: "sectionLabel"; text: "Rooms"; x: 160; y: 420 }
+    MenuSectionLabel { objectName: "hiddenLabel"; inMenu: true; visible: false; text: "Rooms"; x: 160; y: 440 }
     Item { objectName: "stripBefore"; activeFocusOnTab: true; x: 0; y: 440; width: 8; height: 8 }
     QuickReactionStrip {
         objectName: "keyboardStrip"
@@ -555,6 +556,18 @@ private slots:
         QCOMPARE(qRound(font.letterSpacing()), 0);
         QCOMPARE(sectionLabel->property("color").value<QColor>(),
                  token("tokStormTextMuted"));
+    }
+
+    void aHiddenMenuHeadingTakesNoHeight()
+    {
+        auto *label = item("hiddenLabel");
+        QVERIFY(label);
+        QCOMPARE(label->height(), 0.0);
+        label->setVisible(true);
+        QVERIFY(label->implicitHeight() > 0.0);
+        QCOMPARE(label->height(), label->implicitHeight());
+        label->setVisible(false);
+        QCOMPARE(label->height(), 0.0);
     }
 
     void quickReactionStripIsKeyboardOperable()

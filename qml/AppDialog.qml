@@ -3,17 +3,24 @@ import QtQuick.Controls
 import QtQuick.Effects
 import MatrixClient
 
+// The one dialog shell. Never taller than the window: put a long body in a
+// DialogBody so that it scrolls.
 Dialog {
     id: root
 
+    // A close button beside the title.
+    property bool showClose: false
     property bool destructive: false
     property bool storm: true
     readonly property bool _hasHeader: title.length > 0
 
     modal: true
     anchors.centerIn: parent
+    height: parent ? Math.min(implicitHeight, parent.height - AppTheme.spacing16 * 2)
+                   : implicitHeight
     padding: AppTheme.dialogInset
     topPadding: _hasHeader ? AppTheme.spacing4 : AppTheme.dialogInset
+    bottomPadding: standardButtons !== 0 ? 0 : AppTheme.dialogInset
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     Overlay.modal: Rectangle {
@@ -22,27 +29,46 @@ Dialog {
 
     header: Item {
         visible: root._hasHeader
-        implicitHeight: root._hasHeader ? headerLabel.implicitHeight
-                                          + AppTheme.dialogInset
-                                          + AppTheme.spacing12
-                                        : 0
+        implicitHeight: root._hasHeader
+                        ? Math.max(headerLabel.height,
+                                   root.showClose ? headerClose.height : 0)
+                          + AppTheme.dialogInset + AppTheme.spacing8
+                        : 0
         Label {
             // Remote or externally chosen text: never markup.
             textFormat: Text.PlainText
             id: headerLabel
             objectName: "dialogTitle"
             text: root.title
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: AppTheme.dialogInset
-            anchors.rightMargin: AppTheme.dialogInset
-            anchors.bottomMargin: AppTheme.spacing12
+            // The dialog's own width: a wrapping title that waits for the
+            // header to be laid out is a binding loop.
+            readonly property real closeSpace:
+                root.showClose ? headerClose.width + AppTheme.spacing8 : 0
+            x: AppTheme.dialogInset + (mirrored ? closeSpace : 0)
+            y: AppTheme.dialogInset
+               + (root.showClose && lineCount < 2
+                  ? Math.round((headerClose.height - height) / 2) : 0)
+            width: Math.max(0, root.width - AppTheme.dialogInset * 2 - closeSpace)
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
             elide: Label.ElideRight
             font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
+            font.pixelSize: AppTheme.settingsHeadingSize
+            font.weight: AppTheme.weightStrong
             color: root.storm ? AppTheme.stormText : AppTheme.textPrimary
+        }
+        IconButton {
+            id: headerClose
+            objectName: "dialogCloseButton"
+            visible: root.showClose
+            x: headerLabel.mirrored ? AppTheme.dialogInset
+                                    : root.width - AppTheme.dialogInset - width
+            y: AppTheme.dialogInset
+            storm: root.storm
+            size: "sm"
+            iconName: "close"
+            Accessible.name: qsTr("Close")
+            onClicked: root.reject()
         }
     }
 
@@ -91,7 +117,7 @@ Dialog {
             border.color: root.storm ? AppTheme.stormBorderStrong
                                      : AppTheme.borderStrong
             border.width: 1
-            radius: AppTheme.radiusCard
+            radius: AppTheme.radiusLg
         }
     }
 }

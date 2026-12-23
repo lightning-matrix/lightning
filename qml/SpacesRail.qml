@@ -1796,7 +1796,7 @@ Rectangle {
             }
         }
         AppMenuSeparator {}
-        MenuSectionLabel { text: qsTr("Order Spaces by") }
+        MenuSectionLabel { inMenu: true; text: qsTr("Order Spaces by") }
         AppMenuItem {
             objectName: "railSortManual"
             radio: true
@@ -1898,7 +1898,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.maximumWidth: 380
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
@@ -1978,7 +1978,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.maximumWidth: 300
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta

@@ -3,12 +3,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "widgetOpenSheet"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
+    title: qsTr("Open this widget?")
+    anchors.centerIn: undefined
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
@@ -18,7 +18,6 @@ Dialog {
        ? Math.min(actionBottom, parent ? parent.height - AppTheme.spacing24
                                        : actionBottom) - height
        : (parent ? (parent.height - height) / 2 : 0)
-    padding: AppTheme.spacing16
 
     property var prepared: ({})
     property string ticket: ""
@@ -110,13 +109,6 @@ Dialog {
         spacing: AppTheme.spacing12
 
         Label {
-            text: qsTr("Open this widget?")
-            color: AppTheme.stormText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-        }
-        Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             // Remote text: Label's AutoText would render tags, and an <img>
@@ -126,7 +118,7 @@ Dialog {
                        + "inside the app, so the page cannot reach your "
                        + "account, your keys, or your messages.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Rectangle {
@@ -159,7 +151,7 @@ Dialog {
                     text: root.origin
                     color: AppTheme.stormTextSecondary
                     font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 Label {
                     objectName: "widgetSheetCreator"
@@ -169,7 +161,7 @@ Dialog {
                     textFormat: Text.PlainText
                     text: qsTr("Added by %1").arg(root.widgetCreator)
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
             }
         }
@@ -177,7 +169,7 @@ Dialog {
         Label {
             text: qsTr("The site will receive:")
             color: AppTheme.stormText
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             font.weight: AppTheme.weightStrong
         }
         Repeater {
@@ -191,7 +183,7 @@ Dialog {
                 textFormat: Text.PlainText
                 text: "•  " + app.widgets.disclosureText(modelData)
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
@@ -203,7 +195,7 @@ Dialog {
             textFormat: Text.PlainText
             text: root.adaptedNotice
             color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
@@ -214,7 +206,7 @@ Dialog {
             textFormat: Text.PlainText
             text: root.refusalText
             color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
@@ -225,7 +217,7 @@ Dialog {
             textFormat: Text.PlainText
             text: root.notice
             color: AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             Accessible.name: root.notice
         }
 
@@ -250,7 +242,7 @@ Dialog {
             AppButton {
                 objectName: "widgetSheetCancel"
                 text: qsTr("Cancel")
-                kind: "ghost"
+                kind: "secondary"
                 onClicked: {
                     app.widgets.cancelOpen()
                     root.close()

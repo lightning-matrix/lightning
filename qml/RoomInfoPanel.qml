@@ -351,21 +351,14 @@ Rectangle {
             leadingInset: AppTheme.spacing12
             closeLabel: qsTr("Close room information")
             onCloseClicked: root.closeRequested()
-            Label {
-                Layout.fillWidth: true
-                text: {
-                    if (root.section !== "people")
-                        return qsTr("Room information");
-                    var n = app.roomInfo.joinedCount;
-                    if (n <= 0)
-                        return qsTr("Members");
-                    return n === 1 ? qsTr("1 member")
-                                   : qsTr("%1 members").arg(n);
-                }
-                color: AppTheme.textPrimary
-                elide: Label.ElideRight
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightDisplay
+            title: {
+                if (root.section !== "people")
+                    return qsTr("Room information");
+                var n = app.roomInfo.joinedCount;
+                if (n <= 0)
+                    return qsTr("Members");
+                return n === 1 ? qsTr("1 member")
+                               : qsTr("%1 members").arg(n);
             }
             IconButton {
                 objectName: "roomPermissionsButton"
@@ -526,7 +519,7 @@ Rectangle {
                     }
                     Label {
                         Layout.fillWidth: true
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
                         color: AppTheme.textMuted
@@ -589,7 +582,7 @@ Rectangle {
                                 color: AppTheme.textPrimary
                                 font.pixelSize: AppTheme.textTitle
                                 font.weight: AppTheme.weightStrong
-                                lineHeight: AppTheme.lineHeightBody
+                                lineHeight: AppTheme.lineHeightCompact
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                 maximumLineCount: root.nameMaxLines
@@ -905,7 +898,7 @@ Rectangle {
                         Layout.fillWidth: true
                         text: app.roomInfo.editError
                         color: AppTheme.danger
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
                         font.pixelSize: AppTheme.textBody
@@ -1328,7 +1321,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: AppTheme.textMuted
                                 font.pixelSize: AppTheme.textMeta
-                                lineHeight: AppTheme.lineHeightBody
+                                lineHeight: AppTheme.lineHeightCompact
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.WordWrap
                             }
@@ -1430,7 +1423,7 @@ Rectangle {
                             textFormat: Text.PlainText
                             color: AppTheme.danger
                             font.pixelSize: AppTheme.textMeta
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.WordWrap
                         }
@@ -1507,13 +1500,13 @@ Rectangle {
                             textFormat: Text.PlainText
                             color: AppTheme.danger
                             font.pixelSize: AppTheme.textMeta
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.WordWrap
                         }
                         Label {
                             Layout.fillWidth: true
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.WordWrap
                             color: AppTheme.textMuted
@@ -1582,7 +1575,7 @@ Rectangle {
                         Layout.fillWidth: true
                         text: app.roomInfo.leaveError
                         color: AppTheme.danger
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
                         font.pixelSize: AppTheme.textBody
@@ -1624,7 +1617,7 @@ Rectangle {
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 visible: app.pinned.truncated
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 color: AppTheme.textMuted
@@ -1638,7 +1631,7 @@ Rectangle {
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 visible: app.pinned.error.length > 0
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 text: app.pinned.error
@@ -1785,7 +1778,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 elide: Label.ElideRight
                                 maximumLineCount: 2
-                                lineHeight: AppTheme.lineHeightBody
+                                lineHeight: AppTheme.lineHeightCompact
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.WordWrap
                                 color: AppTheme.textSecondary
@@ -2200,7 +2193,7 @@ Rectangle {
                           .arg(app.roomInfo.members.length)
                           .arg(app.roomInfo.joinedCount + app.roomInfo.invitedCount)
                     color: AppTheme.textMuted
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.WordWrap
                     font.pixelSize: AppTheme.textMeta

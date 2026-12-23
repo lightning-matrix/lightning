@@ -345,7 +345,7 @@ Dialog {
             text: app.discovery.errorMessage
             color: AppTheme.danger
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             Accessible.name: text
@@ -711,7 +711,7 @@ Dialog {
                       : qsTr("That is not a valid room address or link.")
                 color: AppTheme.danger
                 font.pixelSize: AppTheme.textBody
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.Wrap
             }
@@ -787,7 +787,7 @@ Dialog {
                         textFormat: Text.PlainText
                         color: AppTheme.stormTextSecondary
                         font.pixelSize: AppTheme.textBody
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                         maximumLineCount: 3
@@ -803,7 +803,7 @@ Dialog {
                                    + "it. You can still try to join.")
                         color: AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.textBody
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                     }
@@ -814,7 +814,7 @@ Dialog {
                         text: qsTr("No room with that address could be found.")
                         color: AppTheme.danger
                         font.pixelSize: AppTheme.textBody
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                     }
@@ -824,7 +824,7 @@ Dialog {
                         text: qsTr("You are banned from this room.")
                         color: AppTheme.danger
                         font.pixelSize: AppTheme.textBody
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                     }

@@ -399,7 +399,7 @@ Item {
                         width: parent.width - AppTheme.spacingM * 2
                         wrapMode: Text.WordWrap
                         textFormat: Text.PlainText
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         text: app.settings && app.settings.settingsReadProblem === 2
                               ? qsTr("Lightning found data on this computer for an "
@@ -441,7 +441,7 @@ Item {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             textFormat: Text.PlainText
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             text: qsTranslate("AppController",
                                               "Lightning can't read this device's saved sign-ins right now — "
@@ -506,7 +506,7 @@ Item {
                     font.family: AppTheme.uiFont
                     font.pixelSize: AppTheme.textMeta
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     Layout.fillWidth: true
                     Layout.bottomMargin: AppTheme.spacingXS
@@ -802,7 +802,7 @@ Item {
                     font.family: AppTheme.uiFont
                     font.pixelSize: AppTheme.textMeta
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                 }
                 AppButton {
@@ -909,7 +909,7 @@ Item {
                             font.pixelSize: AppTheme.textMeta
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             Accessible.role: Accessible.AlertMessage
                             Accessible.name: text
@@ -1104,7 +1104,7 @@ Item {
                     font.family: AppTheme.uiFont
                     font.pixelSize: AppTheme.textMeta
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                 }
 
@@ -1121,7 +1121,7 @@ Item {
                     font.pixelSize: AppTheme.textMeta
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     Accessible.role: Accessible.AlertMessage
                     Accessible.name: text
@@ -1162,7 +1162,7 @@ Item {
                         objectName: "browserLoginWaitingLabel"
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         text: qsTr("Finish signing in with the page that opened "
                                    + "in your browser, then return to Lightning.")
@@ -1562,7 +1562,7 @@ Item {
                             objectName: "loginRepairHeadline"
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             text: repair.info ? repair.info.headline : ""
                             color: AppTheme.text
@@ -1575,7 +1575,7 @@ Item {
                             objectName: "loginRepairBody"
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             text: repair.info ? repair.info.body : ""
                             color: AppTheme.textMuted
@@ -1668,7 +1668,7 @@ Item {
                             objectName: "loginRepairResult"
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             visible: repairPanel.statusText !== ""
                             text: repairPanel.statusText
@@ -1720,7 +1720,7 @@ Item {
                             objectName: "loginRepairConfirmBody"
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             text: confirmState.kind === "remove"
                                 ? ((app.liveAccountsActive

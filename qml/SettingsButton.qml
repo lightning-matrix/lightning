@@ -1,6 +1,6 @@
 import MatrixClient
 
 AppButton {
-    pill: true
+    linkGhost: true
     storm: true
 }

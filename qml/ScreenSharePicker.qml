@@ -375,7 +375,7 @@ AppDialog {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta

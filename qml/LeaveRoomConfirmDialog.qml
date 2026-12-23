@@ -144,7 +144,7 @@ Dialog {
             Layout.fillWidth: true
             textFormat: Text.PlainText
             text: root.bodyText
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             color: AppTheme.stormText
@@ -158,7 +158,7 @@ Dialog {
                        + "will be able to change this room's settings or "
                        + "manage its members. Make someone else an "
                        + "administrator first.")
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             font.weight: AppTheme.weightStrong

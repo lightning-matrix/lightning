@@ -3,20 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "exportRoomDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
+    title: qsTr("Export room")
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
-    height: Math.min(implicitHeight, parent ? parent.height - AppTheme.spacing24 * 2
-                                              : implicitHeight)
 
     property string format: "html"
     property string rangeMode: "loaded"
@@ -180,19 +175,14 @@ Dialog {
         contentWidth: availableWidth
         implicitHeight: bodyColumn.implicitHeight
         clip: true
+        rightPadding: AppTheme.spacing12
+        ScrollBar.vertical.policy: contentHeight > availableHeight + 0.5
+                                   ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
 
     ColumnLayout {
         id: bodyColumn
         width: scroller.availableWidth
         spacing: AppTheme.spacing12
-
-        Label {
-            text: qsTr("Export room")
-            color: AppTheme.stormText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-        }
 
         Rectangle {
             objectName: "exportResumeBanner"
@@ -214,8 +204,8 @@ Dialog {
                     wrapMode: Text.WordWrap
                     textFormat: Text.PlainText
                     color: AppTheme.text
-                    font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.textMeta
+                    font.family: AppTheme.menuFont
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("An export of %1 did not finish. Resume it, or discard the saved progress. Any partial export file is kept.")
                               .arg(root.exporter ? root.exporter.resumableSummary : "")
                 }
@@ -236,7 +226,7 @@ Dialog {
                 }
                 AppButton {
                     objectName: "exportDiscardPartialButton"
-                    kind: "ghost"
+                    kind: "secondary"
                     size: "sm"
                     text: qsTr("Discard")
                     onClicked: {
@@ -250,7 +240,7 @@ Dialog {
         Label {
             text: qsTr("Format")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         SegmentedControl {
             objectName: "exportRoomFormat"
@@ -269,7 +259,7 @@ Dialog {
         Label {
             text: qsTr("Messages")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         AppComboBox {
             id: rangeBox
@@ -367,7 +357,7 @@ Dialog {
                                         .arg(root.roomName)
             }
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         ColumnLayout {
@@ -388,7 +378,7 @@ Dialog {
                 Label {
                     text: qsTr("Size limit")
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 AppTextField {
                     id: sizeField
@@ -406,7 +396,7 @@ Dialog {
                 Label {
                     text: qsTr("MB")
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
             }
             Label {
@@ -420,7 +410,7 @@ Dialog {
                       : qsTr("Attachments are listed by name, without their "
                              + "contents.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
@@ -445,7 +435,7 @@ Dialog {
                                + "messages in memory and never writes them to "
                                + "disk.")
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     font.weight: AppTheme.weightStrong
                 }
                 SettingsCheckBox {
@@ -496,7 +486,7 @@ Dialog {
                                    + "withheld.")
                     color: root.includeEncryptedText ? AppTheme.stormDanger
                                                      : AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
             }
         }
@@ -517,7 +507,7 @@ Dialog {
                 wrapMode: Text.WordWrap
                 text: root.exporter ? root.exporter.progressText : ""
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
@@ -528,7 +518,7 @@ Dialog {
             visible: root.failure.length > 0
             text: root.failure
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         Label {
@@ -539,7 +529,7 @@ Dialog {
             text: root.success
             textFormat: Text.PlainText
             color: AppTheme.stormText
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
 
         RowLayout {
@@ -557,7 +547,7 @@ Dialog {
                 text: root.busy ? qsTr("Cancel export")
                                 : (root.success.length > 0 ? qsTr("Close")
                                                            : qsTr("Cancel"))
-                kind: "ghost"
+                kind: "secondary"
                 onClicked: {
                     if (root.busy)
                         root.exporter.cancel()

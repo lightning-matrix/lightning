@@ -9285,8 +9285,7 @@ ApplicationWindow {
             QStringLiteral("cameraPreviewSection"));
         QVERIFY(cameraSection);
 
-        // At a tall window the viewport is the capped 520, still shorter
-        // than the body: the flickable must report the full body height.
+        // The flickable must report the full body height.
         QTRY_VERIFY_WITH_TIMEOUT(
             scroller->property("contentHeight").toReal()
                 > scroller->property("height").toReal(),

@@ -86,7 +86,7 @@ Dialog {
             wrapMode: Text.Wrap
             color: AppTheme.stormTextSecondary
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             text: root.isSpace
                   ? qsTr("Upgrading creates a NEW space on a newer room "

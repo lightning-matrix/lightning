@@ -183,7 +183,7 @@ Dialog {
             text: app.forward.error
             color: AppTheme.stormDanger
             font.pixelSize: AppTheme.textMeta
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.Wrap
             Accessible.name: text

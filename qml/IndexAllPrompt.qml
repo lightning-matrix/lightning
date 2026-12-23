@@ -63,7 +63,7 @@ Rectangle {
         Label {
             objectName: "indexAllPromptBody"
             Layout.fillWidth: true
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted

@@ -297,7 +297,7 @@ AppDialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -321,7 +321,7 @@ AppDialog {
             visible: root.mode === "export"
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.textMeta
@@ -336,7 +336,7 @@ AppDialog {
             visible: root.mode === "export"
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textMeta

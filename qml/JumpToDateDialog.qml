@@ -13,18 +13,15 @@ import MatrixClient
 //
 // The dialog stays open until the answer arrives, so an unsupported
 // homeserver can be reported rather than the click silently doing nothing.
-Dialog {
+AppDialog {
     id: root
     objectName: "jumpToDateDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
+    title: qsTr("Jump to date")
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(460, parent ? parent.width - AppTheme.spacing24 * 2 : 460)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property string status: ""
     property string choice: "today"
@@ -134,20 +131,13 @@ Dialog {
         spacing: AppTheme.spacing12
 
         Label {
-            text: qsTr("Jump to date")
-            color: AppTheme.stormText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
-        }
-        Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: qsTr("Goes to the first message on or after the date you "
                        + "pick. Your homeserver answers this, so it works "
                        + "through history that is not loaded yet.")
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         SegmentedControl {
             objectName: "jumpToDatePresets"
@@ -184,7 +174,7 @@ Dialog {
             visible: root.customInvalid
             text: qsTr("Pick a real date that is not in the future.")
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Label {
             objectName: "jumpToDateStatus"
@@ -193,7 +183,7 @@ Dialog {
             visible: root.status.length > 0 && !root.asking
             text: root.failureText(root.status)
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
         }
         RowLayout {
             Layout.fillWidth: true
@@ -206,7 +196,7 @@ Dialog {
             AppButton {
                 objectName: "jumpToDateCancel"
                 text: qsTr("Cancel")
-                kind: "ghost"
+                kind: "secondary"
                 onClicked: root.close()
             }
             AppButton {

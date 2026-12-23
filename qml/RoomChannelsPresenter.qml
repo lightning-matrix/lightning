@@ -67,7 +67,7 @@ Item {
         sourceComponent: Label {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.textMuted
             font.pixelSize: AppTheme.textBody
@@ -83,7 +83,7 @@ Item {
         sourceComponent: Label {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.textMuted
             font.pixelSize: AppTheme.textBody

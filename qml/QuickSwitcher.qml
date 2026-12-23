@@ -1551,11 +1551,11 @@ Popup {
             implicitHeight: Math.max(navigateFooter.implicitHeight,
                                      commandFooter.implicitHeight)
 
-            Row {
+            Flow {
                 id: navigateFooter
                 visible: !switcher.commandMode
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: AppTheme.spacing16
+                width: parent.width
+                spacing: AppTheme.spacing12
 
                 Row {
                     spacing: AppTheme.spacing4

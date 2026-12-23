@@ -59,6 +59,12 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   `AppTheme` and wrapped text uses `lineHeightCompact`; a page works at
   1280x720. Lists are drawn on the page and cut with `SettingsShowMore`, never
   in a scrolling box; only a dialog may scroll, with a visible scroll bar.
+- **Dialogs.** `AppDialog` is the shell: title, optional close button, never
+  taller than the window less 32 px. A long body goes in a `DialogBody`, which
+  scrolls and follows the focus. `ConfirmDialog` asks before something is done
+  and starts on Cancel. Every `AppButton` is a pill; a `SettingsButton` ghost is
+  a link. A `MenuSectionLabel` inside a menu sets `inMenu`. A side panel's
+  title goes through `PanelHeader`.
 - **Activity and message rows.** The Activity Center Threads area and the
   saved-message hub are specified below. Reply quotes label a redacted or
   otherwise removed original as removed. Grouped room activity still surfaces

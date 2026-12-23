@@ -287,7 +287,7 @@ Dialog {
             color: AppTheme.stormTextMuted
             font.family: AppTheme.menuFont
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             wrapMode: Text.WordWrap
         }
@@ -307,7 +307,7 @@ Dialog {
                 anchors.margins: AppTheme.spacing8
                 text: app.conversations.errorMessage
                 color: AppTheme.stormDanger
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 font.pixelSize: AppTheme.textBody
@@ -736,7 +736,7 @@ Dialog {
                               .arg(root.selectedUserId)
                         color: AppTheme.stormTextSecondary
                         font.pixelSize: AppTheme.textBody
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.Wrap
                     }
@@ -798,7 +798,7 @@ Dialog {
                 text: qsTr("Direct messages are end-to-end encrypted.")
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
             }
@@ -895,7 +895,7 @@ Dialog {
                       : qsTr("Only people you invite can join this room.")
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
             }
@@ -938,7 +938,7 @@ Dialog {
                         color: !root.roomIsPublic && !root.roomEncrypted
                                ? AppTheme.stormDanger : AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.textMeta
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap
                     }
@@ -977,7 +977,7 @@ Dialog {
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
             }
@@ -1176,7 +1176,7 @@ Dialog {
                            + "left rail. It is a real Matrix Space, not a "
                            + "local folder.")
                 color: AppTheme.stormTextMuted
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
                 font.pixelSize: AppTheme.textMeta
@@ -1215,7 +1215,7 @@ Dialog {
                     textFormat: Text.PlainText
                     color: AppTheme.stormDanger
                     font.pixelSize: AppTheme.textMeta
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.WordWrap
                 }
@@ -1265,7 +1265,7 @@ Dialog {
                       : qsTr("Only people you invite can see this Space.")
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 wrapMode: Text.WordWrap
             }

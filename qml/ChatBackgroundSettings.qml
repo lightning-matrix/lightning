@@ -38,7 +38,7 @@ ColumnLayout {
         scopeKind: "default"
         showTitle: false
         storm: true
-        pill: true
+        linkGhost: true
         visible: section.available
     }
 

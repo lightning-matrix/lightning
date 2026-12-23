@@ -1400,7 +1400,7 @@ ApplicationWindow {
             QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
         QVERIFY(theme);
         QCOMPARE(theme->property("menuItemHeight").toInt(), 32);
-        QCOMPARE(theme->property("dialogInset").toInt(), 20);
+        QCOMPARE(theme->property("dialogInset").toInt(), 16);
         QCOMPARE(theme->property("channelRowMinHeight").toInt(), 32);
     }
 
