@@ -6855,22 +6855,12 @@ bool AppController::startVoiceRecording(const QString &owner,
                         && conv->composer()->roomId() != m_voiceOrigin.roomId)
                         detachVoiceFromPane(conv.data(), true);
                 });
-            m_voiceWatchConnections << connect(
-                conv->composer(), &MessageComposer::threadStateChanged, this,
-                [this, conv = QPointer<ConversationPane>(conv)] {
-                    if (conv && m_voiceOrigin.valid
-                        && (conv->composer()->roomId() != m_voiceOrigin.roomId
-                            || conv->composer()->sendThreadRootId()
-                                   != m_voiceOrigin.threadRootId))
-                        detachVoiceFromPane(conv.data(), true);
-                });
         } else {
             m_voiceWatchConnections << connect(
                 conv->thread(), &ThreadController::stateChanged, this,
                 [this, conv = QPointer<ConversationPane>(conv)] {
                     if (conv && m_voiceOrigin.valid
-                        && (conv->thread()->state() != ThreadController::Ready
-                            || conv->thread()->roomId() != m_voiceOrigin.roomId
+                        && (conv->thread()->roomId() != m_voiceOrigin.roomId
                             || conv->thread()->rootEventId()
                                    != m_voiceOrigin.threadRootId))
                         detachVoiceFromPane(conv.data(), true);
@@ -7033,7 +7023,8 @@ bool AppController::sendRecordedVoice(QObject *pane, const QString &owner,
         && origin.accountGeneration == m_paneLifecycleGeneration
         && !targetRoom.isEmpty()
         && origin.roomId == targetRoom
-        && origin.threadRootId == targetThread;
+        // The composer sends to the thread selected when Send is pressed.
+        && (composer || origin.threadRootId == targetThread);
     if (!matches) {
         if (composer)
             composer->releaseVoicePlace();

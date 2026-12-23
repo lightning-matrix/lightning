@@ -940,10 +940,6 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         return;
     }
 
-    for (const Entry &entry : std::as_const(m_entries)) {
-        if (entry.pane && kept.contains(entry.pane))
-            Q_EMIT paneReassigned(entry.pane);
-    }
     beginResetModel();
     m_entries = next;
     for (int i = 0; i < m_entries.size(); ++i) {

@@ -594,6 +594,7 @@ Rectangle {
         }
     }
     Component.onCompleted: {
+        voiceThread = threadKey()
         forumDisplayThreads = forumThreads
         refreshRoot()
         refreshPanelRoom()
@@ -4300,9 +4301,12 @@ Rectangle {
         app.voiceOwner === "thread" && app.voiceOwnerPane === panel.pane
     Connections {
         target: pane.thread
+        // A reload or an error of the same thread keeps the recording.
         function onStateChanged() {
-            if (pane.thread.state === ThreadController.Ready)
+            var key = panel.threadKey()
+            if (key === panel.voiceThread)
                 return
+            panel.voiceThread = key
             panel.leaveVoiceTarget()
         }
     }
@@ -4323,7 +4327,10 @@ Rectangle {
                 app.discardPreparedVoice(filePath)
                 return
             }
-            if (panel.voiceWantsPreview || (capped && !panel.voiceSending)) {
+            var canSend = panel.voiceSending
+                          || pane.thread.state === ThreadController.Ready
+            if (panel.voiceWantsPreview || !canSend
+                    || (capped && !panel.voiceSending)) {
                 app.keepVoiceForReview(filePath)
                 panel.endVoiceSend()
                 app.endVoiceRecording()
@@ -4380,6 +4387,11 @@ Rectangle {
 
     property var pendingVoice: null
     property bool voiceWantsPreview: false
+    property string voiceThread: ""
+    function threadKey() {
+        return pane && pane.thread
+            ? pane.thread.roomId + "\n" + pane.thread.rootEventId : ""
+    }
     readonly property bool voiceSending:
         pane && pane.thread ? pane.thread.voiceSending : false
     function endVoiceSend() {
@@ -4391,7 +4403,8 @@ Rectangle {
         panel.discardPendingVoice()
     }
     function sendPendingVoice() {
-        if (!panel.pendingVoice || panel.threadPostBlocked)
+        if (!panel.pendingVoice || panel.threadPostBlocked
+                || pane.thread.state !== ThreadController.Ready)
             return
         var v = panel.pendingVoice
         panel.pendingVoice = null

@@ -2353,6 +2353,58 @@ private Q_SLOTS:
         QVERIFY(!retired);
     }
 
+    void aRecordingSurvivesAThreadChoiceAndAThreadError()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        const QString root = firstThreadRoot(mock, kRoomA);
+        QVERIFY(!root.isEmpty());
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        auto owned = std::make_unique<SilentRecorder>();
+        SilentRecorder *recorder = owned.get();
+        recorder->ownedDir = dir.path();
+        app.setVoiceRecorderForTest(std::move(owned));
+        const auto take = [&dir](const QString &name) {
+            const QString path = dir.filePath(name);
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly)
+                    && file.write(QByteArrayLiteral("OggS")) == 4
+                ? path : QString();
+        };
+
+        // The thread picked while recording is where Send puts it.
+        ConversationPane *pane = app.primaryPane();
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        pane->composer()->setThreadTargetRootId(root);
+        QCOMPARE(app.voiceOwner(), QStringLiteral("room"));
+        QCOMPARE(recorder->cancelCalls, 0);
+        pane->composer()->reserveVoicePlace();
+        QCOMPARE(pane->composer()->voiceTargetThreadRootId(), root);
+        QVERIFY(app.sendRecordedVoice(pane, QStringLiteral("room"),
+                                      take(QStringLiteral("picked.ogg")),
+                                      QStringLiteral("audio/ogg"), 1200, {}));
+        pane->composer()->setThreadTargetRootId(QString());
+
+        // An error of the same thread keeps it; leaving the thread does not.
+        ThreadController *thread = pane->thread();
+        thread->openThread(kRoomA, root);
+        QTRY_COMPARE_WITH_TIMEOUT(thread->state(), ThreadController::Ready, 3000);
+        QVERIFY(app.startVoiceRecording(QStringLiteral("thread"), pane));
+        Q_EMIT mock->threadTimelineFailed(kRoomA, root, QStringLiteral("network"));
+        QCOMPARE(thread->state(), ThreadController::Failed);
+        QCOMPARE(app.voiceOwner(), QStringLiteral("thread"));
+        QCOMPARE(recorder->cancelCalls, 0);
+        thread->close();
+        QVERIFY(app.voiceOwner().isEmpty());
+        QCOMPARE(recorder->cancelCalls, 1);
+    }
+
     void voiceRejectionOnlyDeletesRecorderOwnedFiles()
     {
         AppController app(AppController::MockBackend, false,

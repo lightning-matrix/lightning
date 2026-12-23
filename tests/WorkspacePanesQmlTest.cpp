@@ -1294,12 +1294,30 @@ private Q_SLOTS:
         QVERIFY(primary);
         QCOMPARE(primary->roomId(), kGeneral);
 
-        // 1. Workspace reset (opening a second pane) cancels an unsent take.
+        QTemporaryDir clipDir;
+        QVERIFY(clipDir.isValid());
+        const auto writeClip = [&clipDir](const QString &name) {
+            const QString path = clipDir.filePath(name);
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write("voice-bytes");
+                file.close();
+            }
+            return path;
+        };
+
+        // 1. Opening a second pane keeps recording in the first one's room.
         QVERIFY(m_controller->startVoiceRecording(QStringLiteral("room"),
                                                   primary));
         openTwoPanes();
-        QCOMPARE(m_controller->voiceOwner(), QString());
-        QVERIFY(!m_controller->voiceOwnerPane());
+        QCOMPARE(m_controller->voiceOwner(), QStringLiteral("room"));
+        QVERIFY(m_controller->voiceOwnerPane() == primary);
+        primary->composer()->reserveVoicePlace();
+        Q_EMIT rec->ready(writeClip(QStringLiteral("kept.ogg")),
+                          QStringLiteral("audio/ogg"), 1200,
+                          QList<int>{10, 20});
+        QCOMPARE(countByBody(primary->timeline(), QStringLiteral("kept.ogg")), 1);
+        QVERIFY(m_controller->voiceOwner().isEmpty());
 
         // 2. Closing the primary pane cancels an unsent room recording instead
         //    of letting the surviving bar inherit voiceActive for another room.
@@ -1326,18 +1344,6 @@ private Q_SLOTS:
 
         // 3. Workspace reset preserves an already-sent take's C++ voiceSending
         //    state across bar rebuild and delivers it to its original room.
-        QTemporaryDir clipDir;
-        QVERIFY(clipDir.isValid());
-        const auto writeClip = [&clipDir](const QString &name) {
-            const QString path = clipDir.filePath(name);
-            QFile file(path);
-            if (file.open(QIODevice::WriteOnly)) {
-                file.write("voice-bytes");
-                file.close();
-            }
-            return path;
-        };
-
         m_controller->setCurrentRoomId(kGeneral);
         QTRY_COMPARE(primary->roomId(), kGeneral);
         QVERIFY(m_controller->startVoiceRecording(QStringLiteral("room"),
