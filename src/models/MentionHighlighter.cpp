@@ -1,5 +1,6 @@
 #include "models/MentionHighlighter.h"
 
+#include <QFont>
 #include <QTextBlock>
 #include <QTextCharFormat>
 
@@ -57,10 +58,24 @@ void MentionHighlighter::highlightBlock(const QString &text)
         // FontFamily property.
         emojiFormat.setFontFamilies({ m_emojiFamily });
         emojiFormat.setFontFamily(m_emojiFamily);
+#if defined(Q_OS_WIN) && QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        // See FontManager::keepEmojiSequencesWhole().
+        emojiFormat.setFontStyleStrategy(QFont::ContextFontMerging);
+#endif
         int i = 0;
         while (i < text.length()) {
             const int start = i;
             bool run = false;
+            // A keycap (3️⃣) starts with a plain digit, # or *.
+            const char16_t first = text.at(i).unicode();
+            if ((text.at(i).isDigit() || first == u'#' || first == u'*')
+                && i + 1 < text.length()
+                && (text.at(i + 1).unicode() == 0x20E3
+                    || (text.at(i + 1).unicode() == 0xFE0F && i + 2 < text.length()
+                        && text.at(i + 2).unicode() == 0x20E3))) {
+                run = true;
+                ++i;
+            }
             while (i < text.length()) {
                 const QChar c = text.at(i);
                 char32_t cp = c.unicode();

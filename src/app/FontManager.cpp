@@ -669,5 +669,23 @@ QFont FontManager::withEmojiFallback(const QString &family, int pixelSize)
     if (!emoji.isEmpty() && emoji.compare(family, Qt::CaseInsensitive) != 0)
         font.setFamilies({ family, emoji });
     font.setPixelSize(pixelSize);
+#ifdef Q_OS_WIN
+    if (emoji == flagFamily())
+        keepEmojiSequencesWhole(&font);
+#endif
     return font;
+}
+
+// With the flag face first, Qt picks a font per character, so a sequence with a
+// variation selector in it (3️⃣, 🏳️‍🌈) fell apart: the selector stayed with the
+// flag face. This asks for one face that covers the whole run. Windows only:
+// its fallback list is short, and a run nothing covers loads all of it.
+void FontManager::keepEmojiSequencesWhole(QFont *font)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    font->setStyleStrategy(static_cast<QFont::StyleStrategy>(
+        font->styleStrategy() | QFont::ContextFontMerging));
+#else
+    Q_UNUSED(font);
+#endif
 }

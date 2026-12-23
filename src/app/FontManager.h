@@ -52,6 +52,7 @@ public:
     static QString flagFamily();
     static bool drawsFlagSequences(const QString &family);
     static QFont withEmojiFallback(const QString &family, int pixelSize);
+    static void keepEmojiSequencesWhole(QFont *font);
     static bool installEmojiFallback(const QString &family);
     // Whether the Qt running this process needs installEmojiFallback(): only
     // 6.8, which picks a monochrome face on its own. Every Qt up to 6.11

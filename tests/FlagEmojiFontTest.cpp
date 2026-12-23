@@ -143,6 +143,21 @@ private Q_SLOTS:
                  describe(QStringLiteral("A"), letter));
     }
 
+    void wholeSequencesAskForOneFace()
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        QFont font = FontManager::withEmojiFallback(QStringLiteral("Manrope"), 32);
+        FontManager::keepEmojiSequencesWhole(&font);
+        QVERIFY(font.styleStrategy() & QFont::ContextFontMerging);
+        const Drawn france = draw(font, kFrance);
+        QVERIFY2(france.glyphs == 1 && france.families == QStringList{ kFlagFamily },
+                 describe(QStringLiteral("France"), france));
+        const Drawn grin = draw(font, kGrin);
+        QVERIFY2(grin.glyphs == 1 && grin.families == QStringList{ kFlaglessEmoji },
+                 describe(QStringLiteral("grin"), grin));
+#endif
+    }
+
     void theSingleQmlEmojiFamilyKeepsTheSystemFaceForOtherEmoji()
     {
         QFont font(FontManager::emojiFamily());

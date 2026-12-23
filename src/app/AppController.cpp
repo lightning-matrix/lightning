@@ -14431,6 +14431,10 @@ QFont AppController::textFontWithEmoji(const QString &family, int pixelSize,
     if (families.isEmpty())
         return font;
     font.setFamilies(families);
+#ifdef Q_OS_WIN
+    if (emoji == FontManager::flagFamily())
+        FontManager::keepEmojiSequencesWhole(&font);
+#endif
     return font;
 }
 

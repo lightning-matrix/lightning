@@ -75,6 +75,19 @@ private Q_SLOTS:
         QVERIFY(!formatAt(doc, 2 + england.size()).fontFamilies().isValid());
     }
 
+    void aKeycapIsOneEmojiRunAndPlainDigitsAreNot()
+    {
+        QTextDocument doc;
+        doc.setPlainText(QStringLiteral("33 3\uFE0F\u20E3 #\u20E3 3"));
+        MentionHighlighter highlighter;
+        highlighter.setEmojiFontFamily(QStringLiteral("Noto Color Emoji"));
+        highlighter.QSyntaxHighlighter::setDocument(&doc);
+        highlighter.rehighlight();
+        const QList<int> emoji{ 3, 4, 5, 7, 8 };
+        for (int pos = 0; pos < doc.characterCount() - 1; ++pos)
+            QCOMPARE(formatAt(doc, pos).fontFamilies().isValid(), emoji.contains(pos));
+    }
+
     void noFamilyLeavesTheDocumentAlone()
     {
         QTextDocument doc;
