@@ -141,7 +141,8 @@ void SpaceChannelModel::setOpenRoomId(const QString &roomId)
     }
     const bool hadHold = m_hold.enabled();
     m_hold.release();
-    m_hold.setOpenRoom(roomId, liveNow);
+    m_hold.setOpenRoom(roomId, liveNow,
+                       m_client ? m_client->currentUserId() : QString());
     m_unreadKeepId = m_filterMode == 3 ? roomId : QString();
     if (hadHold || keepImportantRoomsVisible() || m_filterMode == 3)
         scheduleRebuild();

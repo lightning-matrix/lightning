@@ -536,6 +536,7 @@ private Q_SLOTS:
     {
         Classic c;
         c.build(false);
+        c.model.setPinnedRoomId(kR1);
         c.model.setPinnedRoomId(kR3);
         QCOMPARE(idsOf(c.model), kStill);
 
@@ -543,6 +544,29 @@ private Q_SLOTS:
         c.client.announce();
 
         QCOMPARE(idsOf(c.model), kStill);
+    }
+
+    void theRoomRestoredAtStartTakesItsPlaceOnceItsActivityIsKnown()
+    {
+        for (const bool known : { false, true }) {
+            QList<RoomInfo> rooms = rooms3();
+            if (!known)
+                rooms[2].lastActivity = QDateTime();
+            Classic c;
+            c.build(false, rooms);
+            c.model.setPinnedRoomId(kR3);
+            QCOMPARE(idsOf(c.model).last(), kR3);
+            c.client.find(kR3)->raiseActivity(minutesAgo(5));
+            c.client.announce();
+            QTRY_COMPARE(idsOf(c.model).first(), kR3);
+
+            Channels s;
+            s.build(false, rooms);
+            s.model.setOpenRoomId(kR3);
+            s.client.find(kR3)->raiseActivity(minutesAgo(5));
+            s.client.announce();
+            QTRY_COMPARE(roomIdsOf(s.model).first(), kR3);
+        }
     }
 
     void classicARealMessageInTheOpenRoomStillMovesIt()
@@ -749,6 +773,7 @@ private Q_SLOTS:
     {
         Channels c;
         c.build(false);
+        c.model.setOpenRoomId(kR1);
         c.model.setOpenRoomId(kR3);
         c.client.find(kR3)->raiseActivity(minutesAgo(30));
         c.client.announce();
