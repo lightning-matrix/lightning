@@ -3,6 +3,7 @@
 #include "app/SettingsManager.h"
 #include "storage/AppDataPaths.h"
 #include "support/BadgeColourRules.h"
+#include "support/FixedThemeRoles.h"
 
 #include <QColor>
 #include <QDirIterator>
@@ -170,6 +171,7 @@ void fillElements(QVariantMap &p, const QVariantMap &own, const QString &qml)
             p.insert(it.key(), p.value(it.value()));
     }
     badgerules::addDerived(p, own);
+    fixedroles::add(p, own, qml);
 }
 
 QVariantMap resolvedPalette(const QHash<QString, QString> &raw,
@@ -909,8 +911,8 @@ private Q_SLOTS:
                                 "theme, which would make it noise:\n  %1")
                                 .arg(failures.join(QStringLiteral("\n  ")))));
 
-        QCOMPARE(CustomThemeStore::readabilityCheckCount(), 35);
-        QCOMPARE(evaluated, 11 * 35 - 1);
+        QCOMPARE(CustomThemeStore::readabilityCheckCount(), 40);
+        QCOMPARE(evaluated, 11 * 40 - 1);
 
         int skipped = 0;
         for (auto it = presets.constBegin(); it != presets.constEnd(); ++it) {
@@ -1080,7 +1082,8 @@ private Q_SLOTS:
 
         const QVariantList sandReport =
             store.audit(merged(QStringLiteral("Moss Light"), sand));
-        QCOMPARE(sandReport.size(), 24);
+        QCOMPARE(sandReport.size(), 25);
+        QVERIFY(findPair(sandReport, "textPrimary", "voiceCard") > 0);
         QVERIFY(qAbs(findPair(sandReport, "accentText", "accent") - 1.63)
                 < 0.01);
         QVERIFY(qAbs(findPair(sandReport, "roomNameUnread", "roomList") - 3.15)
@@ -1088,7 +1091,8 @@ private Q_SLOTS:
 
         const QVariantList inkReport =
             store.audit(merged(QStringLiteral("Lightning Dark"), ink));
-        QCOMPARE(inkReport.size(), 26);
+        QCOMPARE(inkReport.size(), 27);
+        QVERIFY(findPair(inkReport, "textPrimary", "voiceCard") > 0);
         QCOMPARE(findPair(inkReport, "unreadCountInk", "unreadCountFill"),
                  -1.0);
         QVERIFY(qAbs(findPair(inkReport, "accentText", "accent") - 2.68)
