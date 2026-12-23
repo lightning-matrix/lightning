@@ -198,6 +198,30 @@ private Q_SLOTS:
             QStringLiteral("message-copy-selection-qml-test"));
     }
 
+    void aDragAcrossMessagesHighlightsTheNameItCopies()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(seedTimeline(controller));
+        Delegate d;
+        QVERIFY(createDelegate(controller, d));
+        QVERIFY(bodyOf(d));
+        auto *fill = d.root->findChild<QQuickItem *>(
+            QStringLiteral("senderNameSelection"));
+        QVERIFY(fill);
+        QVERIFY(!fill->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(d.root, "applyDragSelection",
+                                          Q_ARG(QVariant, QStringLiteral("all")),
+                                          Q_ARG(QVariant, QVariant()),
+                                          Q_ARG(QVariant, QVariant())));
+        QVERIFY(fill->isVisible());
+        QVERIFY(fill->width() > 0);
+        QVERIFY(QMetaObject::invokeMethod(d.root, "applyDragSelection",
+                                          Q_ARG(QVariant, QStringLiteral("none")),
+                                          Q_ARG(QVariant, QVariant()),
+                                          Q_ARG(QVariant, QVariant())));
+        QVERIFY(!fill->isVisible());
+    }
+
     void withASelectionTheMenuLeadsWithCopySelection()
     {
         AppController controller(AppController::MockBackend);

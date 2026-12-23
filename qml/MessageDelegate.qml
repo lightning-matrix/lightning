@@ -2703,6 +2703,11 @@ Item {
                             Layout.fillWidth: true
                             Layout.maximumWidth: 320
                             Accessible.name: qsTr("Sender: %1").arg(text)
+                            background: Rectangle {
+                                objectName: "senderNameSelection"
+                                visible: root.dragMode !== ""
+                                color: AppTheme.textSelection
+                            }
                             ToolTip.text: model.sender
                             ToolTip.visible: nameHover.hovered
                             ToolTip.delay: 400
