@@ -182,15 +182,24 @@ HotkeyBackend::Grab WindowsHotkeys::grab(int id, QKeyCombination key, bool hold)
             ? Grab::Reserved : Grab::Taken;
     }
     m_virtualKeys.insert(id, vk);
+    if (hold && !m_hold.busy()) {
+        m_heldKey = vk;
+        m_readableWindow = nullptr;
+        const bool down = heldKeyDown();
+        if (m_hold.registered(m_clock.elapsed(), down, heldKeyReadable(down),
+                              repeatTiming()))
+            m_poll.start();
+    }
     return Grab::Ok;
 }
 
 void WindowsHotkeys::ungrab(int id)
 {
     UnregisterHotKey(nullptr, id);
-    m_virtualKeys.remove(id);
-    if (m_heldId == id) {
+    // Every id of the held key goes at once.
+    if (m_virtualKeys.take(id) == m_heldKey) {
         m_heldId = 0;
+        m_heldKey = 0;
         m_hold.reset();
         m_poll.stop();
     }
@@ -208,31 +217,52 @@ bool WindowsHotkeys::nativeEventFilter(const QByteArray &, void *message,
     if (isHold(id)) {
         // A repeat that was queued when the release was seen.
         if (m_clock.elapsed() - m_releasedMs < kStaleMs
-            && qint32(quint32(msg->time) - m_releasedTick) <= 0)
+            && qint32(quint32(msg->time) - m_releasedTick) < 0)
             return true;
-        if (!m_hold.signal(m_clock.elapsed(), m_hold.active()
+        if (!m_hold.signal(m_clock.elapsed(), m_hold.busy()
                                ? HotkeyHold::Timing{} : repeatTiming()))
             return true;
         m_heldId = id;
         m_heldKey = m_virtualKeys.value(id);
+        m_readableWindow = nullptr;
+        heldKeyDown();
         m_poll.start();
     }
     pressed(id);
     return true;
 }
 
+bool WindowsHotkeys::heldKeyDown()
+{
+    const HWND window = GetForegroundWindow();
+    const bool down = (GetAsyncKeyState(m_heldKey) & 0x8000) != 0;
+    if (down && window == GetForegroundWindow())
+        m_readableWindow = window;
+    return down;
+}
+
+// Some processes cannot be opened although the key state is not hidden, so a
+// window it was already read in front of is trusted.
+bool WindowsHotkeys::heldKeyReadable(bool down) const
+{
+    return down
+        || (m_readableWindow && m_readableWindow == GetForegroundWindow())
+        || keyStateReadable();
+}
+
 // WM_HOTKEY has no release event.
 void WindowsHotkeys::pollHeldKey()
 {
-    const bool down = (GetAsyncKeyState(m_heldKey) & 0x8000) != 0;
-    if (m_hold.active()
-        && !m_hold.poll(m_clock.elapsed(), down, down || keyStateReadable()))
+    const bool down = heldKeyDown();
+    const bool up =
+        m_hold.poll(m_clock.elapsed(), down, heldKeyReadable(down));
+    if (m_hold.busy())
         return;
     const int id = m_heldId;
     m_poll.stop();
     m_heldId = 0;
     m_releasedTick = GetTickCount();
     m_releasedMs = m_clock.elapsed();
-    if (id != 0)
+    if (up && id != 0)
         released(id);
 }
