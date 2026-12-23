@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QLocale>
+#include <QMimeDatabase>
 #include <QRegularExpression>
 
 #include <QBuffer>
@@ -93,14 +94,40 @@ bool ForwardController::snapshotHasTextSpoiler(const QVariantMap &snapshot)
                          Qt::CaseInsensitive);
 }
 
+// MSC2530: without a separate file name the body is the file name. Bridges
+// also send captions that way, so only a body shaped like one counts.
+QString ForwardController::mediaFileName(const QVariantMap &snapshot)
+{
+    const QString name =
+        snapshot.value(QStringLiteral("mediaFilename")).toString().trimmed();
+    if (!name.isEmpty()
+        || !snapshot.value(QStringLiteral("formattedBody")).toString().isEmpty())
+        return name;
+    const QString body =
+        snapshot.value(QStringLiteral("body")).toString().trimmed();
+    if (body.isEmpty() || body.size() > 255 || body.contains(QLatin1Char('\n')))
+        return {};
+    const QMimeType guess =
+        QMimeDatabase().mimeTypeForFile(body, QMimeDatabase::MatchExtension);
+    const auto isAv = [](const QString &mime) {
+        return mime.startsWith(QLatin1String("video/"))
+            || mime.startsWith(QLatin1String("audio/"));
+    };
+    const QString mime =
+        snapshot.value(QStringLiteral("mediaMimetype")).toString();
+    const bool matches = mime.startsWith(QLatin1String("image/"))
+        ? guess.name().startsWith(QLatin1String("image/"))
+        : isAv(mime) ? isAv(guess.name()) : !guess.isDefault();
+    return matches ? body : QString();
+}
+
 // The body is a caption when there is no file name or it differs from it;
 // a legacy reply fallback is not part of the caption.
 QString ForwardController::mediaCaption(const QVariantMap &snapshot)
 {
     const QString body = matrix::preview::stripReplyFallback(
         snapshot.value(QStringLiteral("body")).toString()).trimmed();
-    const QString name =
-        snapshot.value(QStringLiteral("mediaFilename")).toString().trimmed();
+    const QString name = mediaFileName(snapshot);
     if (body.isEmpty()
         || (!name.isEmpty()
             && body.compare(name, Qt::CaseInsensitive) == 0))
@@ -635,8 +662,7 @@ void ForwardController::onMediaBytesForStar(const QString &mediaKey, bool ok,
         return;
     }
 
-    QString filename = sanitizedForwardFilename(
-        m_snapshot.value(QStringLiteral("mediaFilename")).toString());
+    QString filename = sanitizedForwardFilename(mediaFileName(m_snapshot));
     QString mime = m_snapshot.value(QStringLiteral("mediaMimetype")).toString();
     int width = m_snapshot.value(QStringLiteral("mediaWidth")).toInt();
     int height = m_snapshot.value(QStringLiteral("mediaHeight")).toInt();

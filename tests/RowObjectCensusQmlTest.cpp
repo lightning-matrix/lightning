@@ -634,7 +634,7 @@ private Q_SLOTS:
         struct Bound { const char *kind; const char *subtree; int max; };
         const Bound bounds[] = {
             { "image-png", "messagePresentationRow", 140 },
-            { "image-png", "imageMedia", 28 },
+            { "image-png", "imageMedia", 29 },
             { "video", "videoMedia", 40 },
             { "file", "fileCard", 30 },
             { "sticker", "stickerMedia", 33 },

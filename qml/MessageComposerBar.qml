@@ -1480,18 +1480,7 @@ Item {
                 composerThreadMenu.close()
             mentionPopup.tokenActive = false
             mentionPopup.close()
-            // Send was already pressed: the take goes where it was sent.
-            var sending = root.voiceActive && root.voiceSending
-                    && pane.composer.voicePlaceReserved()
-            var discarded = (root.voiceActive && !sending)
-                    || root.pendingVoice !== null
-            if (sending) {
-                root.voiceTargetLeft = true
-            } else {
-                root.endVoiceSend()
-                if (root.voiceActive)
-                    app.cancelVoiceRecording()
-            }
+            var discarded = root.pendingVoice !== null
             root.voiceWantsPreview = false
             root.discardPendingVoice()
             if (discarded) {
@@ -1504,21 +1493,12 @@ Item {
     Connections {
         target: root.voiceActive ? app.voiceRecorder : null
         function onReady(filePath, mime, durationMs, waveform) {
-            // Release ownership first, so a re-entrant signal does not find us
-            // armed.
             var capped = app.voiceRecorder.endedByCap === true
-            app.endVoiceRecording()
-            var left = root.voiceTargetLeft
-            if (root.voiceSending && !pane.composer.voicePlaceReserved()) {
+            if (root.voiceWantsPreview || (capped && !root.voiceSending)) {
+                app.keepVoiceForReview(filePath)
                 root.endVoiceSend()
-                app.discardPreparedVoice(filePath)
-                return
-            }
-            root.voiceSending = false
-            root.voiceTargetLeft = false
-            if (root.voiceWantsPreview || (capped && !left)) {
+                app.endVoiceRecording()
                 root.voiceWantsPreview = false
-                root.endVoiceSend()
                 root.discardPendingVoice()
                 root.pendingVoice = { filePath: filePath, mime: mime,
                                       durationMs: durationMs,
@@ -1531,24 +1511,18 @@ Item {
                 }
                 return
             }
+            root.voiceWantsPreview = false
             root.mediaSendRequested()
-            pane.composer.sendVoiceMessage(filePath, mime, durationMs,
-                                          waveform)
+            app.sendRecordedVoice(pane, "room", filePath, mime, durationMs,
+                                  waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
             // An interrupted take is never sent on its own: it becomes a
             // preview the user must send or discard.
-            var left = root.voiceTargetLeft
             root.endVoiceSend()
-            app.endVoiceRecording()
             root.voiceWantsPreview = false
-            if (left) {
-                app.discardPreparedVoice(filePath)
-                root.attachmentNotice =
-                    qsTr("Voice recording discarded when you left the room.")
-                noticeTimer.restart()
-                return
-            }
+            app.keepVoiceForReview(filePath)
+            app.endVoiceRecording()
             root.discardPendingVoice()
             root.pendingVoice = { filePath: filePath, mime: mime,
                                   durationMs: durationMs,
@@ -1575,13 +1549,10 @@ Item {
 
     property var pendingVoice: null
     property bool voiceWantsPreview: false
-    // Send was pressed and the take is being finalized; the user may leave.
-    property bool voiceSending: false
-    property bool voiceTargetLeft: false
+    readonly property bool voiceSending:
+        pane && pane.composer ? pane.composer.voiceSending : false
     function endVoiceSend() {
-        root.voiceSending = false
-        root.voiceTargetLeft = false
-        if (pane && pane.composer)
+        if (root.voiceActive && pane && pane.composer)
             pane.composer.releaseVoicePlace()
     }
 
@@ -1591,8 +1562,8 @@ Item {
         var v = root.pendingVoice
         root.pendingVoice = null
         root.mediaSendRequested()
-        pane.composer.sendVoiceMessage(v.filePath, v.mime, v.durationMs,
-                                      v.waveform)
+        app.sendRecordedVoice(pane, "room", v.filePath, v.mime, v.durationMs,
+                              v.waveform)
     }
     function discardPendingVoice() {
         if (!root.pendingVoice)
@@ -4227,7 +4198,6 @@ Item {
                                 // ready() performs the send.
                                 onClicked: {
                                     pane.composer.reserveVoicePlace()
-                                    root.voiceSending = true
                                     app.voiceRecorder.stop()
                                 }
                             }
