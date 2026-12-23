@@ -186,4 +186,14 @@ Item {
             }
         }
     }
+
+    MiddleClickScroller {
+        objectName: "compactMiddleClickScroller"
+        anchors.fill: parent
+        z: 1
+        view: root.channels ? channelsList : classicList
+        clickIdFunc: item => item.kind === undefined || item.kind === "room"
+                             ? item.rowId : ""
+        onItemClicked: id => app.openRoomBeside(id)
+    }
 }

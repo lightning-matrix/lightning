@@ -9220,6 +9220,31 @@ int AppController::roomTabsAnchorRestoresForTest() const
     return m_roomTabs ? m_roomTabs->anchorRestoresForTest() : 0;
 }
 
+void AppController::openRoomBeside(const QString &roomId)
+{
+    if (!m_client || !m_settings || !m_panes || !m_workspaces
+        || m_client->roomInfo(roomId).membership != RoomInfo::Joined
+        || m_client->roomInfo(roomId).id.isEmpty())
+        return;
+    if (m_settings->roomTabsEnabled()) {
+        openRoomInNewTab(roomId);
+        return;
+    }
+    if (const ConversationPane *open = m_panes->paneForRoom(roomId)) {
+        m_panes->focusPane(open->paneId());
+        return;
+    }
+    if (m_currentRoomId.isEmpty() && m_panes->rowCount() <= 1) {
+        openRoom(roomId);
+        return;
+    }
+    if (!m_workspaces->canOpenPane()) {
+        Q_EMIT errorReported(m_workspaces->paneLimitReason());
+        return;
+    }
+    m_workspaces->openInNewPane(roomId);
+}
+
 bool AppController::openRoomInNewTab(const QString &roomId)
 {
     if (!m_settings || !m_settings->roomTabsEnabled() || m_screenshotDemo

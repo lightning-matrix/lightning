@@ -1271,6 +1271,9 @@ public:
     Q_INVOKABLE void showThread(const QString &roomId,
                                 const QString &rootEventId);
     Q_INVOKABLE bool openRoomInNewTab(const QString &roomId);
+    // A new tab or pane, whichever the user works with; a room already open in
+    // a pane gets the focus instead.
+    Q_INVOKABLE void openRoomBeside(const QString &roomId);
     Q_INVOKABLE void dismissStatusError();
     static int statusErrorExpiryMs(int length);
     void setStatusErrorExpiryMsForTest(int ms);

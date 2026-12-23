@@ -4659,6 +4659,9 @@ live, and the server answers presence. Research and design: vault note
   other Escape owner.
 - `reopenSpaceRoom` (on) returns to the last room of a Space or Home; off opens
   the lobby (#146).
+- A quick middle click on a room row opens it in a new pane, or a new tab with
+  room tabs on (`AppController::openRoomBeside`). Holding still or dragging
+  autoscrolls the list as before.
   It keeps its other jobs: completion popups, reply and edit, other popups, the
   find bar and panels, selection. With no room open, a Space overview still
   returns to Home.

@@ -499,6 +499,8 @@ Item {
         anchors.fill: parent
         z: 1
         view: roomList
+        clickIdFunc: item => item.roomId || ""
+        onItemClicked: id => app.openRoomBeside(id)
     }
     Connections {
         target: app

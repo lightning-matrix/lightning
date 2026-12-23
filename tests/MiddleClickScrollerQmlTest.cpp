@@ -17,6 +17,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QWheelEvent>
 
@@ -552,7 +553,7 @@ private Q_SLOTS:
         QVERIFY(!latched(f));
     }
 
-    void theRoomListLatchesSwallowsTheExitClickAndStopsOnARoomSwitch()
+    void theRoomListOpensOnAQuickMiddleClickAndScrollsOnAHold()
     {
         AppController controller(AppController::MockBackend);
         QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
@@ -613,10 +614,29 @@ RoomListClassicPresenter { objectName: "presenter"; width: 320; height: 90 }
                               .toPoint();
         QSignalSpy activated(presenter.get(), SIGNAL(roomActivated(QString)));
 
+        const auto holdMiddle = [&] {
+            QTest::mousePress(&window, Qt::MiddleButton, Qt::NoModifier, at);
+            QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval()
+                         + 100);
+            QTest::mouseRelease(&window, Qt::MiddleButton, Qt::NoModifier, at);
+            QCoreApplication::processEvents();
+        };
+        const QString clickedRoom = row->property("roomId").toString();
+        controller.setCurrentRoomId(QString());
+        QCoreApplication::processEvents();
+        QSignalSpy opened(scroller, SIGNAL(itemClicked(QString)));
         QTest::mouseClick(&window, Qt::MiddleButton, Qt::NoModifier, at);
         QCoreApplication::processEvents();
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.at(0).at(0).toString(), clickedRoom);
+        QVERIFY2(!scroller->property("active").toBool(),
+                 "a quick middle click on a room started the autoscroll");
+        QTRY_COMPARE(controller.currentRoomId(), clickedRoom);
+
+        holdMiddle();
+        QCOMPARE(opened.count(), 1);
         QVERIFY2(scroller->property("latched").toBool(),
-                 "a middle click did not latch the room list");
+                 "holding the middle button still did not latch the room list");
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at);
         QCoreApplication::processEvents();
         QVERIFY2(!scroller->property("active").toBool(),
@@ -627,8 +647,7 @@ RoomListClassicPresenter { objectName: "presenter"; width: 320; height: 90 }
         QCoreApplication::processEvents();
         QCOMPARE(activated.count(), 1);
 
-        QTest::mouseClick(&window, Qt::MiddleButton, Qt::NoModifier, at);
-        QCoreApplication::processEvents();
+        holdMiddle();
         QVERIFY(scroller->property("latched").toBool());
         const QString other =
             controller.currentRoomId() == QStringLiteral("!devs:mock.local")

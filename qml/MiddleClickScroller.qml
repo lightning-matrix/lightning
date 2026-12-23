@@ -12,8 +12,14 @@ Item {
     property real maxSpeed: 12000
     property real latchSlop: Math.min(deadZone, Qt.styleHints.startDragDistance)
     property int wheelCooldownMs: 500
+    // Optional (item) => id: a quick click on a row with an id reports it
+    // through itemClicked; holding still starts the autoscroll.
+    property var clickIdFunc: null
+    property string clickId: ""
+    property real pressedAtMs: 0
 
     signal scrolled()
+    signal itemClicked(string id)
 
     property bool trace: false
     property real traceStartMs: 0
@@ -65,6 +71,15 @@ Item {
         latched = false
         dragging = false
         travelled = false
+        clickId = ""
+    }
+
+    function clickIdAt(x, y) {
+        if (!clickIdFunc || !view)
+            return ""
+        var p = root.mapToItem(view.contentItem, x, y)
+        var item = view.itemAt(p.x, p.y)
+        return item ? (clickIdFunc(item) || "") : ""
     }
 
     function track(x, y) {
@@ -236,11 +251,16 @@ Item {
                 mouse.accepted = true
                 return
             }
-            if (mouse.button !== Qt.MiddleButton || !root.canScroll()
+            var id = mouse.button === Qt.MiddleButton
+                     ? root.clickIdAt(mouse.x, mouse.y) : ""
+            if (mouse.button !== Qt.MiddleButton
+                    || (id === "" && !root.canScroll())
                     || root.ownsMiddleClickAt(mouse.x, mouse.y)) {
                 mouse.accepted = false
                 return
             }
+            root.clickId = id
+            root.pressedAtMs = Date.now()
             root.anchorX = mouse.x
             root.anchorY = mouse.y
             root.pointerX = mouse.x
@@ -258,6 +278,17 @@ Item {
             if (mouse.button === Qt.MiddleButton && !root.travelled
                     && !root.beyondSlop(mouse.x, mouse.y)
                     && area.contains(Qt.point(mouse.x, mouse.y))) {
+                var id = root.clickId
+                if (id !== "" && Date.now() - root.pressedAtMs
+                                 < Qt.styleHints.mousePressAndHoldInterval) {
+                    root.stop("item")
+                    root.itemClicked(id)
+                    return
+                }
+                if (!root.canScroll()) {
+                    root.stop("released")
+                    return
+                }
                 root.pointerX = mouse.x
                 root.pointerY = mouse.y
                 root.latched = true
@@ -334,7 +365,7 @@ Item {
 
     Rectangle {
         objectName: "autoscrollAnchorMarker"
-        visible: root.active
+        visible: root.active && (root.clickId === "" || root.travelled || root.latched)
         x: root.anchorX - width / 2
         y: root.anchorY - height / 2
         width: 26

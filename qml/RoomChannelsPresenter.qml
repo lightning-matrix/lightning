@@ -329,6 +329,9 @@ Item {
         anchors.fill: parent
         z: 1
         view: channelList
+        clickIdFunc: item => item.model && item.model.kind === "room"
+                             && !item.model.isInvite ? item.model.roomId : ""
+        onItemClicked: id => app.openRoomBeside(id)
     }
     Connections {
         target: app
