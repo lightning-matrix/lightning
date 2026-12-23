@@ -117,10 +117,9 @@ ColumnLayout {
                         elide: Label.ElideMiddle
                     }
                 }
-                CheckBox {
+                SettingsCheckBox {
                     topPadding: 0
                     bottomPadding: 0
-                    palette.windowText: AppTheme.textPrimary
                     checked: root.selectedValues.indexOf(
                                  memberRow.modelData.userId) >= 0
                     Accessible.name: qsTr("Select %1")

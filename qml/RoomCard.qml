@@ -105,7 +105,7 @@ Rectangle {
                 required property var modelData
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing4
-                CheckBox {
+                SettingsCheckBox {
                     objectName: "roomCardItemCheck"
                     checked: modelData.done === true
                     enabled: card.info.can_update === true && !card.readOnly && !card.busy

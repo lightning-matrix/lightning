@@ -211,7 +211,7 @@ AppDialog {
                 }
                 contentItem: RowLayout {
                     spacing: AppTheme.spacing8
-                    CheckBox {
+                    SettingsCheckBox {
                         visible: roomRow.eligible && root.phase === "ready"
                         checked: roomRow.modelData.selected === true
                                  && root.ctl.cascade

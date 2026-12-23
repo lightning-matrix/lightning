@@ -124,7 +124,7 @@ Dialog {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                CheckBox {
+                SettingsSwitch {
                     objectName: "policyFollowCheck"
                     text: qsTr("Follow this list")
                     checked: root.policy

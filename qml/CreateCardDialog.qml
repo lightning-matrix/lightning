@@ -210,7 +210,7 @@ Dialog {
                     }
                 }
             }
-            CheckBox {
+            SettingsSwitch {
                 id: anyoneSwitch
                 text: qsTr("Anyone in the room can tick and add items")
             }
