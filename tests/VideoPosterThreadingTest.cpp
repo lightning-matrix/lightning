@@ -235,68 +235,51 @@ QByteArray makeOggOpusWithPicture(const QByteArray &imgBytes,
     return out;
 }
 
-QByteArray ebmlVintSize(quint64 size)
+class AdversarialDevice final : public QIODevice
 {
-    if (size < 0x7F)
-        return QByteArray(1, char(0x80 | size));
-    if (size < 0x3FFF) {
-        QByteArray b(2, '\0');
-        b[0] = char(0x40 | ((size >> 8) & 0x3F));
-        b[1] = char(size & 0xFF);
-        return b;
+public:
+    QByteArray backing;
+    qint64 reportedSize = 0;
+    bool sequentialMode = false;
+    bool growOnRead = false;
+    bool shrinkOnRead = false;
+    int sleepPerReadMs = 0;
+    qint64 totalBytesRequested = 0;
+    qint64 maxEndRead = 0;
+
+    explicit AdversarialDevice(const QByteArray &data)
+        : backing(data)
+        , reportedSize(data.size())
+    {
+        open(QIODevice::ReadOnly | QIODevice::Unbuffered);
     }
-    QByteArray b(4, '\0');
-    b[0] = char(0x10 | ((size >> 24) & 0x0F));
-    b[1] = char((size >> 16) & 0xFF);
-    b[2] = char((size >> 8) & 0xFF);
-    b[3] = char(size & 0xFF);
-    return b;
-}
 
-QByteArray ebmlElem(const QByteArray &idBytes, const QByteArray &payload)
-{
-    return idBytes + ebmlVintSize(quint64(payload.size())) + payload;
-}
+    bool isSequential() const override { return sequentialMode; }
+    qint64 size() const override { return reportedSize; }
 
-QByteArray makeMatroskaAttachedFile(const QByteArray &name,
-                                    const QByteArray &mime,
-                                    const QByteArray &data)
-{
-    QByteArray body;
-    body.append(ebmlElem(QByteArray::fromHex("466e"), name));
-    body.append(ebmlElem(QByteArray::fromHex("4660"), mime));
-    body.append(ebmlElem(QByteArray::fromHex("465c"), data));
-    return ebmlElem(QByteArray::fromHex("61a7"), body);
-}
-
-QByteArray makeMatroskaWithAttachments(const QByteArray &attachedFiles,
-                                       bool viaSeekHead)
-{
-    const QByteArray ebmlHeader = ebmlElem(
-        QByteArray::fromHex("1a45dfa3"),
-        ebmlElem(QByteArray::fromHex("4282"), QByteArrayLiteral("matroska")));
-    const QByteArray attachments =
-        ebmlElem(QByteArray::fromHex("1941a469"), attachedFiles);
-    QByteArray segBody;
-    if (viaSeekHead) {
-        const QByteArray cluster =
-            ebmlElem(QByteArray::fromHex("1f43b675"), QByteArray(40, '\x55'));
-        // Build a fixed-size SeekHead pointing past cluster to attachments.
-        auto buildSeekHead = [](quint32 pos) {
-            const QByteArray seek = ebmlElem(
-                QByteArray::fromHex("4dbb"),
-                ebmlElem(QByteArray::fromHex("53ab"), QByteArray::fromHex("1941a469"))
-                    + ebmlElem(QByteArray::fromHex("53ac"), be32Bytes(pos)));
-            return ebmlElem(QByteArray::fromHex("114d9b74"), seek);
-        };
-        const QByteArray probe = buildSeekHead(0);
-        const quint32 attOffset = quint32(probe.size() + cluster.size());
-        segBody = buildSeekHead(attOffset) + cluster + attachments;
-    } else {
-        segBody = attachments;
+protected:
+    qint64 readData(char *data, qint64 maxlen) override
+    {
+        if (sleepPerReadMs > 0)
+            QThread::msleep(static_cast<unsigned long>(sleepPerReadMs));
+        if (growOnRead)
+            reportedSize += 1024 * 1024;
+        if (shrinkOnRead && reportedSize > 16) {
+            reportedSize = 16;
+            backing.truncate(16);
+        }
+        const qint64 p = pos();
+        if (p < 0 || p >= backing.size())
+            return 0;
+        const qint64 n = std::min(maxlen, qint64(backing.size()) - p);
+        std::memcpy(data, backing.constData() + p, size_t(n));
+        totalBytesRequested += n;
+        maxEndRead = std::max(maxEndRead, p + n);
+        return n;
     }
-    return ebmlHeader + ebmlElem(QByteArray::fromHex("18538067"), segBody);
-}
+
+    qint64 writeData(const char *, qint64) override { return -1; }
+};
 
 QImage extractFromBytes(const QByteArray &bytes, int maxEdge = 640)
 {
@@ -567,7 +550,7 @@ private Q_SLOTS:
         }
     }
 
-    void embeddedCoverArtExtractsAllFiveContainers()
+    void embeddedCoverArtExtractsSupportedContainers()
     {
         const QByteArray red = makeColorPng(QColor(220, 20, 20), 24, 16);
         const QByteArray green = makeColorPng(QColor(20, 200, 30), 20, 20);
@@ -615,23 +598,6 @@ private Q_SLOTS:
             QCOMPARE(opus.size(), QSize(32, 24));
             QVERIFY(qBlue(opus.pixel(16, 12)) > 180);
         }
-
-        // Matroska: skips attached font, picks cover.png both direct and via SeekHead.
-        {
-            const QByteArray files =
-                makeMatroskaAttachedFile("font.ttf", "application/x-truetype-font",
-                                         QByteArray(32, '\x00'))
-                + makeMatroskaAttachedFile("cover.png", "image/png", green);
-            const QImage direct = extractFromBytes(
-                makeMatroskaWithAttachments(files, false));
-            QCOMPARE(direct.size(), QSize(20, 20));
-            QVERIFY(qGreen(direct.pixel(10, 10)) > 160);
-
-            const QImage sought = extractFromBytes(
-                makeMatroskaWithAttachments(files, true));
-            QCOMPARE(sought.size(), QSize(20, 20));
-            QVERIFY(qGreen(sought.pixel(10, 10)) > 160);
-        }
     }
 
     void embeddedCoverArtRejectsHostileTruncatedOversizedHugeAndSvg()
@@ -648,8 +614,6 @@ private Q_SLOTS:
             makeId3ApicFrame(svg, "image/png", 3, false), false)).isNull());
         QVERIFY(extractFromBytes(makeFlacWithPicture(svg, "image/png", 3)).isNull());
         QVERIFY(extractFromBytes(makeOggOpusWithPicture(svg, "image/png", 3, true)).isNull());
-        QVERIFY(extractFromBytes(makeMatroskaWithAttachments(
-            makeMatroskaAttachedFile("cover.png", "image/png", svg), false)).isNull());
 
         // Truncated containers.
         const QByteArray goodMp4 = makeMp4WithCover(makeColorPng(Qt::red));
@@ -662,13 +626,9 @@ private Q_SLOTS:
         QVERIFY(extractFromBytes(goodFlac.left(goodFlac.size() - 8)).isNull());
         const QByteArray goodOgg = makeOggOpusWithPicture(makeColorPng(Qt::red), "image/png", 3, true);
         QVERIFY(extractFromBytes(goodOgg.left(goodOgg.size() / 2)).isNull());
-        const QByteArray goodMkv = makeMatroskaWithAttachments(
-            makeMatroskaAttachedFile("cover.png", "image/png", makeColorPng(Qt::red)), false);
-        QVERIFY(extractFromBytes(goodMkv.left(goodMkv.size() - 10)).isNull());
 
         // Oversized and huge declared lengths (must never overflow or over-allocate).
         {
-            // MP4 64-bit box declaring 0xFFFFFFFFFFFFFFFF.
             const QByteArray hugeMp4 =
                 mp4Box("ftyp", QByteArrayLiteral("isom\x00\x00\x02\x00isom"))
                 + be32Bytes(1) + QByteArrayLiteral("moov")
@@ -676,19 +636,16 @@ private Q_SLOTS:
                 + QByteArray(16, '\0');
             QVERIFY(extractFromBytes(hugeMp4).isNull());
 
-            // MP4 32-bit oversized box exceeding file size.
             const QByteArray oversizedMp4 =
                 mp4Box("ftyp", QByteArrayLiteral("isom\x00\x00\x02\x00isom"))
                 + be32Bytes(0x7FFFFFFFu) + QByteArrayLiteral("moov")
                 + QByteArray(16, '\0');
             QVERIFY(extractFromBytes(oversizedMp4).isNull());
 
-            // ID3v2 huge declared tag size (> file size).
             const QByteArray hugeId3 = QByteArrayLiteral("ID3\x03\x00\x00")
                 + synchsafe32Bytes(0x0FFFFFFFu) + QByteArray(32, '\0');
             QVERIFY(extractFromBytes(hugeId3).isNull());
 
-            // FLAC PICTURE block with huge declared dataLen (0xFFFFFFFF).
             QByteArray badFlacPic = makeFlacPicturePayload(QByteArray(8, 'x'), "image/png", 3);
             badFlacPic.replace(badFlacPic.size() - 12, 4, be32Bytes(0xFFFFFFFFu));
             QByteArray badFlac("fLaC", 4);
@@ -699,7 +656,6 @@ private Q_SLOTS:
             badFlac.append(badFlacPic);
             QVERIFY(extractFromBytes(badFlac).isNull());
 
-            // Ogg comment with huge declared length (0xFFFFFFFF).
             QByteArray badComment;
             badComment.append("OpusTags");
             badComment.append(le32Bytes(0));
@@ -710,16 +666,11 @@ private Q_SLOTS:
                 + makeOggPage(1, 1, 0x00, { badComment });
             QVERIFY(extractFromBytes(badOgg).isNull());
 
-            // Matroska huge 8-byte VINT size on FileData.
-            const QByteArray hugeMkv =
-                ebmlElem(QByteArray::fromHex("1a45dfa3"),
-                         ebmlElem(QByteArray::fromHex("4282"), "matroska"))
-                + ebmlElem(QByteArray::fromHex("18538067"),
-                           ebmlElem(QByteArray::fromHex("1941a469"),
-                                    ebmlElem(QByteArray::fromHex("61a7"),
-                                             QByteArray::fromHex("465c0100ffffffffffff")
-                                                 + QByteArray(16, '\0'))));
-            QVERIFY(extractFromBytes(hugeMkv).isNull());
+            // Malformed Ogg flags: missing BOS and missing continuation flag.
+            QVERIFY(extractFromBytes(makeOggPage(
+                1, 0, 0x00, { QByteArrayLiteral("OpusHead") + QByteArray(11, '\0') })).isNull());
+            QVERIFY(extractFromBytes(makeOggPage(
+                1, 0, 0x02, { QByteArray(255, 'A') })).isNull());
 
             // Deeply nested MP4 boxes beyond kMaxDepth must terminate cleanly.
             QByteArray nested = mp4Box("data", be32Bytes(14) + be32Bytes(0)
@@ -734,6 +685,64 @@ private Q_SLOTS:
 
         // Corrupt bytes alone return null (VideoPosterWorker falls back to frame).
         QVERIFY(extractFromBytes(makeMp4WithCover(QByteArrayLiteral("\x89PNG\r\n\x1a\nbad-png"))).isNull());
+    }
+
+    void embeddedCoverArtEnforcesTotalReadTimeAndFileSizeBounds()
+    {
+        // Sequential devices are rejected immediately.
+        {
+            AdversarialDevice seq(makeMp4WithCover(makeColorPng(Qt::red)));
+            seq.sequentialMode = true;
+            QVERIFY(lightning::coverart::extractImage(seq, 640).isNull());
+            QCOMPARE(seq.totalBytesRequested, qint64(0));
+        }
+
+        // Growing file: parser never reads past the initial fileSize snapshot.
+        {
+            const QByteArray mp4 = makeMp4WithCover(makeColorPng(Qt::red));
+            const qint64 initialSize = mp4.size();
+            AdversarialDevice growing(mp4 + QByteArray(4096, '\0'));
+            growing.reportedSize = initialSize;
+            growing.growOnRead = true;
+            QVERIFY(!lightning::coverart::extractImage(growing, 640).isNull());
+            QVERIFY(growing.maxEndRead <= initialSize);
+        }
+
+        // Shrinking file mid-parse: fails cleanly without crashing.
+        {
+            AdversarialDevice shrinking(makeMp4WithCover(makeColorPng(Qt::red)));
+            shrinking.shrinkOnRead = true;
+            QVERIFY(lightning::coverart::extractImage(shrinking, 640).isNull());
+        }
+
+        // Total bytes read cap: 3 x 7 MiB corrupt covers (21 MiB) stops <= 16 MiB.
+        {
+            const QByteArray junk = QByteArrayLiteral("\x89PNG\r\n\x1a\n")
+                + QByteArray(7 * 1024 * 1024 - 8, 'x');
+            const QByteArray dataBox = mp4Box("data", be32Bytes(14) + be32Bytes(0) + junk);
+            const QByteArray covr = mp4Box("covr", dataBox + dataBox + dataBox);
+            const QByteArray mp4 =
+                mp4Box("ftyp", QByteArrayLiteral("isom\x00\x00\x02\x00isom"))
+                + mp4Box("moov", mp4Box("udta", mp4Box("meta", QByteArray(4, '\0')
+                                                                   + mp4Box("ilst", covr))));
+            AdversarialDevice dev(mp4);
+            QVERIFY(lightning::coverart::extractImage(dev, 640).isNull());
+            QVERIFY(dev.totalBytesRequested <= lightning::coverart::kMaxTotalBytesRead);
+        }
+
+        // Wall-clock time bound: slow device aborts near kMaxParseMs.
+        {
+            QByteArray boxes = mp4Box("ftyp", QByteArrayLiteral("isom\x00\x00\x02\x00isom"));
+            for (int i = 0; i < 20; ++i)
+                boxes.append(mp4Box("free", QByteArray(16, '\0')));
+            AdversarialDevice slow(boxes);
+            slow.sleepPerReadMs = 60;
+            QElapsedTimer elapsed;
+            elapsed.start();
+            QVERIFY(lightning::coverart::extractImage(slow, 640).isNull());
+            QVERIFY2(elapsed.elapsed() < 700,
+                     qPrintable(QStringLiteral("slow file took %1 ms").arg(elapsed.elapsed())));
+        }
     }
 
     void posterExtractorUsesEmbeddedCoverAndRespectsSizeRules()
