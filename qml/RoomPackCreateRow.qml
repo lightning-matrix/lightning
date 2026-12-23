@@ -25,13 +25,8 @@ ColumnLayout {
         level: 3
         text: qsTr("Shared sticker pack")
     }
-    Label {
+    SettingsHint {
         objectName: "roomPackCreateWarning"
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.textMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Every member of %1 can see and use this pack, and each "
                    + "change to it appears in the room's history. For a "
                    + "pack only you can use, add a sticker from the sticker "

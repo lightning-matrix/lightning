@@ -519,7 +519,19 @@ private slots:
         openThreadPanel(&root);
         auto *row = item("threadReplySearchRow");
         QVERIFY(row);
+        QVERIFY(!row->isVisible());
+        QObject *panel = row;
+        while (panel && panel->metaObject()->indexOfProperty("threadSearchOpen") < 0) {
+            auto *at = qobject_cast<QQuickItem *>(panel);
+            panel = at ? at->parentItem() : nullptr;
+        }
+        QVERIFY(panel);
+        QTRY_VERIFY(item("threadSearchButton")
+                    && item("threadSearchButton")->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(panel, "toggleThreadSearch"));
         QTRY_VERIFY(row->isVisible());
+        QVERIFY(row->height() > 0);
+        QTRY_VERIFY(item("threadReplySearchField")->hasActiveFocus());
         QList<QQuickItem *> pending{row};
         QStringList texts;
         while (!pending.isEmpty()) {

@@ -77,25 +77,18 @@ Rectangle {
         anchors.fill: parent
         spacing: AppTheme.spacing8
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: AppTheme.spacing8
-            spacing: AppTheme.spacing8
-
-            Icon {
+        PanelHeader {
+            implicitHeight: AppTheme.scaled(44)
+            leadingInset: AppTheme.spacing12
+            title: qsTr("Meeting notes")
+            closeLabel: qsTr("Close meeting notes")
+            closeButton.objectName: "callAgendaCloseButton"
+            closeButton.storm: true
+            onCloseClicked: root.closeRequested()
+            leading: Icon {
                 name: "format_list_bulleted"
                 size: 18
                 color: AppTheme.accent
-            }
-            Label {
-                objectName: "callAgendaTitle"
-                Layout.fillWidth: true
-                text: qsTr("Meeting notes")
-                textFormat: Text.PlainText
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightStrong
-                elide: Label.ElideRight
             }
             IconButton {
                 objectName: "callAgendaExportButton"
@@ -104,14 +97,6 @@ Rectangle {
                 storm: true
                 Accessible.name: qsTr("Export meeting notes")
                 onClicked: agendaSaveDialog.open()
-            }
-            IconButton {
-                objectName: "callAgendaCloseButton"
-                iconName: "close"
-                iconSize: 18
-                storm: true
-                Accessible.name: qsTr("Close meeting notes")
-                onClicked: root.closeRequested()
             }
         }
 
@@ -131,16 +116,11 @@ Rectangle {
             onActivated: (value) => root.activeKind = value
         }
 
-        Label {
-            Layout.fillWidth: true
+        SettingsHint {
             Layout.leftMargin: AppTheme.spacing12
             Layout.rightMargin: AppTheme.spacing12
             text: qsTr("Kept on this device until you export it. Nothing is "
                        + "sent to the room.")
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
         }
 
         ListView {
@@ -156,7 +136,7 @@ Rectangle {
             activeFocusOnTab: true
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Meeting notes")
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
             delegate: Rectangle {
                 id: row
@@ -165,7 +145,7 @@ Rectangle {
                 objectName: "callAgendaRow"
                 width: noteList.width
                 implicitHeight: rowContent.implicitHeight + AppTheme.spacing8 * 2
-                radius: AppTheme.radiusTile
+                radius: AppTheme.radiusMd
                 color: rowHover.hovered ? AppTheme.stormSelection
                                         : AppTheme.stormInset
                 border.width: 1
@@ -280,7 +260,7 @@ Rectangle {
                       : qsTr("No follow-ups yet. Add the actions someone "
                              + "should take.")
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.scaled(13)
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
