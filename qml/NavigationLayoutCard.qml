@@ -42,8 +42,8 @@ AbstractButton {
     contentItem: Grid {
         id: cardBody
         columns: root.compact ? 3 : 1
-        spacing: AppTheme.spacing12
-        padding: AppTheme.spacing12
+        spacing: root.compact ? AppTheme.spacing8 : AppTheme.spacing12
+        padding: root.compact ? AppTheme.spacing8 : AppTheme.spacing12
 
         Rectangle {
             id: radio
