@@ -322,6 +322,37 @@ bool GlobalShortcutsPortal::needsDesktopKey(const QString &actionId) const
         && bound->isEmpty();
 }
 
+QString GlobalShortcutsPortal::readableKey(const QString &desktopText)
+{
+    const qsizetype first = desktopText.indexOf(QLatin1Char('<'));
+    if (first < 0)
+        return desktopText;
+    QString rest = desktopText.mid(first);
+    static const QList<std::pair<QString, QStringList>> modifiers{
+        { QStringLiteral("Ctrl"), { QStringLiteral("<control>"),
+                                    QStringLiteral("<ctrl>"),
+                                    QStringLiteral("<primary>") } },
+        { QStringLiteral("Alt"), { QStringLiteral("<alt>") } },
+        { QStringLiteral("Shift"), { QStringLiteral("<shift>") } },
+        { QStringLiteral("Super"), { QStringLiteral("<super>"),
+                                     QStringLiteral("<meta>") } },
+    };
+    QStringList parts;
+    for (const auto &[name, tags] : modifiers) {
+        for (const QString &tag : tags) {
+            if (!rest.contains(tag, Qt::CaseInsensitive))
+                continue;
+            rest.remove(tag, Qt::CaseInsensitive);
+            parts.append(name);
+        }
+    }
+    rest = rest.trimmed();
+    if (rest.isEmpty() || rest.contains(QLatin1Char('<')))
+        return desktopText;
+    parts.append(rest.size() == 1 ? rest.toUpper() : rest);
+    return parts.join(QLatin1Char('+'));
+}
+
 QString GlobalShortcutsPortal::desktopKeyFor(const QString &actionId) const
 {
     const QString key = m_bound.value(actionId);
@@ -329,7 +360,8 @@ QString GlobalShortcutsPortal::desktopKeyFor(const QString &actionId) const
         return {};
     for (const Binding &binding : m_bindings) {
         if (binding.actionId == actionId)
-            return sameKey(key, binding.sequence) ? QString() : key;
+            return sameKey(key, binding.sequence) ? QString()
+                                                  : readableKey(key);
     }
     return {};
 }

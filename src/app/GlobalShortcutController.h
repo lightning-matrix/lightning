@@ -85,8 +85,8 @@ public:
     Q_INVOKABLE bool claimInApp(const QString &actionId);
     Q_INVOKABLE void pushToTalkPressed();
     /// Called by an activated() handler that is about to raise the window:
-    /// Wayland raises only a client that holds a token.
-    Q_INVOKABLE void useActivationToken();
+    /// Wayland raises only a client that holds a token. False without one.
+    Q_INVOKABLE bool useActivationToken();
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 

@@ -36,6 +36,9 @@ public:
     /// it as they like ("Ctrl+Shift+M", "<Control><Shift>m").
     static bool sameKey(const QString &desktopText, const QString &portableText);
 
+    /// GNOME's "Press <Shift><Control>y" as "Ctrl+Shift+Y"; other text as is.
+    static QString readableKey(const QString &desktopText);
+
     explicit GlobalShortcutsPortal(QObject *parent = nullptr);
     ~GlobalShortcutsPortal() override;
 

@@ -172,6 +172,8 @@ ApplicationWindow {
     property int lastOnScreenVisibility: Window.Windowed
 
     onVisibilityChanged: {
+        if (window.remapping)
+            return
         app.appLock.setWindowHidden(window.visibility === Window.Hidden
                                     || window.visibility === Window.Minimized)
         if (window.visibility !== Window.Hidden)
@@ -194,6 +196,19 @@ ApplicationWindow {
         else if (window.visibility === Window.Minimized)
             window.visibility = window.lastOnScreenVisibility
         window.raise()
+        window.requestActivate()
+    }
+
+    // A Wayland desktop ignores a raise without an activation token, and KDE's
+    // global shortcuts send none. A window that is mapped anew does get focus.
+    property bool remapping: false
+    function showWithoutToken() {
+        if (window.visibility === Window.Minimized)
+            window.visibility = window.lastOnScreenVisibility
+        window.remapping = true
+        window.visible = false
+        window.remapping = false
+        window.visible = true
         window.requestActivate()
     }
 
@@ -291,15 +306,25 @@ ApplicationWindow {
         onActivated: app.globalShortcuts.pushToTalkPressed()
     }
 
+    // GNOME keeps reporting the only window as active after it is minimised.
+    property bool minimizedByToggle: false
+    onActiveChanged: window.minimizedByToggle = false
     function toggleShown() {
-        if (!window.active || window.visibility === Window.Hidden
+        if (!window.active || window.minimizedByToggle
+                || window.visibility === Window.Hidden
                 || window.visibility === Window.Minimized) {
-            app.globalShortcuts.useActivationToken()
-            window.raiseIntoView()
+            window.minimizedByToggle = false
+            var token = app.globalShortcuts.useActivationToken()
+            if (!token && window.visibility !== Window.Hidden
+                    && Qt.platform.pluginName.indexOf("wayland") === 0)
+                window.showWithoutToken()
+            else
+                window.raiseIntoView()
             return
         }
         if (!app.hiddenWindowCanReturn()) {
             window.visibility = Window.Minimized
+            window.minimizedByToggle = true
             return
         }
         window.flushGeometry()

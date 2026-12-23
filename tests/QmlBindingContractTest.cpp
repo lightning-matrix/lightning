@@ -322,6 +322,21 @@ private Q_SLOTS:
             QStringLiteral("window.lastOnScreenVisibility = window.visibility")));
     }
 
+    void showingWithoutATokenMapsTheWindowAgainWithoutLockingTheApp()
+    {
+        const QString main = read(QStringLiteral("Main.qml"));
+        const QString toggle = bracedBody(
+            main, main.indexOf(QStringLiteral("function toggleShown()")));
+        QVERIFY(toggle.contains(QStringLiteral("window.showWithoutToken()")));
+        QVERIFY(toggle.contains(QStringLiteral("window.minimizedByToggle = true")));
+        const QString visibility = bracedBody(
+            main, main.indexOf(QStringLiteral("onVisibilityChanged:")));
+        const qsizetype guard =
+            visibility.indexOf(QStringLiteral("if (window.remapping)"));
+        QVERIFY(guard >= 0);
+        QVERIFY(guard < visibility.indexOf(QStringLiteral("setWindowHidden")));
+    }
+
     void windowGeometryIsRestoredInBindingsAndFlushedOnClose()
     {
         const QString main = read(QStringLiteral("Main.qml"));

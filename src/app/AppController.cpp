@@ -3292,6 +3292,11 @@ true, ringSeconds, acceptOffered,
     m_auth->setBeforeLogout([beforeLogout](std::function<void()> proceed) {
         (*beforeLogout)(std::move(proceed));
     });
+    connect(m_calls.get(), &CallController::stateChanged, this, [this] {
+        const QString callId = m_calls->activeCallId();
+        if (!m_calls->ringing() && !callId.isEmpty())
+            m_notifications->stopIncomingCall(callId);
+    });
     connect(m_calls.get(), &CallController::incomingCallEnded, this,
             [this](const QString &roomId, const QString &callId,
                    int reason, bool missed) {

@@ -330,13 +330,14 @@ void GlobalShortcutController::onBackendActivated(const QString &actionId)
         qunsetenv("XDG_ACTIVATION_TOKEN");
 }
 
-void GlobalShortcutController::useActivationToken()
+bool GlobalShortcutController::useActivationToken()
 {
     const QString token = m_backend->takeActivationToken();
     if (token.isEmpty())
-        return;
+        return false;
     m_tokenInEnvironment = true;
     qputenv("XDG_ACTIVATION_TOKEN", token.toLatin1());
+    return true;
 }
 
 void GlobalShortcutController::onBackendDeactivated(const QString &actionId)

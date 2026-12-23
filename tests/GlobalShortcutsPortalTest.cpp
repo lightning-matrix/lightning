@@ -969,6 +969,14 @@ void GlobalShortcutsPortalTest::aDesktopKeyIsRecognisedHoweverItIsWritten()
     QVERIFY(GlobalShortcutsPortal::sameKey(QStringLiteral("<Super>Page_Up"),
                                            QStringLiteral("Meta+PgUp")));
     QVERIFY(!GlobalShortcutsPortal::sameKey(ours, QString()));
+    for (const auto &[text, shown] :
+         { std::pair{ "Press <Shift><Control>y", "Ctrl+Shift+Y" },
+           std::pair{ "<Super>Page_Up", "Super+Page_Up" },
+           std::pair{ "Press F9", "Press F9" },
+           std::pair{ "Press <Hyper>y", "Press <Hyper>y" } }) {
+        QCOMPARE(GlobalShortcutsPortal::readableKey(QString::fromLatin1(text)),
+                 QString::fromLatin1(shown));
+    }
 }
 
 void GlobalShortcutsPortalTest::aHeldKeyThatRepeatsIsOnePress()
