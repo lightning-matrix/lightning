@@ -609,7 +609,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>অ্যাকাউন্ট</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+174"/>
         <source>Encryption ready. Open Security and Recovery.</source>
         <translation>এনক্রিপশন প্রস্তুত। নিরাপত্তা ও পুনরুদ্ধার খুলুন।</translation>
     </message>
@@ -635,12 +635,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>স্ট্যাটাস সম্পাদনা…</translation>
     </message>
     <message>
-        <location line="-361"/>
+        <location line="-362"/>
         <source>Choose an account to open this link.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+158"/>
         <source>Encrypted</source>
         <translation>এনক্রিপ্টেড</translation>
     </message>
@@ -1603,7 +1603,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13134"/>
+        <location filename="../src/app/AppController.cpp" line="+13239"/>
         <source>Room invitation</source>
         <translation>রুমের আমন্ত্রণ</translation>
     </message>
@@ -1726,7 +1726,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>আগত কল</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9956"/>
+        <location filename="../src/app/AppController.cpp" line="-10018"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>অ্যাকাউন্ট বদলে যাওয়ায় সাইন আউট বাতিল হয়েছে। কিছুই রিসেট হয়নি।</translation>
     </message>
@@ -1756,7 +1756,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>রুম তৈরি হয়েছে, তবে এর ছবি সেট করা যায়নি।</translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+152"/>
         <source>Could not switch accounts — returning to the previous account.</source>
         <translation>অ্যাকাউন্ট পাল্টানো যায়নি — আগের অ্যাকাউন্টে ফিরে যাওয়া হচ্ছে।</translation>
     </message>
@@ -1778,13 +1778,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8196"/>
-        <location line="+1324"/>
+        <location line="+8214"/>
+        <location line="+1539"/>
         <source>Not connected</source>
         <translation>সংযুক্ত নয়</translation>
     </message>
     <message>
-        <location line="-9563"/>
+        <location line="-9796"/>
         <source>Connecting…</source>
         <translation>সংযোগ করা হচ্ছে…</translation>
     </message>
@@ -1855,27 +1855,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6536"/>
+        <location line="+6549"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning নির্বাচিত ফাইলটি পড়তে পারেনি।</translation>
     </message>
     <message>
-        <location line="-6542"/>
+        <location line="-6555"/>
         <location line="+23"/>
-        <location line="+6534"/>
+        <location line="+6547"/>
         <source>A room-key import is already in progress.</source>
         <translation>একটি রুম-কী আমদানি ইতিমধ্যেই চলছে।</translation>
     </message>
     <message>
-        <location line="-6554"/>
-        <location line="+6555"/>
-        <location line="+1380"/>
+        <location line="-6567"/>
+        <location line="+6568"/>
+        <location line="+1426"/>
         <source>Not signed in.</source>
         <translation>সাইন ইন করা নেই।</translation>
     </message>
     <message>
-        <location line="-7930"/>
+        <location line="-7989"/>
         <source>Room-key import failed.</source>
         <translation>রুম-কী আমদানি ব্যর্থ হয়েছে।</translation>
     </message>
@@ -1890,7 +1890,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2662"/>
+        <location line="+2672"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1940,7 +1940,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1682"/>
+        <location line="+1683"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>ছবিটি খুব বড় — সর্বোচ্চ %1×%1।</translation>
     </message>
@@ -1961,26 +1961,26 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>YYYY-MM-DD ফরম্যাটে প্রকৃত তারিখ দিন; “শুরু” তারিখ “শেষ” তারিখের পরে হতে পারবে না।</translation>
     </message>
     <message>
-        <location line="-9022"/>
-        <location line="+3794"/>
+        <location line="-9046"/>
+        <location line="+3807"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-4798"/>
-        <location line="+8701"/>
+        <location line="-4811"/>
+        <location line="+8724"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8565"/>
-        <location line="+6463"/>
+        <location line="-8588"/>
+        <location line="+6486"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished">ভয়েস বার্তাটি পাঠানো যায়নি।</translation>
     </message>
     <message>
-        <location line="-6348"/>
+        <location line="-6371"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1990,12 +1990,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>এটি একটি পরীক্ষামূলক বিজ্ঞপ্তি। এটি পড়তে পারলে ডেস্কটপ বিজ্ঞপ্তি কাজ করছে।</translation>
     </message>
     <message>
-        <location line="+746"/>
+        <location line="+749"/>
         <source>New mentions</source>
         <translation>নতুন উল্লেখ</translation>
     </message>
     <message>
-        <location line="+807"/>
+        <location line="+814"/>
         <source>Call started</source>
         <translation>কল শুরু হয়েছে</translation>
     </message>
@@ -2010,18 +2010,18 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>%1-এ যোগ দিয়েছেন</translation>
     </message>
     <message>
-        <location line="+839"/>
+        <location line="+842"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1027"/>
+        <location line="+1036"/>
         <source>No signed-in account can open this link.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+39"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <location line="+31"/>
         <location line="+168"/>
         <source>That account can&apos;t open this link. Nothing was opened.</source>
@@ -2169,19 +2169,19 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2652"/>
+        <location line="+2655"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>এই বিল্ডে কোনো Rust SDK ব্যাকএন্ড নেই।</translation>
     </message>
     <message>
-        <location line="-2590"/>
+        <location line="-2593"/>
         <source>That message is no longer available; showing the latest messages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+220"/>
+        <location line="+221"/>
         <source>No archive is open.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2285,7 +2285,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+406"/>
+        <location line="+408"/>
         <source>Couldn&apos;t load the image (%1).</source>
         <translation>ছবিটি লোড করা যায়নি (%1)।</translation>
     </message>
@@ -2401,16 +2401,16 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+670"/>
-        <location line="+1303"/>
-        <location line="+955"/>
+        <location line="+675"/>
+        <location line="+1518"/>
+        <location line="+964"/>
         <location line="+24"/>
         <location line="+20"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
         <translation>অপসারণ সম্পন্ন হয়নি: অ্যাকাউন্টের ডেটা এখনও ব্যবহৃত হচ্ছে। কিছুই মোছা হয়নি।</translation>
     </message>
     <message>
-        <location line="-2009"/>
+        <location line="-2192"/>
         <source>This backend cannot change your display name.</source>
         <translation>এই ব্যাকএন্ড আপনার প্রদর্শিত নাম বদলাতে পারে না।</translation>
     </message>
@@ -2436,20 +2436,20 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>প্রদর্শিত নাম সর্বোচ্চ %1 অক্ষরের।</translation>
     </message>
     <message>
-        <location line="-7737"/>
-        <location line="+7905"/>
-        <location line="+997"/>
-        <location line="+572"/>
+        <location line="-7796"/>
+        <location line="+7963"/>
+        <location line="+1172"/>
+        <location line="+581"/>
         <source>That account is not signed in on this device.</source>
         <translation>ওই অ্যাকাউন্টটি এই ডিভাইসে সাইন ইন করা নেই।</translation>
     </message>
     <message>
-        <location line="-1564"/>
+        <location line="-1748"/>
         <source>A message could not be sent and is back in its room. Switch again to leave without it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+140"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>ওই অ্যাকাউন্টের সাইন-ইনের মেয়াদ শেষ হয়েছে। আবার সাইন ইন করুন।</translation>
     </message>
@@ -2459,23 +2459,33 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>আপনার সিস্টেম কীরিং আর ওই অ্যাকাউন্টের সংরক্ষিত সাইন-ইন ফেরত দিচ্ছে না। কিছুই মোছা হয়নি: এই ডিভাইসে চালিয়ে যেতে আবার সাইন ইন করুন।</translation>
     </message>
     <message>
-        <location line="+648"/>
-        <location line="+963"/>
+        <location line="+112"/>
+        <source>A message you sent is still being prepared. Switch again to leave without sending it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>A message you sent is still being prepared, so the account was not switched. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+593"/>
+        <location line="+972"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>সিস্টেম কীরিং পড়া না গেলে এই অ্যাকাউন্ট সরানো যাবে না: এর সংরক্ষিত সাইন-ইন সেখানে আছে এবং পেছনে থেকে যাবে। কীরিং আনলক করুন বা চালু করুন, তারপর আবার চেষ্টা করুন।</translation>
     </message>
     <message>
-        <location line="-656"/>
+        <location line="-665"/>
         <source>Up to %1 accounts can keep running. Turn one off first.</source>
         <translation>সর্বোচ্চ %1 টি অ্যাকাউন্ট চালু রাখা যায়। আগে একটি বন্ধ করুন।</translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+307"/>
         <source>That account is being removed from this device.</source>
         <translation>এই অ্যাকাউন্টটি এই ডিভাইস থেকে সরানো হচ্ছে।</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+85"/>
         <source>That account&apos;s data did not close. Restart Lightning to open it.</source>
         <translation>ওই অ্যাকাউন্টের ডেটা বন্ধ হয়নি। এটি খুলতে Lightning রিস্টার্ট করুন।</translation>
     </message>
@@ -2491,7 +2501,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+276"/>
+        <location line="+278"/>
         <source>The account was removed from this device, but signing it out on the server did not finish. It may still be listed among your sessions on other devices.</source>
         <translation>অ্যাকাউন্টটি এই ডিভাইস থেকে সরানো হয়েছে, কিন্তু সার্ভারে সাইন আউট সম্পন্ন হয়নি। অন্য ডিভাইসে আপনার সেশনের তালিকায় এটি এখনও থাকতে পারে।</translation>
     </message>
@@ -2507,15 +2517,15 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+446"/>
-        <location filename="../src/app/AppController.cpp" line="-3229"/>
+        <location filename="../src/app/AppController.cpp" line="-3458"/>
         <location line="+25"/>
-        <location line="+855"/>
-        <location line="+578"/>
+        <location line="+860"/>
+        <location line="+732"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning এখন এই ডিভাইসের সংরক্ষিত সাইন-ইন পড়তে পারছে না — সিস্টেম কীরিং লক করা বা অনুপলব্ধ। এটি আনলক করে আবার চেষ্টা করুন।</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+48"/>
+        <location filename="../src/app/AppController.cpp" line="-77"/>
         <source>Could not switch accounts right now. If a sign-out is in progress, try again in a moment.</source>
         <translation>এই মুহূর্তে অ্যাকাউন্ট পাল্টানো যাচ্ছে না। যদি সাইন আউট চলমান থাকে, একটু পরে আবার চেষ্টা করুন।</translation>
     </message>
@@ -3486,7 +3496,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AttachmentQueueModel</name>
     <message>
-        <location filename="../src/models/AttachmentQueueModel.cpp" line="+153"/>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+155"/>
         <source>The file is larger than the server&apos;s upload limit (%1).</source>
         <translation>ফাইলটি সার্ভারের আপলোড সীমার চেয়ে বড় (%1)।</translation>
     </message>
@@ -3537,7 +3547,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="-476"/>
-        <location line="+826"/>
+        <location line="+834"/>
         <location line="+1014"/>
         <location line="+13"/>
         <location line="+130"/>
@@ -3545,17 +3555,17 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>সংযুক্তি আর উপলব্ধ নেই৷</translation>
     </message>
     <message>
-        <location line="-2126"/>
+        <location line="-2134"/>
         <location line="+23"/>
         <location line="+25"/>
         <location line="+74"/>
-        <location line="+1053"/>
+        <location line="+1061"/>
         <location line="+617"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location line="-1653"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3585,7 +3595,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+259"/>
+        <location line="+267"/>
         <source>Send outcome unknown. Check the conversation before sending again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17138,7 +17148,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>রুমের তালিকার আকার বদলান</translation>
     </message>
     <message>
-        <location line="+226"/>
+        <location line="+221"/>
+        <source>Finishing your message before switching account…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Cancel</source>
+        <translation type="unfinished">বাতিল</translation>
+    </message>
+    <message>
+        <location line="+35"/>
         <source>Signing out…</source>
         <translation>সাইন আউট হচ্ছে…</translation>
     </message>
@@ -18347,7 +18367,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+467"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+470"/>
         <location line="+12"/>
         <location line="+20"/>
         <source>Attachments are not supported on this backend.</source>
@@ -18371,7 +18391,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+112"/>
+        <location line="+113"/>
         <source>The file changed since it was attached. Remove it and attach the current version again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18386,26 +18406,26 @@ Signing out and signing in again is the only fix.</source>
         <translation>সংযুক্তিটি সারিতে দেওয়া যায়নি।</translation>
     </message>
     <message>
+        <location line="+29"/>
         <location line="+28"/>
-        <location line="+28"/>
-        <location line="+165"/>
+        <location line="+169"/>
         <source>The voice message could not be sent.</source>
         <translation>ভয়েস বার্তাটি পাঠানো যায়নি।</translation>
     </message>
     <message>
-        <location line="-188"/>
+        <location line="-192"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>ভয়েস বার্তাটি সার্ভারের আপলোড সীমার চেয়ে বড় (%1)।</translation>
     </message>
     <message>
-        <location line="+215"/>
+        <location line="+219"/>
         <location line="+77"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>আপলোড ব্যর্থ। আবার চেষ্টা করুন বা সরান।</translation>
     </message>
     <message>
         <location line="+101"/>
-        <location filename="../src/threads/ThreadController.cpp" line="+858"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+859"/>
         <source>An edit cannot be empty. Delete the message instead.</source>
         <translation>সম্পাদনা খালি হতে পারে না। পরিবর্তে বার্তাটি মুছে ফেলুন।</translation>
     </message>
@@ -18416,7 +18436,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+830"/>
-        <location filename="../src/threads/ThreadController.cpp" line="+824"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+828"/>
         <source>Part of this message is hidden as a spoiler, so it cannot be edited here.</source>
         <translation>এই বার্তার একটি অংশ স্পয়লার হিসেবে লুকানো, তাই এটি এখানে সম্পাদনা করা যাবে না।</translation>
     </message>
@@ -24821,13 +24841,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+45"/>
+        <location line="+55"/>
         <location line="+11"/>
         <source>Appearance</source>
         <translation>চেহারা</translation>
     </message>
     <message>
-        <location line="-281"/>
+        <location line="-291"/>
         <location line="+226"/>
         <source>Layout</source>
         <translation>লেআউট</translation>
@@ -25037,7 +25057,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>সেটিংস</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+13"/>
+        <source>Cancel switching account</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Switch to %1</source>
         <translation>%1-এ যান</translation>
     </message>
@@ -44431,13 +44456,13 @@ Proposed audience
     <message>
         <location filename="../qml/SpacesRail.qml" line="+704"/>
         <location line="+4"/>
-        <location line="+924"/>
+        <location line="+925"/>
         <location line="+153"/>
         <source>Folder</source>
         <translation>ফোল্ডার</translation>
     </message>
     <message>
-        <location line="-1078"/>
+        <location line="-1079"/>
         <source>Folder: %1</source>
         <translation>ফোল্ডার: %1</translation>
     </message>
@@ -44547,7 +44572,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+73"/>
         <source>Expand folder</source>
         <translation>ফোল্ডার প্রসারিত করুন</translation>
     </message>
@@ -48015,7 +48040,7 @@ Proposed audience
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="-635"/>
+        <location filename="../src/threads/ThreadController.cpp" line="-639"/>
         <location line="+12"/>
         <location line="+18"/>
         <source>Attachments are not supported on this backend.</source>
@@ -48033,7 +48058,7 @@ Proposed audience
         <translation>ক্লিপবোর্ডের ছবি পড়া যায়নি।</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+168"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation>এই ছবি থেকে ছবির বিবরণ সরানো যায়নি, তাই এটি পাঠানো হয়নি। সেটিংস, গোপনীয়তায় এটি বদলাতে পারেন।</translation>
     </message>
@@ -48048,19 +48073,19 @@ Proposed audience
         <translation>সংযুক্তিটি সারিতে দেওয়া যায়নি।</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <location line="+24"/>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>The voice message could not be sent.</source>
         <translation>ভয়েস বার্তাটি পাঠানো যায়নি।</translation>
     </message>
     <message>
-        <location line="-52"/>
+        <location line="-53"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>ভয়েস বার্তাটি সার্ভারের আপলোড সীমার চেয়ে বড় (%1)।</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+75"/>
         <location line="+35"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>আপলোড ব্যর্থ। আবার চেষ্টা করুন বা সরান।</translation>
