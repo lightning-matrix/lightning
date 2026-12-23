@@ -13,6 +13,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 
 namespace {
 
@@ -44,6 +45,10 @@ public:
         out.sort();
         return out;
     }
+    QString takeActivationToken() override
+    {
+        return std::exchange(token, QString());
+    }
     void down(const QString &key) { pressed(grabbed.key(key, -1)); }
     void up(const QString &key) { released(grabbed.key(key, -1)); }
 
@@ -51,6 +56,7 @@ public:
     QHash<int, QString> grabbed;
     int grabs = 0;
     std::optional<State> forced;
+    QString token;
 
 protected:
     Grab grab(int id, QKeyCombination key) override
@@ -305,6 +311,35 @@ private Q_SLOTS:
         QCOMPARE(f.backend->keys(), QStringList());
         f.controller.setGlobal(kLeave, true);
         QCOMPARE(f.backend->keys(), QStringList());
+    }
+
+    void anActivationTokenLivesOnlyWhileAWindowIsRaised()
+    {
+        qunsetenv("XDG_ACTIVATION_TOKEN");
+        Fixture f;
+        QCOMPARE(f.registry.setBinding(kWindow, QStringLiteral("Ctrl+Alt+W")),
+                 QString());
+        f.controller.setGlobal(kWindow, true);
+        bool raise = false;
+        QByteArray seen;
+        QObject::connect(&f.controller, &GlobalShortcutController::activated,
+                         &f.controller, [&](const QString &) {
+                             if (raise)
+                                 f.controller.useActivationToken();
+                             seen = qgetenv("XDG_ACTIVATION_TOKEN");
+                         });
+        f.backend->token = QStringLiteral("first");
+        f.backend->down(QStringLiteral("Ctrl+Alt+W"));
+        QCOMPARE(seen, QByteArray());
+        QCOMPARE(f.backend->token, QString());
+        f.controller.useActivationToken();
+        QVERIFY(!qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN"));
+
+        raise = true;
+        f.backend->token = QStringLiteral("second");
+        f.backend->down(QStringLiteral("Ctrl+Alt+W"));
+        QCOMPARE(seen, QByteArray("second"));
+        QVERIFY(!qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN"));
     }
 
     void anUnavailableBackendIsReported()

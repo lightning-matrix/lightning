@@ -3652,8 +3652,12 @@ mutes, even when the microphone was live before. It does nothing without a
 call, while deafened, while locked or during a handoff. The hold also ends when
 the app loses the focus (in-app press only), when the lock engages, the call
 ends or changes, the backend is lost, the key is rebound or turned off, on quit,
-and after five minutes. A mute asked for while deafened or during a handoff
-outlasts it, so a release then cannot be undone by the restore.
+and after two minutes. A mute asked for while deafened or during a handoff
+outlasts it, so a release then cannot be undone by the restore. A held
+microphone is never handed to another device as one that was on. Known limit:
+Lightning does not hear the desktop's own session lock or sleep, so if those
+swallow the release of a global key on Linux or macOS, the microphone stays open
+until the two minutes are up (time asleep may not count). Windows polls the key.
 
 **Shortcut overlaps: a key the user chose beats a key Lightning chose.** Only
 overrides are stored, so a changed default reaches everyone who never touched

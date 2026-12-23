@@ -17,7 +17,7 @@ constexpr qint64 kSamePressMs = 400;
 // The press that started a hold may still be on its way to the window.
 constexpr qint64 kSettleMs = 30;
 // A desktop that never reports the release must not leave a microphone open.
-constexpr int kLongestHoldMs = 5 * 60 * 1000;
+constexpr int kLongestHoldMs = 2 * 60 * 1000;
 
 QString pushToTalkId()
 {
@@ -195,6 +195,20 @@ void GlobalShortcutController::onBackendActivated(const QString &actionId)
         beginHold(Global);
     else if (claim(actionId, Global))
         Q_EMIT activated(actionId);
+    // Qt reads the token while the window is raised. One left over, or never
+    // used, must not reach a later raise or a child process.
+    m_backend->takeActivationToken();
+    if (std::exchange(m_tokenInEnvironment, false))
+        qunsetenv("XDG_ACTIVATION_TOKEN");
+}
+
+void GlobalShortcutController::useActivationToken()
+{
+    const QString token = m_backend->takeActivationToken();
+    if (token.isEmpty())
+        return;
+    m_tokenInEnvironment = true;
+    qputenv("XDG_ACTIVATION_TOKEN", token.toLatin1());
 }
 
 void GlobalShortcutController::onBackendDeactivated(const QString &actionId)

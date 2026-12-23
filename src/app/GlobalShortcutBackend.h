@@ -46,6 +46,8 @@ public:
     virtual bool desktopOwnsKeys() const { return false; }
     virtual bool canConfigure() const { return false; }
     virtual void configure() {}
+    /// What the last press gave us to raise a window with. Taken once.
+    virtual QString takeActivationToken() { return {}; }
 
     /// Whether two sets ask for the same keys; descriptions do not count.
     static bool sameKeys(const QList<Binding> &a, const QList<Binding> &b);

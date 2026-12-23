@@ -608,12 +608,8 @@ void GlobalShortcutsPortal::onPortalActivated(const QDBusObjectPath &session,
     if (m_state != Active || session.path() != m_sessionHandle
         || !wants(shortcutId))
         return;
-    // Wayland raises a window only for a client that holds a token.
-    const QString token =
+    m_activationToken =
         options.value(QStringLiteral("activation_token")).toString();
-    if (shortcutId == QLatin1String("app.toggleWindow") && !token.isEmpty()
-        && QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
-        qputenv("XDG_ACTIVATION_TOKEN", token.toLatin1());
     Q_EMIT activated(shortcutId);
 }
 
@@ -663,6 +659,11 @@ void GlobalShortcutsPortal::onSessionClosed(const QVariantMap &)
                 "off and on again to start it again."));
 }
 #endif
+
+QString GlobalShortcutsPortal::takeActivationToken()
+{
+    return std::exchange(m_activationToken, QString());
+}
 
 void GlobalShortcutsPortal::configure()
 {

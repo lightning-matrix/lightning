@@ -73,6 +73,9 @@ public:
     /// already delivered the same press.
     Q_INVOKABLE bool claimInApp(const QString &actionId);
     Q_INVOKABLE void pushToTalkPressed();
+    /// Called by an activated() handler that is about to raise the window:
+    /// Wayland raises only a client that holds a token.
+    Q_INVOKABLE void useActivationToken();
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
@@ -110,6 +113,7 @@ private:
     QElapsedTimer m_clock;
     bool m_locked = false;
     bool m_stopped = false;
+    bool m_tokenInEnvironment = false;
     int m_revision = 0;
 
     int m_holds = 0;

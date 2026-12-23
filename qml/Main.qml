@@ -294,6 +294,7 @@ ApplicationWindow {
     function toggleShown() {
         if (!window.active || window.visibility === Window.Hidden
                 || window.visibility === Window.Minimized) {
+            app.globalShortcuts.useActivationToken()
             window.raiseIntoView()
             return
         }

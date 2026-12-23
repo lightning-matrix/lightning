@@ -32,6 +32,7 @@ public:
     bool desktopOwnsKeys() const override { return true; }
     bool canConfigure() const override;
     void configure() override;
+    QString takeActivationToken() override;
 
 #ifdef HAVE_QT_DBUS
 private Q_SLOTS:
@@ -74,6 +75,7 @@ private:
     QString m_detail;
     int m_version = 0;
     QString m_sessionHandle;
+    QString m_activationToken;
     int m_generation = 0;
     bool m_subscribed = false;
 #ifdef HAVE_QT_DBUS
