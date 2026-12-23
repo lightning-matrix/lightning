@@ -416,7 +416,7 @@ AppDialog {
                             enabled: false
                             opacity: 1
                             // Display only: the disabled box must not look dimmed.
-                            Component.onCompleted: indicator.opacity = 1
+                            dimmed: false
                         }
                         Label {
                             Layout.fillWidth: true
