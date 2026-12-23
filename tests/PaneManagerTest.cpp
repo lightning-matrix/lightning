@@ -36,11 +36,25 @@ class SilentRecorder final : public VoiceRecorder
 {
 public:
     int cancelCalls = 0;
+    QString ownedDir;
     bool recording() const override { return false; }
     bool processing() const override { return false; }
     bool start() override { return true; }
     void cancel() override { ++cancelCalls; }
     void stop() override {}
+    QString ownedDirectoryPath() const override
+    {
+        return ownedDir.isEmpty()
+            ? QString() : QFileInfo(ownedDir).canonicalFilePath();
+    }
+    bool ownsPath(const QString &path) const override
+    {
+        const QString dir = ownedDirectoryPath();
+        if (path.isEmpty() || dir.isEmpty())
+            return false;
+        const QFileInfo info(path);
+        return info.isFile() && info.canonicalPath() == dir;
+    }
 };
 
 class TypingClient final : public MockMatrixClient
@@ -2022,6 +2036,7 @@ private Q_SLOTS:
         app.setCurrentRoomId(kRoomA);
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
+        recorder->ownedDir = dir.path();
         const QString clip = dir.filePath(QStringLiteral("alice.ogg"));
         {
             QFile file(clip);
@@ -2336,6 +2351,98 @@ private Q_SLOTS:
         QVERIFY(!QFile::exists(retiredRoomClip));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!retired);
+    }
+
+    void voiceRejectionOnlyDeletesRecorderOwnedFiles()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        app.setCurrentRoomId(kRoomA);
+
+        QTemporaryDir recorderDir;
+        QTemporaryDir foreignDir;
+        QVERIFY(recorderDir.isValid() && foreignDir.isValid());
+        const auto writeFile = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly)
+                && file.write(QByteArrayLiteral("OggS")) == 4;
+        };
+
+        auto owned = std::make_unique<SilentRecorder>();
+        SilentRecorder *recorder = owned.get();
+        recorder->ownedDir = recorderDir.path();
+        app.setVoiceRecorderForTest(std::move(owned));
+
+        // 1. Mismatched sendRecordedVoice deletes recorder-owned files and
+        //    never touches an arbitrary foreign path.
+        const QString foreign =
+            foreignDir.filePath(QStringLiteral("keep-me.txt"));
+        const QString ownedClip =
+            recorderDir.filePath(QStringLiteral("owned.ogg"));
+        QVERIFY(writeFile(foreign));
+        QVERIFY(writeFile(ownedClip));
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       foreign, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(QFile::exists(foreign));
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       ownedClip, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(!QFile::exists(ownedClip));
+
+        // 2. A file owned by a recorder before it was replaced or reset is
+        //    still removed on rejection, while foreign files stay untouched.
+        const QString afterReset =
+            recorderDir.filePath(QStringLiteral("after-reset.ogg"));
+        QVERIFY(writeFile(afterReset));
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.keepVoiceForReview(afterReset);
+        app.endVoiceRecording();
+        app.setVoiceRecorderForTest(nullptr);
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       afterReset, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(!QFile::exists(afterReset));
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       foreign, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(QFile::exists(foreign));
+
+        // 3. Retired-pane recovered() removes recorder-owned takes and leaves
+        //    foreign paths alone.
+        auto second = std::make_unique<SilentRecorder>();
+        SilentRecorder *secondRec = second.get();
+        secondRec->ownedDir = recorderDir.path();
+        app.setVoiceRecorderForTest(std::move(second));
+
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QPointer<ConversationPane> pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        pane->composer()->reserveVoicePlace();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        Q_EMIT secondRec->recovered(foreign, QStringLiteral("audio/ogg"), 1200,
+                                    {}, QStringLiteral("disconnect"));
+        QVERIFY(QFile::exists(foreign));
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        const QString recoveredOwned =
+            recorderDir.filePath(QStringLiteral("recovered.ogg"));
+        QVERIFY(writeFile(recoveredOwned));
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        pane->composer()->reserveVoicePlace();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        Q_EMIT secondRec->recovered(recoveredOwned, QStringLiteral("audio/ogg"),
+                                    1200, {}, QStringLiteral("disconnect"));
+        QVERIFY(!QFile::exists(recoveredOwned));
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
     }
 
 private:

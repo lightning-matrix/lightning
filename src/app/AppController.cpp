@@ -6890,6 +6890,7 @@ bool AppController::startVoiceRecording(const QString &owner,
 
 void AppController::setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder)
 {
+    rememberOwnedVoiceSources();
     clearVoiceOwnerWatch();
     clearVoiceTake();
     m_voiceOwner.clear();
@@ -6898,7 +6899,59 @@ void AppController::setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recor
     m_voiceOrigin = {};
     m_preparedVoiceOrigins.clear();
     m_voiceRecorder = std::move(recorder);
+    wireVoiceRecorder();
     Q_EMIT voiceOwnerChanged();
+}
+
+void AppController::wireVoiceRecorder()
+{
+    if (!m_voiceRecorder)
+        return;
+    connect(m_voiceRecorder.get(), &VoiceRecorder::ready, this,
+            [this](const QString &path) { noteOwnedVoiceFile(path); });
+    connect(m_voiceRecorder.get(), &VoiceRecorder::recovered, this,
+            [this](const QString &path) { noteOwnedVoiceFile(path); });
+}
+
+void AppController::noteOwnedVoiceFile(const QString &localPath)
+{
+    if (localPath.isEmpty() || !m_voiceRecorder
+        || !m_voiceRecorder->ownsPath(localPath))
+        return;
+    const QFileInfo info(localPath);
+    if (!info.isFile())
+        return;
+    const QString canonical = info.canonicalFilePath();
+    if (!canonical.isEmpty())
+        m_ownedVoiceFiles.insert(canonical);
+}
+
+void AppController::rememberOwnedVoiceSources()
+{
+    if (!m_voiceRecorder)
+        return;
+    const QString dir = m_voiceRecorder->ownedDirectoryPath();
+    if (!dir.isEmpty())
+        m_ownedVoiceDirs.insert(dir);
+    for (auto it = m_preparedVoiceOrigins.cbegin();
+         it != m_preparedVoiceOrigins.cend(); ++it)
+        noteOwnedVoiceFile(it.key());
+}
+
+bool AppController::ownsVoiceFile(const QString &localPath) const
+{
+    if (localPath.isEmpty())
+        return false;
+    if (m_voiceRecorder && m_voiceRecorder->ownsPath(localPath))
+        return true;
+    const QFileInfo info(localPath);
+    if (!info.isFile())
+        return false;
+    const QString canonical = info.canonicalFilePath();
+    if (!canonical.isEmpty() && m_ownedVoiceFiles.contains(canonical))
+        return true;
+    const QString dir = info.canonicalPath();
+    return !dir.isEmpty() && m_ownedVoiceDirs.contains(dir);
 }
 
 void AppController::clearVoiceTake()
@@ -6944,6 +6997,7 @@ void AppController::reportVoiceFailure(ConversationPane *pane,
 
 void AppController::keepVoiceForReview(const QString &localPath)
 {
+    noteOwnedVoiceFile(localPath);
     if (!localPath.isEmpty() && m_voiceOrigin.valid)
         m_preparedVoiceOrigins.insert(localPath, m_voiceOrigin);
 }
@@ -6985,8 +7039,7 @@ bool AppController::sendRecordedVoice(QObject *pane, const QString &owner,
             composer->releaseVoicePlace();
         else if (thread)
             thread->releaseVoicePlace();
-        if (!localPath.isEmpty())
-            QFile::remove(localPath);
+        discardPreparedVoice(localPath);
         reportVoiceFailure(conv, owner,
                            tr("The voice message could not be sent."));
         return false;
@@ -7049,8 +7102,7 @@ void AppController::detachVoiceFromPane(ConversationPane *pane,
     m_voiceTakeConnections << connect(
         m_voiceRecorder.get(), &VoiceRecorder::recovered, pane,
         [this, pane, owner, drop](const QString &path) {
-            if (!discardPreparedVoice(path) && !path.isEmpty())
-                QFile::remove(path);
+            discardPreparedVoice(path);
             drop();
             reportVoiceFailure(
                 pane, owner,
@@ -7092,10 +7144,11 @@ void AppController::endVoiceRecording()
 bool AppController::discardPreparedVoice(const QString &localPath)
 {
     m_preparedVoiceOrigins.remove(localPath);
-    if (localPath.isEmpty() || !m_voiceRecorder)
+    if (!ownsVoiceFile(localPath))
         return false;
-    if (!m_voiceRecorder->ownsPath(localPath))
-        return false;
+    const QString canonical = QFileInfo(localPath).canonicalFilePath();
+    if (!canonical.isEmpty())
+        m_ownedVoiceFiles.remove(canonical);
     return QFile::remove(localPath);
 }
 

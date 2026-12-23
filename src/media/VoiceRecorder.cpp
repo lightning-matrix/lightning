@@ -636,14 +636,21 @@ bool VoiceRecorder::resume()
     return true;
 }
 
+QString VoiceRecorder::ownedDirectoryPath() const
+{
+    if (!m_dir || !m_dir->isValid())
+        return {};
+    return QFileInfo(m_dir->path()).canonicalFilePath();
+}
+
 bool VoiceRecorder::ownsPath(const QString &path) const
 {
-    if (path.isEmpty() || !m_dir || !m_dir->isValid())
+    if (path.isEmpty())
         return false;
     const QFileInfo info(path);
     if (!info.isFile())
         return false;
-    const QString dir = QFileInfo(m_dir->path()).canonicalFilePath();
+    const QString dir = ownedDirectoryPath();
     if (dir.isEmpty())
         return false;
     return info.canonicalPath() == dir;
