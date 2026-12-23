@@ -52,6 +52,7 @@ Item {
     Component.onCompleted: root.applyCategory()
 
     property string dateError: ""
+    property bool datesOpen: false
 
     function dateIsSet(d) {
         if (d === undefined || d === null)
@@ -117,158 +118,80 @@ Item {
         anchors.fill: parent
         spacing: AppTheme.spacing8
 
-        Flow {
+        RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: AppTheme.spacing12
             Layout.rightMargin: AppTheme.spacing12
-            Layout.topMargin: AppTheme.spacing8
+            Layout.topMargin: AppTheme.spacing4
             spacing: AppTheme.spacing4
-            Repeater {
+
+            AppComboBox {
+                objectName: "mediaBrowserCategory"
+                storm: true
+                Layout.fillWidth: true
+                textRole: "label"
                 model: root.categories
-                delegate: AppButton {
-                    required property var modelData
-                    text: modelData.label
-                    kind: root.category === modelData.key ? "secondary" : "ghost"
-                    size: "sm"
-                    onClicked: root.category = modelData.key
-                    Accessible.name: modelData.label
-                }
+                currentIndex: root.categories.findIndex((c) => c.key === root.category)
+                onActivated: (index) => root.category = root.categories[index].key
+                Accessible.name: qsTr("Kind of media")
             }
-        }
-
-        RowLayout {
-            id: offlineStrip
-            objectName: "mediaOfflineStrip"
-            visible: root.offlineAvailable
-            Layout.fillWidth: true
-            Layout.leftMargin: AppTheme.spacing12
-            Layout.rightMargin: AppTheme.spacing12
-            spacing: AppTheme.spacing8
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing2
-                Label {
-                    objectName: "mediaOfflineSummary"
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText
-                    color: AppTheme.text
-                    font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.textMeta
-                    text: {
-                        var p = root.offlineEntry
-                        if (!p)
-                            return qsTr("Not kept for offline reading.")
-                        var state = p.state
-                        if (p.scanning || state === "scanning")
-                            return qsTr("Indexing this room for offline reading…")
-                        if (state === "covered")
-                            return qsTr("Kept offline: all readable history (%n message(s)).", "", Math.max(0, p.messages))
-                        if (state === "capped")
-                            return qsTr("Kept offline up to the scan limit (%n message(s)).", "", Math.max(0, p.messages))
-                        if (state === "waiting_for_keys")
-                            return qsTr("Part of this room is kept offline; some messages are waiting for decryption keys.")
-                        if (state === "fetch_failed")
-                            return qsTr("Room history could not be read. Retry when the connection is back.")
-                        if (state === "storage_failed")
-                            return qsTr("The offline index could not be written. Check local storage.")
-                        if (state === "interrupted")
-                            return qsTr("The last offline scan was interrupted.")
-                        if (p.messages >= 0)
-                            return qsTr("Kept offline: %n message(s).", "", p.messages)
-                        return qsTr("Kept offline; no scan result yet.")
-                    }
-                }
-                Label {
-                    objectName: "mediaOfflineDetail"
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText
-                    color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.textMeta
-                    text: {
-                        var lines = []
-                        var p = root.offlineEntry
-                        if (p && p.undecryptable > 0)
-                            lines.push(qsTr("At least %n message(s) could not be decrypted.", "", p.undecryptable))
-                        if (root.model) {
-                            var found = root.model.loadedCount
-                            lines.push(root.model.complete
-                                ? qsTr("%n media item(s) in this room.", "", found)
-                                : qsTr("%n media item(s) found so far; still scanning.", "", found))
-                        }
-                        lines.push(app.settings && app.settings.keepMediaOnDevice
-                            ? qsTr("Media you have opened is kept in the protected media store; unopened media needs a connection.")
-                            : qsTr("Media is kept only for this session; unopened media needs a connection."))
-                        return lines.join("\n")
-                    }
-                }
-            }
-            AppButton {
-                objectName: "mediaOfflineToggle"
-                kind: "ghost"
+            IconButton {
+                objectName: "mediaBrowserDatesToggle"
                 size: "sm"
-                text: root.offlineEntry ? qsTr("Stop keeping offline")
-                                        : qsTr("Keep offline")
-                Accessible.name: root.offlineEntry
-                                 ? qsTr("Stop keeping this room offline")
-                                 : qsTr("Keep this room readable offline")
+                iconName: "schedule"
+                active: dateRow.visible
+                Accessible.name: qsTr("Filter by date")
+                Accessible.checkable: true
+                Accessible.checked: active
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
                 onClicked: {
-                    if (!app.offlinePacks)
-                        return
-                    if (root.offlineEntry) {
-                        app.offlinePacks.removePack(root.roomId)
-                    } else {
-                        var info = app.roomList
-                                   ? app.roomList.findRoom(root.roomId) : null
-                        app.offlinePacks.addPack(root.roomId,
-                                                 info && info.name
-                                                 ? info.name : root.roomId)
+                    if (dateRow.visible) {
+                        fromField.text = ""
+                        toField.text = ""
                     }
+                    root.datesOpen = !root.datesOpen
                 }
             }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: AppTheme.spacing12
-            Layout.rightMargin: AppTheme.spacing12
-            spacing: AppTheme.spacing8
-
-            AppTextField {
-                id: searchField
-                objectName: "mediaBrowserSearch"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Search this room's media")
-                onTextChanged: if (root.model) root.model.query = text
-                Accessible.name: qsTr("Search this room's media")
-            }
-            AppButton {
+            IconButton {
                 objectName: "mediaBrowserViewToggle"
-                kind: "ghost"
                 size: "sm"
-                iconName: root.gridMode ? "view_list" : "grid_view"
-                text: root.gridMode ? qsTr("List") : qsTr("Grid")
-                onClicked: root.gridMode = !root.gridMode
+                iconName: root.gridMode ? "format_list_bulleted" : "grid_view"
                 Accessible.name: root.gridMode ? qsTr("Show as a list")
                                                : qsTr("Show as a grid")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                onClicked: root.gridMode = !root.gridMode
             }
         }
 
+        AppTextField {
+            id: searchField
+            objectName: "mediaBrowserSearch"
+            storm: true
+            searchIcon: true
+            clearButton: true
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing12
+            Layout.rightMargin: AppTheme.spacing12
+            placeholderText: qsTr("Search this room's media")
+            onTextChanged: if (root.model) root.model.query = text
+            Accessible.name: qsTr("Search this room's media")
+        }
+
         RowLayout {
+            id: dateRow
             objectName: "mediaBrowserDateRow"
+            visible: root.datesOpen
             Layout.fillWidth: true
             Layout.leftMargin: AppTheme.spacing12
             Layout.rightMargin: AppTheme.spacing12
             spacing: AppTheme.spacing8
-            Label {
-                text: qsTr("Dates")
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
-            }
             AppTextField {
                 id: fromField
+                storm: true
                 objectName: "mediaBrowserFromDate"
                 Layout.fillWidth: true
                 placeholderText: qsTr("From date")
@@ -281,6 +204,7 @@ Item {
             }
             AppTextField {
                 id: toField
+                storm: true
                 objectName: "mediaBrowserToDate"
                 Layout.fillWidth: true
                 placeholderText: qsTr("To date")
@@ -317,6 +241,7 @@ Item {
             }
             AppComboBox {
                 id: senderBox
+                storm: true
                 Layout.fillWidth: true
                 restoreAfterModelReset: false
                 model: [qsTr("Anyone")].concat(
@@ -328,6 +253,92 @@ Item {
                         currentIndex <= 0 ? "" : textAt(currentIndex)
                 }
                 Accessible.name: qsTr("Filter by sender")
+            }
+        }
+
+        RowLayout {
+            id: offlineStrip
+            objectName: "mediaOfflineStrip"
+            visible: root.offlineAvailable
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing12
+            Layout.rightMargin: AppTheme.spacing12
+            spacing: AppTheme.spacing4
+
+            Label {
+                objectName: "mediaOfflineSummary"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: AppTheme.text
+                font.family: AppTheme.uiFont
+                font.pixelSize: AppTheme.textMeta
+                text: {
+                    var p = root.offlineEntry
+                    if (!p)
+                        return qsTr("Not kept for offline reading.")
+                    var state = p.state
+                    if (p.scanning || state === "scanning")
+                        return qsTr("Indexing this room for offline reading…")
+                    if (state === "covered")
+                        return qsTr("Kept offline: all readable history (%n message(s)).", "", Math.max(0, p.messages))
+                    if (state === "capped")
+                        return qsTr("Kept offline up to the scan limit (%n message(s)).", "", Math.max(0, p.messages))
+                    if (state === "waiting_for_keys")
+                        return qsTr("Part of this room is kept offline; some messages are waiting for decryption keys.")
+                    if (state === "fetch_failed")
+                        return qsTr("Room history could not be read. Retry when the connection is back.")
+                    if (state === "storage_failed")
+                        return qsTr("The offline index could not be written. Check local storage.")
+                    if (state === "interrupted")
+                        return qsTr("The last offline scan was interrupted.")
+                    if (p.messages >= 0)
+                        return qsTr("Kept offline: %n message(s).", "", p.messages)
+                    return qsTr("Kept offline; no scan result yet.")
+                }
+            }
+            InfoTip {
+                objectName: "mediaOfflineDetail"
+                text: {
+                    var lines = []
+                    var p = root.offlineEntry
+                    if (p && p.undecryptable > 0)
+                        lines.push(qsTr("At least %n message(s) could not be decrypted.", "", p.undecryptable))
+                    if (root.model) {
+                        var found = root.model.loadedCount
+                        lines.push(root.model.complete
+                            ? qsTr("%n media item(s) in this room.", "", found)
+                            : qsTr("%n media item(s) found so far; still scanning.", "", found))
+                    }
+                    lines.push(app.settings && app.settings.keepMediaOnDevice
+                        ? qsTr("Media you have opened is kept in the protected media store; unopened media needs a connection.")
+                        : qsTr("Media is kept only for this session; unopened media needs a connection."))
+                    return lines.join("\n")
+                }
+            }
+            AppButton {
+                objectName: "mediaOfflineToggle"
+                minWidth: 0
+                kind: "ghost"
+                size: "sm"
+                text: root.offlineEntry ? qsTr("Stop keeping offline")
+                                        : qsTr("Keep offline")
+                Accessible.name: root.offlineEntry
+                                 ? qsTr("Stop keeping this room offline")
+                                 : qsTr("Keep this room readable offline")
+                onClicked: {
+                    if (!app.offlinePacks)
+                        return
+                    if (root.offlineEntry) {
+                        app.offlinePacks.removePack(root.roomId)
+                    } else {
+                        var info = app.roomList
+                                   ? app.roomList.findRoom(root.roomId) : null
+                        app.offlinePacks.addPack(root.roomId,
+                                                 info && info.name
+                                                 ? info.name : root.roomId)
+                    }
+                }
             }
         }
 
