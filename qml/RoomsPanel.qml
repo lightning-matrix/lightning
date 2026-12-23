@@ -1027,21 +1027,59 @@ Rectangle {
                             width: parent.width - AppTheme.spacing8 * 2
                             x: AppTheme.spacing8
                             spacing: AppTheme.spacingXS
-                            AppButton { text: qsTr("%n selected", "", app.roomBatch.selectionCount); enabled: false }
-                            AppButton { text: qsTr("Read"); enabled: app.roomBatch.markReadSupported && app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("read") }
-                            AppButton { text: qsTr("Favourite"); enabled: app.roomList.roomFavouritesSupported && app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("favourite", 1) }
-                            AppButton { text: qsTr("Unfavourite"); enabled: app.roomList.roomFavouritesSupported && app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("favourite", 0) }
-                            AppButton { text: qsTr("Low priority"); enabled: app.roomList.roomFavouritesSupported && app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("low_priority", 1) }
-                            AppButton { text: qsTr("Remove low priority"); enabled: app.roomList.roomFavouritesSupported && app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("low_priority", 0) }
-                            AppButton { text: qsTr("Archive"); enabled: app.roomList.roomFavouritesSupported && app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("archive", 1) }
-                            AppButton { text: qsTr("Unarchive"); enabled: app.roomList.roomFavouritesSupported && app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("archive", 0) }
-                            AppButton { text: qsTr("Notify all"); enabled: app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("notification", 0) }
-                            AppButton { text: qsTr("Mentions"); enabled: app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("notification", 1) }
-                            AppButton { text: qsTr("Mute"); enabled: app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("notification", 2) }
-                            AppButton { text: qsTr("Default"); enabled: app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.run("notification", 3) }
-                            AppButton { text: qsTr("Leave…"); enabled: app.roomBatch.selectionCount > 0 && !app.roomBatch.busy; onClicked: app.roomBatch.requestLeave() }
-                            AppButton { text: qsTr("Retry failed"); visible: app.roomBatch.canRetry; enabled: !app.roomBatch.busy; onClicked: app.roomBatch.retryFailed() }
-                            AppButton { text: qsTr("Done"); onClicked: app.roomBatch.exitSelection() }
+                            readonly property bool ready:
+                                app.roomBatch.selectionCount > 0 && !app.roomBatch.busy
+                            readonly property bool canTag:
+                                ready && app.roomList.roomFavouritesSupported
+                            component BatchButton: AppButton {
+                                size: "sm"
+                                minWidth: 0
+                            }
+                            RowLayout {
+                                width: parent.width
+                                Label {
+                                    objectName: "roomBatchCount"
+                                    Layout.fillWidth: true
+                                    text: qsTr("%n selected", "", app.roomBatch.selectionCount)
+                                    color: AppTheme.textPrimary
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    font.weight: AppTheme.weightStrong
+                                    elide: Label.ElideRight
+                                }
+                                BatchButton { text: qsTr("Done"); onClicked: app.roomBatch.exitSelection() }
+                            }
+                            BatchButton { text: qsTr("Read"); enabled: batchActions.ready && app.roomBatch.markReadSupported; onClicked: app.roomBatch.run("read") }
+                            BatchButton { text: qsTr("Favourite"); enabled: batchActions.canTag; onClicked: app.roomBatch.run("favourite", 1) }
+                            BatchButton {
+                                id: batchMore
+                                objectName: "roomBatchMore"
+                                text: qsTr("More")
+                                enabled: batchActions.ready
+                                onClicked: batchMenu.popup(batchMore, 0, -batchMenu.height - AppTheme.spacing4)
+                            }
+                            BatchButton { text: qsTr("Leave…"); kind: "danger"; enabled: batchActions.ready; onClicked: app.roomBatch.requestLeave() }
+                            BatchButton { text: qsTr("Retry failed"); visible: app.roomBatch.canRetry; enabled: !app.roomBatch.busy; onClicked: app.roomBatch.retryFailed() }
+                            AppMenu {
+                                id: batchMenu
+                                objectName: "roomBatchMenu"
+                                AppMenuItem { text: qsTr("Unfavourite"); enabled: batchActions.canTag; onTriggered: app.roomBatch.run("favourite", 0) }
+                                AppMenuItem { text: qsTr("Low priority"); enabled: batchActions.canTag; onTriggered: app.roomBatch.run("low_priority", 1) }
+                                AppMenuItem { text: qsTr("Remove low priority"); enabled: batchActions.canTag; onTriggered: app.roomBatch.run("low_priority", 0) }
+                                AppMenuItem { text: qsTr("Archive"); enabled: batchActions.canTag; onTriggered: app.roomBatch.run("archive", 1) }
+                                AppMenuItem { text: qsTr("Unarchive"); enabled: batchActions.canTag; onTriggered: app.roomBatch.run("archive", 0) }
+                                AppMenuSeparator {}
+                                MenuSectionLabel {
+                                    text: qsTr("Notifications")
+                                    leftPadding: AppTheme.spacing12
+                                    rightPadding: AppTheme.spacing12
+                                    topPadding: AppTheme.spacing4
+                                    bottomPadding: AppTheme.spacing4
+                                }
+                                AppMenuItem { text: qsTr("Notify all"); onTriggered: app.roomBatch.run("notification", 0) }
+                                AppMenuItem { text: qsTr("Mentions"); onTriggered: app.roomBatch.run("notification", 1) }
+                                AppMenuItem { text: qsTr("Mute"); onTriggered: app.roomBatch.run("notification", 2) }
+                                AppMenuItem { text: qsTr("Default"); onTriggered: app.roomBatch.run("notification", 3) }
+                            }
                             property bool summaryDismissed: false
                             readonly property bool allDone:
                                 app.roomBatch.outcomes.length > 0
