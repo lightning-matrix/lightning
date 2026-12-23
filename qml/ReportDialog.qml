@@ -17,7 +17,7 @@ AppDialog {
                             : (root.state === "sending" ? Popup.NoAutoClose
                                                         : Popup.CloseOnEscape)
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
-    height: Math.min(620, parent ? parent.height - AppTheme.spacing24 * 2 : 620)
+    height: Math.min(AppTheme.scaled(540), parent ? parent.height - AppTheme.spacing24 * 2 : 540)
 
     readonly property var draft: app.moderation.reportDraft
     readonly property bool active: !!draft && (draft.kind || "").length > 0
@@ -291,7 +291,8 @@ AppDialog {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 40
-            clip: true
+            // Clipping cuts the focus ring of the options.
+            clip: contentHeight > height
             ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
             ColumnLayout {

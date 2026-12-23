@@ -832,7 +832,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+275"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+271"/>
         <source>custom emoji</source>
         <translation>émoji personnalisé</translation>
     </message>
@@ -892,13 +892,13 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Mention ou mot-clé</translation>
     </message>
     <message>
-        <location line="+47"/>
-        <location line="+431"/>
+        <location line="+41"/>
+        <location line="+432"/>
         <source>Activity</source>
         <translation>Activité</translation>
     </message>
     <message numerus="yes">
-        <location line="-420"/>
+        <location line="-421"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n nouveau</numerusform>
@@ -1024,12 +1024,12 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+1"/>
-        <location line="+579"/>
+        <location line="+580"/>
         <source>Following</source>
         <translation>Suite</translation>
     </message>
     <message>
-        <location line="-577"/>
+        <location line="-578"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>Fils dans lesquels vous avez marqué, enregistré ou programmé un rappel</translation>
     </message>
@@ -1044,7 +1044,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Fils trouvés grâce à l’activité de ce compte. Les fils anciens ou sans rapport peuvent manquer. Les salons en sourdine sont masqués. Ouvrir cette liste ne marque pas les fils comme lus.</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+123"/>
         <source>Unseen only</source>
         <translation>Non vus uniquement</translation>
     </message>
@@ -1195,12 +1195,12 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Chargement…</translation>
     </message>
     <message>
-        <location line="-536"/>
+        <location line="-537"/>
         <source>Messages and files waiting to send or needing attention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+372"/>
+        <location line="+373"/>
         <location line="+166"/>
         <source>Retry older activity</source>
         <translation>Réessayer une activité plus ancienne</translation>
@@ -1237,12 +1237,12 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Mentionner</translation>
     </message>
     <message>
-        <location line="-810"/>
+        <location line="-805"/>
         <source>encrypted message</source>
         <translation>message chiffré</translation>
     </message>
     <message>
-        <location line="+259"/>
+        <location line="+253"/>
         <source>Keywords are managed in Settings, under Notifications.</source>
         <translation>Les mots-clés se gèrent dans Paramètres, sous Notifications.</translation>
     </message>
@@ -1252,7 +1252,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Ouvrir les paramètres des mots-clés</translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+208"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>Aucun mot-clé défini. Ajoutez-en dans Paramètres, sous Notifications.</translation>
     </message>
@@ -6425,7 +6425,7 @@ Orientation EXIF : %4</translation>
         <translation type="unfinished">Les appels ne sont pas disponibles ici.</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+69"/>
         <source>Test your microphone, speakers and camera here. Nothing is sent to the room until you join a call, and closing this panel turns the tests off.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8585,7 +8585,7 @@ Orientation EXIF : %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+86"/>
         <source>Question</source>
         <translation>Question</translation>
     </message>
@@ -12583,12 +12583,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Texte (*.txt)</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+125"/>
         <source>Text</source>
         <translation>Texte</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-205"/>
         <location line="+2"/>
         <source>Loaded messages</source>
         <translation>Messages chargés</translation>
@@ -12629,7 +12629,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Page web (*.html)</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+90"/>
         <source>Resume export</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27019,7 +27019,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+76"/>
         <source>The reported message is always included. You may add up to four messages already loaded around it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29188,12 +29188,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+19"/>
         <location line="+1065"/>
-        <location line="+101"/>
+        <location line="+62"/>
         <source>Remove</source>
         <translation>Supprimer</translation>
     </message>
     <message>
-        <location line="-1145"/>
+        <location line="-1106"/>
         <source>#another-name</source>
         <translation>#autre-nom</translation>
     </message>
@@ -29397,12 +29397,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+594"/>
+        <location line="+532"/>
         <source>End poll</source>
         <translation type="unfinished">Terminer le sondage</translation>
     </message>
     <message>
-        <location line="-580"/>
+        <location line="-518"/>
         <source>Look further back</source>
         <translation type="unfinished">Remonter plus loin</translation>
     </message>
@@ -29482,17 +29482,17 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+319"/>
         <source>End poll?</source>
         <translation type="unfinished">Terminer le sondage ?</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+1"/>
         <source>This closes voting and publishes the result. A poll cannot be reopened.</source>
         <translation type="unfinished">Cela clôt le vote et publie le résultat. Un sondage ne peut pas être rouvert.</translation>
     </message>
     <message>
-        <location line="-487"/>
+        <location line="-436"/>
         <source>Invite people to this room</source>
         <translation>Inviter des personnes dans ce salon</translation>
     </message>
@@ -29637,12 +29637,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Ajouter un widget…</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+109"/>
         <source>Remove widget?</source>
         <translation>Retirer le widget ?</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+2"/>
         <source>Remove &quot;%1&quot; from this room? Everyone here loses it, and it cannot be undone.</source>
         <translation>Retirer « %1 » de ce salon ? Tout le monde ici le perd, et cette action est irréversible.</translation>
     </message>
@@ -29650,12 +29650,6 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <location line="+1"/>
         <source>Remove this widget from the room? Everyone here loses it, and it cannot be undone.</source>
         <translation>Retirer ce widget du salon ? Tout le monde ici le perd, et cette action est irréversible.</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <location line="+50"/>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
     </message>
 </context>
 <context>
@@ -31159,13 +31153,13 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
     </message>
     <message>
         <location line="+1"/>
-        <location line="+860"/>
+        <location line="+852"/>
         <location line="+1"/>
         <source>Search rooms</source>
         <translation>Rechercher des salons</translation>
     </message>
     <message>
-        <location line="-816"/>
+        <location line="-808"/>
         <location line="+1"/>
         <source>Clear search</source>
         <translation>Effacer la recherche</translation>
@@ -31178,7 +31172,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
     </message>
     <message numerus="yes">
         <location line="+132"/>
-        <location line="+690"/>
+        <location line="+682"/>
         <source>Activity, %n unseen</source>
         <translation>
             <numerusform>Activité, %n non vu</numerusform>
@@ -31186,14 +31180,14 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         </translation>
     </message>
     <message>
-        <location line="-689"/>
+        <location line="-681"/>
         <location line="+1"/>
-        <location line="+689"/>
+        <location line="+681"/>
         <source>Activity</source>
         <translation>Activité</translation>
     </message>
     <message>
-        <location line="-573"/>
+        <location line="-565"/>
         <source>Archived (%1)</source>
         <translation>Archivés (%1)</translation>
     </message>
@@ -31229,7 +31223,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Salons</translation>
     </message>
     <message numerus="yes">
-        <location line="+290"/>
+        <location line="+282"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n sélectionné</numerusform>
@@ -31400,7 +31394,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Afficher les salons non lus</translation>
     </message>
     <message>
-        <location line="-506"/>
+        <location line="-498"/>
         <location line="+4"/>
         <location line="+6"/>
         <source>Unreads</source>
@@ -31451,12 +31445,12 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Favoris</translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+161"/>
         <source>Couldn&apos;t leave &quot;%1&quot;</source>
         <translation>Impossible de quitter « %1 »</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+18"/>
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
@@ -43979,12 +43973,12 @@ Membres présents actuellement : %5
     <message>
         <location line="-41"/>
         <location line="+44"/>
-        <location line="+1022"/>
+        <location line="+1028"/>
         <source>Invite</source>
         <translation>Inviter</translation>
     </message>
     <message>
-        <location line="-1065"/>
+        <location line="-1071"/>
         <location line="+44"/>
         <source>Kick</source>
         <translation>Coup de pied</translation>
@@ -44013,18 +44007,18 @@ Membres présents actuellement : %5
     </message>
     <message>
         <location line="+1"/>
-        <location line="+335"/>
+        <location line="+341"/>
         <source>Space name</source>
         <translation>Nom de l&apos;espace</translation>
     </message>
     <message>
-        <location line="-334"/>
-        <location line="+356"/>
+        <location line="-340"/>
+        <location line="+362"/>
         <source>Space topic</source>
         <translation>Sujet de l&apos;espace</translation>
     </message>
     <message>
-        <location line="-401"/>
+        <location line="-407"/>
         <location line="+49"/>
         <source>Settings</source>
         <translation>Paramètres</translation>
@@ -44074,7 +44068,7 @@ Membres présents actuellement : %5
         <translation>Fermer les paramètres de l&apos;espace</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+160"/>
         <source>Loading this space&apos;s members. What you can change depends on them, so the controls stay disabled until they arrive.</source>
         <translation>Chargement des membres de cet espace. Ce que vous pouvez modifier dépend d&apos;eux, donc les commandes restent désactivées jusqu&apos;à leur arrivée.</translation>
     </message>
@@ -44094,7 +44088,7 @@ Membres présents actuellement : %5
         <translation>Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)</translation>
     </message>
     <message>
-        <location line="-427"/>
+        <location line="-433"/>
         <source>Default order saved. Your personal room order still takes precedence.</source>
         <translation>Ordre par défaut enregistré. Votre ordre personnel des salons reste prioritaire.</translation>
     </message>
@@ -44169,7 +44163,7 @@ Membres présents actuellement : %5
         <translation>Salon</translation>
     </message>
     <message>
-        <location line="+181"/>
+        <location line="+187"/>
         <source>Loading this room&apos;s members. Controls remain disabled until the roster arrives.</source>
         <translation>Chargement des membres de ce salon. Les commandes restent désactivées jusqu&apos;à l&apos;arrivée de la liste.</translation>
     </message>
@@ -50329,7 +50323,7 @@ Audience proposée
         <location line="+294"/>
         <location filename="../qml/TimelinePane.qml" line="-8000"/>
         <location line="+5"/>
-        <location line="+8154"/>
+        <location line="+8138"/>
         <source>Room</source>
         <translation>Salon</translation>
     </message>
@@ -50383,7 +50377,7 @@ Audience proposée
         <translation>Sélectionner %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-163"/>
+        <location filename="../qml/TimelinePane.qml" line="-147"/>
         <source>The rooms keep existing and you stay in them — they just leave this Space&apos;s list.</source>
         <translation>Les salons continuent d&apos;exister et vous y restez — ils quittent seulement la liste de cet espace.</translation>
     </message>
@@ -50422,22 +50416,22 @@ Audience proposée
     <message>
         <location line="-21"/>
         <location line="+21"/>
-        <location line="+85"/>
+        <location line="+60"/>
         <source>this Space</source>
         <translation>cet espace</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-55"/>
         <source>The rooms inside stay untouched.</source>
         <translation>Les salons qu&apos;il contient ne sont pas touchés.</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+55"/>
         <source>Add a room to %1</source>
         <translation>Ajouter un salon à %1</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+20"/>
         <source>Search your rooms…</source>
         <translation>Rechercher dans vos salons…</translation>
     </message>
@@ -50452,7 +50446,7 @@ Audience proposée
         <translation>Aucun salon à ajouter.</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>Already added</source>
         <translation>Déjà ajouté</translation>
     </message>
@@ -50477,7 +50471,7 @@ Audience proposée
         <translation>Déposez des fichiers pour les joindre</translation>
     </message>
     <message>
-        <location line="-6231"/>
+        <location line="-6215"/>
         <source>Join space</source>
         <translation>Rejoindre l&apos;espace</translation>
     </message>
@@ -51186,7 +51180,7 @@ Audience proposée
         <translation>Rechercher un utilisateur</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+66"/>
         <source>Searching…</source>
         <translation>Recherche…</translation>
     </message>

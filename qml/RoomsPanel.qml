@@ -903,24 +903,16 @@ Rectangle {
             }
         }
 
-        Dialog {
+        AppDialog {
             id: leaveRoomFailedDialog
             objectName: "leaveRoomFailedDialog"
             parent: Overlay.overlay
-            anchors.centerIn: parent
             width: Math.max(240, Math.min(400, parent ? parent.width - 32 : 400))
-            modal: true
             standardButtons: Dialog.NoButton
             closePolicy: Popup.CloseOnEscape
             property string roomLabel: ""
             property string messageText: ""
             title: qsTr("Couldn't leave \"%1\"").arg(leaveRoomFailedDialog.roomLabel)
-
-            background: Rectangle {
-                color: AppTheme.surface
-                border.color: AppTheme.border
-                radius: AppTheme.radiusLg
-            }
 
             contentItem: ColumnLayout {
                 spacing: AppTheme.spacing12
@@ -931,12 +923,13 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
-                    color: AppTheme.textPrimary
+                    color: AppTheme.stormText
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     Item { Layout.fillWidth: true }
                     AppButton {
+                        storm: true
                         text: qsTr("Close")
                         focus: true
                         onClicked: leaveRoomFailedDialog.close()
@@ -964,12 +957,11 @@ Rectangle {
         AppDialog {
             id: batchLeaveDialog
             objectName: "batchLeaveConfirmDialog"
-            modal: true
             title: qsTr("Leave %n room(s)?", "", app.roomBatch.selectionCount)
             parent: Overlay.overlay
             visible: app.roomBatch.awaitingLeaveConfirmation
-            anchors.centerIn: parent
             width: Math.min(400, root.width - 20)
+            onOpened: batchLeaveCancel.forceActiveFocus(Qt.TabFocusReason)
             onRejected: app.roomBatch.cancelLeave()
             onClosed: if (app.roomBatch.awaitingLeaveConfirmation)
                 app.roomBatch.cancelLeave()
@@ -992,7 +984,7 @@ Rectangle {
                 }
                 RowLayout {
                     Item { Layout.fillWidth: true }
-                    AppButton { text: qsTr("Cancel"); storm: true; onClicked: app.roomBatch.cancelLeave() }
+                    AppButton { id: batchLeaveCancel; text: qsTr("Cancel"); storm: true; onClicked: app.roomBatch.cancelLeave() }
                     AppButton { text: qsTr("Leave rooms"); storm: true; kind: "dangerPrimary"; onClicked: app.roomBatch.confirmLeave() }
                 }
             }

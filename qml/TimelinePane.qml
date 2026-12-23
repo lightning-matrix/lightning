@@ -8690,16 +8690,14 @@ Rectangle {
                 }
             }
 
-            Popup {
+            AppDialog {
                 id: addRoomPopup
                 objectName: "spaceAddRoomPopup"
+                title: qsTr("Add a room to %1").arg(spaceHome.info.name || qsTr("this Space"))
                 parent: Overlay.overlay
-                anchors.centerIn: parent
-                modal: true
                 focus: true
                 width: Math.min(420, (parent ? parent.width : 420)
                                 - AppTheme.spacing24 * 2)
-                padding: AppTheme.spacing16
                 property string query: ""
                 property var results: []
                 function refresh() {
@@ -8707,24 +8705,8 @@ Rectangle {
                               ? app.spaces.addableRooms(spaceHome.spaceId, query)
                               : []
                 }
-                Overlay.modal: Rectangle { color: AppTheme.modalScrim }
-                background: Rectangle {
-                    color: AppTheme.stormPanel
-                    radius: AppTheme.radiusLg
-                    border.color: AppTheme.stormBorder
-                    border.width: 1
-                }
                 contentItem: ColumnLayout {
                     spacing: AppTheme.spacing12
-                    Label {
-                        text: qsTr("Add a room to %1")
-                            .arg(spaceHome.info.name || qsTr("this Space"))
-                        textFormat: Text.PlainText
-                        color: AppTheme.stormText
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
-                    }
                     AppTextField {
                         objectName: "spaceAddRoomSearch"
                         Layout.fillWidth: true
@@ -8747,6 +8729,8 @@ Rectangle {
                     }
                     ListView {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: Math.min(48, contentHeight)
                         Layout.preferredHeight: Math.min(280, contentHeight)
                         clip: true
                         model: addRoomPopup.results
@@ -8788,7 +8772,7 @@ Rectangle {
                                     text: qsTr("Already added")
                                     color: AppTheme.stormTextMuted
                                     font.family: AppTheme.menuFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 AppButton {
                                     visible: modelData.alreadyChild !== true

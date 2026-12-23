@@ -504,8 +504,9 @@ private Q_SLOTS:
         const QString account = read(QStringLiteral("AccountMenu.qml"));
         QVERIFY(!roomInfo.isEmpty());
         QVERIFY(!account.isEmpty());
-        QVERIFY(roomInfo.contains(QStringLiteral(
-            "width: Math.max(240, Math.min(400, parent ? parent.width - 32 : 400))")));
+        QVERIFY(roomInfo.contains(QStringLiteral("ConfirmDialog {\n        id: removeWidgetConfirm")));
+        QVERIFY(read(QStringLiteral("ConfirmDialog.qml")).contains(QStringLiteral(
+            "width: Math.min(400, (parent ? parent.width : 400) - 32)")));
         QVERIFY(account.contains(QStringLiteral(
             "width: Math.max(240, Math.min(420, parent ? parent.width - 32 : 420))")));
         QVERIFY(!roomInfo.contains(QStringLiteral("Layout.maximumWidth: 360")));

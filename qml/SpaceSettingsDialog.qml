@@ -412,8 +412,14 @@ AppDialog {
                 clip: true
                 rightPadding: AppTheme.spacing12
                 // Stays on while there is more below: the page is cut by the window.
-                ScrollBar.vertical.policy: contentHeight > availableHeight + 0.5
-                                           ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                ScrollBar.vertical: AppScrollBar {
+                    parent: bodyScroll
+                    x: bodyScroll.mirrored ? 0 : bodyScroll.width - width
+                    y: bodyScroll.topPadding
+                    height: bodyScroll.availableHeight
+                    policy: bodyScroll.contentHeight > bodyScroll.availableHeight + 0.5
+                            ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                }
                 readonly property real minContentWidth:
                     (root.section === 1 || root.section === 2) ? 500 : 0
                 contentWidth: Math.max(availableWidth, minContentWidth)

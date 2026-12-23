@@ -840,7 +840,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+275"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+271"/>
         <source>custom emoji</source>
         <translation>własne emoji</translation>
     </message>
@@ -905,13 +905,13 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Wzmianka lub słowo kluczowe</translation>
     </message>
     <message>
-        <location line="+47"/>
-        <location line="+431"/>
+        <location line="+41"/>
+        <location line="+432"/>
         <source>Activity</source>
         <translation>Aktywność</translation>
     </message>
     <message numerus="yes">
-        <location line="-420"/>
+        <location line="-421"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n nowe</numerusform>
@@ -1045,12 +1045,12 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+1"/>
-        <location line="+579"/>
+        <location line="+580"/>
         <source>Following</source>
         <translation>Obserwowane</translation>
     </message>
     <message>
-        <location line="-577"/>
+        <location line="-578"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>Wątki, które oznaczono, zapisano lub w których ustawiono przypomnienie</translation>
     </message>
@@ -1075,7 +1075,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Otwórz ustawienia słów kluczowych</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+56"/>
         <source>Search loaded activity</source>
         <translation>Przeszukaj wczytaną aktywność</translation>
     </message>
@@ -6455,7 +6455,7 @@ Orientacja EXIF: %4</translation>
         <translation>Połączenia nie są tu dostępne.</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+69"/>
         <source>Test your microphone, speakers and camera here. Nothing is sent to the room until you join a call, and closing this panel turns the tests off.</source>
         <translation>Przetestuj tutaj mikrofon, głośniki i kamerę. Nic nie jest wysyłane do pokoju, dopóki nie dołączysz do połączenia, a zamknięcie tego panelu wyłącza testy.</translation>
     </message>
@@ -8628,7 +8628,7 @@ Orientacja EXIF: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+86"/>
         <source>Question</source>
         <translation>Pytanie</translation>
     </message>
@@ -12678,7 +12678,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Tekst (*.txt)</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+82"/>
         <source>An export of %1 did not finish. Resume it, or discard the saved progress. Any partial export file is kept.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27136,7 +27136,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+76"/>
         <source>The reported message is always included. You may add up to four messages already loaded around it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29393,12 +29393,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="+19"/>
         <location line="+1065"/>
-        <location line="+101"/>
+        <location line="+62"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="-1145"/>
+        <location line="-1106"/>
         <source>#another-name</source>
         <translation>#inna-nazwa</translation>
     </message>
@@ -29604,12 +29604,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+594"/>
+        <location line="+532"/>
         <source>End poll</source>
         <translation type="unfinished">Zakończ ankietę</translation>
     </message>
     <message>
-        <location line="-580"/>
+        <location line="-518"/>
         <source>Look further back</source>
         <translation type="unfinished">Szukaj dalej wstecz</translation>
     </message>
@@ -29759,12 +29759,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Otwórz</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+46"/>
         <source>Remove widget?</source>
         <translation>Usunąć widżet?</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+2"/>
         <source>Remove &quot;%1&quot; from this room? Everyone here loses it, and it cannot be undone.</source>
         <translation>Usunąć „%1” z tego pokoju? Wszyscy tutaj go stracą i nie można tego cofnąć.</translation>
     </message>
@@ -29774,18 +29774,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Usunąć ten widżet z pokoju? Wszyscy tutaj go stracą i nie można tego cofnąć.</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+50"/>
-        <source>Cancel</source>
-        <translation>Anuluj</translation>
-    </message>
-    <message>
-        <location line="-26"/>
+        <location line="+25"/>
         <source>End poll?</source>
         <translation type="unfinished">Zakończyć ankietę?</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+1"/>
         <source>This closes voting and publishes the result. A poll cannot be reopened.</source>
         <translation type="unfinished">To zamyka głosowanie i publikuje wynik. Ankiety nie można ponownie otworzyć.</translation>
     </message>
@@ -31297,13 +31291,13 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+1"/>
-        <location line="+860"/>
+        <location line="+852"/>
         <location line="+1"/>
         <source>Search rooms</source>
         <translation>Szukaj pokojów</translation>
     </message>
     <message>
-        <location line="-816"/>
+        <location line="-808"/>
         <location line="+1"/>
         <source>Clear search</source>
         <translation>Wyczyść wyszukiwanie</translation>
@@ -31360,7 +31354,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message numerus="yes">
         <location line="+15"/>
-        <location line="+690"/>
+        <location line="+682"/>
         <source>Activity, %n unseen</source>
         <translation>
             <numerusform>Aktywność, %n niewidziana</numerusform>
@@ -31369,14 +31363,14 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         </translation>
     </message>
     <message>
-        <location line="-689"/>
+        <location line="-681"/>
         <location line="+1"/>
-        <location line="+689"/>
+        <location line="+681"/>
         <source>Activity</source>
         <translation>Aktywność</translation>
     </message>
     <message>
-        <location line="-573"/>
+        <location line="-565"/>
         <source>Archived (%1)</source>
         <translation>Zarchiwizowane (%1)</translation>
     </message>
@@ -31420,17 +31414,17 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Pokoje</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+162"/>
         <source>Couldn&apos;t leave &quot;%1&quot;</source>
         <translation>Nie udało się opuścić „%1”</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+18"/>
         <source>Close</source>
         <translation>Zamknij</translation>
     </message>
     <message numerus="yes">
-        <location line="+28"/>
+        <location line="+27"/>
         <source>Leave %n room(s)?</source>
         <translation>
             <numerusform>Opuścić %n pokój?</numerusform>
@@ -44157,12 +44151,12 @@ Obecni członkowie: %5
     <message>
         <location line="-41"/>
         <location line="+44"/>
-        <location line="+1022"/>
+        <location line="+1028"/>
         <source>Invite</source>
         <translation>Zaproś</translation>
     </message>
     <message>
-        <location line="-1065"/>
+        <location line="-1071"/>
         <location line="+44"/>
         <source>Kick</source>
         <translation>Wyrzuć</translation>
@@ -44286,18 +44280,18 @@ Obecni członkowie: %5
     </message>
     <message>
         <location line="+1"/>
-        <location line="+335"/>
+        <location line="+341"/>
         <source>Space name</source>
         <translation>Nazwa przestrzeni</translation>
     </message>
     <message>
-        <location line="-334"/>
-        <location line="+356"/>
+        <location line="-340"/>
+        <location line="+362"/>
         <source>Space topic</source>
         <translation>Temat przestrzeni</translation>
     </message>
     <message>
-        <location line="-347"/>
+        <location line="-353"/>
         <source>Change space access</source>
         <translation>Zmiana dostępu do przestrzeni</translation>
     </message>
@@ -44322,7 +44316,7 @@ Obecni członkowie: %5
         <translation>Zamknij ustawienia przestrzeni</translation>
     </message>
     <message>
-        <location line="+153"/>
+        <location line="+159"/>
         <source>Loading this room&apos;s members. Controls remain disabled until the roster arrives.</source>
         <translation>Wczytywanie członków tego pokoju. Kontrolki pozostają nieaktywne do czasu otrzymania listy.</translation>
     </message>
@@ -49781,7 +49775,7 @@ Proponowani odbiorcy
         <location line="+141"/>
         <location filename="../qml/TimelinePane.qml" line="-7543"/>
         <location line="+5"/>
-        <location line="+8154"/>
+        <location line="+8138"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -49838,7 +49832,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7667"/>
+        <location filename="../qml/TimelinePane.qml" line="-7651"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -50658,12 +50652,12 @@ Proponowani odbiorcy
     <message>
         <location line="+2"/>
         <location line="+21"/>
-        <location line="+85"/>
+        <location line="+60"/>
         <source>this Space</source>
         <translation>tej przestrzeni</translation>
     </message>
     <message>
-        <location line="-105"/>
+        <location line="-80"/>
         <source>The rooms keep existing and you stay in them — they just leave this Space&apos;s list.</source>
         <translation>Pokoje nadal istnieją i w nich zostajesz — znikają tylko z listy tej przestrzeni.</translation>
     </message>
@@ -50683,12 +50677,12 @@ Proponowani odbiorcy
         <translation>Jesteś jedynym administratorem. Jeśli wyjdziesz, nikt nie będzie mógł zmieniać ustawień tej przestrzeni ani zarządzać jej pokojami i członkami. Najpierw nadaj komuś uprawnienia administratora.</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+41"/>
         <source>Add a room to %1</source>
         <translation>Dodaj pokój do %1</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+20"/>
         <source>Search your rooms…</source>
         <translation>Szukaj w swoich pokojach…</translation>
     </message>
@@ -50703,7 +50697,7 @@ Proponowani odbiorcy
         <translation>Brak pokojów do dodania.</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>Already added</source>
         <translation>Już dodany</translation>
     </message>
@@ -51422,7 +51416,7 @@ Proponowani odbiorcy
         <translation>Szukaj użytkownika</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+66"/>
         <source>Searching…</source>
         <translation>Wyszukiwanie…</translation>
     </message>

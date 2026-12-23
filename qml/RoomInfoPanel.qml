@@ -2487,16 +2487,19 @@ Rectangle {
         }
     }
 
-    Dialog {
+    ConfirmDialog {
         id: removeWidgetConfirm
         objectName: "roomInfoRemoveWidgetConfirmDialog"
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.max(240, Math.min(400, parent ? parent.width - 32 : 400))
-        modal: true
-        standardButtons: Dialog.NoButton
         closePolicy: Popup.CloseOnEscape
         title: qsTr("Remove widget?")
+        message: removeWidgetConfirm.pendingName.length > 0
+                 ? qsTr("Remove \"%1\" from this room? Everyone here loses it, and it cannot be undone.").arg(removeWidgetConfirm.pendingName)
+                 : qsTr("Remove this widget from the room? Everyone here loses it, and it cannot be undone.")
+        cancelName: "roomInfoRemoveWidgetConfirmCancel"
+        confirmName: "roomInfoRemoveWidgetConfirmAccept"
+        confirmText: qsTr("Remove")
+        confirmKind: "dangerPrimary"
         property int pendingIndex: -1
         property string pendingName: ""
         property Item returnFocusItem: null
@@ -2510,93 +2513,27 @@ Rectangle {
             pendingName = name
             open()
         }
-        background: Rectangle {
-            color: AppTheme.surface
-            border.color: AppTheme.border
-            radius: AppTheme.radiusLg
-        }
-        contentItem: ColumnLayout {
-            spacing: AppTheme.spacing12
-            Label {
-                Layout.fillWidth: true
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                text: removeWidgetConfirm.pendingName.length > 0
-                      ? qsTr("Remove \"%1\" from this room? Everyone here loses it, and it cannot be undone.").arg(removeWidgetConfirm.pendingName)
-                      : qsTr("Remove this widget from the room? Everyone here loses it, and it cannot be undone.")
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing8
-                Item { Layout.fillWidth: true }
-                AppButton {
-                    objectName: "roomInfoRemoveWidgetConfirmCancel"
-                    text: qsTr("Cancel")
-                    onClicked: removeWidgetConfirm.close()
-                }
-                AppButton {
-                    objectName: "roomInfoRemoveWidgetConfirmAccept"
-                    kind: "danger"
-                    text: qsTr("Remove")
-                    onClicked: {
-                        removeWidgetConfirm.close()
-                        app.widgets.removeWidget(removeWidgetConfirm.pendingIndex)
-                    }
-                }
-            }
-        }
+        onAccepted: app.widgets.removeWidget(removeWidgetConfirm.pendingIndex)
     }
-    Dialog {
+    ConfirmDialog {
         id: endPollConfirm
         objectName: "roomPollEndConfirmDialog"
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.max(240, Math.min(400, parent ? parent.width - 32 : 400))
-        modal: true
-        standardButtons: Dialog.NoButton
         closePolicy: Popup.CloseOnEscape
         title: qsTr("End poll?")
+        message: qsTr("This closes voting and publishes the result. "
+                      + "A poll cannot be reopened.")
+        cancelName: "roomPollEndConfirmCancel"
+        confirmName: "roomPollEndConfirmAccept"
+        confirmText: qsTr("End poll")
+        confirmKind: "dangerPrimary"
         property string pendingEventId: ""
         function openFor(eventId) {
             pendingEventId = eventId
             open()
         }
-        background: Rectangle {
-            color: AppTheme.surface
-            border.color: AppTheme.border
-            radius: AppTheme.radiusLg
-        }
-        contentItem: ColumnLayout {
-            spacing: AppTheme.spacing12
-            Label {
-                Layout.fillWidth: true
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                text: qsTr("This closes voting and publishes the result. "
-                           + "A poll cannot be reopened.")
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing8
-                Item { Layout.fillWidth: true }
-                AppButton {
-                    objectName: "roomPollEndConfirmCancel"
-                    text: qsTr("Cancel")
-                    onClicked: endPollConfirm.close()
-                }
-                AppButton {
-                    objectName: "roomPollEndConfirmAccept"
-                    kind: "danger"
-                    text: qsTr("End poll")
-                    onClicked: {
-                        const eventId = endPollConfirm.pendingEventId
-                        endPollConfirm.close()
-                        if (eventId.length > 0)
-                            app.roomPolls.endPoll(eventId)
-                    }
-                }
-            }
-        }
+        onAccepted: if (endPollConfirm.pendingEventId.length > 0)
+                        app.roomPolls.endPoll(endPollConfirm.pendingEventId)
     }
     LeaveRoomConfirmDialog {
         id: leaveConfirm

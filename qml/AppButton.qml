@@ -25,6 +25,7 @@ AbstractButton {
 
     readonly property bool _filled: primary || dangerPrimary
     readonly property bool _link: linkGhost && ghost
+    readonly property bool _chosen: checkable && checked && !_filled
 
     readonly property int _height: pill ? (size === "sm" ? AppTheme.settingsButtonHeightSm
                                                          : AppTheme.settingsButtonHeight)
@@ -194,6 +195,8 @@ AbstractButton {
                 return root.down ? AppTheme.buttonDangerPressed
                      : root.hovered ? AppTheme.buttonDangerHover
                      : AppTheme.buttonDangerFill
+            if (root._chosen)
+                return AppTheme.stormSelection
             if (root.danger)
                 return root.down ? AppTheme.stormDangerBorder
                      : root.hovered ? AppTheme.stormDangerSoft
@@ -215,6 +218,7 @@ AbstractButton {
                     : root._filled && (root.enabled || root.pill) ? 0 : 1
         border.color: {
             if (!root.enabled) return AppTheme.buttonDisabledBorder
+            if (root._chosen) return AppTheme.switchOnEdge
             if (root.danger)
                 return root.storm ? AppTheme.stormDangerBorder
                                   : Qt.alpha(AppTheme.danger, 0.45)

@@ -824,7 +824,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+275"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+271"/>
         <source>custom emoji</source>
         <translation>自定义表情</translation>
     </message>
@@ -884,13 +884,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>提及或关键词</translation>
     </message>
     <message>
-        <location line="+47"/>
-        <location line="+431"/>
+        <location line="+41"/>
+        <location line="+432"/>
         <source>Activity</source>
         <translation>动态</translation>
     </message>
     <message numerus="yes">
-        <location line="-420"/>
+        <location line="-421"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n 条新消息</numerusform>
@@ -1013,12 +1013,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+1"/>
-        <location line="+579"/>
+        <location line="+580"/>
         <source>Following</source>
         <translation>正在关注</translation>
     </message>
     <message>
-        <location line="-577"/>
+        <location line="-578"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>你标记过、保存过或设置了提醒的话题</translation>
     </message>
@@ -1033,7 +1033,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>通过此帐户中的活动找到的话题。旧的和不相关的话题可能会丢失。静音房间被隐藏。打开此列表不会将话题标记为已读。</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+123"/>
         <source>Unseen only</source>
         <translation>仅未查看</translation>
     </message>
@@ -1184,12 +1184,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>正在加载…</translation>
     </message>
     <message>
-        <location line="-536"/>
+        <location line="-537"/>
         <source>Messages and files waiting to send or needing attention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+372"/>
+        <location line="+373"/>
         <location line="+166"/>
         <source>Retry older activity</source>
         <translation>重试较旧的活动</translation>
@@ -1226,12 +1226,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>提及</translation>
     </message>
     <message>
-        <location line="-810"/>
+        <location line="-805"/>
         <source>encrypted message</source>
         <translation>加密消息</translation>
     </message>
     <message>
-        <location line="+259"/>
+        <location line="+253"/>
         <source>Keywords are managed in Settings, under Notifications.</source>
         <translation>关键词在“设置”的“通知”中管理。</translation>
     </message>
@@ -1241,7 +1241,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>打开关键词设置</translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+208"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>尚未设置关键词。请在“设置”的“通知”中添加。</translation>
     </message>
@@ -6399,7 +6399,7 @@ EXIF 方向：%4</translation>
         <translation type="unfinished">这里无法打电话。</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+69"/>
         <source>Test your microphone, speakers and camera here. Nothing is sent to the room until you join a call, and closing this panel turns the tests off.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8546,7 +8546,7 @@ EXIF 方向：%4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+86"/>
         <source>Question</source>
         <translation>问题</translation>
     </message>
@@ -12533,12 +12533,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>文本 (*.txt)</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+125"/>
         <source>Text</source>
         <translation>文本</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-205"/>
         <location line="+2"/>
         <source>Loaded messages</source>
         <translation>已加载的消息</translation>
@@ -12579,7 +12579,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>网页 (*.html)</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+90"/>
         <source>Resume export</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26906,7 +26906,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+76"/>
         <source>The reported message is always included. You may add up to four messages already loaded around it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29062,12 +29062,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+19"/>
         <location line="+1065"/>
-        <location line="+101"/>
+        <location line="+62"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location line="-1145"/>
+        <location line="-1106"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29269,12 +29269,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+594"/>
+        <location line="+532"/>
         <source>End poll</source>
         <translation type="unfinished">结束投票</translation>
     </message>
     <message>
-        <location line="-580"/>
+        <location line="-518"/>
         <source>Look further back</source>
         <translation type="unfinished">继续向前查找</translation>
     </message>
@@ -29354,17 +29354,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+319"/>
         <source>End poll?</source>
         <translation type="unfinished">结束投票？</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+1"/>
         <source>This closes voting and publishes the result. A poll cannot be reopened.</source>
         <translation type="unfinished">这将结束投票并公布结果。投票一旦结束便无法重新开启。</translation>
     </message>
     <message>
-        <location line="-487"/>
+        <location line="-436"/>
         <source>Invite people to this room</source>
         <translation>邀请他人加入此房间</translation>
     </message>
@@ -29509,12 +29509,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>添加小组件…</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+109"/>
         <source>Remove widget?</source>
         <translation>移除小组件？</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+2"/>
         <source>Remove &quot;%1&quot; from this room? Everyone here loses it, and it cannot be undone.</source>
         <translation>要从此房间中移除“%1”吗？此处所有人都将失去它，且无法撤销。</translation>
     </message>
@@ -29522,12 +29522,6 @@ Signing out and signing in again is the only fix.</source>
         <location line="+1"/>
         <source>Remove this widget from the room? Everyone here loses it, and it cannot be undone.</source>
         <translation>要从此房间中移除此小组件吗？此处所有人都将失去它，且无法撤销。</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <location line="+50"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
     </message>
 </context>
 <context>
@@ -31025,13 +31019,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+860"/>
+        <location line="+852"/>
         <location line="+1"/>
         <source>Search rooms</source>
         <translation>搜索房间</translation>
     </message>
     <message>
-        <location line="-816"/>
+        <location line="-808"/>
         <location line="+1"/>
         <source>Clear search</source>
         <translation>清除搜索</translation>
@@ -31044,21 +31038,21 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message numerus="yes">
         <location line="+132"/>
-        <location line="+690"/>
+        <location line="+682"/>
         <source>Activity, %n unseen</source>
         <translation>
             <numerusform>活动，%n 条未查看</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-689"/>
+        <location line="-681"/>
         <location line="+1"/>
-        <location line="+689"/>
+        <location line="+681"/>
         <source>Activity</source>
         <translation>活动</translation>
     </message>
     <message>
-        <location line="-573"/>
+        <location line="-565"/>
         <source>Archived (%1)</source>
         <translation>已归档（%1）</translation>
     </message>
@@ -31093,7 +31087,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>房间</translation>
     </message>
     <message numerus="yes">
-        <location line="+290"/>
+        <location line="+282"/>
         <source>%n selected</source>
         <translation>
             <numerusform>已选择 %n 项</numerusform>
@@ -31261,7 +31255,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>显示未读房间</translation>
     </message>
     <message>
-        <location line="-506"/>
+        <location line="-498"/>
         <location line="+4"/>
         <location line="+6"/>
         <source>Unreads</source>
@@ -31312,12 +31306,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>收藏</translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+161"/>
         <source>Couldn&apos;t leave &quot;%1&quot;</source>
         <translation>无法离开“%1”</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+18"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
@@ -43810,12 +43804,12 @@ Current joined members: %5
     <message>
         <location line="-41"/>
         <location line="+44"/>
-        <location line="+1022"/>
+        <location line="+1028"/>
         <source>Invite</source>
         <translation>邀请</translation>
     </message>
     <message>
-        <location line="-1065"/>
+        <location line="-1071"/>
         <location line="+44"/>
         <source>Kick</source>
         <translation>踢</translation>
@@ -43844,18 +43838,18 @@ Current joined members: %5
     </message>
     <message>
         <location line="+1"/>
-        <location line="+335"/>
+        <location line="+341"/>
         <source>Space name</source>
         <translation>空间名称</translation>
     </message>
     <message>
-        <location line="-334"/>
-        <location line="+356"/>
+        <location line="-340"/>
+        <location line="+362"/>
         <source>Space topic</source>
         <translation>空间主题</translation>
     </message>
     <message>
-        <location line="-401"/>
+        <location line="-407"/>
         <location line="+49"/>
         <source>Settings</source>
         <translation>设置</translation>
@@ -43905,7 +43899,7 @@ Current joined members: %5
         <translation>关闭空间设置</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+160"/>
         <source>Loading this space&apos;s members. What you can change depends on them, so the controls stay disabled until they arrive.</source>
         <translation>正在加载该空间的成员。您可以更改的内容取决于它们，因此控件在它们到达之前保持禁用状态。</translation>
     </message>
@@ -43925,7 +43919,7 @@ Current joined members: %5
         <translation>图片 (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)</translation>
     </message>
     <message>
-        <location line="-427"/>
+        <location line="-433"/>
         <source>Default order saved. Your personal room order still takes precedence.</source>
         <translation>默认顺序已保存。你的个人房间顺序仍优先。</translation>
     </message>
@@ -44000,7 +43994,7 @@ Current joined members: %5
         <translation>房间</translation>
     </message>
     <message>
-        <location line="+181"/>
+        <location line="+187"/>
         <source>Loading this room&apos;s members. Controls remain disabled until the roster arrives.</source>
         <translation>正在加载此房间的成员。成员名单到达前，控件将保持禁用。</translation>
     </message>
@@ -50101,7 +50095,7 @@ Proposed audience
         <location line="+294"/>
         <location filename="../qml/TimelinePane.qml" line="-8000"/>
         <location line="+5"/>
-        <location line="+8154"/>
+        <location line="+8138"/>
         <source>Room</source>
         <translation>房间</translation>
     </message>
@@ -50152,7 +50146,7 @@ Proposed audience
         <translation>选择 %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-163"/>
+        <location filename="../qml/TimelinePane.qml" line="-147"/>
         <source>The rooms keep existing and you stay in them — they just leave this Space&apos;s list.</source>
         <translation>这些房间会继续存在，你也仍在其中 —— 它们只是离开这个空间的列表。</translation>
     </message>
@@ -50191,22 +50185,22 @@ Proposed audience
     <message>
         <location line="-21"/>
         <location line="+21"/>
-        <location line="+85"/>
+        <location line="+60"/>
         <source>this Space</source>
         <translation>此空间</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-55"/>
         <source>The rooms inside stay untouched.</source>
         <translation>其中的房间不受影响。</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+55"/>
         <source>Add a room to %1</source>
         <translation>向 %1 添加房间</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+20"/>
         <source>Search your rooms…</source>
         <translation>搜索你的房间…</translation>
     </message>
@@ -50221,7 +50215,7 @@ Proposed audience
         <translation>没有可添加的房间。</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>Already added</source>
         <translation>已添加</translation>
     </message>
@@ -50246,7 +50240,7 @@ Proposed audience
         <translation>拖放文件以添加附件</translation>
     </message>
     <message>
-        <location line="-6231"/>
+        <location line="-6215"/>
         <source>Join space</source>
         <translation>加入空间</translation>
     </message>
@@ -50954,7 +50948,7 @@ Proposed audience
         <translation>搜索用户</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+66"/>
         <source>Searching…</source>
         <translation>正在搜索…</translation>
     </message>
