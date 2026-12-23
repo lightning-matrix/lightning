@@ -11863,7 +11863,7 @@ mod product_event_send_tests {
 
     #[test]
     fn only_a_state_event_without_its_earlier_content_asks_for_it() {
-        let load = |event: Value| super::replaced_state_to_load(&event).map(|id| id.to_string());
+        let load = |event: serde_json::Value| super::replaced_state_to_load(&event).map(|id| id.to_string());
         let old = "$old:example.org";
         assert_eq!(
             load(json!({"state_key": "", "unsigned": {"replaces_state": old}})),
