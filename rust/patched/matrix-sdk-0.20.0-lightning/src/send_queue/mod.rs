@@ -28,10 +28,11 @@
 //! paragraph below) or using [`RoomSendQueue::subscribe()`].
 //!
 //! Requests are sent in the order they were queued. A request that failed with
-//! an unrecoverable error is marked as "wedged", and blocks all the requests
-//! queued after it (in the same room) from being sent, so events are never sent
-//! out of order; the queue resumes when the wedged request is retried (with
-//! [`SendHandle::unwedge`]) or removed (with [`SendHandle::abort`]).
+//! an unrecoverable error is marked as "wedged" and skipped, until it is
+//! retried (with [`SendHandle::unwedge`]) or removed (with
+//! [`SendHandle::abort`]). Only a request wedged by a rejected access token
+//! blocks the ones queued after it (Lightning patch, see
+//! `rust/patched/README.md`).
 //!
 //! It is possible to control whether a single room is enabled using
 //! [`RoomSendQueue::set_enabled()`].
@@ -794,7 +795,7 @@ impl RoomSendQueue {
                 Ok(Some(request)) => request,
 
                 Ok(None) => {
-                    trace!("queue is empty or blocked on a wedged request, sleeping");
+                    trace!("queue is empty or has nothing it can send, sleeping");
                     // Wait for an explicit wakeup.
                     notifier.notified().await;
                     continue;
@@ -1168,10 +1169,8 @@ impl RoomSendQueue {
                     } else {
                         warn!(txn_id = %txn_id, error = ?err, "Unrecoverable error when sending request: {err}");
 
-                        // Mark the request as wedged, so it's not picked at any
-                        // future point; it will also block subsequent requests
-                        // in the same room from being sent, until it's unwedged
-                        // or removed, so as to preserve ordering.
+                        // Mark the request as wedged, so it's not picked again
+                        // until it's unwedged or removed.
                         if let Err(storage_error) =
                             queue.mark_as_wedged(&txn_id, QueueWedgeError::from(&err)).await
                         {
@@ -1719,13 +1718,18 @@ impl QueueStorage {
         let queued_requests =
             guard.client()?.state_store().load_send_queue_requests(&self.room_id).await?;
 
-        // Only ever consider the head of the queue: requests must be sent in
-        // the order they were queued, so a wedged request (which failed to be
-        // sent with an unrecoverable error) blocks all the requests queued
-        // after it. Otherwise, messages would be sent out of order, until the
-        // wedged request is either manually unwedged or removed (both of which
-        // will wake up the sending task).
-        if let Some(request) = queued_requests.first().filter(|queued| !queued.is_wedged()) {
+        // A wedged request is skipped: it may never succeed, and must not hold
+        // back the rest of the room. A rejected access token is different: it
+        // affects every request alike and those are unwedged once the session
+        // has a working token, so waiting preserves the order.
+        if let Some(request) = queued_requests
+            .iter()
+            .find(|queued| {
+                !queued.is_wedged()
+                    || matches!(queued.error, Some(QueueWedgeError::ExpiredAccessToken))
+            })
+            .filter(|queued| !queued.is_wedged())
+        {
             let (cancel_tx, cancel_rx) = if matches!(
                 request.kind,
                 QueuedRequestKind::Event { .. } | QueuedRequestKind::MediaUpload { .. }

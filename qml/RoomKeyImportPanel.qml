@@ -25,7 +25,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             font.pixelSize: AppTheme.textBody
             objectName: "importRoomKeysHeading"
             text: qsTr("Import room keys")

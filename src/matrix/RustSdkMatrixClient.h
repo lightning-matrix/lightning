@@ -106,6 +106,8 @@ public:
     // Safe build policy only: no account, device, store or room identity.
     // Empty until this handle has built a client (login_ok).
     QJsonObject trustSnapshot() const { return m_trustSnapshot; }
+    // Counts only; empty when the queue cannot be read.
+    QJsonObject sendQueueStats() const;
     bool    rustSupportsE2ee() const;
 
     void setStorePathOverride(const QString &absolutePath);

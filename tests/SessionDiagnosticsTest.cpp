@@ -27,6 +27,7 @@ private Q_SLOTS:
     void reportAlwaysStatesLocalStateBoundaries();
     void reportDistinguishesLockedKeyringFromAbsentCredential();
     void reportCountsHeldAndUnconfirmedStores();
+    void reportShowsWaitingAndRefusedSends();
     void reportSeparatesAdoptedProfileFromPendingTrust();
     void capabilitiesNeedEveryKindOfEvidence();
     void theReportShowsCapabilitiesAsEvidenceNotOneLabel();
@@ -327,6 +328,36 @@ void SessionDiagnosticsTest::reportCountsHeldAndUnconfirmedStores()
              qPrintable(out));
     QVERIFY2(!out.contains(QLatin1String("store_handles_live: 0")),
              qPrintable(out));
+}
+
+void SessionDiagnosticsTest::reportShowsWaitingAndRefusedSends()
+{
+    const QString unread = renderReport(Report{});
+    QVERIFY2(unread.contains(QLatin1String("[sending]\nsend_queue: unknown\n")),
+             qPrintable(unread));
+
+    Report r;
+    r.sending = QJsonObject{
+        {QStringLiteral("rooms_waiting"), 1},
+        {QStringLiteral("items_waiting"), 3},
+        {QStringLiteral("items_refused"), 1},
+        {QStringLiteral("queues_disabled"), 0},
+        {QStringLiteral("oldest_minutes"), 95},
+        {QStringLiteral("refusals"),
+         QJsonObject{{QStringLiteral("M_DUPLICATE_ANNOTATION"), 1}}},
+    };
+    const QString out = renderReport(r);
+    QVERIFY2(out.contains(QLatin1String(
+                 "[sending]\nrooms_waiting: 1\nitems_waiting: 3\n"
+                 "items_refused: 1\nqueues_disabled: 0\noldest_minutes: 95\n"
+                 "refusals: M_DUPLICATE_ANNOTATION (1)\n")),
+             qPrintable(out));
+
+    r.sending = QJsonObject{{QStringLiteral("rooms_waiting"), 0},
+                            {QStringLiteral("oldest_minutes"), QJsonValue::Null}};
+    const QString idle = renderReport(r);
+    QVERIFY2(idle.contains(QLatin1String("oldest_minutes: (none)\nrefusals: (none)\n")),
+             qPrintable(idle));
 }
 
 void SessionDiagnosticsTest::reportSeparatesAdoptedProfileFromPendingTrust()

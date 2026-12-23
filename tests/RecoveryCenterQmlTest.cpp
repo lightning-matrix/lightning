@@ -1717,9 +1717,16 @@ private slots:
             QStringLiteral("focusBeforeRecovery"));
         auto *refresh = harness.find(QStringLiteral("recoveryCenterRefresh"));
         QVERIFY(focusBefore && refresh);
+        auto *info = harness.find(QStringLiteral("recoveryCenterInfo"));
+        QVERIFY(info);
 
+        // The heading's info button reads before Check again.
         focusBefore->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(focusBefore->hasActiveFocus());
+        QTest::keyClick(harness.window, Qt::Key_Tab);
+        QCoreApplication::processEvents();
+        QVERIFY2(info->hasActiveFocus(),
+                 "Tab from before the section did not reach the info button");
         QTest::keyClick(harness.window, Qt::Key_Tab);
         QCoreApplication::processEvents();
         QVERIFY2(refresh->hasActiveFocus(),
@@ -1763,6 +1770,7 @@ private slots:
 
         focusBefore->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(focusBefore->hasActiveFocus());
+        QTest::keyClick(harness.window, Qt::Key_Tab);
         QTest::keyClick(harness.window, Qt::Key_Tab);
         QCoreApplication::processEvents();
         QVERIFY2(refresh->hasActiveFocus(),

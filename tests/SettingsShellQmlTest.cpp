@@ -171,6 +171,46 @@ private:
         return nullptr;
     }
 
+    // Elided text although the rows around it have the missing width free.
+    static void collectCutText(QQuickItem *node, QQuickItem *root,
+                               const QString &where, QStringList &cut,
+                               int &examined)
+    {
+        if (!node->isVisible())
+            return;
+        if (node->inherits("QQuickText")) {
+            ++examined;
+            const qreal missing = node->implicitWidth() - node->width();
+            if (node->property("truncated").toBool() && missing > 0) {
+                qreal free = 0;
+                for (auto *n = node; n != root && n->parentItem();
+                     n = n->parentItem()) {
+                    auto *layout = n->parentItem();
+                    if (layout->inherits("QQuickRowLayout")) {
+                        qreal used = 0;
+                        const auto cells = layout->childItems();
+                        for (auto *cell : cells) {
+                            if (cell->isVisible())
+                                used = qMax(used, cell->x() + cell->width());
+                        }
+                        free += qMax(0.0, layout->width() - used);
+                    } else if (layout->inherits("QQuickColumnLayout")) {
+                        free += qMax(0.0, layout->width() - n->x() - n->width());
+                        break;
+                    }
+                }
+                if (free >= missing) {
+                    cut << QStringLiteral("%1: \"%2\" lacks %3px, %4px free")
+                               .arg(where, node->property("text").toString())
+                               .arg(missing).arg(free);
+                }
+            }
+        }
+        const auto children = node->childItems();
+        for (auto *child : children)
+            collectCutText(child, root, where, cut, examined);
+    }
+
     void buildEverySection() const
     {
         if (auto *screen = findItem(m_window->contentItem(),
@@ -2597,6 +2637,21 @@ private slots:
             named |= e.toMap().value(QStringLiteral("label")).toString()
                      == QStringLiteral("Reading and typing");
         QVERIFY(named);
+        openSection(QStringLiteral("appearance"));
+    }
+
+    void aHeadingBesideItsInfoButtonIsStillTheSectionHeading()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *screen = item("settingsScreenRoot");
+        auto *card = item("shortcutPracticeCard");
+        auto *heading = item("shortcutsHeading");
+        QVERIFY(screen && card && heading);
+        QVariant found;
+        QVERIFY(QMetaObject::invokeMethod(
+            screen, "sectionHeadingOf", Q_RETURN_ARG(QVariant, found),
+            Q_ARG(QVariant, QVariant::fromValue<QObject *>(card))));
+        QCOMPARE(found.value<QObject *>(), static_cast<QObject *>(heading));
         openSection(QStringLiteral("appearance"));
     }
 
@@ -6789,6 +6844,71 @@ private slots:
         }
         m_window->resize(original);
         openSection(QStringLiteral("appearance"));
+    }
+
+    void noSettingsTextIsCutOffWhileItsRowHasRoom()
+    {
+        const QSize original = m_window->size();
+        const int originalScale = m_controller->settings()->textScale();
+        const auto restore = qScopeGuard([&] {
+            m_controller->settings()->setTextScale(originalScale);
+            m_window->resize(original);
+            openSection(QStringLiteral("appearance"));
+        });
+        const char *sections[] = { "appearance", "privacy", "account",
+                                   "sessions", "layout", "chat",
+                                   "notifications", "sound", "shortcuts",
+                                   "labs", "about", "updates" };
+        QStringList cut;
+        int examined = 0;
+        for (const int scale : { 100, 115, 130 }) {
+            m_controller->settings()->setTextScale(scale);
+            for (const QSize size : { original, QSize(640, 700) }) {
+                m_window->resize(size);
+                for (const char *section : sections) {
+                    openSection(QLatin1String(section));
+                    QTest::qWait(100);
+                    auto *screen = findItem(m_window->contentItem(),
+                                            QStringLiteral("settingsScreenRoot"));
+                    QVERIFY(screen);
+                    collectCutText(screen, screen,
+                                   QStringLiteral("%1 %2percent %3px")
+                                       .arg(QLatin1String(section))
+                                       .arg(scale)
+                                       .arg(size.width()),
+                                   cut, examined);
+                }
+            }
+        }
+        QVERIFY2(examined > 500, qPrintable(QString::number(examined)));
+        QVERIFY2(cut.isEmpty(), qPrintable(cut.join(QLatin1Char('\n'))));
+    }
+
+    // A layout rounds its width limit down to whole pixels, so a text control
+    // limited to its bare implicit width elides.
+    void noTextControlIsLimitedToItsBareImplicitWidth()
+    {
+        static const QRegularExpression bare(QStringLiteral(
+            "Layout\\.maximumWidth:\\s*(?:[\\w.]+\\s*\\?\\s*)?implicitWidth\\b"));
+        // Neither is a text element: a segment delegate and a Loader.
+        const QHash<QString, int> exempt{
+            { QStringLiteral("SegmentedControl.qml"), 1 },
+            { QStringLiteral("CallStage.qml"), 1 },
+        };
+        const QDir dir(QStringLiteral(QML_DIR));
+        const QStringList files =
+            dir.entryList({ QStringLiteral("*.qml") }, QDir::Files);
+        QVERIFY(files.size() > 100);
+        for (const QString &name : files) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QString source = QString::fromUtf8(file.readAll());
+            const int found = int(source.count(bare));
+            QVERIFY2(found == exempt.value(name),
+                     qPrintable(QStringLiteral(
+                         "%1: use Math.ceil(implicitWidth) + 1 (%2 bare)")
+                                    .arg(name).arg(found)));
+        }
     }
 
     void noQmlWarnings()

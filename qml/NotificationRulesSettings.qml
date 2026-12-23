@@ -93,7 +93,7 @@ ColumnLayout {
             spacing: AppTheme.spacing8
             Label {
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 text: levelRow.title
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
@@ -134,7 +134,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Account notification rules")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -174,7 +174,7 @@ ColumnLayout {
                         spacing: AppTheme.spacing8
                         Label {
                             Layout.fillWidth: true
-                            Layout.maximumWidth: implicitWidth
+                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                             text: qsTr("Mute all notifications")
                             color: AppTheme.stormText
                             font.pixelSize: AppTheme.textBody
@@ -202,7 +202,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Default alerts")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -251,7 +251,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Mentions")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -305,7 +305,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Keywords")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -424,7 +424,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Other events")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -520,7 +520,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Quiet hours")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -668,7 +668,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
         Label {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Not getting notifications?")
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textTitle
@@ -742,7 +742,7 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 SubTitle {
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Test a message against your rules")
                 }
                 InfoTip {

@@ -20,7 +20,7 @@ ColumnLayout {
         SettingsCheckBox {
             objectName: "musicActivityCheck"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             palette.windowText: AppTheme.stormText
             text: qsTr("Show what I'm listening to on Spotify")
             checked: root.featureOn
