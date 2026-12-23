@@ -995,6 +995,11 @@ public:
     void setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder);
     Q_INVOKABLE void endVoiceRecording();
     Q_INVOKABLE void cancelVoiceRecording();
+    Q_INVOKABLE void keepVoiceForReview(const QString &localPath);
+    Q_INVOKABLE bool sendRecordedVoice(QObject *pane, const QString &owner,
+                                       const QString &localPath,
+                                       const QString &mime, qreal durationMs,
+                                       const QVariantList &waveform);
     // Delete a finalized recording the user chose not to send. Only deletes
     // a file the recorder itself produced, never an arbitrary QML path.
     Q_INVOKABLE bool discardPreparedVoice(const QString &localPath);
@@ -2096,6 +2101,18 @@ private:
     QPointer<QObject> m_voiceOwnerPane;
     // A closed pane whose sent recording is still being finalized.
     QPointer<QObject> m_voiceRetiredPane;
+    struct VoiceOrigin {
+        bool valid = false;
+        quint64 accountGeneration = 0;
+        QString owner;
+        QString roomId;
+        QString threadRootId;
+    };
+    VoiceOrigin m_voiceOrigin;
+    QHash<QString, VoiceOrigin> m_preparedVoiceOrigins;
+    QPointer<QObject> m_voiceTake;
+    void clearVoiceTake();
+    void clearPreparedVoiceOrigins();
     void finishVoiceOfRetiredPane(ConversationPane *pane);
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();

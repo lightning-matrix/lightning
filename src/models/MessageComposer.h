@@ -284,6 +284,11 @@ public:
     Q_INVOKABLE void releaseVoicePlace();
     Q_INVOKABLE bool voicePlaceReserved() const
     { return !m_reservedVoice.roomId.isEmpty(); }
+    QString voiceTargetRoomId() const
+    { return voicePlaceReserved() ? m_reservedVoice.roomId : m_roomId; }
+    QString voiceTargetThreadRootId() const
+    { return voicePlaceReserved() ? m_reservedVoice.threadRootId
+                                  : sendThreadRootId(); }
 
     AttachmentQueueModel *attachments() const { return m_attachments; }
     VimKeymap *vim() const { return m_vim; }

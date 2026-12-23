@@ -190,6 +190,11 @@ public:
     Q_INVOKABLE void releaseVoicePlace();
     Q_INVOKABLE bool voicePlaceReserved() const
     { return !m_reservedVoice.roomId.isEmpty(); }
+    QString voiceTargetRoomId() const
+    { return voicePlaceReserved() ? m_reservedVoice.roomId : m_roomId; }
+    QString voiceTargetThreadRootId() const
+    { return voicePlaceReserved() ? m_reservedVoice.threadRootId
+                                  : m_rootEventId; }
     // Always an m.thread reply via the SDK thread path; no room-send
     // fallback. Failures surface via attachmentRejected for that thread only.
     Q_INVOKABLE void sendVoiceMessage(const QString &localPath,

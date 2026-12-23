@@ -1504,12 +1504,10 @@ Item {
     Connections {
         target: root.voiceActive ? app.voiceRecorder : null
         function onReady(filePath, mime, durationMs, waveform) {
-            // Release ownership first, so a re-entrant signal does not find us
-            // armed.
             var capped = app.voiceRecorder.endedByCap === true
-            app.endVoiceRecording()
             var left = root.voiceTargetLeft
             if (root.voiceSending && !pane.composer.voicePlaceReserved()) {
+                app.endVoiceRecording()
                 root.endVoiceSend()
                 app.discardPreparedVoice(filePath)
                 return
@@ -1517,6 +1515,8 @@ Item {
             root.voiceSending = false
             root.voiceTargetLeft = false
             if (root.voiceWantsPreview || (capped && !left)) {
+                app.keepVoiceForReview(filePath)
+                app.endVoiceRecording()
                 root.voiceWantsPreview = false
                 root.endVoiceSend()
                 root.discardPendingVoice()
@@ -1532,23 +1532,25 @@ Item {
                 return
             }
             root.mediaSendRequested()
-            pane.composer.sendVoiceMessage(filePath, mime, durationMs,
-                                          waveform)
+            app.sendRecordedVoice(pane, "room", filePath, mime, durationMs,
+                                  waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
             // An interrupted take is never sent on its own: it becomes a
             // preview the user must send or discard.
             var left = root.voiceTargetLeft
             root.endVoiceSend()
-            app.endVoiceRecording()
             root.voiceWantsPreview = false
             if (left) {
+                app.endVoiceRecording()
                 app.discardPreparedVoice(filePath)
                 root.attachmentNotice =
                     qsTr("Voice recording discarded when you left the room.")
                 noticeTimer.restart()
                 return
             }
+            app.keepVoiceForReview(filePath)
+            app.endVoiceRecording()
             root.discardPendingVoice()
             root.pendingVoice = { filePath: filePath, mime: mime,
                                   durationMs: durationMs,
@@ -1591,8 +1593,8 @@ Item {
         var v = root.pendingVoice
         root.pendingVoice = null
         root.mediaSendRequested()
-        pane.composer.sendVoiceMessage(v.filePath, v.mime, v.durationMs,
-                                      v.waveform)
+        app.sendRecordedVoice(pane, "room", v.filePath, v.mime, v.durationMs,
+                              v.waveform)
     }
     function discardPendingVoice() {
         if (!root.pendingVoice)

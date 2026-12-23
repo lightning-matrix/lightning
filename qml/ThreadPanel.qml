@@ -4317,11 +4317,11 @@ Rectangle {
         target: panel.voiceActive ? app.voiceRecorder : null
         function onReady(filePath, mime, durationMs, waveform) {
             var capped = app.voiceRecorder.endedByCap === true
-            app.endVoiceRecording()
             var left = panel.voiceTargetLeft
             if ((panel.threadPostBlocked && !left)
                     || (panel.voiceSending
                         && !pane.thread.voicePlaceReserved())) {
+                app.endVoiceRecording()
                 panel.endVoiceSend()
                 app.discardPreparedVoice(filePath)
                 return
@@ -4329,6 +4329,8 @@ Rectangle {
             panel.voiceSending = false
             panel.voiceTargetLeft = false
             if (panel.voiceWantsPreview || (capped && !left)) {
+                app.keepVoiceForReview(filePath)
+                app.endVoiceRecording()
                 panel.endVoiceSend()
                 panel.voiceWantsPreview = false
                 panel.discardPendingVoice()
@@ -4343,21 +4345,24 @@ Rectangle {
                 }
                 return
             }
-            pane.thread.sendVoiceMessage(filePath, mime, durationMs, waveform)
+            app.sendRecordedVoice(pane, "thread", filePath, mime, durationMs,
+                                  waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
             var left = panel.voiceTargetLeft
             panel.endVoiceSend()
-            app.endVoiceRecording()
             if (left) {
                 panel.attachmentNotice =
                     qsTr("Voice recording discarded when you left the thread.")
                 threadNoticeTimer.restart()
             }
             if (left || panel.threadPostBlocked) {
+                app.endVoiceRecording()
                 app.discardPreparedVoice(filePath)
                 return
             }
+            app.keepVoiceForReview(filePath)
+            app.endVoiceRecording()
             panel.voiceWantsPreview = false
             panel.discardPendingVoice()
             panel.pendingVoice = { filePath: filePath, mime: mime,
@@ -4412,8 +4417,8 @@ Rectangle {
             return
         var v = panel.pendingVoice
         panel.pendingVoice = null
-        pane.thread.sendVoiceMessage(v.filePath, v.mime, v.durationMs,
-                                    v.waveform)
+        app.sendRecordedVoice(pane, "thread", v.filePath, v.mime, v.durationMs,
+                              v.waveform)
     }
     function discardPendingVoice() {
         if (!panel.pendingVoice)

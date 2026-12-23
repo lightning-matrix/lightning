@@ -34,10 +34,11 @@ namespace {
 class SilentRecorder final : public VoiceRecorder
 {
 public:
+    int cancelCalls = 0;
     bool recording() const override { return false; }
     bool processing() const override { return false; }
     bool start() override { return true; }
-    void cancel() override {}
+    void cancel() override { ++cancelCalls; }
     void stop() override {}
 };
 
@@ -1949,6 +1950,83 @@ private Q_SLOTS:
                                     == QLatin1String("held at sign-out");
                             }));
         QTRY_COMPARE_WITH_TIMEOUT(loggedOut.count(), 1, 8000);
+    }
+
+    void primaryVoiceRecordingCancelsOnSignOutAndNeverCrossesAccounts()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        auto owned = std::make_unique<SilentRecorder>();
+        SilentRecorder *recorder = owned.get();
+        app.setVoiceRecorderForTest(std::move(owned));
+        app.setCurrentRoomId(kRoomA);
+
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.primaryPane()->composer()->reserveVoicePlace();
+        QSignalSpy loggedOut(mock, &MatrixClient::loggedOut);
+        app.auth()->logout();
+        QTRY_COMPARE_WITH_TIMEOUT(loggedOut.count(), 1, 5000);
+        QVERIFY(app.voiceOwner().isEmpty());
+        QVERIFY(!app.voiceOwnerPane());
+        QVERIFY(!app.primaryPane()->composer()->voicePlaceReserved());
+        QVERIFY(recorder->cancelCalls >= 1);
+
+        QVERIFY(signIn(app, kAlice));
+        app.setCurrentRoomId(kRoomA);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("alice.ogg"));
+        {
+            QFile file(clip);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(QByteArrayLiteral("OggS")), qint64(4));
+        }
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.primaryPane()->composer()->reserveVoicePlace();
+        const int cancelsBefore = recorder->cancelCalls;
+
+        QVERIFY(signIn(app, kBob));
+        app.setCurrentRoomId(kRoomB);
+        QCOMPARE(app.primaryPane()->roomId(), kRoomB);
+        QVERIFY(app.voiceOwner().isEmpty());
+        QVERIFY(!app.voiceOwnerPane());
+        QVERIFY(recorder->cancelCalls > cancelsBefore);
+
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       clip, QStringLiteral("audio/ogg"), 1200,
+                                       {}));
+        QVERIFY(!QFile::exists(clip));
+        const auto eventsB = mock->timeline(kRoomB);
+        QVERIFY(std::none_of(eventsB.cbegin(), eventsB.cend(),
+                             [](const TimelineEvent &event) {
+                                 return event.body == QLatin1String("alice.ogg");
+                             }));
+
+        const QString moved = dir.filePath(QStringLiteral("moved.ogg"));
+        {
+            QFile file(moved);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(QByteArrayLiteral("OggS")), qint64(4));
+        }
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.keepVoiceForReview(moved);
+        app.endVoiceRecording();
+        app.setCurrentRoomId(kRoomA);
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       moved, QStringLiteral("audio/ogg"), 1200,
+                                       {}));
+        QVERIFY(!QFile::exists(moved));
+        const auto eventsA = mock->timeline(kRoomA);
+        QVERIFY(std::none_of(eventsA.cbegin(), eventsA.cend(),
+                             [](const TimelineEvent &event) {
+                                 return event.body == QLatin1String("moved.ogg");
+                             }));
     }
 
 private:
