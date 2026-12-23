@@ -457,6 +457,9 @@ private slots:
     void failsOnAnUnknownKey();
     void failsOnAnUnparseableLocalVersion();
     void reportsAReleaseWithoutADownloadForThisInstallType();
+    void eachDebInstallIsOfferedItsOwnPackage();
+    void anUbuntuInstallNeverTakesTheDebianPackage();
+    void anArmInstallIsNotOfferedAnX86Package();
     void developmentBuildsDoNotCheckWithoutOptIn();
     void flatpakNeedsItsChannelToSayAvailable();
     void flatpakInstallIsRefusedWithoutRunningAnything();
@@ -663,6 +666,55 @@ void UpdateManagerStateTest::reportsAReleaseWithoutADownloadForThisInstallType()
 
     manager->downloadUpdate();
     QCOMPARE(manager->state(), UpdateManager::Failed);
+}
+
+void UpdateManagerStateTest::eachDebInstallIsOfferedItsOwnPackage()
+{
+    const QString version = QStringLiteral("0.8.0");
+    QJsonObject manifest = manifestObject(version, false);
+    QJsonObject debian =
+        artifactEntry(version, QStringLiteral("lightning_0.8.0_amd64.deb"));
+    debian.insert(QStringLiteral("size"), 1000);
+    QJsonObject ubuntu =
+        artifactEntry(version, QStringLiteral("lightning_0.8.0_ubuntu2604_amd64.deb"));
+    ubuntu.insert(QStringLiteral("size"), 2000);
+    manifest.insert(QStringLiteral("artifacts"),
+                    QJsonObject{ { QStringLiteral("linux-deb"), debian },
+                                 { QStringLiteral("linux-deb-ubuntu2604"), ubuntu } });
+
+    const auto onDebian = makeManager(InstallType::LinuxDeb, QStringLiteral("0.7.0"));
+    ingest(onDebian.get(), manifest);
+    QCOMPARE(onDebian->state(), UpdateManager::UpdateAvailable);
+    QVERIFY(onDebian->downloadAvailable());
+    QCOMPARE(onDebian->totalBytes(), qint64(1000));
+
+    const auto onUbuntu = makeManager(InstallType::LinuxDebUbuntu2604, QStringLiteral("0.7.0"));
+    ingest(onUbuntu.get(), manifest);
+    QCOMPARE(onUbuntu->state(), UpdateManager::UpdateAvailable);
+    QVERIFY(onUbuntu->downloadAvailable());
+    QCOMPARE(onUbuntu->totalBytes(), qint64(2000));
+}
+
+void UpdateManagerStateTest::anUbuntuInstallNeverTakesTheDebianPackage()
+{
+    const auto manager = makeManager(InstallType::LinuxDebUbuntu2604, QStringLiteral("0.7.0"));
+    ingest(manager.get(), manifestObject(QStringLiteral("0.8.0")));
+    QCOMPARE(manager->state(), UpdateManager::UpdateAvailable);
+    QVERIFY(!manager->downloadAvailable());
+    QVERIFY(manager->statusDetail().contains(QStringLiteral("release page")));
+    QVERIFY(!manager->releaseNotesUrl().isEmpty());
+}
+
+void UpdateManagerStateTest::anArmInstallIsNotOfferedAnX86Package()
+{
+    const auto manager = makeManager(InstallType::LinuxDeb, QStringLiteral("0.7.0"));
+    InstallDetection detection = detectionFor(InstallType::LinuxDeb);
+    detection.manifestCoversArchitecture = false;
+    manager->setInstallDetectionForTest(detection);
+    ingest(manager.get(), manifestObject(QStringLiteral("0.8.0")));
+    QCOMPARE(manager->state(), UpdateManager::UpdateAvailable);
+    QVERIFY(!manager->downloadAvailable());
+    QCOMPARE(manager->totalBytes(), qint64(0));
 }
 
 void UpdateManagerStateTest::developmentBuildsDoNotCheckWithoutOptIn()
@@ -1022,6 +1074,9 @@ void UpdateManagerStateTest::stagedArtifactTakesTheManifestFilename_data()
 
     QTest::newRow("deb") << int(InstallType::LinuxDeb) << "linux-deb"
                          << "lightning_0.8.0_amd64.deb";
+    QTest::newRow("ubuntu deb") << int(InstallType::LinuxDebUbuntu2604)
+                                << "linux-deb-ubuntu2604"
+                                << "lightning_0.8.0_ubuntu2604_amd64.deb";
     QTest::newRow("rpm") << int(InstallType::LinuxRpm) << "linux-rpm"
                          << "lightning-0.8.0-1.x86_64.rpm";
 }
@@ -2416,6 +2471,7 @@ void UpdateManagerStateTest::everyInstallTypeBuildsArgumentsTheHelperAccepts()
         { InstallType::WindowsPortable, "windows-portable" },
         { InstallType::LinuxAppImage, "linux-appimage" },
         { InstallType::LinuxDeb, "linux-deb" },
+        { InstallType::LinuxDebUbuntu2604, "linux-deb-ubuntu2604" },
         { InstallType::LinuxRpm, "linux-rpm" },
         { InstallType::LinuxFlatpak, "linux-flatpak" },
         { InstallType::LinuxSnap, "linux-snap" },

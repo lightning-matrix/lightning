@@ -21,6 +21,8 @@ Dialog {
         root.um ? (root.um.packageManaged === true) : false
     readonly property bool canInstallAutomatically:
         root.um ? (root.um.canInstallAutomatically === true) : false
+    readonly property bool downloadAvailable:
+        root.um ? (root.um.downloadAvailable === true) : false
     readonly property string installType: root.um ? root.um.installType : ""
 
     readonly property bool shouldBeOpen:
@@ -108,6 +110,18 @@ Dialog {
             font.pixelSize: AppTheme.textMeta
             text: qsTr("Update method: %1")
                   .arg(root.um ? root.um.installTypeLabel : "")
+        }
+
+        Label {
+            objectName: "updateDialogNoPackageLabel"
+            visible: root.um && !root.packageManaged && !root.downloadAvailable
+            Layout.fillWidth: true
+            lineHeight: AppTheme.lineHeightBody
+            lineHeightMode: Text.ProportionalHeight
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            color: AppTheme.stormTextSecondary
+            text: root.um ? root.um.statusDetail : ""
         }
 
         Label {
@@ -240,8 +254,18 @@ Dialog {
             AppButton {
                 storm: true
                 kind: "primary"
+                objectName: "updateDialogReleasePageButton"
+                visible: !root.packageManaged && !root.downloadAvailable
+                         && root.um && root.um.releaseNotesUrl.toString().length > 0
+                text: qsTr("Open release page")
+                onClicked: Qt.openUrlExternally(root.um.releaseNotesUrl)
+            }
+            AppButton {
+                storm: true
+                kind: "primary"
                 objectName: "updateDialogUpdateNowButton"
                 visible: !root.packageManaged && root.canInstallAutomatically
+                         && root.downloadAvailable
                 text: qsTr("Update now")
                 onClicked: {
                     // Then go to Settings -> Updates, where progress is shown

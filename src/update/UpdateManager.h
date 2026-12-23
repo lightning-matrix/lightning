@@ -48,6 +48,7 @@ class UpdateManager : public QObject
     Q_PROPERTY(QString installType READ installTypeString NOTIFY installTypeChanged)
     Q_PROPERTY(QString installTypeLabel READ installTypeLabel NOTIFY installTypeChanged)
     Q_PROPERTY(bool canInstallAutomatically READ canInstallAutomatically NOTIFY installTypeChanged)
+    Q_PROPERTY(bool downloadAvailable READ downloadAvailable NOTIFY updateInfoChanged)
     Q_PROPERTY(bool packageManaged READ packageManaged NOTIFY installTypeChanged)
     Q_PROPERTY(QString packageManagerName READ packageManagerName NOTIFY installTypeChanged)
     Q_PROPERTY(bool installNeedsAdministrator READ installNeedsAdministrator
@@ -108,6 +109,7 @@ public:
     QString installTypeString() const { return installTypeId(m_detection.type); }
     QString installTypeLabel() const;
     bool canInstallAutomatically() const { return m_detection.automaticInstallAllowed; }
+    bool downloadAvailable() const { return m_artifact.has_value(); }
     bool packageManaged() const { return isPackageManaged(m_detection.type); }
     QString packageManagerName() const
     {

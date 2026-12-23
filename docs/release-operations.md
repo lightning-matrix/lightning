@@ -207,7 +207,8 @@ home.
 **arm64 is optional.** The five arm64 packages (Debian, Ubuntu 26.04, RPM,
 AppImage, snap) are published, listed in `SHA256SUMS` and mirrored like any
 other file, but never enter the signed update manifest (the updater has no
-aarch64 strategy). `gitlab-com-packages-arm64` is `allow_failure` even in a
+aarch64 strategy; the client ignores manifest downloads on any build that is
+not x86_64). `gitlab-com-packages-arm64` is `allow_failure` even in a
 release, the only such job, and collects whichever arm64 packages validated;
 `report-optional-assets` lists which reached the release and never fails on
 them. A release with all five has 16 package links, not 11 — the verification

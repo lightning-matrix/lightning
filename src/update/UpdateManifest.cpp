@@ -158,6 +158,7 @@ QString UpdateManifest::channelIdForInstallType(InstallType type)
     case InstallType::LinuxSnap:
         return QStringLiteral("linux-snap");
     case InstallType::LinuxDeb:
+    case InstallType::LinuxDebUbuntu2604:
         return QStringLiteral("linux-deb-repo");
     case InstallType::LinuxRpm:
     case InstallType::LinuxRpmRepo:

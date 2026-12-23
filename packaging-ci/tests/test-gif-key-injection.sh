@@ -168,6 +168,12 @@ else
     grep -q 'LIGHTNING_INSTALL_TYPE' "$WORK/cfg.log" && ok "a missing install type is rejected by name" \
         || bad "missing install type gave an unhelpful error"
 fi
+if run_cfg PUBLISH_PACKAGES=false LIGHTNING_INSTALL_TYPE=linux-deb-ubuntu2604 \
+        && grep -q 'LIGHTNING_INSTALL_TYPE=linux-deb-ubuntu2604' "$ARGLOG"; then
+    ok "the Ubuntu deb's install type reaches CMake"
+else
+    bad "the Ubuntu deb's install type was refused or lost"
+fi
 if run_cfg PUBLISH_PACKAGES=false LIGHTNING_INSTALL_TYPE=windows-msi; then
     bad "a non-Linux install type was accepted by the Linux build path"
 else
