@@ -109,8 +109,14 @@ AppDialog {
         implicitHeight: body.implicitHeight
         clip: true
         rightPadding: AppTheme.spacing12
-        ScrollBar.vertical.policy: contentHeight > availableHeight + 0.5
-                                   ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+        ScrollBar.vertical: AppScrollBar {
+            parent: scroller
+            x: scroller.mirrored ? 0 : scroller.width - width
+            y: scroller.topPadding
+            height: scroller.availableHeight
+            policy: scroller.contentHeight > scroller.availableHeight + 0.5
+                    ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+        }
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {

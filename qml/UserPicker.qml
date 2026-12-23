@@ -65,23 +65,9 @@ ColumnLayout {
             : qsTr("Search people, or enter a full Matrix ID…")
         Accessible.name: qsTr("Search for a user")
         storm: true
-        background: Rectangle {
+        background: FieldFrame {
+            control: searchField
             radius: root.omniboxStyle ? AppTheme.radiusOmnibox : AppTheme.radiusMd
-            color: AppTheme.stormInset
-            border.width: searchField.activeFocus ? 1.5 : 1
-            border.color: searchField.activeFocus ? AppTheme.bolt
-                          : (root.omniboxStyle || searchField.hovered)
-                            ? AppTheme.stormBorderStrong
-                          : AppTheme.stormBorder
-            Rectangle {
-                visible: searchField.activeFocus
-                anchors.fill: parent
-                anchors.margins: -3
-                radius: parent.radius + 3
-                color: "transparent"
-                border.width: 3
-                border.color: AppTheme.stormBoltGlow
-            }
         }
         Icon {
             visible: root.omniboxStyle

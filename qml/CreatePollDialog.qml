@@ -362,7 +362,10 @@ AppDialog {
             contentHeight: pollBody.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: AppScrollBar {
+                policy: pollBodyFlick.contentHeight > pollBodyFlick.height + 0.5
+                        ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            }
             SmoothWheelArea {}
 
             function ensureVisible(item) {
