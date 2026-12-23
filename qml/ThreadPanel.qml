@@ -1791,6 +1791,19 @@ Rectangle {
                     panel.panelRoom ? (panel.panelRoom.joinRule || "") : ""
                 function stateGroupExpanded(groupId) { return true }
                 function toggleStateGroup(groupId) {}
+                // Keeps the row's top edge where the reader sees it while
+                // `change` resizes the row, or brings it back on screen.
+                function resizeRow(item, change) {
+                    pane.threadScroll.cancel()
+                    var below = Math.max(0, item.y - contentY)
+                    followLatest = false
+                    change()
+                    forceLayout()
+                    contentY = Math.max(wheelMinY(), Math.min(wheelMaxY(),
+                                                              item.y - below))
+                    followLatest = atBottomEdge()
+                    panel.saveThreadScrollPosition()
+                }
                 property var openImage: panel.openImage
                 property var openArtwork: panel.openArtwork
                 property var saveMedia: panel.saveMedia

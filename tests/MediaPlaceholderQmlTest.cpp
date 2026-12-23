@@ -139,7 +139,7 @@ private:
         QList<QQuickItem *> tiles;
         collectItems(grid, QStringLiteral("imageGridTile"), tiles);
         std::sort(tiles.begin(), tiles.end(), [](QQuickItem *a, QQuickItem *b) {
-            return a->property("index").toInt() < b->property("index").toInt();
+            return a->property("position").toInt() < b->property("position").toInt();
         });
         return tiles;
     }
@@ -2930,7 +2930,7 @@ QtObject {
         QVERIFY(!store.isHidden(QString()));
     }
 
-    void consecutiveImagesDrawAsATwoColumnGridInEveryLayout()
+    void threeConsecutiveImagesShareOneRowInEveryLayout()
     {
         AppController controller(AppController::MockBackend);
         const auto restore = qScopeGuard([&controller] {
@@ -2981,9 +2981,10 @@ QtObject {
                 return a.top() < b.top() || (a.top() == b.top() && a.left() < b.left());
             });
             QCOMPARE(rects.at(0).top(), rects.at(1).top());
+            QCOMPARE(rects.at(0).top(), rects.at(2).top());
             QVERIFY(rects.at(1).left() > rects.at(0).right());
-            QVERIFY(rects.at(2).top() > rects.at(0).bottom());
-            QCOMPARE(rects.at(2).left(), rects.at(0).left());
+            QVERIFY(rects.at(2).left() > rects.at(1).right());
+            QCOMPARE(rects.at(2).right(), grid->width());
             QCOMPARE(d.warnings, QStringList{});
         }
     }

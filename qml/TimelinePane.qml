@@ -4145,6 +4145,23 @@ Rectangle {
                 function delegateForStableId(stableId) {
                     return itemAtViewRow(viewRowForStableId(stableId))
                 }
+                // Keeps the row's top edge where the reader sees it while
+                // `change` resizes the row, or brings it back on screen.
+                function resizeRow(item, change) {
+                    root.stopAutoscroll()
+                    cancelWheelMotion()
+                    noteReaderTookControl()
+                    var above = anchorPositionForItem(item) - contentY
+                    if (above > height)
+                        above = height - topMargin
+                    change()
+                    rowColumn.forceLayout()
+                    setPositionY(Math.max(wheelMinY(), Math.min(
+                        wheelMaxY(), anchorPositionForItem(item) - above)), "row-resize")
+                    updateStickAndPaginate()
+                    captureViewAnchor()
+                    scrollSettleTimer.restart()
+                }
                 function rowSkippedByLayout(item) {
                     return !item || item.height <= 0 || item.width <= 0
                            || (rowColumn.visible && !item.visible)

@@ -537,6 +537,18 @@ Rectangle {
                                               ? (view.currentRoom.joinRule || "") : ""
                 function stateGroupExpanded(groupId) { return true }
                 function toggleStateGroup(groupId) {}
+                // Keeps the row's top edge where the reader sees it while
+                // `change` resizes the row, or brings it back on screen.
+                function resizeRow(item, change) {
+                    contextWheel.stopGlide()
+                    var below = Math.max(0, item.y - contentY)
+                    change()
+                    forceLayout()
+                    var lowest = originY - topMargin
+                    contentY = Math.max(lowest, Math.min(
+                        Math.max(lowest, originY + contentHeight + bottomMargin - height),
+                        item.y - below))
+                }
                 property var openImage: view.openImage
                 property var openArtwork: view.openArtwork
                 property var saveMedia: view.saveMedia

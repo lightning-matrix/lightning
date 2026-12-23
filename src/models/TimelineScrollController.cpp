@@ -92,7 +92,7 @@ constexpr const char *kScrollWriters[] = {
     "other", "input", "native", "wheel", "pixel", "keyboard", "bar-drag",
     "bar-top-hold", "autoscroll", "anchor-hold", "anchor-restore",
     "window-trim", "window-extend", "navigation", "saved-restore",
-    "follow-latest", "reset", "bounds", "unattributed",
+    "follow-latest", "reset", "bounds", "row-resize", "unattributed",
 };
 quint8 writerIndex(const QString &writer)
 {

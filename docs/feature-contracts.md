@@ -1040,6 +1040,25 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   clears it; a click outside the view does not. Disabled while forwarding or
   bulk-deleting. Live GUI NOT TESTED.
 
+### Several pictures in a row
+
+`qml/ImageGroupLayout.js` places the pictures of both kinds of group:
+consecutive image messages (`imageGridItems`, at most 30 per group) and one
+message with several files (`galleryItems`). Two sit side by side, three share
+one row, four make a square. Five or more show four, the last one dimmed with
+"+N" for the pictures behind it; it expands the group in place, three per row,
+with "Show less" below. Every row spans the full width, and the size comes from
+the metadata alone, so nothing moves when pictures load.
+
+- A picture fills its tile cropped, unless it would be enlarged more than 1.25x
+  (it then keeps its own size) or less than a quarter of it would show.
+- Hidden pictures have no tile, so nothing is fetched for them.
+- `resizeRow()` in the three message views keeps the group's top edge in place;
+  collapsing from further down brings it back on screen.
+- Which groups are open is kept by event id for the session, not saved.
+- Selecting messages takes the group apart into its messages, as before, so
+  every picture has its own checkbox.
+
 ### Shared playback: watch and listen together
 
 - **Sources are Matrix media only.** A session is bound to one visible,
