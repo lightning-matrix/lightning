@@ -694,7 +694,7 @@ private Q_SLOTS:
         Q_EMIT bridge->mediaFetchFailed(QStringLiteral("full:mk-slow"),
                                         QStringLiteral("timeout"));
         QCOMPARE(vp->property("failureReason").toString(),
-                 QStringLiteral("network"));
+                 QStringLiteral("server"));
         QCOMPARE(vp->property("failureRetryable").toBool(), true);
         vp->togglePlayPause();
         QCOMPARE(vp->fetchState(), QStringLiteral("fetching"));
