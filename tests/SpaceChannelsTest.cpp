@@ -568,6 +568,42 @@ private Q_SLOTS:
                               SpaceChannelModel::DepthRole).toInt(), 1);
     }
 
+    void homeCanMergeRoomsAndDirectMessagesByActivity()
+    {
+        Fixture f;
+        QList<RoomInfo> rooms = workspace();
+        for (RoomInfo &info : rooms) {
+            if (info.name == QLatin1String("lounge"))
+                info.lastActivity = ago(60);
+            else if (info.name == QLatin1String("Ada"))
+                info.lastActivity = ago(120);
+        }
+        auto newest = dm(QStringLiteral("!dm-newest:x"), QStringLiteral("Zoe"));
+        newest.lastActivity = ago(0);
+        rooms.append(newest);
+        f.build(rooms);
+        f.selectHome();
+        QVERIFY(!f.model.homeChatsMerged());
+        QVERIFY(namesOf(f.model).contains(QStringLiteral("Direct Messages")));
+
+        f.model.setHomeChatsMerged(true);
+        QStringList names = namesOf(f.model);
+        QCOMPARE(names.mid(names.indexOf(QStringLiteral("Chats"))),
+                 QStringList({ QStringLiteral("Chats"), QStringLiteral("Zoe"),
+                               QStringLiteral("lounge"), QStringLiteral("Ada") }));
+        QVERIFY(!names.contains(QStringLiteral("Rooms")));
+        QVERIFY(!names.contains(QStringLiteral("Direct Messages")));
+
+        // The narrow list has no header to unfold the merged group with.
+        f.model.toggleCollapsed(SpaceChannelModel::homeChatsGroupId());
+        QVERIFY(!namesOf(f.model).contains(QStringLiteral("lounge")));
+        f.model.setCommandRowsMerged(true);
+        QVERIFY(!namesOf(f.model).contains(QStringLiteral("Chats")));
+        QVERIFY(namesOf(f.model).contains(QStringLiteral("lounge")));
+        f.model.toggleCollapsed(SpaceChannelModel::homeChatsGroupId());
+        f.model.setHomeChatsMerged(false);
+    }
+
     void roomsWithNoJoinedSpaceParentAreReachableInTheRoomsGroup()
     {
         Fixture f;

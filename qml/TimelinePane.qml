@@ -83,6 +83,18 @@ Rectangle {
         return null
     }
 
+    // One pane answers for a room open in several: the focused one if it is
+    // among them. Two would also make the bar's Escape ambiguous.
+    readonly property bool answersForRoom: root.isFocusedPane
+        || !app.focusedPane || app.focusedPane.roomId !== pane.roomId
+    readonly property bool ownsSelection: root.answersForRoom
+        && (app.forward.sourceRoomId === "" || app.forward.sourceRoomId === pane.roomId)
+    readonly property bool threadCoversRoom:
+        root.threadSurfaceOpen && !sideSurface.threadBeside
+    readonly property bool mayRestoreComposerFocus:
+        root.isFocusedPane && app.loggedIn && !app.accountSwitching
+        && !app.appLock.locked && app.currentScreen === 1
+
     function forwardKeyboardRange(model, ids) {
         if (app.forward.selecting || forwardSelectionDialog.visible)
             return
@@ -972,6 +984,7 @@ Rectangle {
         enabled: !app.appLock.locked && app.currentScreen === 1
                  && !timeline.emojiPickerOpen && !middleClickScroller.active
                  && !app.forward.selecting
+                 && !app.bulkRedaction.selecting && !app.bulkRedaction.running
                  && !root.focusedContextActive
                  && (root.findOpen || root.infoOpen || root.searchOpen
                      || root.threadSurfaceOpen
@@ -1466,7 +1479,7 @@ Rectangle {
     ColumnLayout {
         id: roomColumn
         objectName: "roomColumn"
-        visible: !((root.threadSurfaceOpen && !sideSurface.threadBeside)
+        visible: !(root.threadCoversRoom
                    || (root.searchOpen && !sideSurface.beside)
                    || sideSurface.infoTakesPane)
         Layout.fillWidth: true
@@ -3306,6 +3319,7 @@ Rectangle {
                         if (timeline.presentationGeometryStale)
                             timeline.presentationGeometryStale = false
                         timeline.recomputePresentationReady()
+                        messageSelectionHold.apply()
                     }
 
                     Repeater {
@@ -3708,6 +3722,7 @@ Rectangle {
                 property bool selectionDetached: false
 
                 property Item dragSelection: messageDragSelection
+                property Item selectionHold: messageSelectionHold
                 // Where each reader's receipt was last drawn, so it can glide on.
                 readonly property var receiptPositions: ({})
                 interactive: !messageDragSelection.holdsView
@@ -4145,6 +4160,69 @@ Rectangle {
                 function delegateForStableId(stableId) {
                     return itemAtViewRow(viewRowForStableId(stableId))
                 }
+                // Keeps the row's top edge where the reader sees it while
+                // `change` resizes the row, or brings it back on screen.
+                function resizeRow(item, change) {
+                    root.stopAutoscroll()
+                    cancelWheelMotion()
+                    noteReaderTookControl()
+                    var above = anchorPositionForItem(item) - contentY
+                    if (above > height)
+                        above = height - topMargin
+                    change()
+                    rowColumn.forceLayout()
+                    setPositionY(Math.max(wheelMinY(), Math.min(
+                        wheelMaxY(), anchorPositionForItem(item) - above)), "row-resize")
+                    updateStickAndPaginate()
+                    captureViewAnchor()
+                    scrollSettleTimer.restart()
+                }
+                function heldItem(sourceRow) {
+                    return itemAtViewRow(viewRowForSourceRow(sourceRow))
+                }
+                function nearestMessageId() {
+                    var fallback = ""
+                    for (var row = viewRowAtPhysicalTop(); row >= 0; --row) {
+                        var item = itemAtViewRow(row)
+                        if (item && item.y + item.height <= contentY)
+                            break
+                        var id = messageSelectionHold.usable(item)
+                               ? eventIdAtViewRow(row) : ""
+                        if (id === "")
+                            continue
+                        if (anchorPositionForItem(item) <= contentY + height)
+                            return id
+                        if (fallback === "")
+                            fallback = id
+                    }
+                    return fallback
+                }
+                function heldMessageTop(eventId) {
+                    var item = heldItem(messageSelectionHold.rowOf(eventId, heldItem))
+                    if (!messageSelectionHold.usable(item))
+                        return NaN
+                    var at = contentY + height - anchorPositionForItem(item)
+                             + item.pictureTopOf(eventId)
+                    return item.imageGridLeader ? Math.max(topMargin, at) : at
+                }
+                // Runs as the rows are placed, before they are drawn.
+                function placeHeldMessage(eventId, at) {
+                    if (viewportMotionActive)
+                        return
+                    var item = heldItem(messageSelectionHold.rowOf(eventId, heldItem))
+                    if (!messageSelectionHold.usable(item))
+                        return
+                    if (item.imageGridLeader)
+                        at = Math.max(topMargin, at)
+                    var target = Math.max(wheelMinY(), Math.min(wheelMaxY(),
+                        anchorPositionForItem(item) - height
+                        - item.pictureTopOf(eventId) + at))
+                    if (Math.abs(target - contentY) > 0.5)
+                        setPositionY(target, "row-resize")
+                    stickToBottom = atBottomEdge()
+                    if (newestEndInsertedRows === 0)
+                        captureViewAnchor()
+                }
                 function rowSkippedByLayout(item) {
                     return !item || item.height <= 0 || item.width <= 0
                            || (rowColumn.visible && !item.visible)
@@ -4287,6 +4365,7 @@ Rectangle {
                     root.replySelectionTarget = ""
                     readerControlledSinceReset = true
                     wheelLeftNewest = false
+                    messageSelectionHold.cancel()
                     ++navigationEpoch
                     releaseRestoreHold()
                     if (pane.pagination)
@@ -6169,6 +6248,7 @@ Rectangle {
                 Connections {
                     target: pane.timeline
                     function onModelAboutToBeReset() {
+                        messageSelectionHold.reset()
                         timeline.presentationResetHadRows = timeline.count > 0
                     }
                     function onModelReset() {
@@ -6496,6 +6576,27 @@ Rectangle {
                         middleClickScroller.lastMediaBandMs = now
                         timeline.refreshMediaBand()
                     }
+                    timeline.updateStickAndPaginate()
+                    scrollSettleTimer.restart()
+                }
+            }
+
+            SelectionHold {
+                id: messageSelectionHold
+                objectName: "timelineSelectionHold"
+                timelineModel: pane.timeline
+                ready: timeline.presentationReady && !timeline.restoreHoldsGate
+                       && timeline.navigationPendingId === ""
+                viewHeight: timeline.height
+                nearest: timeline.nearestMessageId
+                topOf: timeline.heldMessageTop
+                place: timeline.placeHeldMessage
+                onStarted: {
+                    root.stopAutoscroll()
+                    timeline.cancelWheelMotion()
+                    timeline.noteReaderTookControl()
+                }
+                onReleased: {
                     timeline.updateStickAndPaginate()
                     scrollSettleTimer.restart()
                 }
@@ -7045,11 +7146,6 @@ Rectangle {
             }
         }
 
-        BulkRedactionBar {
-            Layout.fillWidth: true
-            timelineModel: pane.timeline
-        }
-
         Connections {
             target: app.forward
             function onChanged() {
@@ -7060,185 +7156,223 @@ Rectangle {
             }
         }
 
-        Rectangle {
-            id: selectionBar
-            objectName: "messageSelectionBar"
-            visible: app.forward.selecting === true
+        // No height of its own: the bars stand over the composer or float
+        // above it, so the timeline never moves when they come and go.
+        Item {
+            id: selectionHost
+            objectName: "selectionBarHost"
             Layout.fillWidth: true
-            implicitHeight: visible ? selectionRow.implicitHeight
-                                      + AppTheme.spacing8 * 2 : 0
-            // selectedCount carries the dependency for selectedEventIds()
-            readonly property bool expiryEligible: {
-                if (!app.messageExpiry || !app.settings
-                        || app.settings.labsMessageExpiry !== true)
-                    return false
-                app.messageExpiry.revision
-                if (app.forward.selectedCount === 0 || !pane.timeline)
-                    return false
-                const ids = app.forward.selectedEventIds()
-                if (ids.length === 0)
-                    return false
-                const threadModel = pane.thread ? pane.thread.model : null
-                const models = [pane.timeline, threadModel]
-                let roomId = ""
-                for (let i = 0; i < ids.length; ++i) {
-                    const id = ids[i]
-                    let model = null
-                    let idRoom = ""
-                    for (let m = 0; m < models.length; ++m) {
-                        const candidate = models[m]
-                        if (!candidate
-                                || (candidate.roomId || "").indexOf("\u001fctx\u001f") >= 0)
-                            continue
-                        const candidateRoom = candidate.realRoomIdForEvent(id)
-                        if (candidateRoom !== "") {
-                            model = candidate
-                            idRoom = candidateRoom
-                            break
-                        }
-                    }
-                    if (!model)
-                        return false
-                    if (roomId === "")
-                        roomId = idRoom
-                    else if (roomId !== idRoom)
-                        return false
-                    const threadRoot = threadModel && model === threadModel
-                          ? (pane.thread.rootEventId || "")
-                          : (model.messageDetails(id).threadRootId || "")
-                    if (!app.messageExpiry.canSchedule(idRoom, id, threadRoot))
-                        return false
-                }
-                return true
-            }
-            property var expiryDialogItem: null
-            function openExpiryDialog() {
-                const ids = app.forward.selectedEventIds()
-                if (ids.length === 0 || !pane.timeline)
-                    return
-                if (!expiryDialogItem)
-                    expiryDialogItem = expiryDialogComponent.createObject(selectionBar)
-                const account = app.accounts && app.accounts.activeUserId
-                                ? app.accounts.activeUserId
-                                : (app.messageExpiry
-                                   ? app.messageExpiry.accountUserId : "")
-                const threadModel = pane.thread ? pane.thread.model : null
-                let explicitRoot = ""
-                if (threadModel) {
-                    for (let i = 0; i < ids.length; ++i) {
-                        if (pane.timeline.realRoomIdForEvent(ids[i]) === ""
-                                && threadModel.realRoomIdForEvent(ids[i]) !== "") {
-                            explicitRoot = pane.thread.rootEventId || ""
-                            break
-                        }
-                    }
-                }
-                const roomId = pane.timeline.realRoomIdForEvent(ids[0])
-                               || (threadModel
-                                   ? threadModel.realRoomIdForEvent(ids[0]) : "")
-                expiryDialogItem.openFor(roomId, ids, explicitRoot, account)
-            }
-            color: AppTheme.surface
-            RowLayout {
-                id: selectionRow
-                anchors.fill: parent
-                anchors.margins: AppTheme.spacing8
-                spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    textFormat: Text.PlainText
-                    text: app.forward.selectedCount > 0
-                          ? qsTr("%n message(s) selected", "",
-                                 app.forward.selectedCount)
-                          : qsTr("Tap messages to select them")
-                    color: AppTheme.textPrimary
-                    font.pixelSize: AppTheme.textBody
-                }
-                Label {
-                    readonly property string message: app.forward.error.length > 0
-                        ? app.forward.error : app.bulkRedaction.error
-                    visible: message.length > 0
-                    textFormat: Text.PlainText
-                    text: message
-                    color: AppTheme.danger
-                    font.pixelSize: AppTheme.textMeta
-                }
-                AppButton {
-                    text: qsTr("Cancel")
-                    kind: "ghost"
-                    size: "sm"
-                    onClicked: app.forward.cancelSelecting()
-                }
-                AppButton {
-                    objectName: "bulkRedactionRemoveLater"
-                    visible: selectionBar.expiryEligible
-                    text: qsTr("Remove later…")
-                    kind: "secondary"
-                    size: "sm"
-                    Accessible.name: qsTr("Schedule removal of the selected messages")
-                    onClicked: selectionBar.openExpiryDialog()
-                }
-                AppButton {
-                    objectName: "deleteSelectedButton"
-                    text: qsTr("Delete…")
-                    kind: "ghost"
-                    size: "sm"
-                    enabled: root.selectionDeleteModel() !== null
-                    onClicked: {
-                        var m = root.selectionDeleteModel()
-                        var ids = app.forward.selectedEventIds()
-                        app.bulkRedaction.adopt(m, ids, root.selectionCanRedactOthers)
-                        if (app.bulkRedaction.selecting)
-                            app.forward.cancelSelecting()
-                    }
-                }
-                AppButton {
-                    id: forwardSelectedButton
-                    objectName: "forwardSelectedButton"
-                    text: qsTr("Forward…")
-                    kind: "primary"
-                    size: "sm"
-                    enabled: app.forward.selectedCount > 0
-                    onClicked: {
-                        if (!app.forward.forwardSelectedAttachment())
-                            forwardSelectionDialog.openDialog()
-                    }
-                }
-            }
-            Component {
-                id: expiryDialogComponent
-                MessageExpiryDialog {}
-            }
-            function ownsSubmitFocus() {
-                for (let focused = root.Window.activeFocusItem; focused; focused = focused.parent) {
-                    if (focused.inputMethodHints !== undefined && focused.cursorPosition !== undefined)
-                        return false
-                    if (focused === root)
-                        return true
-                }
-                return false
+            Layout.preferredHeight: 0
+            z: 6
+            readonly property real composerSpan:
+                messageComposer.visible ? messageComposer.height : 0
+            // A recording keeps its controls: the bar then floats above them.
+            readonly property bool coversComposer:
+                !messageComposer.voiceActive && !messageComposer.dictationActive
+                && !messageComposer.dictationProcessing
+            // One line up with a one-line composer; a tall draft leaves the bar
+            // at its own height.
+            readonly property real barMinimumHeight:
+                messageComposer.visible
+                && messageComposer.cardHeight <= AppTheme.scaled(64)
+                ? messageComposer.cardHeight : 0
+            function barY(barHeight, covering) {
+                return covering
+                    ? composerSpan - AppTheme.composerInsetBottom - barHeight
+                    : AppTheme.spacing2 - barHeight
             }
 
-            function claimsSubmit(event) {
-                return selectionBar.visible && forwardSelectedButton.enabled
-                    && !app.appLock.locked && app.currentScreen === 1 && app.loggedIn
-                    && !app.accountSwitching && root.isFocusedPane && !root.focusInOverlay
-                    && app.forward.sourceRoomId === pane.roomId && !app.forward.busy
-                    && !forwardSelectionDialog.visible && selectionBar.ownsSubmitFocus()
-                    && app.shortcuts.dialogActionForKey(event.key, event.modifiers) === "dialog.submit"
-                    && !app.hasOpenPopup(root)
+            BulkRedactionBar {
+                id: roomRedactionBar
+                x: messageComposer.cardInset
+                y: selectionHost.barY(height, !slim && selectionHost.coversComposer)
+                width: Math.max(0, parent.width - x * 2)
+                height: implicitHeight
+                minimumHeight: slim ? 0 : selectionHost.barMinimumHeight
+                hostActive: root.answersForRoom
+                timelineModel: pane.timeline
             }
-            function submit() {
-                forwardSelectedButton.clicked()
+            ComposerCover {
+                id: composerCover
+                covered: selectionHost.coversComposer && !root.threadCoversRoom
+                         && (selectionBar.shown || roomRedactionBar.selecting)
+                host: root
+                composer: messageComposer
+                list: root.focusedContextActive ? contextView : timeline
+                editor: messageComposer.activeEditor
+                mayRestoreFocus: root.mayRestoreComposerFocus
+                messageSelected: root.keyboardSelectedEventId !== ""
             }
-            Shortcut {
-                sequence: "Escape"
-                enabled: !app.appLock.locked
-                         && app.forward.selecting === true
-                         && app.currentScreen === 1
-                         && !forwardSelectionDialog.visible
-                         && !middleClickScroller.active
-                onActivated: app.forward.cancelSelecting()
+            SelectionBar {
+                id: selectionBar
+                objectName: "messageSelectionBar"
+                // A thread that covers the room column takes the bar with it.
+                parent: root.threadCoversRoom ? threadPanel : selectionHost
+                z: 100
+                x: root.threadCoversRoom ? threadPanel.composerCardInset
+                                         : messageComposer.cardInset
+                y: root.threadCoversRoom
+                   ? threadPanel.barY(height, threadPanel.coversComposer)
+                   : selectionHost.barY(height, selectionHost.coversComposer)
+                width: Math.max(0, (parent ? parent.width : 0) - x * 2)
+                height: implicitHeight
+                minimumHeight: root.threadCoversRoom ? threadPanel.barMinimumHeight
+                                                     : selectionHost.barMinimumHeight
+                shown: app.forward.selecting === true && root.ownsSelection
+                instant: app.bulkRedaction.selecting === true
+                text: app.forward.selectedCount > 0
+                      ? qsTr("%n message(s) selected", "", app.forward.selectedCount)
+                      : qsTr("Tap messages to select them")
+                errorText: app.forward.error.length > 0
+                           ? app.forward.error : app.bulkRedaction.error
+                closeObjectName: "cancelSelectionButton"
+                onCloseRequested: app.forward.cancelSelecting()
+                // selectedCount carries the dependency for selectedEventIds()
+                readonly property bool expiryEligible: {
+                    if (!app.messageExpiry || !app.settings
+                            || app.settings.labsMessageExpiry !== true)
+                        return false
+                    app.messageExpiry.revision
+                    if (app.forward.selectedCount === 0 || !pane.timeline)
+                        return false
+                    const ids = app.forward.selectedEventIds()
+                    if (ids.length === 0)
+                        return false
+                    const threadModel = pane.thread ? pane.thread.model : null
+                    const models = [pane.timeline, threadModel]
+                    let roomId = ""
+                    for (let i = 0; i < ids.length; ++i) {
+                        const id = ids[i]
+                        let model = null
+                        let idRoom = ""
+                        for (let m = 0; m < models.length; ++m) {
+                            const candidate = models[m]
+                            if (!candidate
+                                    || (candidate.roomId || "").indexOf("\u001fctx\u001f") >= 0)
+                                continue
+                            const candidateRoom = candidate.realRoomIdForEvent(id)
+                            if (candidateRoom !== "") {
+                                model = candidate
+                                idRoom = candidateRoom
+                                break
+                            }
+                        }
+                        if (!model)
+                            return false
+                        if (roomId === "")
+                            roomId = idRoom
+                        else if (roomId !== idRoom)
+                            return false
+                        const threadRoot = threadModel && model === threadModel
+                              ? (pane.thread.rootEventId || "")
+                              : (model.messageDetails(id).threadRootId || "")
+                        if (!app.messageExpiry.canSchedule(idRoom, id, threadRoot))
+                            return false
+                    }
+                    return true
+                }
+                property var expiryDialogItem: null
+                function openExpiryDialog() {
+                    const ids = app.forward.selectedEventIds()
+                    if (ids.length === 0 || !pane.timeline)
+                        return
+                    if (!expiryDialogItem)
+                        expiryDialogItem = expiryDialogComponent.createObject(selectionBar)
+                    const account = app.accounts && app.accounts.activeUserId
+                                    ? app.accounts.activeUserId
+                                    : (app.messageExpiry
+                                       ? app.messageExpiry.accountUserId : "")
+                    const threadModel = pane.thread ? pane.thread.model : null
+                    let explicitRoot = ""
+                    if (threadModel) {
+                        for (let i = 0; i < ids.length; ++i) {
+                            if (pane.timeline.realRoomIdForEvent(ids[i]) === ""
+                                    && threadModel.realRoomIdForEvent(ids[i]) !== "") {
+                                explicitRoot = pane.thread.rootEventId || ""
+                                break
+                            }
+                        }
+                    }
+                    const roomId = pane.timeline.realRoomIdForEvent(ids[0])
+                                   || (threadModel
+                                       ? threadModel.realRoomIdForEvent(ids[0]) : "")
+                    expiryDialogItem.openFor(roomId, ids, explicitRoot, account)
+                }
+                actions: [
+                    SelectionBarAction {
+                        objectName: "bulkRedactionRemoveLater"
+                        visible: selectionBar.expiryEligible
+                        label: qsTr("Remove later…")
+                        iconName: "schedule"
+                        iconOnly: selectionBar.compactness > 0
+                        kind: "secondary"
+                        Accessible.name: qsTr("Schedule removal of the selected messages")
+                        onClicked: selectionBar.openExpiryDialog()
+                    },
+                    SelectionBarAction {
+                        objectName: "deleteSelectedButton"
+                        label: qsTr("Delete…")
+                        iconName: "delete"
+                        iconOnly: selectionBar.compactness > 0
+                        kind: "danger"
+                        enabled: root.selectionDeleteModel() !== null
+                        onClicked: {
+                            var m = root.selectionDeleteModel()
+                            var ids = app.forward.selectedEventIds()
+                            app.bulkRedaction.adopt(m, ids, root.selectionCanRedactOthers)
+                            if (app.bulkRedaction.selecting)
+                                app.forward.cancelSelecting()
+                        }
+                    },
+                    SelectionBarAction {
+                        id: forwardSelectedButton
+                        objectName: "forwardSelectedButton"
+                        label: qsTr("Forward…")
+                        iconName: "arrow_forward"
+                        iconOnly: selectionBar.compactness > 1
+                        kind: "primary"
+                        enabled: app.forward.selectedCount > 0
+                        onClicked: {
+                            if (!app.forward.forwardSelectedAttachment())
+                                forwardSelectionDialog.openDialog()
+                        }
+                    }
+                ]
+                Component {
+                    id: expiryDialogComponent
+                    MessageExpiryDialog {}
+                }
+                function ownsSubmitFocus() {
+                    for (let focused = root.Window.activeFocusItem; focused; focused = focused.parent) {
+                        if (focused.inputMethodHints !== undefined && focused.cursorPosition !== undefined)
+                            return false
+                        if (focused === root)
+                            return true
+                    }
+                    return false
+                }
+
+                function claimsSubmit(event) {
+                    return selectionBar.shown && forwardSelectedButton.enabled
+                        && !app.appLock.locked && app.currentScreen === 1 && app.loggedIn
+                        && !app.accountSwitching && root.isFocusedPane && !root.focusInOverlay
+                        && app.forward.sourceRoomId === pane.roomId && !app.forward.busy
+                        && !forwardSelectionDialog.visible && selectionBar.ownsSubmitFocus()
+                        && app.shortcuts.dialogActionForKey(event.key, event.modifiers) === "dialog.submit"
+                        && !app.hasOpenPopup(root)
+                }
+                function submit() {
+                    forwardSelectedButton.clicked()
+                }
+                Shortcut {
+                    sequence: "Escape"
+                    enabled: !app.appLock.locked
+                             && selectionBar.shown
+                             && app.currentScreen === 1
+                             && !forwardSelectionDialog.visible
+                             && !middleClickScroller.active
+                    onActivated: app.forward.cancelSelecting()
+                }
             }
         }
         ForwardSelectionDialog { id: forwardSelectionDialog }
@@ -7250,6 +7384,8 @@ Rectangle {
             Layout.fillWidth: true
             visible: pane.roomId !== "" && !root.invitePreview
                      && !root.paneUnavailable && !root.paneLoading
+            enabled: !composerCover.parked
+            opacity: composerCover.composerOpacity
             onEditorEngaged: root.engageComposer()
             onMediaSendRequested: root.engageComposer(false)
             onTimelineKeyRequested: (actionId) => root.focusedContextActive
@@ -7340,6 +7476,9 @@ Rectangle {
         objectName: "threadPanel"
         visible: root.threadSurfaceOpen
         inMainView: root.threadInMainView
+        forwardBarShown: selectionBar.shown && root.threadCoversRoom
+        answersForRoom: root.answersForRoom
+        mayRestoreComposerFocus: root.mayRestoreComposerFocus
         Layout.fillHeight: true
         Layout.preferredWidth: sideSurface.threadBeside ? sideSurface.width
                                                         : root.width

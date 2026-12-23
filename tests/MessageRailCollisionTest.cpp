@@ -803,9 +803,9 @@ private Q_SLOTS:
                 .arg(layout).arg(leader ? "sender's first message" : "continuation");
             QVERIFY2(compact > 0 && cozy > 0 && roomy > 0, qPrintable(what));
             const qreal base = leader ? (layout == 2 ? 2 : 12)
-                                      : (layout == 2 ? 0 : 1);
-            const qreal compactExtra = leader ? -4 : -1;
-            const qreal roomyExtra = leader ? 6 : 2;
+                                      : (layout == 2 ? 0 : 4);
+            const qreal compactExtra = -4;
+            const qreal roomyExtra = leader ? 6 : 4;
             QCOMPARE(compact - cozy, std::max(0.0, base + compactExtra) - base);
             QCOMPARE(roomy - cozy, base + roomyExtra - base);
             QVERIFY2(compact <= cozy && cozy < roomy, qPrintable(what));

@@ -120,6 +120,7 @@ ColumnLayout {
                 SettingsCheckBox {
                     topPadding: 0
                     bottomPadding: 0
+                    implicitHeight: 28
                     checked: root.selectedValues.indexOf(
                                  memberRow.modelData.userId) >= 0
                     Accessible.name: qsTr("Select %1")

@@ -245,12 +245,45 @@ Rectangle {
         role: "sidePanel"
         flatFill: false
     }
+    // The room's selection bar stands in this panel while it covers the room.
+    property bool forwardBarShown: false
+    property bool answersForRoom: true
+    property bool mayRestoreComposerFocus: true
+    readonly property int composerCardInset: AppTheme.spacing12
+    readonly property real composerSpan: !pane.thread.active ? 0
+        : panel.threadPostBlocked ? postingBlockedReason.height + AppTheme.spacing12 * 2
+                                  : threadComposerSlot.height
+    readonly property bool coversComposer:
+        !panel.voiceActive && !panel.dictationActive && !panel.dictationProcessing
+    readonly property real barMinimumHeight:
+        threadComposerSlot.visible
+        && threadMiniComposer.height <= AppTheme.scaled(64)
+        ? threadMiniComposer.height : 0
+    function barY(barHeight, covering) {
+        return panel.height - barHeight
+            - (covering ? AppTheme.spacing12 : composerSpan + AppTheme.spacing4)
+    }
     BulkRedactionBar {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        id: threadRedactionBar
+        x: panel.composerCardInset
+        y: panel.barY(height, !slim && panel.coversComposer)
+        width: Math.max(0, parent.width - x * 2)
+        height: implicitHeight
+        minimumHeight: slim ? 0 : panel.barMinimumHeight
         z: 100
+        hostActive: panel.answersForRoom
         timelineModel: pane.thread.model
+    }
+    ComposerCover {
+        id: threadComposerCover
+        covered: panel.coversComposer
+                 && (panel.forwardBarShown || threadRedactionBar.selecting)
+        host: panel
+        composer: threadComposerSlot
+        list: replyList
+        editor: panel.activeThreadEditor
+        mayRestoreFocus: panel.mayRestoreComposerFocus
+        messageSelected: replyList.selectedEventId !== ""
     }
 
     signal closeRequested()
@@ -1791,6 +1824,19 @@ Rectangle {
                     panel.panelRoom ? (panel.panelRoom.joinRule || "") : ""
                 function stateGroupExpanded(groupId) { return true }
                 function toggleStateGroup(groupId) {}
+                // Keeps the row's top edge where the reader sees it while
+                // `change` resizes the row, or brings it back on screen.
+                function resizeRow(item, change) {
+                    pane.threadScroll.cancel()
+                    var below = Math.max(0, item.y - contentY)
+                    followLatest = false
+                    change()
+                    forceLayout()
+                    contentY = Math.max(wheelMinY(), Math.min(wheelMaxY(),
+                                                              item.y - below))
+                    followLatest = atBottomEdge()
+                    panel.saveThreadScrollPosition()
+                }
                 property var openImage: panel.openImage
                 property var openArtwork: panel.openArtwork
                 property var saveMedia: panel.saveMedia
@@ -1850,6 +1896,7 @@ Rectangle {
                     acceptedDevices: PointerDevice.Mouse
                                      | PointerDevice.TouchPad
                     onWheel: (event) => {
+                        threadSelectionHold.cancel()
                         var minY = replyList.wheelMinY()
                         var maxY = replyList.wheelMaxY()
                         if (maxY <= minY
@@ -1937,6 +1984,7 @@ Rectangle {
                         rangeAnchorEventId = ""
                 }
                 property Item dragSelection: threadDragSelection
+                property Item selectionHold: threadSelectionHold
                 interactive: !threadDragSelection.holdsView
                 function dragRowAt(scenePoint, towardDown) {
                     if (count <= 0)
@@ -2495,6 +2543,22 @@ Rectangle {
                 }
             }
 
+            SelectionHold {
+                id: threadSelectionHold
+                objectName: "threadSelectionHold"
+                timelineModel: pane.thread.model
+                listView: replyList
+                ready: replyList.visible
+                onStarted: {
+                    pane.threadScroll.cancel()
+                    replyList.followLatest = false
+                }
+                onReleased: {
+                    replyList.followLatest = replyList.atBottomEdge()
+                    panel.saveThreadScrollPosition()
+                }
+            }
+
             MessageDragSelection {
                 id: threadDragSelection
                 objectName: "threadDragSelection"
@@ -2534,7 +2598,7 @@ Rectangle {
                 anchors.rightMargin: AppTheme.spacing12
                 anchors.bottomMargin: AppTheme.spacing8
                 visible: replyList.visible && !replyList.followLatest
-                         && replyList.count > 0
+                         && replyList.count > 0 && !threadSelectionHold.active
                 z: 20
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true
@@ -2814,7 +2878,9 @@ Rectangle {
         }
 
         Label {
+            id: postingBlockedReason
             objectName: "threadPostingBlockedReason"
+            opacity: threadComposerCover.composerOpacity
             Layout.fillWidth: true
             Layout.margins: AppTheme.spacing12
             visible: pane.thread.active && panel.threadPostBlocked
@@ -2823,7 +2889,10 @@ Rectangle {
             wrapMode: Text.WordWrap
         }
         Item {
+            id: threadComposerSlot
             Layout.fillWidth: true
+            enabled: !threadComposerCover.parked
+            opacity: threadComposerCover.composerOpacity
             visible: pane.thread.active && !panel.threadPostBlocked
             implicitHeight: threadComposerCol.implicitHeight
                             + AppTheme.spacing12

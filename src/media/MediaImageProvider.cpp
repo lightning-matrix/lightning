@@ -69,6 +69,74 @@ QImage roundedCorners(const QImage &src, qreal radiusRatio)
     return out;
 }
 
+// One tile of a picture group: cropped to the tile's shape, and rounded only
+// where the tile is a corner of the whole group.
+struct TileShape {
+    int aspectPermille = 0;
+    int corners = 0;
+    int radiusPermille = 0;
+};
+
+TileShape parseTileShape(const QString &text)
+{
+    const QStringList parts = text.split(QLatin1Char(':'));
+    if (parts.size() != 3)
+        return {};
+    bool aspectOk = false;
+    bool cornersOk = false;
+    bool radiusOk = false;
+    const TileShape shape{ parts.at(0).toInt(&aspectOk), parts.at(1).toInt(&cornersOk),
+                           parts.at(2).toInt(&radiusOk) };
+    if (!aspectOk || !cornersOk || !radiusOk
+        || shape.aspectPermille < 100 || shape.aspectPermille > 10000
+        || shape.corners < 1 || shape.corners > 15
+        || shape.radiusPermille < 0 || shape.radiusPermille > 500)
+        return {};
+    return shape;
+}
+
+QImage tileShaped(const QImage &src, const TileShape &shape)
+{
+    if (src.isNull())
+        return src;
+    const qreal aspect = shape.aspectPermille / 1000.0;
+    int w = src.width();
+    int h = src.height();
+    if (w > h * aspect)
+        w = qBound(1, qRound(h * aspect), src.width());
+    else
+        h = qBound(1, qRound(w / aspect), src.height());
+    const QImage in = src.copy((src.width() - w) / 2, (src.height() - h) / 2, w, h);
+    const qreal r = qMin(w, h) * shape.radiusPermille / 1000.0;
+    const qreal topLeft = shape.corners & 1 ? r : 0;
+    const qreal topRight = shape.corners & 2 ? r : 0;
+    const qreal bottomRight = shape.corners & 4 ? r : 0;
+    const qreal bottomLeft = shape.corners & 8 ? r : 0;
+    QPainterPath path;
+    path.moveTo(topLeft, 0);
+    path.lineTo(w - topRight, 0);
+    if (topRight > 0)
+        path.arcTo(QRectF(w - 2 * r, 0, 2 * r, 2 * r), 90, -90);
+    path.lineTo(w, h - bottomRight);
+    if (bottomRight > 0)
+        path.arcTo(QRectF(w - 2 * r, h - 2 * r, 2 * r, 2 * r), 0, -90);
+    path.lineTo(bottomLeft, h);
+    if (bottomLeft > 0)
+        path.arcTo(QRectF(0, h - 2 * r, 2 * r, 2 * r), 270, -90);
+    path.lineTo(0, topLeft);
+    if (topLeft > 0)
+        path.arcTo(QRectF(0, 0, 2 * r, 2 * r), 180, -90);
+    path.closeSubpath();
+    QImage out(w, h, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter painter(&out);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setClipPath(path);
+    painter.drawImage(0, 0, in);
+    painter.end();
+    return out;
+}
+
 QSize effectiveDecodeSize(const QSize &natural, const QSize &requested,
                           bool allowUpscale)
 {
@@ -117,6 +185,7 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     bool maskCircle = false;
     qreal maskRatio = 0.0;
     qreal roundRatio = 0.0;
+    TileShape tile;
     const int shapePos = cacheKey.lastIndexOf(QLatin1String("|shape:"));
     if (shapePos >= 0) {
         const QString shape = cacheKey.mid(shapePos + 7);
@@ -133,6 +202,8 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
             const int permille = shape.mid(6).toInt(&ok);
             if (ok && permille > 0 && permille <= 300)
                 roundRatio = permille / 1000.0;
+        } else if (shape.startsWith(QLatin1String("tile:"))) {
+            tile = parseTileShape(shape.mid(5));
         }
     }
 
@@ -233,6 +304,8 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
         image = roundedMasked(image, maskCircle, maskRatio);
     else if (!image.isNull() && roundRatio > 0.0)
         image = roundedCorners(image, roundRatio);
+    else if (!image.isNull() && tile.corners != 0)
+        image = tileShaped(image, tile);
     if (size)
         *size = image.size();
     if (trace) {

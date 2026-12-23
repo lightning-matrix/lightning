@@ -271,7 +271,7 @@ public:
     Q_INVOKABLE QString eventIdAt(int row) const;
     Q_INVOKABLE int rowForStableId(const QString &stableId) const;
     Q_INVOKABLE int rowForEventId(const QString &eventId) const;
-    static constexpr int kImageGridMaxTiles = 4;
+    static constexpr int kImageGridMaxTiles = 30;
     // The row whose grid draws this row's image, or `row` itself.
     Q_INVOKABLE int imageGridLeaderRow(int row) const;
     Q_INVOKABLE QVariantMap layoutMetadataAt(int row) const;

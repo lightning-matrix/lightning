@@ -1040,6 +1040,27 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   clears it; a click outside the view does not. Disabled while forwarding or
   bulk-deleting. Live GUI NOT TESTED.
 
+### Several pictures in a row
+
+`qml/ImageGroupLayout.js` places the pictures of both kinds of group:
+consecutive image messages (`imageGridItems`, at most 30 per group) and one
+message with several files (`galleryItems`). Two sit side by side, three share
+one row, four make a square. Five or more show four, the last one dimmed with
+"+N" for the pictures behind it; it expands the group in place, three per row,
+with "Show less" below. Every row spans the full width, and the size comes from
+the metadata alone, so nothing moves when pictures load.
+
+- A picture fills its tile cropped, unless it would be enlarged more than 1.25x
+  (it then keeps its own size) or less than a quarter of it would show.
+- Hidden pictures have no tile, so nothing is fetched for them.
+- `resizeRow()` in the three message views keeps the group's top edge in place;
+  collapsing from further down brings it back on screen.
+- Which groups are open is kept by event id for the session, not saved.
+- Selecting messages takes the group apart into its messages, as before, so
+  every picture has its own checkbox. `SelectionHold.qml` keeps the message the
+  selection started from where it was; on leaving, that message if it is still
+  on screen, or else the one nearest the top.
+
 ### Shared playback: watch and listen together
 
 - **Sources are Matrix media only.** A session is bound to one visible,
@@ -3522,6 +3543,14 @@ not draw there, the circle is solid so it reads over an avatar, and the row's
 content shifts right so the circle has a column of its own. Only messages
 select: a call card or a state row has an event id but is not forwardable.
 A selection ends when the reader leaves the room it was started in.
+
+The selection bar (`SelectionBar.qml`) stands in the composer's place and never
+takes layout height, so the timeline does not move when it comes or goes. The
+composer underneath is only invisible and disabled (`ComposerCover.qml`): its
+draft, caret and height stay, and the keyboard returns to it. A running or
+finished deletion is a slim strip above a working composer; so is the bar while
+a voice message or dictation is being recorded, which must keep its controls. A
+thread that covers the room carries the bar in its own panel.
 
 Attachments go with the rest. The selection is dispatched strictly in order, so
 in each destination a text after a picture waits for that picture. Each

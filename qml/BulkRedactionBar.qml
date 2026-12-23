@@ -5,12 +5,25 @@ import MatrixClient
 
 // Used by both room and thread timelines. The controller owns the selected
 // model, so thread replies are redacted through their thread timeline.
-Rectangle {
+SelectionBar {
     id: root
     required property var timelineModel
     objectName: "bulkRedactionBar"
-    readonly property bool ours:
-        app.bulkRedaction.timelineId === root.timelineModel.roomId
+    // Two panes can show the same timeline; only one of them answers for it.
+    property bool hostActive: true
+    readonly property bool ours: hostActive
+        && app.bulkRedaction.timelineId === root.timelineModel.roomId
+    readonly property int phase: !ours ? 0
+        : app.bulkRedaction.running || app.bulkRedaction.total > 0 ? 2
+        : app.bulkRedaction.selecting ? 1 : 0
+    readonly property bool selecting: phase === 1
+    // Kept while the bar fades out, or it would jump to its other place.
+    function _placeForPhase() {
+        if (phase !== 0)
+            slim = phase === 2
+    }
+    onPhaseChanged: _placeForPhase()
+    Component.onCompleted: _placeForPhase()
     readonly property var expiryIds: app.bulkRedaction.selectedIds || []
     readonly property bool inThreadContext:
         !!app.thread && app.thread.active && app.thread.model === root.timelineModel
@@ -62,116 +75,106 @@ Rectangle {
             explicitRoot, account)
     }
     property var expiryDialogItem: null
-    visible: ours && (app.bulkRedaction.selecting
-                      || app.bulkRedaction.running
-                      || app.bulkRedaction.total > 0)
-    implicitHeight: visible ? body.implicitHeight + AppTheme.spacing8 * 2 : 0
-    color: AppTheme.surface
-    border.color: AppTheme.borderStrong
-    border.width: 1
+    shown: phase !== 0
+    instant: app.forward.selecting === true
+    closable: !slim
+    closeObjectName: "bulkRedactionClose"
+    onCloseRequested: app.bulkRedaction.cancel()
+    busy: app.bulkRedaction.running
+    iconName: app.bulkRedaction.failed > 0 ? "error"
+            : app.bulkRedaction.cancelled ? "info" : "check_circle"
+    iconColor: app.bulkRedaction.failed > 0 ? AppTheme.danger
+             : app.bulkRedaction.cancelled ? AppTheme.textSecondary
+             : AppTheme.success
+    errorText: app.bulkRedaction.error
+    statusObjectName: "bulkRedactionStatus"
+    readonly property int removed:
+        app.bulkRedaction.completed - app.bulkRedaction.failed
+    text: app.bulkRedaction.purge
+          ? (app.bulkRedaction.running
+             ? qsTr("Removed %1 of %2").arg(removed)
+                   .arg(app.bulkRedaction.total)
+             : app.bulkRedaction.failed > 0
+               ? (app.bulkRedaction.cancelled
+                  ? qsTr("Stopped. Removed %1 of %2; %3 couldn't be removed.")
+                  : qsTr("Removed %1 of %2; %3 couldn't be removed."))
+                     .arg(removed).arg(app.bulkRedaction.total)
+                     .arg(app.bulkRedaction.failed)
+               : (app.bulkRedaction.cancelled
+                  ? qsTr("Stopped. Removed %1 of %2.")
+                  : qsTr("Removed %1 of %2."))
+                     .arg(removed).arg(app.bulkRedaction.total))
+          : app.bulkRedaction.running
+          ? qsTr("Deleting %1 of %n message(s)…", "", app.bulkRedaction.total)
+                .arg(app.bulkRedaction.completed)
+          : app.bulkRedaction.selecting
+            ? qsTr("%n message(s) selected", "",
+                   app.bulkRedaction.selectedCount)
+            : app.bulkRedaction.cancelled
+              ? (app.bulkRedaction.failed > 0
+                 ? qsTr("Stopped after %1 of %n message(s); %2 failed.", "",
+                        app.bulkRedaction.total)
+                       .arg(app.bulkRedaction.completed)
+                       .arg(app.bulkRedaction.failed)
+                 : qsTr("Stopped after %1 of %n message(s).", "",
+                        app.bulkRedaction.total)
+                       .arg(app.bulkRedaction.completed))
+              : app.bulkRedaction.failed > 0
+                ? qsTr("Deleted %n message(s); %1 failed.", "",
+                       app.bulkRedaction.completed
+                       - app.bulkRedaction.failed)
+                      .arg(app.bulkRedaction.failed)
+                : qsTr("Deleted %n message(s).", "",
+                       app.bulkRedaction.completed)
 
-    RowLayout {
-        id: body
-        anchors.fill: parent
-        anchors.margins: AppTheme.spacing8
-        spacing: AppTheme.spacing8
-        Label {
-            objectName: "bulkRedactionStatus"
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            readonly property int removed:
-                app.bulkRedaction.completed - app.bulkRedaction.failed
-            text: app.bulkRedaction.purge
-                  ? (app.bulkRedaction.running
-                     ? qsTr("Removed %1 of %2").arg(removed)
-                           .arg(app.bulkRedaction.total)
-                     : app.bulkRedaction.failed > 0
-                       ? (app.bulkRedaction.cancelled
-                          ? qsTr("Stopped. Removed %1 of %2; %3 couldn't be removed.")
-                          : qsTr("Removed %1 of %2; %3 couldn't be removed."))
-                             .arg(removed).arg(app.bulkRedaction.total)
-                             .arg(app.bulkRedaction.failed)
-                       : (app.bulkRedaction.cancelled
-                          ? qsTr("Stopped. Removed %1 of %2.")
-                          : qsTr("Removed %1 of %2."))
-                             .arg(removed).arg(app.bulkRedaction.total))
-                  : app.bulkRedaction.running
-                  ? qsTr("Deleting %1 of %n message(s)…", "", app.bulkRedaction.total)
-                        .arg(app.bulkRedaction.completed)
-                  : app.bulkRedaction.selecting
-                    ? qsTr("%n message(s) selected", "",
-                           app.bulkRedaction.selectedCount)
-                    : app.bulkRedaction.cancelled
-                      ? (app.bulkRedaction.failed > 0
-                         ? qsTr("Stopped after %1 of %n message(s); %2 failed.", "",
-                                app.bulkRedaction.total)
-                               .arg(app.bulkRedaction.completed)
-                               .arg(app.bulkRedaction.failed)
-                         : qsTr("Stopped after %1 of %n message(s).", "",
-                                app.bulkRedaction.total)
-                               .arg(app.bulkRedaction.completed))
-                      : app.bulkRedaction.failed > 0
-                        ? qsTr("Deleted %n message(s); %1 failed.", "",
-                               app.bulkRedaction.completed
-                               - app.bulkRedaction.failed)
-                              .arg(app.bulkRedaction.failed)
-                        : qsTr("Deleted %n message(s).", "",
-                               app.bulkRedaction.completed)
-            color: AppTheme.textPrimary
-        }
-        AppButton {
+    actions: [
+        SelectionBarAction {
             objectName: "bulkRedactionLookFurther"
             visible: app.bulkRedaction.purge
                      && app.bulkRedaction.purgeCanLookFurther
-            text: qsTr("Look further back")
+            label: qsTr("Look further back")
+            iconName: "search"
+            iconOnly: root.compactness > 0
             kind: "secondary"
             size: "sm"
             onClicked: furtherDialog.openFurther()
-        }
-        AppButton {
+        },
+        SelectionBarAction {
             objectName: "bulkRedactionCancel"
-            text: app.bulkRedaction.selecting || app.bulkRedaction.running
-                  ? qsTr("Cancel") : qsTr("Dismiss")
+            visible: !app.bulkRedaction.selecting
+            label: app.bulkRedaction.running ? qsTr("Cancel") : qsTr("Dismiss")
+            iconName: "close"
+            iconOnly: root.compactness > 0
             kind: "ghost"
             size: "sm"
             onClicked: app.bulkRedaction.cancel()
-        }
-        AppButton {
+        },
+        SelectionBarAction {
             objectName: "bulkRedactionRemoveLater"
             visible: root.expiryEligible
-            text: qsTr("Remove later…")
+            label: qsTr("Remove later…")
+            iconName: "schedule"
+            iconOnly: root.compactness > 0
             kind: "secondary"
-            size: "sm"
             Accessible.name: qsTr("Schedule removal of the selected messages")
             onClicked: root.openExpiryDialog()
-        }
-        AppButton {
+        },
+        SelectionBarAction {
             objectName: "bulkRedactionDelete"
             visible: app.bulkRedaction.selecting
             enabled: app.bulkRedaction.selectedCount > 0
-            text: qsTr("Delete %n messages…", "",
-                       app.bulkRedaction.selectedCount)
-            kind: "primary"
-            size: "sm"
+            label: qsTr("Delete…")
+            iconName: "delete"
+            iconOnly: root.compactness > 1
+            kind: "dangerPrimary"
             onClicked: confirmation.open()
         }
-    }
-    Label {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.top
-        visible: app.bulkRedaction.error.length > 0
-        text: app.bulkRedaction.error
-        textFormat: Text.PlainText
-        wrapMode: Text.WordWrap
-        color: AppTheme.danger
-        font.pixelSize: AppTheme.textMeta
-    }
+    ]
+
     Shortcut {
         sequence: "Escape"
-        enabled: root.visible && (app.bulkRedaction.selecting
-                                  || app.bulkRedaction.running)
+        enabled: root.shown && !app.appLock.locked
+                 && (app.bulkRedaction.selecting || app.bulkRedaction.running)
         onActivated: app.bulkRedaction.cancel()
     }
     RemoveRecentMessagesDialog {
@@ -217,7 +220,7 @@ Rectangle {
                     objectName: "bulkRedactionConfirmDelete"
                     text: qsTr("Delete %n messages", "",
                                app.bulkRedaction.selectedCount)
-                    kind: "primary"
+                    kind: "dangerPrimary"
                     enabled: app.bulkRedaction.selectedCount > 0
                     onClicked: {
                         app.bulkRedaction.start(reason.text.trim())

@@ -2272,7 +2272,7 @@ RoomChannelsPresenter { objectName: "presenter"; width: 320; height: 400 }
         QVERIFY(mock);
         QStringList channelFixtureRoomIds;
         if (channels) {
-            for (int i = 0; i < 10; ++i) {
+            for (int i = 0; i < 20; ++i) {
                 const QString roomId =
                     QStringLiteral("!attention-fixture-%1:mock.local").arg(i);
                 mock->addRoomForTest(roomId);

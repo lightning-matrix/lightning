@@ -355,11 +355,19 @@ void ForwardController::cancel()
     Q_EMIT changed();
 }
 
+void ForwardController::setSelecting(bool selecting)
+{
+    if (m_selecting == selecting)
+        return;
+    Q_EMIT selectingAboutToChange();
+    m_selecting = selecting;
+}
+
 void ForwardController::beginSelecting(const QString &sourceRoomId)
 {
     if (refuseWhileQueued())
         return;
-    m_selecting = true;
+    setSelecting(true);
     m_sourceRoomId = sourceRoomId;
     if (batchRunning())
         detachBatch();
@@ -390,7 +398,7 @@ void ForwardController::cancelSelecting()
 {
     if (!m_selecting && m_selectionSnapshots.isEmpty() && m_selectedIds.isEmpty())
         return;
-    m_selecting = false;
+    setSelecting(false);
     m_selectedIds.clear();
     m_selectionSnapshots.clear();
     m_failedPairs.clear();
@@ -448,7 +456,7 @@ void ForwardController::beginSelection(const QString &sourceRoomId,
     dropBatch();
     m_busy = false;
     m_sourceRoomId = sourceRoomId;
-    m_selecting = false;
+    setSelecting(false);
     m_selectedIds.clear();
     m_selectionSnapshots.clear();
     m_selectionActive = false;

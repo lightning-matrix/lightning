@@ -19,6 +19,7 @@
 namespace {
 constexpr auto kCollapsedKey = SettingsManager::kChannelCollapsedKey;
 constexpr auto kKeepImportantKey = "roomList/keepImportantInCollapsed";
+constexpr auto kMergeHomeChatsKey = "roomList/mergeHomeChats";
 
 // Every Material Symbols glyph this model names. The bundled icon font is a
 // subset, and names chosen in C++ have no QML literal for IconChromeTest to
@@ -162,6 +163,21 @@ void SpaceChannelModel::setRoomHovered(const QString &roomId, bool hovered)
     m_hoveredRoomId = next;
     if (keepImportantRoomsVisible())
         scheduleRebuild();
+}
+
+bool SpaceChannelModel::homeChatsMerged() const
+{
+    return m_settings
+           && m_settings->accountScopedValue(kMergeHomeChatsKey, false).toBool();
+}
+
+void SpaceChannelModel::setHomeChatsMerged(bool merged)
+{
+    if (!m_settings || homeChatsMerged() == merged)
+        return;
+    m_settings->setAccountScopedValue(kMergeHomeChatsKey, merged);
+    rebuild();
+    Q_EMIT homeChatsMergedChanged();
 }
 
 bool SpaceChannelModel::keepImportantRoomsVisible() const
@@ -364,6 +380,7 @@ void SpaceChannelModel::setSettings(SettingsManager *settings)
             m_hoveredRoomId.clear();
             rebuild();
             Q_EMIT keepImportantRoomsVisibleChanged();
+            Q_EMIT homeChatsMergedChanged();
         });
     }
     m_collapsedLoaded = false;
@@ -791,10 +808,10 @@ int SpaceChannelModel::rowForRoom(const QString &roomId) const
 }
 
 int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
-                                   QVector<Row> rooms)
+                                   QVector<Row> rooms, bool showHeader)
 {
     const bool searching = !m_searchQuery.trimmed().isEmpty();
-    const bool collapsed = !searching && isCollapsed(header.id);
+    const bool collapsed = showHeader && !searching && isCollapsed(header.id);
     const bool keepImportant = collapsed && keepImportantRoomsVisible();
 
     QVector<Row> kept;
@@ -850,7 +867,8 @@ int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
             hiddenUnread > 0 ? hiddenUnread : (anyHiddenUnread ? 1 : 0);
         header.hiddenHighlight = hiddenHighlight;
     }
-    rows.append(header);
+    if (showHeader)
+        rows.append(header);
     rows.append(collapsed ? visible : kept);
     return kept.size();
 }
@@ -923,8 +941,9 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
     }
 
     QVector<Row> invites;
-    QVector<Row> unparented;
+    QVector<Row> chats;
     QVector<Row> directs;
+    const bool merged = homeChatsMerged();
     for (const RoomInfo &info : allRooms) {
         if (info.isSpace)
             continue;
@@ -935,16 +954,12 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
         }
         if (info.membership != RoomInfo::Joined)
             continue;
-        if (info.isDirect) {
-            directs.append(roomRow(info));
+        if (!info.isDirect && m_spaces && m_spaces->roomInAnySpace(info.id))
             continue;
-        }
-        if (m_spaces && m_spaces->roomInAnySpace(info.id))
-            continue;
-        unparented.append(roomRow(info));
+        (info.isDirect && !merged ? directs : chats).append(roomRow(info));
     }
     sortGroup(invites, false);
-    sortGroup(unparented, true);
+    sortGroup(chats, true);
     sortGroup(directs, true);
 
     int shown = 0;
@@ -956,21 +971,25 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
         header.name = tr("Invites");
         shown += appendGroup(rows, header, invites);
     }
-    if (!unparented.isEmpty()) {
+    if (!merged) {
         Row header;
+        header.kind = GroupKind;
         header.id = roomsGroupId();
         header.iconName = QLatin1String(kIconRooms);
-        header.kind = GroupKind;
         header.name = tr("Rooms");
-        shown += appendGroup(rows, header, unparented);
-    }
-    if (!directs.isEmpty()) {
-        Row header;
+        shown += appendGroup(rows, header, chats);
         header.id = homeDirectsGroupId();
         header.iconName = QLatin1String(kIconChats);
-        header.kind = GroupKind;
         header.name = tr("Direct Messages");
         shown += appendGroup(rows, header, directs);
+    } else if (!chats.isEmpty()) {
+        Row header;
+        header.id = homeChatsGroupId();
+        header.iconName = QLatin1String(kIconChats);
+        header.kind = GroupKind;
+        header.name = tr("Chats");
+        // The narrow list shows nothing else, so its header would be a bare icon.
+        shown += appendGroup(rows, header, chats, !m_commandRowsMerged);
     }
     return shown;
 }
