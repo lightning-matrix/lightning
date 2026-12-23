@@ -57,6 +57,10 @@ Item {
         && !root.postBlocked
 
     readonly property bool compactInputRow: root.width > 0 && root.width < 460
+    readonly property int cardInset: root.compactInputRow && !root.postBlocked
+        ? AppTheme.spacing8 : AppTheme.composerInsetH
+    readonly property real cardHeight: root.postBlocked ? blockedBar.height
+                                                        : composerCard.height
 
     readonly property bool showAccountCue: {
         if (!app.settings.showAccountCue || !app.accounts || !app.accounts.activeUserId)
@@ -678,6 +682,8 @@ Item {
         return root.richMode ? richInput : input
     }
     function focusEditor() {
+        if (!root.enabled)
+            return
         root.editorEngaged()
         activeEditor().forceActiveFocus()
     }
@@ -2026,7 +2032,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.emojiPicker")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.openEmojiPicker(false)
     }
     Shortcut {
@@ -2034,7 +2040,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.gifPicker")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
                  && !pane.timeline.searchActive
                  && (app.gif.available || app.stickers.available)
         onActivated: {
@@ -2048,7 +2054,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.attach")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.openAttachFiles()
     }
     Shortcut {
@@ -2056,7 +2062,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.snippets")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1
+        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1
                  && pane.roomId !== "" && app.snippets !== null
         onActivated: snippetPicker.openPicker()
     }
@@ -2232,10 +2238,8 @@ Item {
         visible: !root.postBlocked
         anchors {
             left: parent.left; right: parent.right; bottom: parent.bottom
-            leftMargin: root.compactInputRow ? AppTheme.spacing8
-                                             : AppTheme.composerInsetH
-            rightMargin: root.compactInputRow ? AppTheme.spacing8
-                                              : AppTheme.composerInsetH
+            leftMargin: root.cardInset
+            rightMargin: root.cardInset
             bottomMargin: AppTheme.composerInsetBottom
         }
         spacing: AppTheme.spacing6
