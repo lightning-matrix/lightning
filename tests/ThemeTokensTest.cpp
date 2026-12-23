@@ -267,6 +267,7 @@ private Q_SLOTS:
                      qPrintable(QStringLiteral("missing type token: %1").arg(token)));
         }
         for (const QString &token : { QStringLiteral("lineHeightBody"),
+                                      QStringLiteral("lineHeightCompact"),
                                       QStringLiteral("lineHeightTight"),
                                       QStringLiteral("lineHeightDisplay") }) {
             const QRegularExpression decl(

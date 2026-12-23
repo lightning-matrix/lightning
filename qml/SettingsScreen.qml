@@ -2466,7 +2466,7 @@ Item {
                 objectName: "settingsNavColumn"
                 Layout.fillHeight: true
                 Layout.preferredWidth: root.navCollapsed
-                    ? 48 : Math.max(200, Math.min(240, root.width * 0.18))
+                    ? 48 : Math.max(200, Math.min(256, root.width * 0.2))
                 Layout.minimumWidth: root.navCollapsed ? 48 : 200
                 color: AppTheme.settingsNav
                 clip: true
@@ -3186,6 +3186,7 @@ Item {
 
                 ColumnLayout {
                     id: contentColumn
+                    objectName: "settingsContentColumn"
                     readonly property int sideMargin:
                         contentFlick.width < 560 ? AppTheme.spacing20 : 28
                     x: root.LayoutMirroring.enabled

@@ -807,6 +807,44 @@ private slots:
                  int(AppController::SettingsScreen));
     }
 
+    void theSwitchAloneTurnsPracticeOnAndOff()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *card = item("shortcutPracticeCard");
+        auto *check = item("shortcutPracticeCheck");
+        auto *sink = item("shortcutPracticeSink");
+        QVERIFY(card && check && sink);
+        const auto stopPractice = qScopeGuard([&] {
+            QMetaObject::invokeMethod(card, "stop");
+        });
+        const auto press = [this](QQuickItem *target) {
+            QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
+                              target->mapToScene(QPointF(target->width() / 2,
+                                                         target->height() / 2)).toPoint());
+        };
+        for (int round = 0; round < 2; ++round) {
+            press(check);
+            QTRY_VERIFY(card->property("practicing").toBool());
+            QTRY_VERIFY(sink->hasActiveFocus());
+            auto *next = item("shortcutPracticeNextButton");
+            QVERIFY(next);
+            const QString before = card->property("currentAction").toString();
+            press(next);
+            QVERIFY(card->property("currentAction").toString() != before);
+            QVERIFY(card->property("practicing").toBool());
+            press(check);
+            QCoreApplication::processEvents();
+            QVERIFY2(!card->property("practicing").toBool(),
+                     "clicking the switch off started the practice again");
+            QVERIFY(!check->property("checked").toBool());
+            QVERIFY(check->hasActiveFocus());
+        }
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QTRY_VERIFY(sink->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!card->property("practicing").toBool());
+    }
+
     void practiceReportsAWrongPressAndRunsNothing()
     {
         openSection(QStringLiteral("shortcuts"));

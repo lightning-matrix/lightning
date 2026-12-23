@@ -84,6 +84,7 @@ ColumnLayout {
         }
         SettingsComboBox {
             objectName: levelRow.pickerName
+            Layout.fillWidth: false
             Layout.preferredWidth: levelRow.comboWidth
             enabled: root.ready
             model: levelRow.options

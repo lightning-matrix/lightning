@@ -1261,9 +1261,16 @@ private Q_SLOTS:
             QStringList found;
             filterPanelFaults(panel, panel, -1e9, 1e9, found, controls);
             controlCount = qMax(controlCount, int(controls.size()));
+            // The part on screen: a row scrolled under the footer is not over it.
             const auto box = [panel](QQuickItem *it) {
-                return panel->mapRectFromItem(
+                QRectF r = panel->mapRectFromItem(
                     it, QRectF(0, 0, it->width(), it->height()));
+                for (QQuickItem *p = it->parentItem(); p && p != panel;
+                     p = p->parentItem())
+                    if (p->clip())
+                        r = r.intersected(panel->mapRectFromItem(
+                            p, QRectF(0, 0, p->width(), p->height())));
+                return r;
             };
             const auto within = [](QQuickItem *a, QQuickItem *b) {
                 for (QQuickItem *p = b; p; p = p->parentItem())

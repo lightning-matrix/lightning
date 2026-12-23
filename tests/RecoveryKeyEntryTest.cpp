@@ -319,7 +319,8 @@ private slots:
         QVERIFY(!src.isEmpty());
         QVERIFY(!src.contains(QStringLiteral("console.")));
         QVERIFY(!src.contains(QStringLiteral("print(")));
-        QVERIFY(!src.contains(QStringLiteral("Settings")));
+        for (const char *store : { "Settings {", "QSettings", "app.settings", "Storage" })
+            QVERIFY2(!src.contains(QLatin1String(store)), store);
         QVERIFY(src.contains(QStringLiteral("TextInput.Password")));
     }
 

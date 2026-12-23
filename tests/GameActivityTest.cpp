@@ -724,7 +724,10 @@ void GameActivityTest::qmlCopyIsPlainTextAndHonestAboutPlatforms()
         QVERIFY2(b.contains(QLatin1String("textFormat: Text.PlainText")),
                  qPrintable(QStringLiteral("Label #%1 is not PlainText").arg(i)));
     }
-    QVERIFY(labels >= 8);
+    // SettingsHint is PlainText itself.
+    QVERIFY(labels + qml.count(QLatin1String("SettingsHint {")) >= 7);
+    QVERIFY(readSource(QStringLiteral("qml/SettingsHint.qml"))
+                .contains(QLatin1String("textFormat: Text.PlainText")));
     QVERIFY(qml.contains(QLatin1String("detectionSupported")));
     QVERIFY(!qml.contains(QLatin1String("detect games fully")));
 }

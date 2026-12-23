@@ -184,7 +184,8 @@ ColumnLayout {
                     SettingsHeading {
                         id: headingLabel
                         objectName: "recoveryCenterHeading"
-                        Layout.bottomMargin: AppTheme.settingsHeadingGap
+                        width: Math.min(implicitWidth,
+                                        Math.max(0, headingRow.width - headingRow.tipWidth))
                         text: qsTr("Recovery center")
                     }
                     InfoTip {

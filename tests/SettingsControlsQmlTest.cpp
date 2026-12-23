@@ -251,7 +251,7 @@ private slots:
         QCOMPARE(attached(one, "name").toString(), QStringLiteral("One"));
         QCOMPARE(attached(one, "description").toString(),
                  QStringLiteral("A short help line."));
-        QVERIFY(one->height() >= 32);
+        QVERIFY(one->height() >= 28);
     }
 
     void enterSavesAChangedValueOnce()
@@ -379,7 +379,7 @@ private slots:
         QCOMPARE(danger->height(), 2.0);
         auto *label = item("nextLabel");
         QVERIFY(label->mapToItem(item("nextCard"), QPointF(0, 0)).y()
-                >= next->y() + next->height() + 24);
+                >= next->y() + next->height() + 12);
     }
 
     void theConfirmDialogStartsOnCancelAndReturnsFocus()

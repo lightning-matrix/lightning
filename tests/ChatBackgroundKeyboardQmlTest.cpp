@@ -999,7 +999,7 @@ ApplicationWindow {
         QVERIFY(other);
         other->forceActiveFocus(Qt::TabFocusReason);
         QVERIFY(!sw->hasActiveFocus());
-        const QPointF p = sw->mapToScene(QPointF(sw->width() + 40, sw->height() / 2));
+        const QPointF p = sw->mapToScene(QPointF(sw->width() - 10, sw->height() / 2));
         QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, p.toPoint());
         QTRY_VERIFY2(sw->hasActiveFocus(),
                      "clicking the label left focus on the previous control");

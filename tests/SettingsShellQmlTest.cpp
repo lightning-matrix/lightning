@@ -1806,7 +1806,7 @@ private slots:
     {
         auto *compact = item("messageLayoutControl_2");
         QVERIFY(compact);
-        QCOMPARE(compact->property("segLabel").toString(),
+        QCOMPARE(compact->property("label").toString(),
                  QStringLiteral("Compact"));
     }
 
@@ -2302,7 +2302,10 @@ private slots:
                  "the open section's sub-sections are not showing");
         auto *rowLabelProbe = item("settingsNavRowFill_account");
         QVERIFY(rowLabelProbe);
-        QVERIFY(outline->mapToItem(rowLabelProbe, QPointF(0, 0)).x() > 0);
+        // The entry spans the row, so its hover fill does; the text is inset.
+        QVERIFY(outline->mapToItem(rowLabelProbe, QPointF(0, 0)).x()
+                    + outline->property("leftPadding").toReal()
+                > row->property("leftPadding").toReal());
 
         QVERIFY(clickNavRowBody(row, chevronButton));
         QCOMPARE(chevron->property("name").toString(),
@@ -2726,15 +2729,26 @@ private slots:
                  zoomBox->mapToItem(m_window->contentItem(), QPointF(0, 0)).x());
     }
 
-    void aboutBackdropIsBehindTheContent()
+    void theAboutPictureStartsBelowTheLastRow()
     {
+        const QSize original = m_window->size();
+        openSection(QStringLiteral("about"));
         auto *band = item("aboutStormBand");
         auto *flick = item("settingsContentFlick");
-        QVERIFY(band && flick);
-        QCOMPARE(band->parentItem(), flick->parentItem());
-        const auto kids = band->parentItem()->childItems();
-        QVERIFY2(kids.indexOf(band) < kids.indexOf(flick) && band->z() <= flick->z(),
-                 "the band is stacked over the scrolling content");
+        auto *column = item("settingsContentColumn");
+        QVERIFY(band && flick && column);
+        for (const QSize &size : { QSize(1280, 720), QSize(1280, 4000) }) {
+            m_window->resize(size);
+            QTRY_COMPARE(m_window->height(), size.height());
+            QTRY_VERIFY(band->y() >= column->y() + column->implicitHeight());
+            const qreal bottom = band->y() + band->height();
+            QTRY_COMPARE(flick->property("contentHeight").toReal(),
+                         column->y() + column->implicitHeight() + 40 + band->height());
+            QVERIFY(bottom <= qMax(flick->height(),
+                                   flick->property("contentHeight").toReal()) + 0.5);
+        }
+        m_window->resize(original);
+        openSection(QStringLiteral("appearance"));
     }
 
     void narrowWindowFoldsTheNavToIcons()
@@ -3964,12 +3978,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(list->property("visible").toBool(), 3000);
         QTRY_COMPARE_WITH_TIMEOUT(list->property("count").toInt(), 2, 3000);
 
-        auto *contentItem =
-            list->property("contentItem").value<QQuickItem *>();
-        QVERIFY(contentItem);
         ensureVisible(list);
-        const auto findShowFirst = [contentItem, list, &first]() {
-            for (QQuickItem *delegate : contentItem->childItems()) {
+        const auto findShowFirst = [list, &first]() {
+            for (QQuickItem *delegate : list->childItems()) {
                 bool labelsFirst = false;
                 QQuickItem *show = nullptr;
                 const auto subtree =
@@ -3985,7 +3996,6 @@ private slots:
                 if (labelsFirst && show)
                     return show;
             }
-            Q_UNUSED(list);
             return static_cast<QQuickItem *>(nullptr);
         };
         QQuickItem *showFirst = nullptr;
@@ -4073,7 +4083,7 @@ private slots:
                     own.insert(QStringLiteral("wrapMode"), QStringLiteral("Text.WordWrap"));
                 if (!own.contains(QStringLiteral("lineHeight")))
                     own.insert(QStringLiteral("lineHeight"),
-                               QStringLiteral("AppTheme.lineHeightBody"));
+                               QStringLiteral("AppTheme.lineHeightCompact"));
                 if (!own.contains(QStringLiteral("lineHeightMode")))
                     own.insert(QStringLiteral("lineHeightMode"),
                                QStringLiteral("Text.ProportionalHeight"));
@@ -4093,7 +4103,7 @@ private slots:
             ++bodyCopy;
 
             if (own.value(QStringLiteral("lineHeight"))
-                    != QLatin1String("AppTheme.lineHeightBody")
+                    != QLatin1String("AppTheme.lineHeightCompact")
                 || own.value(QStringLiteral("lineHeightMode"))
                        != QLatin1String("Text.ProportionalHeight")) {
                 solid.append(QStringLiteral(
@@ -4152,7 +4162,7 @@ private slots:
         m_controller->showSettingsSection(QStringLiteral("appearance"));
         QCoreApplication::processEvents();
 
-        QVERIFY2(wantLead >= 1.8,
+        QVERIFY2(wantLead >= 1.35 && wantLead <= 1.65,
                  qPrintable(QStringLiteral(
                      "the reference paragraph draws at %1x its type size, so "
                      "it is not at body leading and cannot be a reference")
@@ -6354,7 +6364,7 @@ private slots:
         auto *column = item("settingsNavColumn");
         auto *row = item("settingsNavRow_privacy");
         QVERIFY(column && row);
-        QCOMPARE(column->width(), 300.0);
+        QCOMPARE(column->width(), 256.0);
         QQuickItem *label = nullptr;
         const auto children =
             row->property("contentItem").value<QQuickItem *>()->childItems();

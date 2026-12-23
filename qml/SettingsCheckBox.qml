@@ -14,7 +14,7 @@ CheckBox {
     palette.mid: AppTheme.settingsControlEdge
     font.pixelSize: AppTheme.settingsOptionSize
     font.weight: AppTheme.weightMedium
-    spacing: AppTheme.spacing12
+    spacing: AppTheme.spacing8
     padding: 0
     verticalPadding: AppTheme.spacing4
     // 28 is the stock indicator's height: the drawn box is smaller, the target is not.
