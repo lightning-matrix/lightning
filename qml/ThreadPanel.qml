@@ -1220,7 +1220,7 @@ Rectangle {
                      && pane.thread.state !== ThreadController.Failed
             implicitHeight: rootColumn.implicitHeight + AppTheme.spacing12 * 2
             clip: true
-            radius: AppTheme.radiusLg
+            radius: AppTheme.radiusMd
             readonly property bool navigationHighlighted:
                 pane.thread.navigationHighlightEventId !== ""
                 && pane.thread.navigationHighlightEventId
@@ -1228,7 +1228,7 @@ Rectangle {
             // Colour, not width: animating the border width nudged the card's
             // content.
             border.color: navigationHighlighted ? AppTheme.accent
-                                                : AppTheme.border
+                                                : AppTheme.settingsDivider
             border.width: 1
             Behavior on border.color { ColorAnimation { duration: 120 } }
             color: AppTheme.surface

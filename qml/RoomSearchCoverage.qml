@@ -3,14 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-RowLayout {
+GridLayout {
     id: root
     required property string labelName
     required property string actionName
     readonly property var search: app.messageSearch
     readonly property var receipt: search.roomCoverage
     readonly property bool here: search.indexingRoomId === search.roomId && search.indexing
-    spacing: AppTheme.spacingS
+    columns: width < 420 ? 1 : 2
+    columnSpacing: AppTheme.spacing8
+    rowSpacing: 0
 
     function refresh() {
         if (visible && search.roomId && search.roomId === app.currentRoomId)
@@ -34,14 +36,8 @@ RowLayout {
         onTriggered: root.refresh()
     }
 
-    Label {
+    SettingsHint {
         objectName: root.labelName
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.textMuted
-        font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.textMeta
         text: {
             var s = root.search
             var r = root.receipt
@@ -79,9 +75,10 @@ RowLayout {
             return lines.join("\n")
         }
     }
-    AppButton {
+    SettingsButton {
         objectName: root.actionName
         kind: "ghost"
+        size: "sm"
         text: root.search.indexing ? qsTr("Cancel indexing")
               : root.search.indexWriteFailed || root.receipt.state === "storage_failed"
                 || root.receipt.state === "fetch_failed" ? qsTr("Retry this room")

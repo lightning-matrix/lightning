@@ -244,7 +244,7 @@ Rectangle {
                     }
                     color: AppTheme.roomListTitle
                     font.pixelSize: AppTheme.textTitle
-                    font.weight: AppTheme.weightBold
+                    font.weight: AppTheme.weightStrong
                     elide: Label.ElideRight
 
                     readonly property bool spaceLink:

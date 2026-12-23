@@ -577,7 +577,7 @@ Rectangle {
                             plainText: root.roomData.topic || ""
                         }
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "roomInfoTopicToggle"
                         visible: topicFold.visible && topicFold.foldable
                         kind: "ghost"
@@ -974,14 +974,14 @@ Rectangle {
                     Flow {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing8
-                        AppButton {
+                        SettingsButton {
                             text: qsTr("Change picture…")
                             kind: "ghost"
                             size: "sm"
                             enabled: !app.roomInfo.roomProfilePending
                             onClicked: myAvatarDialog.open()
                         }
-                        AppButton {
+                        SettingsButton {
                             objectName: "roomProfileResetButton"
                             text: qsTr("Reset to global")
                             kind: "ghost"
@@ -1375,7 +1375,7 @@ Rectangle {
                                     font.pixelSize: AppTheme.textBody
                                     elide: Label.ElideMiddle
                                 }
-                                AppButton {
+                                SettingsButton {
                                     kind: "ghost"
                                     size: "sm"
                                     text: qsTr("Remove")
@@ -1999,7 +1999,7 @@ Rectangle {
                             }
                         }
 
-                        AppButton {
+                        SettingsButton {
                             objectName: "roomPollEndButton"
                             visible: pollDelegate.canEnd
                             kind: "ghost"
@@ -2442,7 +2442,7 @@ Rectangle {
                                 font.pixelSize: AppTheme.textMeta
                             }
                         }
-                        AppButton {
+                        SettingsButton {
                             objectName: "roomInfoRemoveWidgetButton"
                             visible: app.widgets.canManage && widgetRow.removable
                             enabled: !app.widgets.writing

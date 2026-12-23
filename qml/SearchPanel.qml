@@ -292,6 +292,7 @@ Rectangle {
             spacing: AppTheme.spacing8
 
             AppTextField {
+                storm: true
                 id: searchField
                 objectName: "roomSearchField"
                 Layout.fillWidth: true
@@ -323,6 +324,7 @@ Rectangle {
                 Layout.rightMargin: AppTheme.spacing12
                 spacing: AppTheme.spacing8
                 AppTextField {
+                    storm: true
                     id: savedViewNameField
                     objectName: "roomSearchSavedViewName"
                     Layout.fillWidth: true
@@ -678,7 +680,7 @@ Rectangle {
 
             ColumnLayout {
                 width: criteriaScroll.availableWidth
-                spacing: AppTheme.spacing16
+                spacing: AppTheme.settingsGroupGap
 
                 SearchMemberSection {
                     Layout.fillWidth: true
@@ -724,10 +726,11 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.leftMargin: AppTheme.spacing12
                     Layout.rightMargin: AppTheme.spacing12
-                    spacing: AppTheme.spacing6
-                    Label { text: qsTr("Date"); color: AppTheme.textPrimary; font.weight: AppTheme.weightBold }
-                    Label { text: qsTr("Use local dates in YYYY-MM-DD format"); color: AppTheme.textMuted; font.pixelSize: AppTheme.textMeta; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    spacing: AppTheme.spacing4
+                    SettingsLabel { text: qsTr("Date") }
+                    SettingsHint { text: qsTr("Use local dates in YYYY-MM-DD format") }
                     AppTextField {
+                        storm: true
                         Layout.fillWidth: true
                         placeholderText: qsTr("On or after, YYYY-MM-DD")
                         text: root.draftAfter
@@ -735,6 +738,7 @@ Rectangle {
                         onTextChanged: root.draftAfter = text
                     }
                     AppTextField {
+                        storm: true
                         Layout.fillWidth: true
                         placeholderText: qsTr("Before, YYYY-MM-DD")
                         text: root.draftBefore
@@ -757,17 +761,13 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.leftMargin: AppTheme.spacing12
                     Layout.rightMargin: AppTheme.spacing12
-                    spacing: AppTheme.spacing6
-                    Label { text: qsTr("Has"); color: AppTheme.textPrimary; font.weight: AppTheme.weightBold }
-                    Label { text: qsTr("Contains any selected content type"); color: AppTheme.textMuted; font.pixelSize: AppTheme.textMeta; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                    Label {
+                    spacing: AppTheme.spacing4
+                    SettingsLabel { text: qsTr("Has") }
+                    SettingsHint { text: qsTr("Contains any selected content type") }
+                    SettingsHint {
                         objectName: "searchUnsupportedFiltersHint"
                         visible: root.filterUnsupported("sticker")
-                        Layout.fillWidth: true
                         text: qsTr("Sticker and Mentions need Server search; the local index does not store them.")
-                        color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.textMeta
-                        wrapMode: Text.Wrap
                     }
                     Flow {
                         Layout.fillWidth: true
@@ -793,10 +793,11 @@ Rectangle {
                     Layout.leftMargin: AppTheme.spacing12
                     Layout.rightMargin: AppTheme.spacing12
                     Layout.bottomMargin: AppTheme.spacing12
-                    spacing: AppTheme.spacing6
-                    Label { text: qsTr("Pinned"); color: AppTheme.textPrimary; font.weight: AppTheme.weightBold }
-                    Label { text: qsTr("Whether the message is pinned"); color: AppTheme.textMuted; font.pixelSize: AppTheme.textMeta; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    spacing: AppTheme.spacing4
+                    SettingsLabel { text: qsTr("Pinned") }
+                    SettingsHint { text: qsTr("Whether the message is pinned") }
                     AppComboBox {
+                        storm: true
                         Layout.fillWidth: true
                         model: [qsTr("Any"), qsTr("Pinned"), qsTr("Not pinned")]
                         currentIndex: root.draftPinned === "pinned" ? 1
@@ -814,7 +815,7 @@ Rectangle {
             visible: root.filterEditing
             Layout.fillWidth: true
             implicitHeight: 1
-            color: AppTheme.border
+            color: AppTheme.settingsDivider
         }
         GridLayout {
             visible: root.filterEditing

@@ -316,7 +316,7 @@ Item {
                     return lines.join("\n")
                 }
             }
-            AppButton {
+            SettingsButton {
                 objectName: "mediaOfflineToggle"
                 minWidth: 0
                 kind: "ghost"
@@ -398,7 +398,7 @@ Item {
                 onClicked: if (root.model) root.model.loadMore()
                 Accessible.name: qsTr("Load more media from older messages")
             }
-            AppButton {
+            SettingsButton {
                 objectName: "mediaBrowserShowAll"
                 kind: "ghost"
                 size: "sm"

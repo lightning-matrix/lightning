@@ -65,7 +65,7 @@ Item {
             color: AppTheme.text
             font.family: AppTheme.uiFont
             font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
+            font.weight: AppTheme.weightStrong
             wrapMode: Text.WordWrap
             Accessible.role: Accessible.StaticText
             Accessible.name: text
