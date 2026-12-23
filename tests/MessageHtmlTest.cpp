@@ -333,7 +333,7 @@ private Q_SLOTS:
                           + rows30
                           + QStringLiteral("</table></li></ul></td></tr></table>")),
                  QStringLiteral("x ").repeated(15)
-                     + QStringLiteral("<ul><li><ul><li><li>a</li></li> <br>"
+                     + QStringLiteral("<ul><li><ul><li><li>a</li></li> "
                                       "</li></ul> <br>"));
         const QString gfm = sanitize(QStringLiteral(
             "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n"
