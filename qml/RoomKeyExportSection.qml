@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "roomKeyExportSection"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var ctl: (typeof app !== "undefined" && app)
                                ? app.roomKeyExport : null
@@ -55,7 +55,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        Layout.topMargin: AppTheme.spacing16
+        Layout.topMargin: AppTheme.settingsGroupGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             objectName: "exportRoomKeysHeading"
@@ -188,7 +188,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text.length > 0
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: root.ctl && root.ctl.resultOk ? AppTheme.stormSuccess
                                              : AppTheme.stormDanger

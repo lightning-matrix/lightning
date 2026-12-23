@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: section
     objectName: "appLockSettings"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var lock: app.appLock
     property string editorMode: ""
@@ -71,7 +71,7 @@ ColumnLayout {
 
     SettingsSeparator { }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             text: qsTr("App lock")
@@ -93,11 +93,11 @@ ColumnLayout {
         separated: false
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             Label {
                 objectName: "appLockState"
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
@@ -147,11 +147,11 @@ ColumnLayout {
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 visible: section.lock.enabled && section.editorMode === ""
 
                 SettingsLabel {
-                    Layout.topMargin: AppTheme.spacing8
+                    Layout.topMargin: AppTheme.settingsLabelGap
                     text: qsTr("Lock after")
                 }
                 SettingsComboBox {
@@ -203,7 +203,7 @@ ColumnLayout {
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 visible: section.editorMode !== ""
 
                 Label {

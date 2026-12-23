@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "deactivateAccountSection"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var ctl: (typeof app !== "undefined" && app)
                                ? app.accountManagement : null
@@ -50,7 +50,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             text: qsTr("Deactivate account")
@@ -72,7 +72,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.mode === "form"
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormText
         font.pixelSize: AppTheme.settingsOptionSize
@@ -125,12 +125,12 @@ ColumnLayout {
             onClosed: Qt.callLater(root.wipe)
 
             contentItem: ColumnLayout {
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 Label {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     color: AppTheme.stormTextSecondary
                     font.pixelSize: AppTheme.settingsOptionSize
@@ -151,7 +151,7 @@ ColumnLayout {
                 SettingsTextField {
                     id: confirmationField
                     objectName: "deactivateConfirmationField"
-                    Layout.topMargin: AppTheme.spacing8
+                    Layout.topMargin: AppTheme.settingsLabelGap
                     placeholderText: qsTr("Type deactivate to confirm")
                     Accessible.name: qsTr("Type deactivate to confirm")
                     enabled: !root.busy
@@ -177,7 +177,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.mode !== "form"
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textBody
@@ -202,7 +202,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text.length > 0
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: root.ctl && root.ctl.deactivateResultOk ? AppTheme.stormSuccess
                                                          : AppTheme.stormDanger

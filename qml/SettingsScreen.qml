@@ -1837,9 +1837,9 @@ Item {
         objectName: "settingsNavRow_" + sectionKey
         Layout.fillWidth: true
         implicitHeight: root.navCollapsed ? 32
-            : Math.max(AppTheme.scaled(40), navRowText.implicitHeight + AppTheme.spacing16)
-        leftPadding: root.navCollapsed ? (width - 20) / 2 : AppTheme.spacing12
-        rightPadding: root.navCollapsed ? leftPadding : AppTheme.spacing8
+            : Math.max(AppTheme.scaled(32), navRowText.implicitHeight + AppTheme.spacing8)
+        leftPadding: root.navCollapsed ? (width - 18) / 2 : AppTheme.spacing10
+        rightPadding: root.navCollapsed ? leftPadding : AppTheme.spacing4
         PlainToolTip {
             objectName: "settingsNavRowTip_" + navRow.sectionKey
             visible: root.navCollapsed && navRow.hovered
@@ -1889,11 +1889,11 @@ Item {
             }
         }
         contentItem: RowLayout {
-            spacing: AppTheme.spacing12
+            spacing: AppTheme.spacing10
             ControlIcon {
                 objectName: "settingsNavIcon_" + navRow.sectionKey
                 name: navRow.iconName
-                size: 20
+                size: 18
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredHeight: navRowText.implicitHeight
                 color: navRow.highlighted ? AppTheme.settingsNavSelectedMark
@@ -2466,8 +2466,8 @@ Item {
                 objectName: "settingsNavColumn"
                 Layout.fillHeight: true
                 Layout.preferredWidth: root.navCollapsed
-                    ? 56 : Math.max(200, Math.min(300, root.width * 0.3))
-                Layout.minimumWidth: root.navCollapsed ? 56 : 200
+                    ? 48 : Math.max(200, Math.min(256, root.width * 0.2))
+                Layout.minimumWidth: root.navCollapsed ? 48 : 200
                 color: AppTheme.settingsNav
                 clip: true
 
@@ -2476,7 +2476,7 @@ Item {
                     objectName: "settingsNavFlick"
                     anchors.fill: parent
                     contentWidth: width
-                    contentHeight: navColumn.height + AppTheme.spacing12 * 2
+                    contentHeight: navColumn.height + AppTheme.spacing8 * 2
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
                     ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
@@ -2494,12 +2494,12 @@ Item {
                 ColumnLayout {
                     id: navColumn
                     Keys.onPressed: (event) => root.navKey(event)
-                    x: AppTheme.spacing12
-                    y: AppTheme.spacing12
-                    width: navFlick.width - AppTheme.spacing12 * 2
+                    x: AppTheme.spacing8
+                    y: AppTheme.spacing8
+                    width: navFlick.width - AppTheme.spacing8 * 2
                     height: Math.max(implicitHeight,
-                                     navFlick.height - AppTheme.spacing12 * 2)
-                    spacing: AppTheme.spacing4
+                                     navFlick.height - AppTheme.spacing8 * 2)
+                    spacing: 2
 
                     IconButton {
                         objectName: "settingsNavExpandButton"
@@ -2534,7 +2534,8 @@ Item {
                             id: settingsSearchField
                             objectName: "settingsSearchField"
                             cornerRadius: height / 2
-                            iconSidePadding: 40
+                            iconSidePadding: 36
+                            implicitHeight: AppTheme.settingsButtonHeight
                             searchIcon: true
                             clearButton: true
                             placeholderText: qsTr("Search settings…")
@@ -3066,20 +3067,13 @@ Item {
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-            StormBand {
-                objectName: "aboutStormBand"
-                visible: root.section === "about"
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 190
-                backdropColor: AppTheme.settingsPage
-            }
             Flickable {
                 id: contentFlick
                 objectName: "settingsContentFlick"
                 anchors.fill: parent
-                contentHeight: contentColumn.y + contentColumn.implicitHeight + 80
+                contentHeight: contentEnd + (root.section === "about" ? aboutBand.height : 0)
+                readonly property real contentEnd:
+                    contentColumn.y + contentColumn.implicitHeight + 40
                 clip: true
                 ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                 SmoothWheelArea { id: settingsWheelArea }
@@ -3101,6 +3095,17 @@ Item {
                         if (!root.isInsideContent(f))
                             contentFlick.forceActiveFocus(Qt.MouseFocusReason)
                     }
+                }
+                // Below the last row, or at the foot of a taller window.
+                StormBand {
+                    id: aboutBand
+                    objectName: "aboutStormBand"
+                    y: Math.max(contentFlick.contentEnd, contentFlick.height - height)
+                    width: contentFlick.width
+                    height: 190
+                    visible: root.section === "about"
+                             && y < contentFlick.contentY + contentFlick.height
+                    backdropColor: AppTheme.settingsPage
                 }
                 onContentYChanged: root.scheduleOutlineRefresh()
                 onContentHeightChanged: root.scheduleOutlineRefresh()
@@ -3181,14 +3186,15 @@ Item {
 
                 ColumnLayout {
                     id: contentColumn
+                    objectName: "settingsContentColumn"
                     readonly property int sideMargin:
-                        contentFlick.width < 560 ? AppTheme.spacing24 : 40
+                        contentFlick.width < 560 ? AppTheme.spacing20 : 28
                     x: root.LayoutMirroring.enabled
                        ? contentFlick.width - width - sideMargin : sideMargin
-                    y: 32
+                    y: AppTheme.spacing20
                     width: Math.min(AppTheme.settingsContentMaxWidth,
                                     contentFlick.width - sideMargin * 2)
-                    spacing: AppTheme.spacing8
+                    spacing: AppTheme.settingsRowGap
 
                     Loader {
                         Layout.fillWidth: true
@@ -3197,10 +3203,10 @@ Item {
                         visible: root.section === "appearance"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 level: 1
@@ -3215,14 +3221,14 @@ Item {
                             }
                         }
                         SettingsHint {
-                            Layout.topMargin: -AppTheme.spacing16
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.topMargin: -AppTheme.settingsTitleGap
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             text: qsTr("Theme, colours, chat background and fonts — per "
                                        + "account; see Layout and Chat for more.")
                         }
 
                         SettingsHeading {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Theme")
                         }
                         Flow {
@@ -3257,7 +3263,7 @@ Item {
                                         && AppTheme.effectiveTheme === modelData.id
                                     readonly property bool cardIsLive:
                                         selectedTheme || inEffect
-                                    implicitWidth: 150
+                                    implicitWidth: AppTheme.scaled(137)
                                     implicitHeight: previewTop.height
                                                     + Math.ceil(cardFoot.height)
                                     radius: AppTheme.radiusMd
@@ -3290,7 +3296,7 @@ Item {
                                         anchors.margins: -6
                                         radius: parent.radius + 6
                                         z: -1
-                                        visible: themeCard.activeFocus
+                                        visible: themeCard.activeFocus && !themeCard.tapped
                                         color: "transparent"
                                         border.width: 2
                                         border.color: AppTheme.bolt
@@ -3302,7 +3308,7 @@ Item {
                                         anchors.top: parent.top
                                         anchors.left: parent.left
                                         anchors.right: parent.right
-                                        height: 96
+                                        height: 72
                                         color: themeCard.modelData.frame
                                         topLeftRadius: AppTheme.radiusMd - 1
                                         topRightRadius: AppTheme.radiusMd - 1
@@ -3349,7 +3355,7 @@ Item {
                                         anchors.top: previewTop.bottom
                                         anchors.left: parent.left
                                         anchors.right: parent.right
-                                        height: footRow.implicitHeight + 20
+                                        height: footRow.implicitHeight + 12
                                         color: AppTheme.settingsPage
                                         bottomLeftRadius: AppTheme.radiusMd - 1
                                         bottomRightRadius: AppTheme.radiusMd - 1
@@ -3362,9 +3368,9 @@ Item {
                                             Rectangle {
                                                 objectName: "themeCardRadio_"
                                                             + themeCard.modelData.id
-                                                implicitWidth: 20
-                                                implicitHeight: 20
-                                                radius: 10
+                                                implicitWidth: 18
+                                                implicitHeight: 18
+                                                radius: 9
                                                 color: themeCard.selectedTheme
                                                        ? AppTheme.bolt : "transparent"
                                                 border.width: themeCard.inEffect ? 2 : 1
@@ -3404,9 +3410,15 @@ Item {
                                                       : AppTheme.stormTextMuted
                                     }
 
+                                    // The focus ring is for the keyboard only.
+                                    property bool tapped: false
+                                    onActiveFocusChanged: if (!activeFocus) tapped = false
                                     TapHandler {
-                                        onTapped: app.settings.theme =
-                                            themeCard.modelData.id
+                                        onTapped: {
+                                            themeCard.tapped = true
+                                            themeCard.forceActiveFocus(Qt.MouseFocusReason)
+                                            app.settings.theme = themeCard.modelData.id
+                                        }
                                     }
                                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 }
@@ -3415,7 +3427,7 @@ Item {
 
                         SettingsHeading {
                             level: 3
-                            Layout.topMargin: AppTheme.spacing16
+                            Layout.topMargin: AppTheme.settingsGroupGap
                             text: qsTr("More themes")
                         }
                         Flow {
@@ -3454,7 +3466,7 @@ Item {
                                         anchors.fill: parent
                                         anchors.margins: -3
                                         radius: parent.radius + 3
-                                        visible: miniThemeCard.activeFocus
+                                        visible: miniThemeCard.activeFocus && !miniThemeCard.tapped
                                         color: "transparent"
                                         border.width: 2
                                         border.color: AppTheme.bolt
@@ -3485,9 +3497,15 @@ Item {
                                             font.weight: AppTheme.weightStrong
                                         }
                                     }
+                                    // The focus ring is for the keyboard only.
+                                    property bool tapped: false
+                                    onActiveFocusChanged: if (!activeFocus) tapped = false
                                     TapHandler {
-                                        onTapped: app.settings.theme =
-                                            miniThemeCard.modelData.id
+                                        onTapped: {
+                                            miniThemeCard.tapped = true
+                                            miniThemeCard.forceActiveFocus(Qt.MouseFocusReason)
+                                            app.settings.theme = miniThemeCard.modelData.id
+                                        }
                                     }
                                     HoverHandler {
                                         id: miniHover
@@ -3499,7 +3517,7 @@ Item {
 
                         SettingsSeparator { }
                         SettingsHeading {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Custom colours and gradients")
                         }
                         Rectangle {
@@ -3688,7 +3706,7 @@ Item {
 
                         SettingsSwitch {
                             objectName: "matchSystemSwitch"
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.topMargin: AppTheme.settingsLabelGap
                             text: qsTr("Match system light/dark")
                             checked: app.settings.theme === 0
                             onToggled: app.settings.theme =
@@ -3712,11 +3730,11 @@ Item {
 
                         SettingsSeparator { }
                         SettingsHeading {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Text and fonts")
                         }
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.topMargin: AppTheme.settingsLabelGap
                             spacing: AppTheme.spacing8
                             SettingsLabel {
                                 text: qsTr("Text size")
@@ -3766,7 +3784,7 @@ Item {
                         }
 
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.topMargin: AppTheme.settingsLabelGap
                             spacing: AppTheme.spacing8
                             SettingsLabel {
                                 text: qsTr("Interface zoom")
@@ -3807,7 +3825,7 @@ Item {
                         }
 
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.topMargin: AppTheme.settingsLabelGap
                             spacing: AppTheme.spacing8
                             SettingsLabel {
                                 text: qsTr("Text rendering")
@@ -3849,7 +3867,7 @@ Item {
                         }
 
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.topMargin: AppTheme.settingsLabelGap
                             spacing: AppTheme.spacing8
                             SettingsLabel {
                                 text: qsTr("Font")
@@ -3929,10 +3947,10 @@ Item {
                             visible: root.fontManager !== null
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Interface font")
                                 }
                                 SettingsComboBox {
@@ -3979,7 +3997,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Code font")
@@ -4037,9 +4055,9 @@ Item {
                             visible: root.fontManager !== null
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         level: 3
@@ -4146,9 +4164,9 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Application icon")
@@ -4225,14 +4243,14 @@ Item {
                         visible: root.section === "appearance"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Language")
@@ -4294,15 +4312,15 @@ Item {
                         visible: root.section === "appearance"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
                                     objectName: "accessibilityHeading"
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Accessibility")
                                 }
                                 RowLayout {
@@ -4356,7 +4374,7 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Name colour readability")
@@ -4424,9 +4442,9 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Motion and time")
                                 }
                                 RowLayout {
@@ -4471,7 +4489,7 @@ Item {
                                         "Keep scrollbars visible at full width wherever a view can scroll, instead of fading them out when you stop scrolling.")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Animated images")
@@ -4512,7 +4530,7 @@ Item {
                                     onActivated: app.settings.gifAutoplay = currentValue
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Clock")
                                 }
                                 SettingsComboBox {
@@ -4550,10 +4568,10 @@ Item {
                         visible: root.section === "layout"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 level: 1
@@ -4567,7 +4585,7 @@ Item {
                         }
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 objectName: "layoutPresetHeading"
@@ -4584,7 +4602,7 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsChoiceRow {
                                     id: layoutPresetRow
                                     label: qsTr("Layout preset")
@@ -4661,7 +4679,7 @@ Item {
                                     }
                                     SettingsLabel {
                                         visible: bubbleScopeCombo.visible
-                                        Layout.topMargin: AppTheme.spacing8
+                                        Layout.topMargin: AppTheme.settingsLabelGap
                                         text: qsTr("Use bubbles in")
                                     }
                                     SettingsComboBox {
@@ -4762,7 +4780,7 @@ Item {
 
                         SettingsSeparator { }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 objectName: "starterLayoutsHeading"
@@ -4782,11 +4800,11 @@ Item {
                             objectName: "starterLayoutsCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 GridLayout {
                                     columns: contentColumn.width < 560 ? 1 : 2
-                                    columnSpacing: AppTheme.spacing24
-                                    rowSpacing: AppTheme.spacing16
+                                    columnSpacing: AppTheme.spacing20
+                                    rowSpacing: AppTheme.spacing12
                                     Repeater {
                                         model: root.starterLayoutPlans
                                         delegate: ColumnLayout {
@@ -4834,7 +4852,7 @@ Item {
 
                         SettingsSeparator { }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 objectName: "roomListLayoutHeading"
@@ -4849,7 +4867,7 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsChoiceRow {
                                     info: qsTr("Channels lists every space you are in as "
                                                + "a folder, with the rooms it contains "
@@ -4895,7 +4913,7 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsSwitch {
                                     objectName: "showSpacesRailCheck"
                                     text: qsTr("Show the Spaces rail (Ctrl+Shift+B)")
@@ -4914,7 +4932,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         objectName: "spacesRailDepthLabel"
@@ -4952,10 +4970,10 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
                                     level: 3
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     text: qsTr("Room list")
                                 }
                                 SettingsSwitch {
@@ -4975,7 +4993,7 @@ Item {
                                         "One line per room, without the last message")
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: app.settings.roomListWidth
                                           < app.settings.roomListExpandedMinWidth
                                           ? qsTr("Conversation list: compact")
@@ -4997,7 +5015,7 @@ Item {
                                     Accessible.name: qsTr("Conversation list width")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsSwitch {
                                         objectName: "keepRoomListOrderStillCheck"
@@ -5020,10 +5038,10 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
                                     level: 3
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     text: qsTr("Spaces and side panel")
                                 }
                                 RowLayout {
@@ -5056,7 +5074,7 @@ Item {
                                     SettingsNeedsBadge { needs: qsTr("Show Space banners") }
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Side panel width: %1 px")
                                         .arg(app.settings.sidePanelWidth)
                                 }
@@ -5076,7 +5094,7 @@ Item {
                         SettingsSeparator { visible: app.trayAvailable }
                         SettingsHeading {
                             visible: app.trayAvailable
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: Qt.platform.os === "osx" ? qsTr("Menu bar") : qsTr("System tray")
                         }
                         SettingsCard {
@@ -5084,7 +5102,7 @@ Item {
                             visible: app.trayAvailable
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
                                     spacing: AppTheme.spacing8
                                     SettingsSwitch {
@@ -5137,10 +5155,10 @@ Item {
                         visible: root.section === "chat"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 level: 1
@@ -5156,9 +5174,9 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Timeline")
@@ -5257,7 +5275,7 @@ Item {
                                     onToggled: app.settings.showImageFileNames = checked
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Avatars in messages")
                                 }
                                 SettingsComboBox {
@@ -5280,7 +5298,7 @@ Item {
                                     Accessible.description: qsTr("Show sender pictures beside messages, only on the message under the pointer, or not at all")
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Reactions")
                                 }
                                 SettingsComboBox {
@@ -5303,7 +5321,7 @@ Item {
                                     Accessible.description: qsTr("Show reactions under messages, only on the message under the pointer, or not at all")
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Read receipts")
                                 }
                                 SettingsComboBox {
@@ -5326,7 +5344,7 @@ Item {
                                     Accessible.description: qsTr("Show who has read up to a message, only on the message under the pointer, or not at all")
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Message actions on hover")
                                 }
                                 SettingsComboBox {
@@ -5351,7 +5369,7 @@ Item {
                                 }
                                 SettingsSwitch {
                                     objectName: "largeEmojiCheck"
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Show emoji-only messages large")
                                     checked: app.settings.largeEmoji
                                     onToggled: app.settings.largeEmoji = checked
@@ -5368,7 +5386,7 @@ Item {
                                         + "A reply always keeps your place.")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Mouse-wheel speed")
@@ -5404,7 +5422,7 @@ Item {
                                         "How far one physical mouse-wheel notch scrolls the timeline")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("When returning to a conversation")
@@ -5460,9 +5478,9 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Forwarding")
                                 }
                                 RowLayout {
@@ -5491,9 +5509,9 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Replying")
                                 }
                                 SettingsSwitch {
@@ -5514,9 +5532,9 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Message box")
                                 }
                                 SettingsSwitch {
@@ -5532,7 +5550,7 @@ Item {
                                         : qsTr("Enter sends; Shift+Enter starts a new line.")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Undo send delay")
@@ -5568,7 +5586,7 @@ Item {
                                     Accessible.name: qsTr("Undo send delay")
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsSwitch {
                                         objectName: "vimComposerCheck"
@@ -5611,9 +5629,9 @@ Item {
                                     onToggled: app.settings.spellCheckEnabled = checked
                                 }
                                 ColumnLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     enabled: app.settings.spellCheckEnabled
                                     SettingsLabel {
                                         text: qsTr("Spelling language")
@@ -5685,9 +5703,9 @@ Item {
                                     }
                                 }
                                 ColumnLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     enabled: app.settings.spellCheckEnabled
                                     visible: !!app.spell
                                              && app.spell.availableLanguages.length > 1
@@ -5815,7 +5833,7 @@ Item {
                                 SettingsHeading {
                                     objectName: "personalDictionaryHeading"
                                     level: 3
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     text: qsTr("Personal dictionary")
                                 }
                                 SettingsHint {
@@ -5823,26 +5841,20 @@ Item {
                                     visible: !app.spell || app.spell.personalWords.length === 0
                                     text: qsTr("Words you add with “Add to dictionary” are listed here and accepted in every language.")
                                 }
-                                ListView {
-                                    id: personalWordsList
+                                ColumnLayout {
                                     objectName: "personalDictionaryList"
                                     Layout.fillWidth: true
                                     Layout.maximumWidth: AppTheme.settingsFieldMaxWidth
-                                    Layout.preferredHeight: Math.min(contentHeight, 180)
                                     visible: !!app.spell && app.spell.personalWords.length > 0
-                                    clip: true
-                                    boundsBehavior: Flickable.StopAtBounds
-                                    model: app.spell ? app.spell.personalWords : []
-                                    ScrollBar.vertical: AppScrollBar { thin: true }
-                                    SmoothWheelArea {
-                                        enabled: personalWordsList.contentHeight
-                                                 > personalWordsList.height + 0.5
-                                    }
+                                    spacing: 0
+                                    Repeater {
+                                    model: app.spell
+                                           ? app.spell.personalWords.slice(0, moreWords.shown) : []
                                     delegate: RowLayout {
                                         id: wordRow
                                         required property string modelData
-                                        width: ListView.view ? ListView.view.width : 0
-                                        height: 28
+                                        Layout.fillWidth: true
+                                        Layout.minimumHeight: AppTheme.settingsControlMinHeight
                                         spacing: AppTheme.spacing4
                                         Label {
                                             Layout.fillWidth: true
@@ -5864,16 +5876,22 @@ Item {
                                             onClicked: app.spell.removeFromDictionary(wordRow.modelData)
                                         }
                                     }
+                                    }
+                                    SettingsShowMore {
+                                        id: moreWords
+                                        objectName: "personalDictionaryMore"
+                                        total: app.spell ? app.spell.personalWords.length : 0
+                                    }
                                 }
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     implicitHeight: 1
                                     color: AppTheme.settingsDivider
                                 }
                                 SettingsSwitch {
                                     objectName: "sendTextAsCaptionCheck"
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Send text with an attachment as its caption")
                                     checked: app.settings.sendTextAsCaption
                                     onToggled: app.settings.sendTextAsCaption = checked
@@ -5903,7 +5921,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         objectName: "composerButtonsHeading"
@@ -5972,10 +5990,10 @@ Item {
                         visible: root.section === "shortcuts"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 objectName: "shortcutsHeading"
@@ -6012,12 +6030,15 @@ Item {
                                 practicing = true
                                 practiceOutcome = ""
                                 Qt.callLater(function() {
-                                    practiceSink.forceActiveFocus()
+                                    if (practiceCard.practicing)
+                                        practiceSink.forceActiveFocus()
                                 })
                             }
                             function stop() {
                                 practicing = false
                                 practiceOutcome = ""
+                                if (practiceSink.activeFocus)
+                                    practiceSwitch.forceActiveFocus(Qt.OtherFocusReason)
                             }
                             function nextPractice() {
                                 practiceIndex =
@@ -6048,11 +6069,15 @@ Item {
                             }
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
                                     spacing: AppTheme.spacing8
                                     SettingsSwitch {
+                                        id: practiceSwitch
                                         objectName: "shortcutPracticeCheck"
+                                        // Taking the focus on a press would stop the
+                                        // practice, and the release start it again.
+                                        focusPolicy: Qt.TabFocus
                                         text: qsTr("Practice shortcuts")
                                         checked: practiceCard.practicing
                                         onToggled: practiceCard.practicing
@@ -6096,13 +6121,13 @@ Item {
                                 ColumnLayout {
                                     visible: practiceCard.practicing
                                     width: parent.width
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     Label {
                                         objectName: "shortcutPracticePrompt"
                                         Layout.fillWidth: true
                                         wrapMode: Text.WordWrap
                                         textFormat: Text.PlainText
-                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeight: AppTheme.lineHeightCompact
                                         lineHeightMode: Text.ProportionalHeight
                                         color: AppTheme.stormText
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -6145,20 +6170,11 @@ Item {
                                             return ""
                                         }
                                     }
-                                    RowLayout {
-                                        spacing: AppTheme.spacing8
-                                        SettingsButton {
-                                            objectName: "shortcutPracticeNextButton"
-                                            size: "sm"
-                                            text: qsTr("Try another")
-                                            onClicked: practiceCard.nextPractice()
-                                        }
-                                        SettingsButton {
-                                            objectName: "shortcutPracticeStopButton"
-                                            size: "sm"
-                                            text: qsTr("Stop practising")
-                                            onClicked: practiceCard.stop()
-                                        }
+                                    SettingsButton {
+                                        objectName: "shortcutPracticeNextButton"
+                                        size: "sm"
+                                        text: qsTr("Try another")
+                                        onClicked: practiceCard.nextPractice()
                                     }
                                 }
                             }
@@ -6167,13 +6183,13 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 // Finds out whether this desktop has global keys.
                                 readonly property bool shown: root.section === "shortcuts"
                                 onShownChanged: if (shown) app.globalShortcuts.refresh()
                                 Component.onCompleted: if (shown) app.globalShortcuts.refresh()
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         objectName: "globalShortcutsHeading"
@@ -6220,7 +6236,7 @@ Item {
                                     anchors.fill: parent
                                     anchors.margins: AppTheme.spacing12
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormText
                                     font.pixelSize: AppTheme.settingsHintSize
@@ -6247,7 +6263,7 @@ Item {
                                     width: parent.width
                                     spacing: AppTheme.spacing4
                                     RowLayout {
-                                        Layout.bottomMargin: AppTheme.spacing12
+                                        Layout.bottomMargin: AppTheme.settingsHeadingGap
                                         spacing: AppTheme.spacing8
                                         SettingsHeading {
                                             objectName: shortcutCategoryCard.isDialogCategory
@@ -6301,7 +6317,7 @@ Item {
                             objectName: "shortcutReservedKeysHelp"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
                                     spacing: AppTheme.spacing8
                                     SettingsButton {
@@ -6348,16 +6364,16 @@ Item {
                         visible: root.section === "privacy"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         SettingsHeading {
                             level: 1
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             text: qsTr("Privacy & security")
                         }
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 text: qsTr("Device trust")
@@ -6393,7 +6409,7 @@ Item {
                             ColumnLayout {
                                 id: strictTrustCard
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 readonly property bool strictTrustVerificationOffer:
                                     app.settings.strictDeviceTrust
                                     && app.sessionTrustState !== "Verified"
@@ -6448,7 +6464,7 @@ Item {
                                     Layout.fillWidth: true
                                     visible: app.strictDeviceTrustPendingRestart
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
@@ -6496,17 +6512,17 @@ Item {
 
                         SettingsSeparator { }
                         SettingsHeading {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Reading and typing")
                         }
                         SettingsCard {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Read receipts")
@@ -6555,7 +6571,7 @@ Item {
                         SettingsSeparator { visible: app.presence && app.presence.supported }
                         SettingsHeading {
                             visible: app.presence && app.presence.supported
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Presence")
                         }
                         SettingsCard {
@@ -6563,7 +6579,7 @@ Item {
                             visible: app.presence && app.presence.supported
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 RowLayout {
                                     spacing: AppTheme.spacing8
@@ -6583,7 +6599,7 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Show online status dots")
@@ -6612,7 +6628,7 @@ Item {
 
                         SettingsSeparator { visible: app.moderation.supported }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             visible: app.moderation.supported
                             spacing: AppTheme.spacing8
                             SettingsHeading {
@@ -6688,7 +6704,7 @@ Item {
                             Component.onCompleted: syncShown()
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 Connections {
                                     target: app.moderation
@@ -6726,7 +6742,7 @@ Item {
                                     visible: app.moderation.ignoredUsers.length === 0
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -6812,7 +6828,7 @@ Item {
                         // user must be able to see it and clear it.
                         SettingsSeparator { visible: app.messageSearch.localAvailable }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             visible: app.messageSearch.localAvailable
                             SettingsHeading {
@@ -6839,7 +6855,7 @@ Item {
                             visible: app.messageSearch.localAvailable
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHint {
                                     objectName: "searchIndexHelpText"
                                     text: qsTr("Decrypted message text is "
@@ -6848,7 +6864,7 @@ Item {
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     SettingsHint {
                                         objectName: "searchIndexStatsLabel"
                                         text: {
@@ -6876,7 +6892,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsSwitch {
                                         objectName: "backgroundIndexingCheck"
@@ -6919,7 +6935,7 @@ Item {
                                     visible: text !== ""
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     textFormat: Text.PlainText
                                     color: AppTheme.stormText
@@ -7034,7 +7050,7 @@ Item {
                         }
                         SettingsSeparator { }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 text: qsTr("Link previews & media")
@@ -7059,7 +7075,7 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 SettingsSwitch {
                                     id: autoPreviewCheck
@@ -7102,7 +7118,7 @@ Item {
 
                                 SettingsHeading {
                                     level: 3
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     text: qsTr("Media")
                                 }
 
@@ -7130,7 +7146,7 @@ Item {
                                     visible: app.settings.videoPrefetchEnabled
                                     SettingsLabel {
                                         objectName: "videoPrefetchLimitLabel"
-                                        Layout.topMargin: AppTheme.spacing8
+                                        Layout.topMargin: AppTheme.settingsLabelGap
                                         text: qsTr("Up to %1 MB").arg(app.settings.videoPrefetchMaxMb)
                                     }
                                     RowLayout {
@@ -7188,7 +7204,7 @@ Item {
 
                                 SettingsLabel {
                                     objectName: "spoilerBlurLabel"
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Spoiler blur")
                                 }
                                 SettingsSlider {
@@ -7203,7 +7219,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Photo details when sending")
@@ -7227,7 +7243,7 @@ Item {
                                 PhotoMetadataSetting { Layout.fillWidth: true }
 
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("GIF safe search")
                                 }
                                 SettingsComboBox {
@@ -7255,7 +7271,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Preferred GIF provider")
@@ -7330,7 +7346,7 @@ Item {
 
                                 SettingsHeading {
                                     level: 3
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     text: qsTr("Images saved from chats")
                                 }
                                 SettingsHint {
@@ -7353,7 +7369,7 @@ Item {
 
                                 SettingsHeading {
                                     level: 3
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     text: qsTr("Hidden images")
                                 }
                                 SettingsHint {
@@ -7373,23 +7389,18 @@ Item {
                                     text: qsTr("You can hide up to %1 images. Show an image to free a slot.")
                                         .arg(app.mediaVisibility.capacity)
                                 }
-                                ListView {
-                                    id: hiddenMediaList
+                                ColumnLayout {
                                     objectName: "hiddenMediaList"
+                                    readonly property int count: hiddenMediaRows.count
                                     visible: app.mediaVisibility.hiddenCount > 0
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight:
-                                        Math.min(contentHeight,
-                                                 AppTheme.scaled(180))
-                                    clip: true
-                                    spacing: AppTheme.spacingXS
-                                    ScrollBar.vertical:
-                                        AppScrollBar { policy: ScrollBar.AsNeeded }
-                                    SmoothWheelArea {}
-                                    model: app.mediaVisibility.hiddenKeys
+                                    spacing: AppTheme.settingsRowGap
+                                    Repeater {
+                                    id: hiddenMediaRows
+                                    model: app.mediaVisibility.hiddenKeys.slice(0, moreHidden.shown)
                                     delegate: RowLayout {
                                         required property string modelData
-                                        width: hiddenMediaList.width
+                                        Layout.fillWidth: true
                                         spacing: AppTheme.spacingXS
                                         Label {
                                             Layout.fillWidth: true
@@ -7409,6 +7420,12 @@ Item {
                                                     modelData)
                                         }
                                     }
+                                    }
+                                    SettingsShowMore {
+                                        id: moreHidden
+                                        objectName: "hiddenMediaMore"
+                                        total: app.mediaVisibility.hiddenKeys.length
+                                    }
                                 }
                                 SettingsButton {
                                     objectName: "showAllHiddenMediaButton"
@@ -7418,7 +7435,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         level: 3
@@ -7637,7 +7654,7 @@ Item {
 
                                 SettingsHeading {
                                     level: 3
-                                    Layout.topMargin: AppTheme.spacing16
+                                    Layout.topMargin: AppTheme.settingsGroupGap
                                     text: qsTr("Downloads")
                                 }
                                 RowLayout {
@@ -7715,10 +7732,10 @@ Item {
                         visible: root.section === "notifications"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 level: 1
@@ -7744,7 +7761,7 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsSwitch {
                                     objectName: "notificationsEnabledCheck"
                                     text: qsTr("Desktop notifications")
@@ -7752,7 +7769,7 @@ Item {
                                     onToggled: app.settings.notificationsEnabled = checked
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Notification preview")
@@ -7789,7 +7806,7 @@ Item {
                                 // daemon and its log in plaintext, outside the
                                 // room's encryption.
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("In encrypted rooms")
                                 }
                                 SettingsComboBox {
@@ -7807,7 +7824,7 @@ Item {
                                         app.settings.notificationPreviewEncrypted = index
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Notification sound")
@@ -7832,7 +7849,7 @@ Item {
                                         app.settings.notificationSound = index
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Notification sound style")
@@ -7862,7 +7879,7 @@ Item {
                                         app.settings.notificationSoundSource = index
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     Layout.fillWidth: true
                                     Layout.maximumWidth: 480
                                     spacing: AppTheme.spacing8
@@ -7931,7 +7948,7 @@ Item {
                         }
                         SettingsSeparator { }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 text: qsTr("Muted people")
@@ -7954,7 +7971,7 @@ Item {
                             objectName: "mutedPeopleCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 Label {
                                     objectName: "mutedPeopleEmpty"
@@ -7962,7 +7979,7 @@ Item {
                                         app.settings.mutedSenders.length === 0
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -8038,10 +8055,10 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Unread dot")
@@ -8067,7 +8084,7 @@ Item {
                                         app.settings.unreadDotMode = index
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Mark all rooms read automatically")
@@ -8159,18 +8176,18 @@ Item {
                             visible: false
                         }
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         SettingsHeading {
                             level: 1
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             text: qsTr("Sound & video")
                         }
                         SettingsCard {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 CallDeviceSettings {
                                     objectName: "callDeviceSettings"
@@ -8182,7 +8199,7 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 CallQualitySettings {
                                     objectName: "callQualitySettings"
@@ -8195,7 +8212,7 @@ Item {
                             objectName: "soundNoiseSuppressionRow"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
                                     text: qsTr("Microphone noise suppression")
                                 }
@@ -8219,14 +8236,14 @@ Item {
 
                         SettingsSeparator { }
                         SettingsHeading {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Media playback")
                         }
                         SettingsCard {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -8292,7 +8309,7 @@ Item {
                                     Accessible.description: qsTr("Raises quiet voice messages and lowers loud ones by analysing each file on this device. Applies to voice messages only.")
                                 }
                                 SettingsLabel {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     text: qsTr("Album art")
                                 }
                                 SettingsComboBox {
@@ -8323,7 +8340,7 @@ Item {
 
                         SettingsSeparator { }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 text: qsTr("Call sounds")
@@ -8336,7 +8353,7 @@ Item {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 SettingsSwitch {
                                     objectName: "callSoundsEnabledCheck"
@@ -8382,7 +8399,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     Layout.fillWidth: true
                                     Layout.maximumWidth: 480
                                     spacing: AppTheme.spacing8
@@ -8419,7 +8436,7 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     Layout.fillWidth: true
                                     Layout.maximumWidth: 480
                                     spacing: AppTheme.spacing8
@@ -8458,7 +8475,7 @@ Item {
 
                         SettingsSeparator { }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 text: qsTr("Sounds")
@@ -8479,7 +8496,7 @@ Item {
                             objectName: "soundEventList"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 Repeater {
                                     model: root.soundEventChoices
@@ -8621,11 +8638,11 @@ Item {
                         visible: root.section === "account"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         SettingsHeading {
                             level: 1
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             text: qsTr("Account")
                         }
                         SettingsCard {
@@ -8668,24 +8685,24 @@ Item {
                             }
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Profile")
                                 }
                                 GridLayout {
                                     Layout.fillWidth: true
                                     columns: width < 480 ? 1 : 2
-                                    columnSpacing: AppTheme.spacing24
-                                    rowSpacing: AppTheme.spacing16
+                                    columnSpacing: AppTheme.spacing20
+                                    rowSpacing: AppTheme.spacing12
                                     Item {
                                         objectName: "ownAvatarSection"
                                         Layout.alignment: Qt.AlignTop
-                                        implicitWidth: 120
-                                        implicitHeight: 120
+                                        implicitWidth: 88
+                                        implicitHeight: 88
                                         Avatar {
                                             objectName: "ownAvatarPreview"
-                                            size: 120
+                                            size: 88
                                             mxc: accountIdentityCard.avatarUrl
                                             name: accountIdentityCard.accountDisplayName.length > 0
                                                   ? accountIdentityCard.accountDisplayName
@@ -8766,7 +8783,7 @@ Item {
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         Layout.alignment: Qt.AlignTop
-                                        spacing: AppTheme.spacing12
+                                        spacing: AppTheme.settingsRowGap
                                         Label {
                                             Layout.fillWidth: true
                                             visible: !app.canEditOwnDisplayName
@@ -8900,12 +8917,12 @@ Item {
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    Layout.topMargin: AppTheme.spacing16
-                                    spacing: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsGroupGap
+                                    spacing: AppTheme.settingsRowGap
                                     visible: app.nameColors.available
                                              && app.nameColors.supported
                                     RowLayout {
-                                        Layout.topMargin: AppTheme.spacing8
+                                        Layout.topMargin: AppTheme.settingsLabelGap
                                         spacing: AppTheme.spacing8
                                         SettingsLabel {
                                             text: qsTr("Name colour")
@@ -9096,14 +9113,14 @@ Item {
                                 ColumnLayout {
                                     objectName: "ownBioSection"
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     visible: !!(app.bio && app.bio.available)
                                     // Nothing else asks for your own bio until your profile card opens.
                                     onVisibleChanged: if (visible) app.bio.request(app.accounts.activeUserId)
                                     Component.onCompleted: if (visible) app.bio.request(app.accounts.activeUserId)
 
                                     SettingsHeading {
-                                        Layout.bottomMargin: AppTheme.spacing8
+                                        Layout.bottomMargin: AppTheme.settingsHeadingGap
                                         text: qsTr("About you")
                                     }
                                     SettingsHint {
@@ -9113,6 +9130,7 @@ Item {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: AppTheme.scaled(96)
                                         clip: true
+                                        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                                         TextArea {
                                             id: ownBioField
                                             objectName: "ownBioField"
@@ -9214,13 +9232,13 @@ Item {
                                     id: ownProfileFieldsSection
                                     objectName: "ownProfileFieldsSection"
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     visible: !!(app.profileFields && app.profileFields.available)
                                     onVisibleChanged: if (visible) app.profileFields.requestOwn()
                                     Component.onCompleted: if (visible) app.profileFields.requestOwn()
 
                                     SettingsLabel {
-                                        Layout.topMargin: AppTheme.spacing8
+                                        Layout.topMargin: AppTheme.settingsLabelGap
                                         text: qsTr("Time zone")
                                     }
                                     SettingsHint {
@@ -9285,7 +9303,7 @@ Item {
                                     }
                                     SettingsEditField {
                                         id: ownPronounsEdit
-                                        Layout.topMargin: AppTheme.spacing8
+                                        Layout.topMargin: AppTheme.settingsLabelGap
                                         fieldName: "ownPronounsField"
                                         saveName: "saveOwnPronounsButton"
                                         cancelName: "cancelOwnPronounsButton"
@@ -9319,7 +9337,7 @@ Item {
                                     }
                                 }
                                 SettingsButton {
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                     kind: "ghost"
                                     text: qsTr("Open Privacy & security")
                                     onClicked: root.section = "privacy"
@@ -9348,9 +9366,9 @@ Item {
                             }
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Profile banner")
@@ -9545,9 +9563,9 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Homeserver")
                                 }
                                 SettingsEditField {
@@ -9572,9 +9590,9 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Startup")
                                 }
                                 SettingsSwitch {
@@ -9599,7 +9617,7 @@ Item {
                         visible: root.section === "privacy"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         StorageDashboardCard {
                             objectName: "storageDashboardSection"
@@ -9610,9 +9628,9 @@ Item {
                             objectName: "eventCacheRetentionCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Event cache")
@@ -9670,9 +9688,9 @@ Item {
                             objectName: "privacyEgressCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("What leaves this device")
@@ -9702,7 +9720,7 @@ Item {
                                                 font.pixelSize: AppTheme.settingsOptionSize
                                                 font.weight: AppTheme.weightMedium
                                                 wrapMode: Text.WordWrap
-                                                lineHeight: AppTheme.lineHeightBody
+                                                lineHeight: AppTheme.lineHeightCompact
                                                 lineHeightMode: Text.ProportionalHeight
                                             }
                                             Label {
@@ -9741,9 +9759,9 @@ Item {
                                      && app.trustOnboarding.step !== "unsupported"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Get set up on this device")
@@ -9770,7 +9788,7 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: app.trustOnboarding
                                            && app.trustOnboarding.step === "done"
@@ -9828,13 +9846,13 @@ Item {
                             ColumnLayout {
                                 id: pauseCard
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 property bool wantPresence: true
                                 property bool wantTyping: true
                                 property bool wantActivity: true
                                 property bool wantReceipts: true
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Pause activity sharing")
@@ -9858,7 +9876,7 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: app.activityPause
                                            && app.activityPause.active
@@ -9965,9 +9983,9 @@ Item {
                             objectName: "workspacePresetCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Workspace label")
@@ -9984,7 +10002,7 @@ Item {
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     SettingsEditField {
                                         id: workspaceNameEdit
                                         fieldName: "workspaceNameField"
@@ -10054,12 +10072,12 @@ Item {
                             objectName: "privacyStorageFactsCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 Label {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: qsTr("Secret backend: %1").arg(app.settings.secretBackendName)
@@ -10068,7 +10086,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     visible: app.settings.secretsAreSecure
                                     color: AppTheme.stormSuccess
@@ -10079,7 +10097,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     visible: !app.settings.secretsAreSecure
                                     color: AppTheme.stormDanger
@@ -10094,7 +10112,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: qsTr("Crypto backend: %1").arg(app.crypto.backendDescription)
@@ -10103,7 +10121,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: app.crypto.supportsE2ee ? AppTheme.stormSuccess : AppTheme.stormTextMuted
                                     text: qsTr("E2EE status: %1").arg(app.crypto.statusString)
@@ -10115,9 +10133,9 @@ Item {
                             visible: app.backendName === "rust"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     Layout.fillWidth: true
                                     SettingsHeading {
                                         text: qsTr("Security status")
@@ -10141,7 +10159,7 @@ Item {
                                     objectName: "cryptoHealthSummary"
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormText
                                     text: app.cryptoHealth.statusSummary
@@ -10167,7 +10185,7 @@ Item {
                                     Label {
                                         Layout.fillWidth: true
                                         wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeight: AppTheme.lineHeightCompact
                                         lineHeightMode: Text.ProportionalHeight
                                         color: app.cryptoBootstrap.phase
                                                    === CryptoBootstrapModel.Ready
@@ -10235,7 +10253,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: {
@@ -10251,7 +10269,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: app.cryptoHealth.crossSigningReady
@@ -10264,7 +10282,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: app.cryptoHealth.keyBackupUsable
@@ -10279,7 +10297,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: app.cryptoHealth.recoveryAvailable
@@ -10292,7 +10310,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: app.cryptoHealth.cryptoSyncing
@@ -10443,14 +10461,14 @@ Item {
                         visible: root.section === "sessions"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
                         onVisibleChanged: {
                             if (visible && app.backendName === "rust")
                                 app.refreshSessionDevices()
                         }
 
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 objectName: "sessionsHeading"
@@ -10469,9 +10487,9 @@ Item {
                             visible: app.qrLogin && app.qrLogin.available
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Sign in another device")
@@ -10503,7 +10521,7 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing6
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Cross-signing")
                                 }
                                 Repeater {
@@ -10560,15 +10578,15 @@ Item {
                             ColumnLayout {
                                 id: backupCol
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsHeading {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     text: qsTr("Key backup")
                                 }
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormText
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -10605,7 +10623,7 @@ Item {
                                     Layout.fillWidth: true
                                     visible: app.backup.error.length > 0
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -10616,7 +10634,7 @@ Item {
                                     visible: app.backup.savedRecoveryKeyPending
                                              && app.backup.recoveryKey.length === 0
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -10647,7 +10665,7 @@ Item {
                                         Label {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
+                                            lineHeight: AppTheme.lineHeightCompact
                                             lineHeightMode: Text.ProportionalHeight
                                             color: AppTheme.stormText
                                             font.pixelSize: AppTheme.settingsOptionSize
@@ -10692,7 +10710,7 @@ Item {
                                     Layout.fillWidth: true
                                     visible: backupCard.pendingConfirm.length > 0
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -10799,7 +10817,7 @@ Item {
 
                         TrustCard {
                             id: sessionsTrustCard
-                            Layout.topMargin: AppTheme.spacing16
+                            Layout.topMargin: AppTheme.settingsGroupGap
                             objectName: "sessionsTrustCard"
                             Layout.fillWidth: true
                             visible: app.cryptoHealth
@@ -10887,7 +10905,7 @@ Item {
                             visible: open
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
                                     spacing: AppTheme.spacing8
                                     Label {
@@ -10927,7 +10945,7 @@ Item {
                             ColumnLayout {
                                 id: sessionsListCard
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 property string actionNotice: ""
                                 property bool actionNoticeError: false
@@ -10978,7 +10996,7 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     RowLayout {
-                                        Layout.bottomMargin: AppTheme.spacing8
+                                        Layout.bottomMargin: AppTheme.settingsHeadingGap
                                         spacing: AppTheme.spacing6
                                         SettingsHeading {
                                             text: qsTr("Sessions")
@@ -11011,7 +11029,7 @@ Item {
                                     visible: app.sessionDevicesFailed
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -11023,7 +11041,7 @@ Item {
                                              && app.sessionDevices.length === 0
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -11050,7 +11068,7 @@ Item {
                                     visible: app.sessionDeviceRenameError.length > 0
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
                                     font.pixelSize: AppTheme.settingsOptionSize
@@ -11268,7 +11286,7 @@ Item {
                                     visible: sessionsListCard.actionNotice.length > 0
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: sessionsListCard.actionNoticeError
                                            ? AppTheme.stormDanger
@@ -11296,10 +11314,10 @@ Item {
                             visible: app.backendName === "rust"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing6
                                     SettingsHeading {
@@ -11331,7 +11349,7 @@ Item {
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.family: AppTheme.monoFont
@@ -11381,7 +11399,7 @@ Item {
                                         color: AppTheme.stormSuccess
                                         text: qsTr("This Lightning session is verified through Matrix cross-signing.")
                                         wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeight: AppTheme.lineHeightCompact
                                         lineHeightMode: Text.ProportionalHeight
                                     }
                                     Item {
@@ -11432,7 +11450,7 @@ Item {
                                             objectName: "verificationRestingStatus"
                                             Layout.fillWidth: true
                                             wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
+                                            lineHeight: AppTheme.lineHeightCompact
                                             lineHeightMode: Text.ProportionalHeight
                                             color: app.sessionVerificationNeeded
                                                    ? AppTheme.stormText
@@ -11472,7 +11490,7 @@ Item {
                         visible: root.section === "privacy"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         CrossSigningSetupCard {
                             Layout.fillWidth: true
@@ -11483,10 +11501,10 @@ Item {
                             visible: app.backendName === "rust"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Recovery key")
@@ -11525,7 +11543,7 @@ Item {
                                 }
                                 RoomKeyExportSection {
                                     Layout.fillWidth: true
-                                    Layout.topMargin: AppTheme.spacing8
+                                    Layout.topMargin: AppTheme.settingsLabelGap
                                 }
                             }
                         }
@@ -11544,9 +11562,9 @@ Item {
                                 : storeUnlock.unlocked ? "change" : "unlock"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Local storage passphrase")
@@ -11582,7 +11600,7 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormText
                                     font.pixelSize: AppTheme.settingsHintSize
@@ -11630,9 +11648,9 @@ Item {
                             Layout.fillWidth: true
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
                                         text: qsTr("Offline archive")
@@ -11668,10 +11686,10 @@ Item {
                                 objectName: "dangerZone"
                                 property bool expanded: false
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
 
                                 RowLayout {
-                                    Layout.bottomMargin: AppTheme.spacing8
+                                    Layout.bottomMargin: AppTheme.settingsHeadingGap
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing8
                                     SettingsHeading {
@@ -11696,7 +11714,7 @@ Item {
                                 ColumnLayout {
                                     visible: dangerZone.expanded
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.settingsRowGap
                                     SettingsHint {
                                         text: qsTr("Deletes only Lightning's local store for "
                                                    + "this account; you will need to sign in again.")
@@ -11711,7 +11729,7 @@ Item {
                                         font.pixelSize: AppTheme.textBody
                                         Layout.fillWidth: true
                                         wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeight: AppTheme.lineHeightCompact
                                         lineHeightMode: Text.ProportionalHeight
                                         visible: resetStatus.text !== ""
                                         color: resetStatus.ok ? AppTheme.stormSuccess : AppTheme.stormDanger
@@ -11756,15 +11774,15 @@ Item {
                         visible: root.section === "labs"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         SettingsHeading {
                             level: 1
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             text: qsTr("Labs")
                         }
                         RowLayout {
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             spacing: AppTheme.spacing8
                             SettingsHeading {
                                 objectName: "noiseSuppressionHeading"
@@ -11783,7 +11801,7 @@ Item {
                             objectName: "noiseSuppressionCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 NoiseSuppressionSelector {
                                     id: noiseSelector
                                     Layout.fillWidth: true
@@ -11816,7 +11834,7 @@ Item {
                         SettingsSeparator { }
                         SettingsHeading {
                             objectName: "gameActivityHeading"
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Game activity")
                         }
                         SettingsCard {
@@ -11829,7 +11847,7 @@ Item {
                         SettingsSeparator { }
                         SettingsHeading {
                             objectName: "musicActivityHeading"
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Music activity")
                         }
                         SettingsCard {
@@ -11859,7 +11877,7 @@ Item {
                         SettingsSeparator { }
                         SettingsHeading {
                             objectName: "labsProtectFreshStoresHeading"
-                            Layout.bottomMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.settingsHeadingGap
                             text: qsTr("Encrypted local storage")
                         }
                         SettingsCard {
@@ -11885,7 +11903,7 @@ Item {
                                     || root.storeProtectionState === "unprotected")
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 SettingsSwitchRow {
                                     switchName: "labsProtectFreshStoresSwitch"
                                     text: qsTr("Protect storage for new accounts")
@@ -11915,7 +11933,7 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormText
                                     font.pixelSize: AppTheme.settingsHintSize
@@ -11989,13 +12007,13 @@ Item {
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 Label {
                                     font.pixelSize: AppTheme.textBody
                                     objectName: "labsBackendLine"
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     text: qsTr("Backend: %1").arg(app.backendName)
@@ -12004,7 +12022,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     objectName: "labsSyncModeLine"
                                     visible: app.syncModeLabel !== ""
@@ -12015,7 +12033,7 @@ Item {
                                     font.pixelSize: AppTheme.textBody
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeight: AppTheme.lineHeightCompact
                                     lineHeightMode: Text.ProportionalHeight
                                     objectName: "labsConnectionLine"
                                     color: AppTheme.stormTextMuted
@@ -12049,7 +12067,7 @@ Item {
                         wrapMode: Text.WordWrap
                         color: AppTheme.stormTextSecondary
                         font.pixelSize: AppTheme.settingsOptionSize
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         text: qsTr("Updates are handled by your distribution's package manager.")
                     }
@@ -12061,18 +12079,18 @@ Item {
                         visible: root.section === "about"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing8
+                        spacing: AppTheme.settingsRowGap
 
                         SettingsHeading {
                             level: 1
-                            Layout.bottomMargin: AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.settingsTitleGap
                             text: qsTr("About")
                         }
                         SettingsCard {
                             separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing8
+                                spacing: AppTheme.settingsRowGap
                                 RowLayout {
                                     spacing: AppTheme.spacing8
                                     Image {
@@ -12099,7 +12117,7 @@ Item {
                                             font.pixelSize: AppTheme.textBody
                                             Layout.fillWidth: true
                                             wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
+                                            lineHeight: AppTheme.lineHeightCompact
                                             lineHeightMode: Text.ProportionalHeight
                                             color: AppTheme.stormTextMuted
                                             text: qsTr("A native C++/Qt Matrix desktop client. "

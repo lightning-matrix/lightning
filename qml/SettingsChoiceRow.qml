@@ -13,7 +13,7 @@ ColumnLayout {
     default property alias content: slot.data
 
     Layout.fillWidth: true
-    Layout.topMargin: AppTheme.spacing8
+    Layout.topMargin: AppTheme.settingsLabelGap
     spacing: AppTheme.spacing4
 
     RowLayout {

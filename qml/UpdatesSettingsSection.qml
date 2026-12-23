@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "updatesSettingsSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var um: (typeof app !== "undefined" && app)
                                ? app.updateManager : null
@@ -66,7 +66,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing16
+        Layout.bottomMargin: AppTheme.settingsTitleGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             level: 1
@@ -83,9 +83,9 @@ ColumnLayout {
         separated: false
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             SettingsHeading {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 text: qsTr("This installation")
             }
             Label {
@@ -112,9 +112,9 @@ ColumnLayout {
     SettingsCard {
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     text: qsTr("Automatic checks")
@@ -168,10 +168,10 @@ ColumnLayout {
         objectName: "updateStatusCard"
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             SettingsHeading {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 text: qsTr("Status")
             }
 
@@ -204,7 +204,7 @@ ColumnLayout {
                 visible: root.um && root.um.state === UpdateManager.Idle
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
                 //: Shown under Status when no update check has run since the
@@ -242,13 +242,13 @@ ColumnLayout {
                 objectName: "updateAvailableBlock"
                 visible: root.um && root.um.state === UpdateManager.UpdateAvailable
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
 
                 Label {
                     objectName: "updateAvailableVersionLabel"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     color: AppTheme.stormText
                     font.weight: AppTheme.weightStrong
@@ -273,12 +273,12 @@ ColumnLayout {
                     objectName: "updateManagedBlock"
                     visible: root.packageManaged
                     Layout.fillWidth: true
-                    spacing: AppTheme.spacing8
+                    spacing: AppTheme.settingsRowGap
                     Label {
                         objectName: "updateManagedMessage"
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                         color: AppTheme.stormTextSecondary
                         text: root.installType === "linux-flatpak"
@@ -367,7 +367,7 @@ ColumnLayout {
                 objectName: "updateDownloadingBlock"
                 visible: root.um && root.um.state === UpdateManager.Downloading
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 Label {
                     color: AppTheme.stormTextSecondary
                     text: qsTr("Downloading update…")
@@ -418,11 +418,11 @@ ColumnLayout {
                 objectName: "updateReadyToInstallBlock"
                 visible: root.um && root.um.state === UpdateManager.ReadyToInstall
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     color: AppTheme.stormTextSecondary
                     text: qsTr("Update %1 downloaded and verified.")
@@ -465,11 +465,11 @@ ColumnLayout {
                 objectName: "updateRestartRequiredBlock"
                 visible: root.um && root.um.state === UpdateManager.RestartRequired
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     color: AppTheme.stormText
                     font.weight: AppTheme.weightStrong
@@ -486,12 +486,12 @@ ColumnLayout {
                 visible: root.um
                          && root.um.lastUpdateResult !== UpdateManager.NoResult
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 Label {
                     objectName: "updateLastResultLabel"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     textFormat: Text.PlainText
                     color: root.um
@@ -540,12 +540,12 @@ ColumnLayout {
                 visible: root.um && root.um.state === UpdateManager.Failed
                          && !root.failureDismissed
                 Layout.fillWidth: true
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 Label {
                     objectName: "updateErrorMessageLabel"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     color: AppTheme.stormDanger
                     font.weight: AppTheme.weightStrong

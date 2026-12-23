@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "aboutToolsSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var about: (typeof app !== "undefined" && app) ? app.about : null
     readonly property int featurePreviewCount: 6
@@ -62,9 +62,9 @@ ColumnLayout {
     SettingsCard {
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             SettingsHeading {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 text: qsTr("This build")
             }
             Label {
@@ -72,7 +72,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
                 textFormat: Text.PlainText
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.settingsHintSize
@@ -108,9 +108,9 @@ ColumnLayout {
         objectName: "featureGuideCard"
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     text: qsTr("Feature guide")
@@ -129,15 +129,13 @@ ColumnLayout {
                 Accessible.name: placeholderText
                 onTextChanged: root.tipQuery = text
             }
-            ListView {
+            Repeater {
                 objectName: "featureGuideList"
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(contentHeight, 340)
-                clip: true
-                spacing: AppTheme.spacing8
-                model: root.filteredTips()
+                model: root.filteredTips().slice(0, root.tipQuery.trim().length > 0
+                                                    ? undefined : moreTips.shown)
                 delegate: ColumnLayout {
-                    width: ListView.view.width
+                    Layout.fillWidth: true
+                    Layout.topMargin: AppTheme.settingsRowGap
                     spacing: 2
                     Label {
                         Layout.fillWidth: true
@@ -164,6 +162,7 @@ ColumnLayout {
                         }
                         SettingsButton {
                             visible: modelData.dismissed !== true
+                            size: "sm"
                             text: qsTr("Dismiss")
                             Accessible.description: qsTr("Hide this tip on this account")
                             onClicked: if (root.about)
@@ -171,6 +170,12 @@ ColumnLayout {
                         }
                     }
                 }
+            }
+            SettingsShowMore {
+                id: moreTips
+                objectName: "featureGuideMore"
+                limit: 4
+                total: root.tipQuery.trim().length > 0 ? 0 : root.filteredTips().length
             }
             SettingsHint {
                 visible: root.filteredTips().length === 0
@@ -187,9 +192,9 @@ ColumnLayout {
     SettingsCard {
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             SettingsHeading {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 text: qsTr("Homeserver")
             }
             SettingsHint {
@@ -286,9 +291,9 @@ ColumnLayout {
     SettingsCard {
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     text: qsTr("Local data")
@@ -389,7 +394,7 @@ ColumnLayout {
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextSecondary
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             text: qsTr("This clears three things on this device: the event cache "
                        + "(messages stored for quick opening), the media cache, "

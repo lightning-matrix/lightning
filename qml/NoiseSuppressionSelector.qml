@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "noiseSuppressionSelector"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     property var choices: []
     property string selected: "webrtc"
@@ -87,7 +87,7 @@ ColumnLayout {
             hoverEnabled: true
             focusPolicy: index === root.tabStopIndex ? Qt.StrongFocus
                                                      : Qt.ClickFocus
-            padding: AppTheme.spacing12
+            padding: AppTheme.spacing10
 
             Accessible.role: Accessible.RadioButton
             Accessible.name: root.titleFor(modelData.key)
@@ -125,7 +125,7 @@ ColumnLayout {
 
                 Rectangle {
                     Layout.alignment: Qt.AlignTop
-                    implicitWidth: AppTheme.scaled(20)
+                    implicitWidth: AppTheme.scaled(18)
                     implicitHeight: implicitWidth
                     radius: width / 2
                     color: option.current ? AppTheme.bolt : "transparent"
@@ -163,7 +163,7 @@ ColumnLayout {
                         wrapMode: Text.WordWrap
                         color: AppTheme.settingsText
                         font.pixelSize: AppTheme.settingsHintSize
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                     }
                     Label {

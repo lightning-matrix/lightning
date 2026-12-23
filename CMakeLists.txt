@@ -1507,6 +1507,7 @@ set(APP_QML_FILES
     qml/SettingsLabel.qml
     qml/SettingsRadioGroup.qml
     qml/SettingsSeparator.qml
+    qml/SettingsShowMore.qml
     qml/SettingsSlider.qml
     qml/SettingsSwitchRow.qml
     qml/SettingsTextField.qml

@@ -6,10 +6,11 @@ import MatrixClient
 Item {
     objectName: "settingsSeparator"
     Layout.fillWidth: true
-    implicitHeight: AppTheme.spacing16 * 2 + 1
+    readonly property int _pad: AppTheme.settingsSectionGap - AppTheme.settingsRowGap
+    implicitHeight: _pad * 2 + 1
 
     Rectangle {
-        y: AppTheme.spacing16
+        y: parent._pad
         width: parent.width
         height: 1
         color: AppTheme.settingsDivider

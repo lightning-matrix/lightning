@@ -41,7 +41,7 @@ SettingsCard {
     ColumnLayout {
         id: cardLayout
         width: parent.width
-        spacing: AppTheme.spacing8
+        spacing: AppTheme.settingsRowGap
 
         SettingsSwitch {
             objectName: "localAiSwitch_" + root.capability
@@ -58,7 +58,7 @@ SettingsCard {
         }
 
         RowLayout {
-            Layout.topMargin: AppTheme.spacing8
+            Layout.topMargin: AppTheme.settingsLabelGap
             Layout.fillWidth: true
             visible: root.engineList.length > 0
             SettingsLabel {

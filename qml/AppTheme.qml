@@ -1763,13 +1763,22 @@ QtObject {
     readonly property int settingsHintSize: scaled(13)
     readonly property int settingsOptionSize: textBody
     readonly property int settingsNavSubsectionSize: scaled(14)
-    readonly property int settingsControlMinHeight: scaled(buttonHeight)
-    readonly property int settingsHeadingSize: scaled(18)
-    readonly property int settingsContentMaxWidth: 660
+    // The compact sheet: Settings today, the other menus and dialogs next.
+    readonly property int settingsTitleSize: scaled(20)
+    readonly property int settingsHeadingSize: scaled(16)
+    readonly property int settingsRowGap: 4
+    readonly property int settingsLabelGap: 8
+    readonly property int settingsHeadingGap: 4
+    readonly property int settingsTitleGap: 8
+    readonly property int settingsGroupGap: 12
+    readonly property int settingsSectionGap: 14
+    readonly property int settingsControlMinHeight: scaled(28)
+    readonly property int settingsContentMaxWidth: 600
     readonly property int settingsFieldMaxWidth: 360
     readonly property int settingsSwitchIndent: scaled(36) + spacing12
-    readonly property int settingsFieldHeight: scaled(40)
-    readonly property int settingsButtonHeight: scaled(36)
+    readonly property int settingsFieldHeight: scaled(34)
+    readonly property int settingsButtonHeight: scaled(32)
+    readonly property int settingsButtonHeightSm: scaled(26)
 
     readonly property int weightBody:    400
     readonly property int weightMedium:  500
@@ -1778,6 +1787,9 @@ QtObject {
     readonly property int weightDisplay: 800
 
     readonly property real lineHeightBody:    1.5
+    // Qt multiplies the font's own line height, which is already 1.37 em in
+    // Manrope: this draws 1.5 em where lineHeightBody draws 2.05.
+    readonly property real lineHeightCompact: 1.1
     readonly property real lineHeightTight:   1.3
     readonly property real lineHeightDisplay: 1.2
 

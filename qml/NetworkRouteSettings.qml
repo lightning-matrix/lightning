@@ -12,7 +12,7 @@ import MatrixClient
 ColumnLayout {
     id: section
     objectName: "networkRouteSettings"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     // True on the sign-in screen: edits the pending route instead of a saved
     // account's, and works before any account exists.
@@ -73,7 +73,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             text: qsTr("Network")

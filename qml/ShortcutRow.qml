@@ -182,6 +182,8 @@ GridLayout {
     ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: false
+        Layout.topMargin: AppTheme.spacing4
+        Layout.bottomMargin: AppTheme.spacing4
         spacing: 2
         Label {
             objectName: "shortcutName_" + row.actionId
@@ -190,7 +192,7 @@ GridLayout {
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
         }
         Loader {

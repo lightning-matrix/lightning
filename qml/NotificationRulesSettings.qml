@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "notificationRulesSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var rules: (typeof app !== "undefined" && app)
                                  ? app.pushRules : null
@@ -84,6 +84,7 @@ ColumnLayout {
         }
         SettingsComboBox {
             objectName: levelRow.pickerName
+            Layout.fillWidth: false
             Layout.preferredWidth: levelRow.comboWidth
             enabled: root.ready
             model: levelRow.options
@@ -102,7 +103,7 @@ ColumnLayout {
 
     SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         visible: root.ready
         spacing: AppTheme.spacing8
         SettingsHeading {
@@ -121,7 +122,7 @@ ColumnLayout {
         visible: root.ready
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             SettingsHint {
                 objectName: "pushRulesError"
@@ -146,7 +147,7 @@ ColumnLayout {
 
     SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         visible: root.ready
         spacing: AppTheme.spacing8
         SettingsHeading {
@@ -163,7 +164,7 @@ ColumnLayout {
         visible: root.ready
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             LevelRow {
                 title: qsTr("Direct messages")
                 pickerName: "pushDmDefaultCombo"
@@ -192,7 +193,7 @@ ColumnLayout {
 
     SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         visible: root.ready
         spacing: AppTheme.spacing8
         SettingsHeading {
@@ -209,7 +210,7 @@ ColumnLayout {
         visible: root.ready
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             LevelRow {
                 visible: root.rules.mentionUserId >= 0
                 title: qsTr("Your user ID")
@@ -243,7 +244,7 @@ ColumnLayout {
 
     SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         visible: root.ready
         spacing: AppTheme.spacing8
         SettingsHeading {
@@ -260,7 +261,7 @@ ColumnLayout {
         visible: root.ready
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             RowLayout {
                 Layout.fillWidth: true
@@ -351,7 +352,7 @@ ColumnLayout {
                   || root.rules.eventInvites >= 0
                   || root.rules.eventNotices >= 0) }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         visible: root.ready
               && (root.rules.eventReactions >= 0
                   || root.rules.eventInvites >= 0
@@ -378,7 +379,7 @@ ColumnLayout {
                   || root.rules.eventNotices >= 0)
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             LevelRow {
                 visible: root.rules.eventReactions >= 0
                 title: qsTr("Reactions to your messages")
@@ -424,7 +425,7 @@ ColumnLayout {
 
     SettingsSeparator { visible: typeof app !== "undefined" && !!app && !!app.settings }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         visible: typeof app !== "undefined" && !!app && !!app.settings
         spacing: AppTheme.spacing8
         SettingsHeading {
@@ -443,7 +444,7 @@ ColumnLayout {
         visible: typeof app !== "undefined" && !!app && !!app.settings
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             SettingsSwitchRow {
                 text: qsTr("Quiet hours")
@@ -484,7 +485,7 @@ ColumnLayout {
             }
             SettingsHeading {
                 level: 3
-                Layout.topMargin: AppTheme.spacing8
+                Layout.topMargin: AppTheme.settingsLabelGap
                 text: qsTr("Still notify for")
                 enabled: app.settings.quietHoursEnabled
             }
@@ -568,7 +569,7 @@ ColumnLayout {
 
     SettingsSeparator { visible: root.shoot !== null }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         visible: root.shoot !== null
         spacing: AppTheme.spacing8
         SettingsHeading {
@@ -587,7 +588,7 @@ ColumnLayout {
         visible: root.shoot !== null
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             RowLayout {
                 Layout.fillWidth: true
@@ -637,7 +638,7 @@ ColumnLayout {
                 }
             }
             RowLayout {
-                Layout.topMargin: AppTheme.spacing8
+                Layout.topMargin: AppTheme.settingsLabelGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     level: 3

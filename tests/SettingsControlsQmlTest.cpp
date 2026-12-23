@@ -236,6 +236,7 @@ private slots:
         m_root->setProperty("stored", 2);
         click(item("group_0"));
         QCOMPARE(m_root->property("stored").toInt(), 0);
+        QVERIFY2(item("group_0")->hasActiveFocus(), "the arrow keys go elsewhere after a click");
         click(item("group_1"));
         QCOMPARE(m_root->property("stored").toInt(), 0);
         m_root->setProperty("stored", 2);
@@ -251,7 +252,7 @@ private slots:
         QCOMPARE(attached(one, "name").toString(), QStringLiteral("One"));
         QCOMPARE(attached(one, "description").toString(),
                  QStringLiteral("A short help line."));
-        QVERIFY(one->height() >= 32);
+        QVERIFY(one->height() >= 28);
     }
 
     void enterSavesAChangedValueOnce()
@@ -379,7 +380,7 @@ private slots:
         QCOMPARE(danger->height(), 2.0);
         auto *label = item("nextLabel");
         QVERIFY(label->mapToItem(item("nextCard"), QPointF(0, 0)).y()
-                >= next->y() + next->height() + 24);
+                >= next->y() + next->height() + 12);
     }
 
     void theConfirmDialogStartsOnCancelAndReturnsFocus()

@@ -9,7 +9,7 @@ ColumnLayout {
     id: root
     objectName: "labsMessageExpiryCard"
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property bool enabledSetting:
         typeof app !== "undefined" && !!app && !!app.settings
@@ -92,7 +92,7 @@ ColumnLayout {
     SettingsSeparator { }
     SettingsHeading {
         objectName: "labsMessageExpiryHeading"
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("Remove messages later")
     }
 
@@ -100,7 +100,7 @@ ColumnLayout {
         separated: false
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             SettingsSwitchRow {
                 switchName: "labsMessageExpirySwitch"
@@ -140,7 +140,7 @@ ColumnLayout {
                 objectName: "labsMessageExpiryListHeading"
                 visible: root.jobs.length > 0
                 level: 3
-                Layout.topMargin: AppTheme.spacing16
+                Layout.topMargin: AppTheme.settingsGroupGap
                 text: qsTr("Scheduled removals")
             }
             Repeater {
@@ -222,7 +222,7 @@ ColumnLayout {
         width: Math.min(440, parent ? parent.width - AppTheme.spacing24 * 2 : 440)
         onOpened: keepPausedButton.forceActiveFocus()
         contentItem: ColumnLayout {
-            spacing: AppTheme.spacing12
+            spacing: AppTheme.settingsRowGap
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap

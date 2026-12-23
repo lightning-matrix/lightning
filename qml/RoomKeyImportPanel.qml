@@ -13,7 +13,7 @@ ColumnLayout {
     property string statusText: ""
     property color statusColor: AppTheme.stormTextMuted
 
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     function clearSelection() {
         selectedFileUrl = ""
@@ -22,7 +22,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        Layout.topMargin: AppTheme.spacing16
+        Layout.topMargin: AppTheme.settingsGroupGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             objectName: "importRoomKeysHeading"
@@ -49,7 +49,7 @@ ColumnLayout {
             font.pixelSize: AppTheme.textBody
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             elide: Text.ElideMiddle
             color: AppTheme.stormTextMuted
@@ -138,7 +138,7 @@ ColumnLayout {
         font.pixelSize: AppTheme.textBody
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         visible: root.statusText !== ""
         color: root.statusColor

@@ -7,7 +7,7 @@ import MatrixClient
 ColumnLayout {
     id: root
 
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     property bool activated: false
     /// Off in the pre-join panel, which is not the settings page.
@@ -64,7 +64,7 @@ ColumnLayout {
         property bool missing: false
 
         Layout.fillWidth: true
-        Layout.topMargin: AppTheme.spacing8
+        Layout.topMargin: AppTheme.settingsLabelGap
         spacing: AppTheme.spacing8
 
         RowLayout {
@@ -197,7 +197,7 @@ ColumnLayout {
         spacing: 4
 
         RowLayout {
-            Layout.topMargin: AppTheme.spacing8
+            Layout.topMargin: AppTheme.settingsLabelGap
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
 
@@ -293,7 +293,7 @@ ColumnLayout {
         objectName: "microphoneTestSection"
         Layout.fillWidth: true
         Layout.topMargin: AppTheme.spacing4
-        spacing: 6
+        spacing: AppTheme.settingsRowGap
 
         readonly property bool running: app.audioTester.microphoneTestRunning
         readonly property bool usable: app.audioTester.available
@@ -333,7 +333,7 @@ ColumnLayout {
         }
 
         RowLayout {
-            Layout.topMargin: AppTheme.spacing8
+            Layout.topMargin: AppTheme.settingsLabelGap
             spacing: AppTheme.spacing8
             SettingsLabel {
                 text: qsTr("Microphone test")
@@ -558,7 +558,7 @@ ColumnLayout {
         visible: root.activated
         Layout.fillWidth: true
         Layout.topMargin: AppTheme.spacing4
-        spacing: 6
+        spacing: AppTheme.settingsRowGap
 
         readonly property bool running: app.audioTester.cameraPreviewRunning
         readonly property bool pending: app.audioTester.cameraPreviewPending
@@ -604,7 +604,7 @@ ColumnLayout {
         }
 
         SettingsLabel {
-            Layout.topMargin: AppTheme.spacing8
+            Layout.topMargin: AppTheme.settingsLabelGap
             text: qsTr("Camera preview")
         }
         SettingsHint {

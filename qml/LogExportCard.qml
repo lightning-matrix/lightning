@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "logExportSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var exporter: (typeof app !== "undefined" && app)
                                     ? app.logExport : null
@@ -68,7 +68,7 @@ ColumnLayout {
     SettingsSeparator { }
     SettingsHeading {
         objectName: "logExportHeading"
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("Troubleshooting")
     }
 
@@ -110,7 +110,7 @@ ColumnLayout {
         separated: false
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             RowLayout {
                 spacing: AppTheme.spacing8
@@ -243,7 +243,7 @@ ColumnLayout {
             bottomPadding: AppTheme.spacing8
         }
         contentItem: ColumnLayout {
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
@@ -278,6 +278,7 @@ ColumnLayout {
                     Layout.preferredWidth: 220
                     Layout.fillHeight: true
                     clip: true
+                    ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                     model: root.preview.entries || []
                     delegate: SettingsHint {
                         required property int index
@@ -291,11 +292,14 @@ ColumnLayout {
                         }
                     }
                 }
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                 TextArea {
                     id: reviewContent
                     objectName: "logExportReviewContent"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
                     readOnly: true
                     wrapMode: TextArea.WrapAnywhere
                     textFormat: TextEdit.PlainText
@@ -306,6 +310,7 @@ ColumnLayout {
                           ? root.exporter.previewEntry(
                                 root.preview.entries[reviewList.currentIndex].name)
                           : ""
+                }
                 }
             }
             RowLayout {
@@ -380,7 +385,7 @@ ColumnLayout {
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextSecondary
             font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             text: qsTr("This removes every diagnostic log Lightning has kept on "
                        + "this computer. It cannot be undone.")

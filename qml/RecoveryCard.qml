@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "recoverySection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var center: (typeof app !== "undefined" && app)
                                   ? app.recovery : null
@@ -43,7 +43,7 @@ ColumnLayout {
     SettingsSeparator { }
     SettingsHeading {
         objectName: "recoveryHeading"
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("Recovery")
     }
 
@@ -52,7 +52,7 @@ ColumnLayout {
         ColumnLayout {
             objectName: "recoveryList"
             width: parent.width
-            spacing: AppTheme.spacing12
+            spacing: AppTheme.settingsRowGap
 
             SettingsHint {
                 visible: root.rows.length === 0

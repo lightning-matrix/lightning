@@ -500,7 +500,10 @@ void MusicActivityTest::qmlCopyIsPlainTextAndSendsNoArt()
         QVERIFY2(b.contains(QLatin1String("textFormat: Text.PlainText")),
                  qPrintable(QStringLiteral("Label #%1 is not PlainText").arg(i)));
     }
-    QCOMPARE(labels, 10);
+    // SettingsHint is PlainText itself.
+    QCOMPARE(labels + qml.count(QLatin1String("SettingsHint {")), 10);
+    QVERIFY(readSource(QStringLiteral("qml/SettingsHint.qml"))
+                .contains(QLatin1String("textFormat: Text.PlainText")));
     const int tip = qml.indexOf(QLatin1String("InfoTip {"));
     QVERIFY(tip >= 0);
     QVERIFY(qml.mid(tip, 300).contains(QLatin1String("musicActivityPriorityNote")));

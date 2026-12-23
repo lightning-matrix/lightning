@@ -43,10 +43,10 @@ SettingsCard {
     ColumnLayout {
         id: col
         width: parent.width
-        spacing: AppTheme.spacing8
+        spacing: AppTheme.settingsRowGap
 
         RowLayout {
-            Layout.bottomMargin: AppTheme.spacing8
+            Layout.bottomMargin: AppTheme.settingsHeadingGap
             spacing: AppTheme.spacing8
             SettingsHeading {
                 text: qsTr("Cross-signing")
@@ -78,7 +78,7 @@ SettingsCard {
             objectName: "crossSigningExplanation"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -98,11 +98,11 @@ SettingsCard {
             objectName: "crossSigningPasswordPrompt"
             Layout.fillWidth: true
             visible: app.backup && app.backup.passwordRequired
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: app.backup && app.backup.wrongPassword ? AppTheme.stormDanger
                                                               : AppTheme.stormText
@@ -153,11 +153,11 @@ SettingsCard {
             objectName: "crossSigningApprovalPrompt"
             Layout.fillWidth: true
             visible: app.backup && app.backup.approvalUrl.length > 0
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
@@ -197,7 +197,7 @@ SettingsCard {
             objectName: "crossSigningRecoveryChoice"
             Layout.fillWidth: true
             visible: root.needsRecoveryChoice
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
@@ -232,7 +232,7 @@ SettingsCard {
                 Layout.fillWidth: true
                 visible: root.pendingConfirm === "replace"
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textBody
@@ -277,7 +277,7 @@ SettingsCard {
             objectName: "crossSigningError"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormDanger
             font.pixelSize: AppTheme.textBody
@@ -289,7 +289,7 @@ SettingsCard {
             objectName: "crossSigningNotice"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -314,7 +314,7 @@ SettingsCard {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
+                    lineHeight: AppTheme.lineHeightCompact
                     lineHeightMode: Text.ProportionalHeight
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textBody
@@ -362,7 +362,7 @@ SettingsCard {
             Layout.fillWidth: true
             visible: root.pendingConfirm === "reset"
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormDanger
             font.pixelSize: AppTheme.textBody

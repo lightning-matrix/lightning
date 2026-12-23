@@ -6,24 +6,24 @@ import MatrixClient
 ColumnLayout {
     id: section
     objectName: "mediaPreviewSettings"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var prefs: typeof app !== "undefined" && app
                                  ? app.accountPrefs : null
 
     SettingsSeparator { }
     SettingsHeading {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("Media previews")
     }
     SettingsCard {
         separated: false
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             RowLayout {
-                Layout.topMargin: AppTheme.spacing8
+                Layout.topMargin: AppTheme.settingsLabelGap
                 spacing: AppTheme.spacing8
                 SettingsLabel {
                     text: qsTr("Load media automatically")

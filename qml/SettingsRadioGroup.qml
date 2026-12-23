@@ -37,8 +37,8 @@ ColumnLayout {
     }
 
     Layout.fillWidth: true
-    Layout.bottomMargin: AppTheme.spacing8
-    spacing: AppTheme.spacing4
+    Layout.bottomMargin: AppTheme.settingsHeadingGap
+    spacing: 0
 
     Repeater {
         id: options
@@ -55,7 +55,7 @@ ColumnLayout {
             readonly property string tip:
                 typeof modelData === "string" ? "" : (modelData.tip || "")
             readonly property bool tipShown: tip.length > 0 && tip.length <= 100
-            readonly property real circle: AppTheme.scaled(20)
+            readonly property real circle: AppTheme.scaled(18)
             readonly property bool hot: enabled && (hovered || down)
 
             objectName: root.objectName.length > 0
@@ -71,7 +71,7 @@ ColumnLayout {
             rightPadding: mirrored ? circle + AppTheme.spacing12 : 0
             hoverEnabled: true
             focusPolicy: selected || (!root.hasSelection && index === 0)
-                         ? Qt.TabFocus : Qt.NoFocus
+                         ? Qt.StrongFocus : Qt.ClickFocus
             opacity: enabled && root.enabled ? 1.0 : 0.6
             Accessible.role: Accessible.RadioButton
             Accessible.name: label

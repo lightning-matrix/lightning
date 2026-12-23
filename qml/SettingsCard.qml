@@ -5,7 +5,7 @@ import MatrixClient
 
 // One section of a settings page. It draws no box: its top edge is the line
 // that separates it from the section above, and it hides with the section.
-// The page column adds spacing8 above the line.
+// The page column adds settingsRowGap above the line.
 Pane {
     id: card
 
@@ -13,8 +13,9 @@ Pane {
     property bool danger: false
 
     readonly property int _line: danger ? 2 : 1
-    readonly property int _above: danger ? AppTheme.spacing24 : AppTheme.spacing16
-    readonly property int _below: danger ? 32 : AppTheme.spacing24
+    readonly property int _above: AppTheme.settingsSectionGap - AppTheme.settingsRowGap
+                                  + (danger ? 6 : 0)
+    readonly property int _below: AppTheme.settingsSectionGap + (danger ? 6 : 0)
 
     Layout.fillWidth: true
     padding: 0

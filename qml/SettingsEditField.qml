@@ -79,7 +79,7 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        spacing: AppTheme.spacing12
+        spacing: AppTheme.spacing8
         SettingsTextField {
             id: input
             enabled: edit.enabled
@@ -102,14 +102,14 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 IconButton {
                     objectName: edit.saveName
-                    implicitWidth: 36
-                    implicitHeight: 36
-                    radius: 18
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    radius: 15
                     storm: true
                     fill: enabled
                     fillInk: AppTheme.buttonPrimaryInk
                     iconName: "check"
-                    iconSize: 20
+                    iconSize: 18
                     enabled: edit.changed && edit.valid && !edit.busy
                     Accessible.name: qsTr("Save")
                     ToolTip.text: qsTr("Save")
@@ -119,12 +119,12 @@ ColumnLayout {
                 }
                 IconButton {
                     objectName: edit.cancelName
-                    implicitWidth: 36
-                    implicitHeight: 36
-                    radius: 18
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    radius: 15
                     storm: true
                     iconName: "close"
-                    iconSize: 20
+                    iconSize: 18
                     enabled: !edit.busy
                     Accessible.name: qsTr("Cancel")
                     ToolTip.text: qsTr("Cancel")

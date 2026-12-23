@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "changePasswordSection"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var ctl: (typeof app !== "undefined" && app)
                                ? app.passwordChange : null
@@ -80,7 +80,7 @@ ColumnLayout {
     }
 
     SettingsHeading {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("Change password")
     }
 
@@ -88,7 +88,7 @@ ColumnLayout {
         objectName: "changePasswordForm"
         Layout.fillWidth: true
         visible: root.mode === "form"
-        spacing: AppTheme.spacing8
+        spacing: AppTheme.settingsRowGap
 
         SettingsTextField {
             id: currentField
@@ -217,7 +217,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.mode !== "form"
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textBody
@@ -246,7 +246,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text.length > 0
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: root.ctl && root.ctl.resultOk ? AppTheme.stormSuccess
                                              : AppTheme.stormDanger

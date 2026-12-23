@@ -55,7 +55,7 @@ ColumnLayout {
 
     signal submitted()
 
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     QtObject {
         id: d
@@ -89,7 +89,7 @@ ColumnLayout {
         objectName: root.fieldObjectName + "Interrupted"
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         visible: root.interruptedVisible
         textFormat: Text.PlainText
@@ -153,7 +153,7 @@ ColumnLayout {
         objectName: root.fieldObjectName + "Status"
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         visible: text !== ""
         textFormat: Text.PlainText

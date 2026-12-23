@@ -13,7 +13,7 @@ Label {
     wrapMode: Text.WordWrap
     color: level === 3 ? AppTheme.stormText : AppTheme.settingsHeading
     font.family: AppTheme.menuFont
-    font.pixelSize: level === 1 ? AppTheme.textDisplay
+    font.pixelSize: level === 1 ? AppTheme.settingsTitleSize
                   : level === 2 ? AppTheme.settingsHeadingSize
                                 : AppTheme.settingsOptionSize
     font.weight: AppTheme.weightStrong
