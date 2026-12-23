@@ -54,6 +54,20 @@ GridLayout {
         return app.globalShortcuts.noteFor(row.actionId)
     }
 
+    readonly property string desktopKey: {
+        if (!row.canBeGlobal)
+            return ""
+        var _rev = app.globalShortcuts.revision
+        return app.globalShortcuts.desktopKeyFor(row.actionId)
+    }
+    readonly property bool offersDesktopSettings: {
+        if (!row.canBeGlobal)
+            return false
+        var _rev = app.globalShortcuts.revision
+        return app.globalShortcuts.canConfigure
+            && app.globalShortcuts.needsDesktopKey(row.actionId)
+    }
+
     objectName: "shortcutRow_" + actionId
 
     function beginCapture() {
@@ -239,6 +253,31 @@ GridLayout {
                 textFormat: Text.PlainText
                 text: row.globalNote
                 color: AppTheme.warning
+                font.pixelSize: AppTheme.textMeta
+            }
+        }
+        Loader {
+            active: row.offersDesktopSettings
+            visible: active
+            sourceComponent: AppButton {
+                objectName: "shortcutDesktopSettings_" + row.actionId
+                storm: true
+                size: "sm"
+                text: qsTr("Open your desktop's shortcut settings")
+                onClicked: app.globalShortcuts.configure()
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: row.desktopKey !== ""
+            visible: active
+            sourceComponent: Label {
+                objectName: "shortcutDesktopKey_" + row.actionId
+                width: parent ? parent.width : implicitWidth
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: qsTr("From other windows your desktop uses: %1").arg(row.desktopKey)
+                color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
             }
         }

@@ -3662,8 +3662,19 @@ and after two minutes. A mute asked for while deafened or during a handoff
 outlasts it, so a release then cannot be undone by the restore. A held
 microphone is never handed to another device as one that was on. Known limit:
 Lightning does not hear the desktop's own session lock or sleep, so if those
-swallow the release of a global key on Linux or macOS, the microphone stays open
+swallow the release of a global key on KDE or macOS, the microphone stays open
 until the two minutes are up (time asleep may not count). Windows polls the key.
+
+**Portal presses** (`PortalKeyPresses`): GNOME repeats Activated while a key is
+held and drops Deactivated when a modifier goes up first or the session locks.
+Repeats are one press; once seen, 300 ms without one is the release. On GNOME, or
+anywhere repeats were seen, a push-to-talk hold with no first repeat after a
+second is muted, since its release was lost; a desktop that never repeats (KDE)
+is not cut off. If a release arrives after a longer hold without repeats, the
+limit is dropped, so GNOME with key repeat turned off loses one hold at most. A
+refused desktop dialog (response 1 or 2) is remembered per action and not asked
+again until Global is turned off and on. The desktop's own key is shown when it
+is not ours. A key another application holds cannot be detected there.
 
 **Shortcut overlaps: a key the user chose beats a key Lightning chose.** Only
 overrides are stored, so a changed default reaches everyone who never touched

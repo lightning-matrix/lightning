@@ -58,6 +58,8 @@ GlobalShortcutController::GlobalShortcutController(
             &GlobalShortcutController::endHold);
     connect(m_backend, &GlobalShortcutBackend::stateChanged, this,
             &GlobalShortcutController::onBackendState);
+    connect(m_backend, &GlobalShortcutBackend::declined, this,
+            &GlobalShortcutController::onBackendDeclined);
     connect(m_backend, &GlobalShortcutBackend::activated, this,
             &GlobalShortcutController::onBackendActivated);
     connect(m_backend, &GlobalShortcutBackend::deactivated, this,
@@ -112,7 +114,28 @@ bool GlobalShortcutController::available() const
 
 bool GlobalShortcutController::anyGlobal() const
 {
-    return !m_bindings.isEmpty();
+    const QStringList actions = m_settings->globalShortcutActions();
+    for (const QString &id : actions) {
+        if (eligible(id))
+            return true;
+    }
+    return false;
+}
+
+bool GlobalShortcutController::isDeclined(const QString &actionId) const
+{
+    return m_settings->declinedGlobalShortcuts().contains(actionId);
+}
+
+void GlobalShortcutController::onBackendDeclined(const QStringList &actionIds)
+{
+    QStringList refused = m_settings->declinedGlobalShortcuts();
+    for (const QString &id : actionIds) {
+        if (!refused.contains(id))
+            refused.append(id);
+    }
+    m_settings->setDeclinedGlobalShortcuts(refused);
+    sync();
 }
 
 QString GlobalShortcutController::statusText() const
@@ -136,6 +159,11 @@ void GlobalShortcutController::setGlobal(const QString &actionId, bool global)
 {
     if (!eligible(actionId) || isGlobal(actionId) == global)
         return;
+    if (isDeclined(actionId)) {
+        QStringList refused = m_settings->declinedGlobalShortcuts();
+        refused.removeAll(actionId);
+        m_settings->setDeclinedGlobalShortcuts(refused);
+    }
     QStringList actions = m_settings->globalShortcutActions();
     if (global)
         actions.append(actionId);
@@ -148,12 +176,25 @@ QString GlobalShortcutController::noteFor(const QString &actionId) const
 {
     if (!isGlobal(actionId))
         return {};
+    if (isDeclined(actionId))
+        return tr("Your desktop was not allowed to set up this key. Turn "
+                  "Global off and on to try again.");
     if (m_backend->state() == GlobalShortcutBackend::Failed)
         return m_backend->statusText();
     if (!m_backend->desktopOwnsKeys()
         && m_registry->sequenceFor(actionId).isEmpty())
         return tr("This needs a key. Choose one with Change.");
     return m_backend->problemFor(actionId);
+}
+
+QString GlobalShortcutController::desktopKeyFor(const QString &actionId) const
+{
+    return isGlobal(actionId) ? m_backend->desktopKeyFor(actionId) : QString();
+}
+
+bool GlobalShortcutController::needsDesktopKey(const QString &actionId) const
+{
+    return isGlobal(actionId) && m_backend->needsDesktopKey(actionId);
 }
 
 void GlobalShortcutController::sync()
@@ -163,7 +204,7 @@ void GlobalShortcutController::sync()
     QList<GlobalShortcutBackend::Binding> bindings;
     const QStringList actions = eligibleActions();
     for (const QString &id : actions) {
-        if (!isGlobal(id))
+        if (!isGlobal(id) || isDeclined(id))
             continue;
         bindings.append(GlobalShortcutBackend::Binding{
             id, m_registry->descriptionFor(id), m_registry->sequenceFor(id),

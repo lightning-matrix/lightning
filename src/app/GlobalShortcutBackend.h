@@ -5,6 +5,7 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -42,6 +43,10 @@ public:
     /// at all, and try again for keys another application had.
     virtual void refresh() {}
     virtual QString problemFor(const QString &actionId) const;
+    /// The desktop's own name for the key, when it is not the one we asked for.
+    virtual QString desktopKeyFor(const QString &) const { return {}; }
+    /// True when only the desktop's settings can give this action a key.
+    virtual bool needsDesktopKey(const QString &) const { return false; }
     /// True when the desktop, not Lightning, decides which key runs an action.
     virtual bool desktopOwnsKeys() const { return false; }
     virtual bool canConfigure() const { return false; }
@@ -54,6 +59,9 @@ public:
 
 Q_SIGNALS:
     void stateChanged();
+    /// The user refused these on the desktop. Do not ask for them again
+    /// unprompted.
+    void declined(const QStringList &actionIds);
     void activated(const QString &actionId);
     void deactivated(const QString &actionId);
 };

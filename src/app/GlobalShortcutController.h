@@ -66,6 +66,10 @@ public:
     Q_INVOKABLE void setGlobal(const QString &actionId, bool global);
     /// Why a global key is not doing its job, or empty.
     Q_INVOKABLE QString noteFor(const QString &actionId) const;
+    /// The key the desktop really uses, when it is not the row's own.
+    Q_INVOKABLE QString desktopKeyFor(const QString &actionId) const;
+    /// Whether the desktop's settings are where this action gets a key.
+    Q_INVOKABLE bool needsDesktopKey(const QString &actionId) const;
     Q_INVOKABLE void refresh() { m_backend->refresh(); }
     Q_INVOKABLE void configure() { m_backend->configure(); }
 
@@ -96,6 +100,8 @@ private:
 
     void sync();
     void onBackendState();
+    void onBackendDeclined(const QStringList &actionIds);
+    bool isDeclined(const QString &actionId) const;
     void onBackendActivated(const QString &actionId);
     void onBackendDeactivated(const QString &actionId);
     bool claim(const QString &actionId, Source source);

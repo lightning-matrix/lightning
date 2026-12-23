@@ -773,6 +773,8 @@ set(APP_SOURCES
     src/app/GlobalShortcutController.cpp
     src/app/GlobalShortcutsPortal.h
     src/app/GlobalShortcutsPortal.cpp
+    src/app/PortalKeyPresses.h
+    src/app/PortalKeyPresses.cpp
     src/app/ShortcutRegistry.h
     src/app/ShortcutRegistry.cpp
     src/settings/SettingsPortable.h
@@ -11483,6 +11485,8 @@ endif()
 if(BUILD_TESTING AND TARGET Qt6::DBus AND NOT WIN32 AND NOT APPLE)
     qt_add_executable(global-shortcuts-portal-test
         tests/GlobalShortcutsPortalTest.cpp
+        src/app/PortalKeyPresses.h
+        src/app/PortalKeyPresses.cpp
         src/app/GlobalShortcutBackend.h
         src/app/GlobalShortcutBackend.cpp
         src/app/GlobalShortcutsPortal.h
@@ -11527,6 +11531,16 @@ if(BUILD_TESTING)
     add_test(NAME global-shortcuts-nodbus COMMAND global-shortcuts-nodbus-test)
     set_tests_properties(global-shortcuts-nodbus PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Desktop key repeats and lost releases, on a clock the test owns.
+    qt_add_executable(portal-key-presses-test
+        tests/PortalKeyPressesTest.cpp
+        src/app/PortalKeyPresses.h
+        src/app/PortalKeyPresses.cpp
+    )
+    target_include_directories(portal-key-presses-test PRIVATE src)
+    target_link_libraries(portal-key-presses-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME portal-key-presses COMMAND portal-key-presses-test)
 
     # Eligibility, migration, conflicts, double presses and every way a
     # push-to-talk hold ends, against a fake backend (GitHub #148).

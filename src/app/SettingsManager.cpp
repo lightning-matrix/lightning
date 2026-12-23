@@ -99,6 +99,7 @@ constexpr auto kSidePanelWidth    = "shell/sidePanelWidth";
 constexpr auto kCloseToTray       = "shell/closeToTray";
 constexpr auto kGlobalShortcuts   = "shell/globalShortcuts";
 constexpr auto kGlobalShortcutActions = "shell/globalShortcutActions";
+constexpr auto kDeclinedGlobalShortcuts = "shell/globalShortcutsDeclined";
 constexpr auto kGlobalShortcutsMigrated = "shell/globalShortcutsMigrated";
 constexpr auto kWindowGeometry    = "shell/windowGeometry";
 constexpr auto kWindowMaximized   = "shell/windowMaximized";
@@ -5174,6 +5175,19 @@ void SettingsManager::setGlobalShortcutActions(const QStringList &actionIds)
     else
         m_store->setValue(kGlobalShortcutActions, actionIds);
     Q_EMIT globalShortcutActionsChanged();
+}
+
+QStringList SettingsManager::declinedGlobalShortcuts() const
+{
+    return m_store->value(kDeclinedGlobalShortcuts).toStringList();
+}
+
+void SettingsManager::setDeclinedGlobalShortcuts(const QStringList &actionIds)
+{
+    if (actionIds.isEmpty())
+        m_store->remove(kDeclinedGlobalShortcuts);
+    else
+        m_store->setValue(kDeclinedGlobalShortcuts, actionIds);
 }
 
 bool SettingsManager::closeToTray() const

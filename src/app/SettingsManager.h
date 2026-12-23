@@ -807,6 +807,9 @@ public:
     /// Ids of the shortcuts that also work from other windows. Per device.
     QStringList globalShortcutActions() const;
     void setGlobalShortcutActions(const QStringList &actionIds);
+    /// Global shortcuts the user refused on the desktop's own dialog.
+    QStringList declinedGlobalShortcuts() const;
+    void setDeclinedGlobalShortcuts(const QStringList &actionIds);
     bool startInTray() const;
     void setStartInTray(bool v);
     QRect initialWindowGeometry() const { return m_initialWindowGeometry; }

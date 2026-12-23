@@ -226,6 +226,29 @@ private Q_SLOTS:
         QCOMPARE(changed.count(), 1);
     }
 
+    void aRefusedKeyIsNotAskedForAgainUntilTheUserDoes()
+    {
+        {
+            Fixture f;
+            f.controller.setGlobal(kMute, true);
+            f.controller.setGlobal(kLeave, true);
+            Q_EMIT f.backend->declined({ kMute });
+            QCOMPARE(f.backend->keys(),
+                     QStringList{ f.registry.sequenceFor(kLeave) });
+            QVERIFY(f.controller.isGlobal(kMute));
+            QVERIFY(f.controller.noteFor(kMute)
+                        .contains(QStringLiteral("not allowed")));
+            QCOMPARE(f.controller.noteFor(kLeave), QString());
+        }
+        Fixture f;
+        QCOMPARE(f.backend->keys(),
+                 QStringList{ f.registry.sequenceFor(kLeave) });
+        f.controller.setGlobal(kMute, false);
+        f.controller.setGlobal(kMute, true);
+        QCOMPARE(f.backend->keys().size(), 2);
+        QCOMPARE(f.controller.noteFor(kMute), QString());
+    }
+
     void rebindingAndResettingRegisterAgain()
     {
         Fixture f;
