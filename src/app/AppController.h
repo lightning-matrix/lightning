@@ -1702,7 +1702,6 @@ public:
     Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
     bool sendHeldMessages();
-    bool sendsInPreparation() const;
     void finishPreparingSends();
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
@@ -1860,10 +1859,6 @@ private:
     };
     std::optional<ParkedOpen> m_parkedOpen;
     std::optional<ParkedOpen> m_queuedAccountAction;
-    // An account switch waiting for sends in preparation; the latest wins.
-    quint64 m_switchWaitSerial = 0;
-    QDeadlineTimer m_switchWaitDeadline;
-    bool m_switchWaiting = false;
     quint64 m_accountActionSerial = 0;
     quint64 m_accountActionRequest = 0;
     std::unique_ptr<QTimer> m_parkedOpenTimer;

@@ -2025,44 +2025,6 @@ private Q_SLOTS:
         QVERIFY(quit.elapsed() < 5000);
     }
 
-    void anAccountSwitchWaitsForAMessageStillInPreparation()
-    {
-        AppController app(AppController::MockBackend, false,
-                          inMemoryKeyring());
-        QVERIFY(signIn(app, kBob));
-        QVERIFY(signIn(app, kAlice));
-        auto *mock = app.findChild<MockMatrixClient *>();
-        QVERIFY(mock);
-        app.setCurrentRoomId(kRoomA);
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        const QString clip = dir.filePath(QStringLiteral("switch.mp4"));
-        {
-            QFile file(clip);
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(QByteArray::fromHex(
-                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431"));
-        }
-        AttachmentQueueModel *tray = app.primaryPane()->composer()->attachments();
-        QString tag;
-        tray->setPosterRequestHook(
-            [&tag](const QString &asked, const QString &) { tag = asked; });
-        app.primaryPane()->composer()->addAttachment(QUrl::fromLocalFile(clip));
-        QVERIFY(!tag.isEmpty());
-        app.primaryPane()->composer()->send();
-
-        app.switchToAccount(kBob);
-        QTest::qWait(200);
-        QCOMPARE(app.auth()->currentUserId(), kAlice);
-        tray->applyPoster(tag, {}, {}, {}, 1000);
-        const auto events = mock->timeline(kRoomA);
-        QVERIFY(std::any_of(events.cbegin(), events.cend(),
-                            [](const TimelineEvent &event) {
-                                return event.body == QLatin1String("switch.mp4");
-                            }));
-        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kBob, 8000);
-    }
-
     void signingOutSendsAHeldMessageFirst()
     {
         AppController app(AppController::MockBackend, false,
