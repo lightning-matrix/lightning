@@ -48,7 +48,7 @@ ColumnLayout {
                     objectName: "lowBandwidthProfileSwitch"
                     checked: root.profileOn
                     enabled: !!root.settings
-                    onToggled: root.setProfile(checked)
+                    onToggled: root.setProfile(!root.profileOn)
                     Accessible.name: profileLabel.text
                 }
                 Label {
