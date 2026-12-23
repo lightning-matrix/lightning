@@ -809,40 +809,16 @@ Popup {
         parent: Overlay.overlay
     }
 
-    Dialog {
+    AppDialog {
         id: removeConfirm
         objectName: "removeAccountConfirmDialog"
         property string targetUserId: ""
         parent: Overlay.overlay
-        anchors.centerIn: parent
         width: Math.max(240, Math.min(420, parent ? parent.width - 32 : 420))
-        modal: true
-        // An explicit scrim: Basic's Overlay.modal uses palette.shadow, which
-        // the app doesn't set, so `modal: true` alone draws nothing.
-        Overlay.modal: Rectangle { color: AppTheme.modalScrim }
         title: qsTr("Remove account?")
         standardButtons: Dialog.NoButton
         focus: true
         closePolicy: Popup.CloseOnEscape
-
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            radius: AppTheme.radiusLg
-        }
-
-        header: Label {
-            text: removeConfirm.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-            leftPadding: AppTheme.spacing16
-            rightPadding: AppTheme.spacing16
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
 
         contentItem: ColumnLayout {
             spacing: AppTheme.spacing12
@@ -879,7 +855,7 @@ Popup {
                 }
                 AppButton {
                     storm: true
-                    kind: "danger"
+                    kind: "dangerPrimary"
                     text: qsTr("Remove")
                     Accessible.name: qsTr("Confirm account removal")
                     onClicked: {
@@ -892,7 +868,7 @@ Popup {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: signOutConfirm
         objectName: "signOutConfirmDialog"
         readonly property string targetUserId:
@@ -908,10 +884,7 @@ Popup {
             return ""
         }
         parent: Overlay.overlay
-        anchors.centerIn: parent
         width: Math.max(AppTheme.scaled(240), Math.min(AppTheme.scaled(420), parent ? parent.width - 32 : AppTheme.scaled(420)))
-        modal: true
-        Overlay.modal: Rectangle { color: AppTheme.modalScrim }
         title: qsTr("Sign out?")
         standardButtons: Dialog.NoButton
         focus: true
@@ -935,25 +908,6 @@ Popup {
         onAboutToShow: {
             if (app.backup) app.backup.requestProgress()
             app.refreshSessionDevices()
-        }
-
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            radius: AppTheme.radiusLg
-        }
-
-        header: Label {
-            text: signOutConfirm.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-            leftPadding: AppTheme.spacing16
-            rightPadding: AppTheme.spacing16
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
         }
 
         contentItem: ColumnLayout {
@@ -1094,7 +1048,7 @@ Popup {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                    kind: "danger"
+                    kind: "dangerPrimary"
                     text: signOutConfirm.keyRisk.warns && signOutConfirm.keyRisk.level !== "checking"
                           ? qsTr("Sign out anyway") : qsTr("Sign out")
                     Accessible.name: qsTr("Confirm sign out")

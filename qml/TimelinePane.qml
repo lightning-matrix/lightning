@@ -8606,94 +8606,37 @@ Rectangle {
                 }
             }
 
-            Popup {
+            ConfirmDialog {
                 id: removeChildConfirm
                 property var roomIds: []
                 parent: Overlay.overlay
-                anchors.centerIn: parent
-                modal: true
-                focus: true
-                padding: AppTheme.spacing16
-                Overlay.modal: Rectangle { color: AppTheme.modalScrim }
-                background: Rectangle {
-                    color: AppTheme.stormPanel
-                    radius: AppTheme.radiusLg
-                    border.color: AppTheme.stormBorder
-                    border.width: 1
-                }
-                contentItem: ColumnLayout {
-                    spacing: AppTheme.spacing12
-                    Label {
-                        text: qsTr("Remove %n room(s) from %1?", "",
-                                   removeChildConfirm.roomIds.length)
-                              .arg(spaceHome.info.name || qsTr("this Space"))
-                        textFormat: Text.PlainText
-                        color: AppTheme.stormText
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
-                    }
-                    Label {
-                        text: qsTr("The rooms keep existing and you stay "
-                                   + "in them — they just leave this "
-                                   + "Space's list.")
-                        color: AppTheme.stormTextSecondary
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textBody
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                    RowLayout {
-                        spacing: AppTheme.spacingS
-                        Item { Layout.fillWidth: true }
-                        AppButton {
-                            storm: true
-                            text: qsTr("Cancel")
-                            onClicked: removeChildConfirm.close()
-                        }
-                        AppButton {
-                            objectName: "spaceChildRemoveConfirmButton"
-                            storm: true
-                            kind: "danger"
-                            text: qsTr("Remove")
-                            onClicked: {
-                                var ids = removeChildConfirm.roomIds
-                                for (var i = 0; i < ids.length; ++i)
-                                    app.spaces.removeRoomFromSpace(
-                                        spaceHome.spaceId, ids[i])
-                                spaceHome.selectedChildIds = ({})
-                                removeChildConfirm.close()
-                            }
-                        }
-                    }
+                title: qsTr("Remove %n room(s) from %1?", "",
+                            removeChildConfirm.roomIds.length)
+                       .arg(spaceHome.info.name || qsTr("this Space"))
+                message: qsTr("The rooms keep existing and you stay "
+                              + "in them — they just leave this "
+                              + "Space's list.")
+                confirmName: "spaceChildRemoveConfirmButton"
+                confirmText: qsTr("Remove")
+                confirmKind: "dangerPrimary"
+                onConfirmed: {
+                    var ids = removeChildConfirm.roomIds
+                    for (var i = 0; i < ids.length; ++i)
+                        app.spaces.removeRoomFromSpace(
+                            spaceHome.spaceId, ids[i])
+                    spaceHome.selectedChildIds = ({})
                 }
             }
 
-            Popup {
+            AppDialog {
                 id: leaveSpaceConfirm
                 parent: Overlay.overlay
-                anchors.centerIn: parent
-                modal: true
                 focus: true
-                padding: AppTheme.spacing16
-                Overlay.modal: Rectangle { color: AppTheme.modalScrim }
-                background: Rectangle {
-                    color: AppTheme.stormPanel
-                    radius: AppTheme.radiusLg
-                    border.color: AppTheme.stormBorder
-                    border.width: 1
-                }
+                width: Math.min(400, (parent ? parent.width : 400) - 32)
+                title: qsTr("Leave %1?").arg(spaceHome.info.name || qsTr("this Space"))
+                onOpened: leaveSpaceCancel.forceActiveFocus(Qt.TabFocusReason)
                 contentItem: ColumnLayout {
                     spacing: AppTheme.spacing12
-                    Label {
-                        text: qsTr("Leave %1?")
-                            .arg(spaceHome.info.name || qsTr("this Space"))
-                        textFormat: Text.PlainText
-                        color: AppTheme.stormText
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
-                    }
                     Label {
                         text: qsTr("The rooms inside stay untouched.")
                         color: AppTheme.stormTextSecondary
@@ -8724,6 +8667,7 @@ Rectangle {
                         spacing: AppTheme.spacingS
                         Item { Layout.fillWidth: true }
                         AppButton {
+                            id: leaveSpaceCancel
                             storm: true
                             text: qsTr("Cancel")
                             onClicked: leaveSpaceConfirm.close()
@@ -8731,7 +8675,7 @@ Rectangle {
                         AppButton {
                             objectName: "spaceLeaveConfirmButton"
                             storm: true
-                            kind: "danger"
+                            kind: "dangerPrimary"
                             text: qsTr("Leave Space")
                             onClicked: {
                                 leaveSpaceConfirm.close()

@@ -56,20 +56,18 @@ Window {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: linkConfirm
         objectName: "archiveLinkConfirm"
         title: qsTr("Open link in your browser?")
-        modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
-        anchors.centerIn: parent
         width: Math.min(480, root.width - AppTheme.spacing24 * 2)
         Label {
             anchors.fill: parent
             text: root.pendingLink
             wrapMode: Text.WrapAnywhere
             textFormat: Text.PlainText
-            color: AppTheme.textPrimary
+            color: AppTheme.stormText
         }
         onAccepted: {
             if (root.pendingLink && typeof app !== "undefined" && app && app.media)
@@ -79,20 +77,18 @@ Window {
         onRejected: root.pendingLink = ""
     }
 
-    Dialog {
+    AppDialog {
         id: saveConfirm
         objectName: "archiveSaveConfirm"
         title: qsTr("Save this room as plain text?")
-        modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
-        anchors.centerIn: parent
         width: Math.min(480, root.width - AppTheme.spacing24 * 2)
         Label {
             anchors.fill: parent
             text: qsTr("This writes the decrypted messages of the current room to a plain-text file that anyone who can read it can read in full. It is not encrypted. Continue only to a file you control.")
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            color: AppTheme.textPrimary
+            color: AppTheme.stormText
         }
         onAccepted: saveDialog.open()
     }

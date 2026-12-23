@@ -77,7 +77,9 @@ private Q_SLOTS:
     void resetDialogManagesFocus()
     {
         const QString q = read(QStringLiteral("AboutToolsSection.qml"));
-        QVERIFY(q.contains(QStringLiteral("resetCancelButton.forceActiveFocus(Qt.TabFocusReason)")));
+        QVERIFY(q.contains(QStringLiteral("ConfirmDialog {\n        id: resetCacheConfirm")));
+        QVERIFY(read(QStringLiteral("ConfirmDialog.qml")).contains(
+            QStringLiteral("onOpened: cancelButton.forceActiveFocus(Qt.TabFocusReason)")));
         QVERIFY(q.contains(QStringLiteral("resetOpener.forceActiveFocus(Qt.TabFocusReason)")));
     }
 

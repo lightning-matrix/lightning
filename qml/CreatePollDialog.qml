@@ -279,48 +279,16 @@ Dialog {
                      parent ? parent.height - AppTheme.spacing24 * 2 : implicitHeight)
     padding: AppTheme.spacing20
 
-    Popup {
+    ConfirmDialog {
         id: discardConfirm
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        focus: true
-        padding: AppTheme.spacing16
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            radius: AppTheme.radiusMd
-            border.color: AppTheme.stormBorderStrong
-            border.width: 1
-        }
-        contentItem: ColumnLayout {
-            spacing: AppTheme.spacing12
-            Label {
-                text: qsTr("Discard this poll draft?")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textSubtitle
-                font.weight: AppTheme.weightStrong
-            }
-            RowLayout {
-                spacing: AppTheme.spacing8
-                Item { Layout.fillWidth: true }
-                AppButton {
-                    storm: true
-                    objectName: "pollDiscardKeepButton"
-                    text: qsTr("Keep editing")
-                    onClicked: discardConfirm.close()
-                }
-                AppButton {
-                    storm: true
-                    objectName: "pollDiscardConfirmButton"
-                    kind: "danger"
-                    text: qsTr("Discard")
-                    onClicked: {
-                        discardConfirm.close()
-                        root.close()
-                    }
-                }
-            }
-        }
+        title: qsTr("Discard this poll draft?")
+        cancelText: qsTr("Keep editing")
+        cancelName: "pollDiscardKeepButton"
+        confirmName: "pollDiscardConfirmButton"
+        confirmText: qsTr("Discard")
+        confirmKind: "dangerPrimary"
+        onAccepted: root.close()
     }
 
     background: Rectangle {

@@ -1679,39 +1679,17 @@ Item {
                     }
                 }
 
-                Dialog {
+                AppDialog {
                     id: repairConfirmDialog
                     objectName: "loginRepairConfirmDialog"
                     parent: Overlay.overlay
-                    anchors.centerIn: parent
                     width: Math.max(240, Math.min(420, parent ? parent.width - 32 : 420))
-                    modal: true
                     title: confirmState.kind === "remove"
                            ? qsTr("Remove account?")
                            : (confirmState.info ? confirmState.info.confirmTitle : "")
                     standardButtons: Dialog.NoButton
                     closePolicy: Popup.CloseOnEscape
                     onOpened: repairConfirmCancelButton.forceActiveFocus()
-
-                    header: Label {
-                        text: repairConfirmDialog.title
-                        visible: text.length > 0
-                        color: AppTheme.textPrimary
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
-                        wrapMode: Text.WordWrap
-                        leftPadding: AppTheme.spacing16
-                        rightPadding: AppTheme.spacing16
-                        topPadding: AppTheme.spacing16
-                        bottomPadding: AppTheme.spacing8
-                    }
-
-                    background: Rectangle {
-                        color: AppTheme.surface
-                        border.color: AppTheme.border
-                        radius: AppTheme.radiusLg
-                    }
 
                     contentItem: ColumnLayout {
                         spacing: AppTheme.spacing12
@@ -1739,7 +1717,7 @@ Item {
                                           + "server, and other accounts are not affected.")
                                      .arg(confirmState.userId))
                                 : (confirmState.info ? confirmState.info.confirmBody : "")
-                            color: AppTheme.textPrimary
+                            color: AppTheme.stormText
                         }
                         RowLayout {
                             Layout.fillWidth: true

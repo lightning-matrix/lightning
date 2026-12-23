@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import MatrixClient
 import "LeaveAdminCheck.js" as AdminCheck
 
-Dialog {
+AppDialog {
     id: root
 
     signal confirmed(string roomId)
@@ -99,33 +99,12 @@ Dialog {
     }
 
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.max(240, Math.min(420, parent ? parent.width - 32 : 420))
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     title: qsTr("Leave room?")
     standardButtons: Dialog.NoButton
     focus: true
     closePolicy: Popup.CloseOnEscape
 
-    background: Rectangle {
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorderStrong
-        radius: AppTheme.radiusLg
-    }
-
-    header: Label {
-        text: root.title
-        color: AppTheme.stormText
-        font.family: AppTheme.menuFont
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightBold
-        elide: Label.ElideRight
-        leftPadding: AppTheme.spacing16
-        rightPadding: AppTheme.spacing16
-        topPadding: AppTheme.spacing16
-        bottomPadding: AppTheme.spacing8
-    }
 
     onOpened: {
         cancelButton.focus = false
@@ -176,7 +155,7 @@ Dialog {
             }
             AppButton {
                 objectName: "leaveRoomConfirmButton"
-                kind: "danger"
+                kind: "dangerPrimary"
                 text: qsTr("Leave room")
                 keysNeedVisualFocus: true
                 Keys.onPressed: (event) => {

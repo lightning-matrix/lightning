@@ -718,59 +718,27 @@ Dialog {
         }
     }
 
-    Dialog {
+    ConfirmDialog {
         id: discardDialog
         objectName: "reportDiscardDialog"
         readonly property bool lockPreserveDraft: root.lockPreserveDraft
         property bool lockHidden: false
         readonly property bool lockRequestActive: root.active
-        modal: true
         title: qsTr("Discard report?")
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(400, root.width)
-        standardButtons: Dialog.NoButton
         closePolicy: Popup.CloseOnEscape
+        message: root.sendAttempted
+                 ? qsTr("Discard this report draft? The server may still have received this report.")
+                 : qsTr("Discard this report draft? Nothing has been sent.")
+        messageName: "reportDiscardMessage"
+        cancelText: qsTr("Keep editing")
+        cancelName: "reportKeepEditingButton"
+        confirmText: qsTr("Discard")
+        confirmName: "reportDiscardButton"
+        confirmKind: "dangerPrimary"
         onClosed: if (!lockHidden && !app.appLock.locked && root.active && !root.opened)
                       root.open()
-        contentItem: ColumnLayout {
-            spacing: AppTheme.spacing12
-            Label {
-                objectName: "reportDiscardMessage"
-                Layout.fillWidth: true
-                text: root.sendAttempted
-                      ? qsTr("Discard this report draft? The server may still have received this report.")
-                      : qsTr("Discard this report draft? Nothing has been sent.")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                AppButton {
-                    objectName: "reportKeepEditingButton"
-                    storm: true
-                    text: qsTr("Keep editing")
-                    onClicked: {
-                        discardDialog.close()
-                        if (root.active)
-                            root.open()
-                    }
-                }
-                AppButton {
-                    objectName: "reportDiscardButton"
-                    storm: true
-                    kind: "danger"
-                    text: qsTr("Discard")
-                    onClicked: {
-                        root.closeAccepted = true
-                        discardDialog.close()
-                        app.moderation.cancelReport()
-                    }
-                }
-            }
-        }
+        onConfirmed: root.closeAccepted = true
+        onAccepted: app.moderation.cancelReport()
     }
 }

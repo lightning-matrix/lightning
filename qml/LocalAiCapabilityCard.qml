@@ -242,38 +242,16 @@ SettingsCard {
                     }
                 }
 
-                Dialog {
+                ConfirmDialog {
                     id: removeDialog
                     objectName: "localAiRemoveDialog_" + modelData.id
                     title: qsTr("Remove this model?")
-                    modal: true
-                    width: Math.max(280, Math.min(420, root.width - AppTheme.spacing16 * 2))
-                    anchors.centerIn: parent
-                    contentItem: ColumnLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: qsTr("The downloaded files are deleted from this device.")
-                            color: AppTheme.stormText
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Item { Layout.fillWidth: true }
-                            SettingsButton {
-                                text: qsTr("Cancel")
-                                onClicked: removeDialog.reject()
-                            }
-                            SettingsButton {
-                                objectName: "localAiRemoveConfirm_" + modelData.id
-                                text: qsTr("Remove")
-                                onClicked: {
-                                    removeDialog.accept()
-                                    if (root.ai)
-                                        root.ai.removeModel(modelData.id)
-                                }
-                            }
-                        }
-                    }
+                    parent: Overlay.overlay
+                    message: qsTr("The downloaded files are deleted from this device.")
+                    confirmName: "localAiRemoveConfirm_" + modelData.id
+                    confirmText: qsTr("Remove")
+                    confirmKind: "dangerPrimary"
+                    onAccepted: if (root.ai) root.ai.removeModel(modelData.id)
                 }
             }
         }

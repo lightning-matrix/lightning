@@ -215,20 +215,13 @@ Dialog {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: confirm
         objectName: "moderationBanConfirm"
-        modal: true
+        title: qsTr("Ban %1 from this room?").arg(confirm.pending.user || "")
         parent: Overlay.overlay
-        anchors.centerIn: parent
         width: Math.min(460, parent ? parent.width - AppTheme.spacing24 * 2 : 460)
-        padding: AppTheme.spacing16
         closePolicy: Popup.CloseOnEscape
-        background: Rectangle {
-            color: AppTheme.surface
-            border.color: AppTheme.border
-            radius: AppTheme.radiusLg
-        }
         readonly property var pending: root.queue ? root.queue.pending : ({})
         onOpened: reasonField.text = (pending.evidence && pending.evidence.length > 0)
                                      ? (pending.evidence[0].reason || "") : ""
@@ -238,17 +231,9 @@ Dialog {
             spacing: AppTheme.spacing12
             Label {
                 Layout.fillWidth: true
-                textFormat: Text.PlainText
                 wrapMode: Text.Wrap
-                color: AppTheme.textPrimary
-                font.weight: AppTheme.weightStrong
-                text: qsTr("Ban %1 from this room?").arg(confirm.pending.user || "")
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: AppTheme.textSecondary
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.stormTextSecondary
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("They are removed and cannot rejoin this room until unbanned. "
                            + "Other rooms are not affected. The lists and your permission "
                            + "are checked again before the ban is sent.")
@@ -264,13 +249,13 @@ Dialog {
                 Item { Layout.fillWidth: true }
                 AppButton {
                     text: qsTr("Cancel")
-                    kind: "ghost"
+                    storm: true
                     onClicked: confirm.close()
                 }
                 AppButton {
                     objectName: "moderationBanConfirmButton"
                     text: qsTr("Ban")
-                    kind: "danger"
+                    kind: "dangerPrimary"
                     onClicked: {
                         root.queue.confirmBan(confirm.pending.user || "", reasonField.text)
                         confirm.close()

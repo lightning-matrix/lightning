@@ -1005,8 +1005,10 @@ private slots:
             QVERIFY2(!own.contains(QStringLiteral("Keys.onReturnPressed")),
                      "modConfirmButton has its own Return handler");
         }
-        for (const char *name : { "profileIgnoreConfirmCancel", "profileIgnoreConfirmAccept",
-                                  "profileRoleConfirmCancel", "profileRoleConfirmAccept" }) {
+        // The ignore question is a ConfirmDialog, whose buttons are AppButtons.
+        QVERIFY(src.contains(QStringLiteral("cancelName: \"profileIgnoreConfirmCancel\"")));
+        QVERIFY(src.contains(QStringLiteral("confirmName: \"profileIgnoreConfirmAccept\"")));
+        for (const char *name : { "profileRoleConfirmCancel", "profileRoleConfirmAccept" }) {
             const QString a = QStringLiteral("objectName: \"%1\"").arg(QLatin1String(name));
             const int at = src.indexOf(a);
             QVERIFY2(at > 0, name);

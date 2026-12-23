@@ -709,41 +709,17 @@ ColumnLayout {
         }
     }
 
-    AppDialog {
+    ConfirmDialog {
         id: removeConfirm
         objectName: "settingsSyncRemoveConfirm"
         title: qsTr("Remove synced settings?")
         parent: Overlay.overlay
-        width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
-        contentItem: ColumnLayout {
-            spacing: AppTheme.settingsRowGap
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                text: qsTr("This turns settings sync off for every device on this "
-                           + "account and empties the copy on your homeserver. "
-                           + "Every device keeps the settings it has now.")
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                spacing: AppTheme.spacing8
-                SettingsButton {
-                    text: qsTr("Cancel")
-                    onClicked: removeConfirm.close()
-                }
-                SettingsButton {
-                    kind: "dangerPrimary"
-                    objectName: "settingsSyncRemoveConfirmButton"
-                    text: qsTr("Turn off and remove")
-                    onClicked: {
-                        backup.sync.removeFromServer()
-                        removeConfirm.close()
-                    }
-                }
-            }
-        }
+        message: qsTr("This turns settings sync off for every device on this "
+                 + "account and empties the copy on your homeserver. "
+                 + "Every device keeps the settings it has now.")
+        confirmName: "settingsSyncRemoveConfirmButton"
+        confirmText: qsTr("Turn off and remove")
+        confirmKind: "dangerPrimary"
+        onConfirmed: backup.sync.removeFromServer()
     }
 }

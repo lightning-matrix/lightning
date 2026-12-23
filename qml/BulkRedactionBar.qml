@@ -200,10 +200,11 @@ SelectionBar {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: qsTr("These messages will be removed for everyone in this room. This cannot be undone.")
-                color: AppTheme.textPrimary
+                color: AppTheme.stormText
             }
             AppTextField {
                 id: reason
+                storm: true
                 Layout.fillWidth: true
                 placeholderText: qsTr("Reason (optional)")
                 Accessible.name: qsTr("Reason for deleting messages")
@@ -213,7 +214,7 @@ SelectionBar {
                 Item { Layout.fillWidth: true }
                 AppButton {
                     text: qsTr("Cancel")
-                    kind: "ghost"
+                    storm: true
                     onClicked: confirmation.close()
                 }
                 AppButton {

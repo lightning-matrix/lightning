@@ -1125,18 +1125,15 @@ Item {
     }
     // Link-target prompt: only targets the serializer would emit are accepted,
     // so an unsafe scheme cannot enter the document.
-    Dialog {
+    AppDialog {
         id: linkDialog
         objectName: "composerLinkDialog"
-        modal: true
-        Overlay.modal: Rectangle { color: AppTheme.modalScrim }
+        title: qsTr("Add link")
         focus: true
         standardButtons: Dialog.NoButton
         closePolicy: Popup.CloseOnEscape
         parent: Overlay.overlay
         width: Math.min(420, parent ? parent.width - AppTheme.spacing24 * 2 : 420)
-        anchors.centerIn: parent
-        padding: AppTheme.spacing16
         property int selStart: 0
         property int selEnd: 0
         function openFor(start, end) {
@@ -1157,21 +1154,8 @@ Item {
             richInput.forceActiveFocus()
             root.refreshFormatState()
         }
-        background: Rectangle {
-            radius: AppTheme.radiusLg
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            border.width: 1
-        }
         contentItem: ColumnLayout {
             spacing: AppTheme.spacing12
-            Label {
-                text: qsTr("Add link")
-                color: AppTheme.stormText
-                font.family: AppTheme.menuFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-            }
             AppTextField {
                 id: linkField
                 objectName: "composerLinkField"
@@ -1186,7 +1170,7 @@ Item {
                          && !pane.richComposer.isSafeLinkTarget(linkField.text.trim())
                 text: qsTr("Only http, https, mailto and matrix links can be added.")
                 color: AppTheme.danger
-                font.pixelSize: AppTheme.fontChip
+                font.pixelSize: AppTheme.settingsHintSize
                 wrapMode: Text.Wrap
             }
             RowLayout {
@@ -1194,7 +1178,7 @@ Item {
                 Item { Layout.fillWidth: true }
                 AppButton {
                     text: qsTr("Cancel")
-                    kind: "ghost"
+                    storm: true
                     onClicked: linkDialog.close()
                 }
                 AppButton {

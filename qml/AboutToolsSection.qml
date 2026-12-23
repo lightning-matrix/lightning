@@ -333,77 +333,28 @@ ColumnLayout {
         }
     }
 
-    Dialog {
+    ConfirmDialog {
         id: resetCacheConfirm
         objectName: "aboutResetCacheConfirm"
         title: qsTr("Reset the local cache?")
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: 360
-        padding: AppTheme.spacing20
         closePolicy: Popup.CloseOnEscape
+        message: qsTr("This clears three things on this device: the event cache "
+                 + "(messages stored for quick opening), the media cache, "
+                 + "and the search index. Rooms reload from the server and "
+                 + "media downloads again, and searching your history stops "
+                 + "working until Lightning has indexed it again.\n\n"
+                 + "It does not touch your encryption keys, your sign-in "
+                 + "or any message on the server, and it does not sign "
+                 + "you out.")
+        cancelName: "aboutResetCacheCancelButton"
+        confirmName: "aboutResetCacheConfirmButton"
+        confirmText: qsTr("Reset cache")
+        confirmKind: "dangerPrimary"
         onAccepted: root.about.resetLocalCache()
-        onOpened: resetCancelButton.forceActiveFocus(Qt.TabFocusReason)
         onClosed: {
             if (root.resetOpener)
                 root.resetOpener.forceActiveFocus(Qt.TabFocusReason)
-        }
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            border.width: 1
-            radius: AppTheme.radiusLg
-        }
-        header: Label {
-            text: resetCacheConfirm.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-            leftPadding: AppTheme.spacing20
-            rightPadding: AppTheme.spacing20
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
-        footer: Item {
-            implicitHeight: resetFooter.implicitHeight + AppTheme.spacing20 * 2
-            RowLayout {
-                id: resetFooter
-                anchors.right: parent.right
-                anchors.rightMargin: AppTheme.spacing20
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: AppTheme.spacing8
-                SettingsButton {
-                    id: resetCancelButton
-                    objectName: "aboutResetCacheCancelButton"
-                    text: qsTr("Cancel")
-                    onClicked: resetCacheConfirm.reject()
-                }
-                SettingsButton {
-                    objectName: "aboutResetCacheConfirmButton"
-                    kind: "dangerPrimary"
-                    text: qsTr("Reset cache")
-                    onClicked: resetCacheConfirm.accept()
-                }
-            }
-        }
-        Label {
-            width: 300
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightCompact
-            lineHeightMode: Text.ProportionalHeight
-            text: qsTr("This clears three things on this device: the event cache "
-                       + "(messages stored for quick opening), the media cache, "
-                       + "and the search index. Rooms reload from the server and "
-                       + "media downloads again, and searching your history stops "
-                       + "working until Lightning has indexed it again.\n\n"
-                       + "It does not touch your encryption keys, your sign-in "
-                       + "or any message on the server, and it does not sign "
-                       + "you out.")
         }
     }
 }

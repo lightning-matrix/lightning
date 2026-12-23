@@ -1239,15 +1239,19 @@ Dialog {
         }
     }
 
-    AppDialog {
+    ConfirmDialog {
         id: overwriteDialog
         objectName: "fileChooserOverwriteDialog"
         parent: Overlay.overlay
-        destructive: true
         z: 1001
-        width: Math.min(440, parent ? parent.width - AppTheme.spacing24 * 2 : 440)
         title: qsTr("Replace “%1”?").arg(fileName)
         closePolicy: Popup.CloseOnEscape
+        message: qsTr("A file with this name already exists in this "
+                      + "folder. Replacing it overwrites its contents.")
+        cancelName: "fileChooserKeep"
+        confirmName: "fileChooserReplace"
+        confirmText: qsTr("Replace")
+        confirmKind: "dangerPrimary"
 
         property url target
         property string fileName: ""
@@ -1257,50 +1261,12 @@ Dialog {
             var s = url.toString()
             fileName = decodeURIComponent(s.substring(s.lastIndexOf("/") + 1))
             open()
-            Qt.callLater(function() { keepButton.forceActiveFocus() })
         }
 
+        onAccepted: root.finish([overwriteDialog.target])
         onClosed: {
             if (root.requestId >= 0)
                 nameField.forceActiveFocus()
-        }
-
-        ColumnLayout {
-            width: overwriteDialog.availableWidth
-            spacing: AppTheme.spacing16
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                text: qsTr("A file with this name already exists in this "
-                           + "folder. Replacing it overwrites its contents.")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing8
-                Item { Layout.fillWidth: true }
-                AppButton {
-                    id: keepButton
-                    objectName: "fileChooserKeep"
-                    storm: true
-                    kind: "ghost"
-                    text: qsTr("Cancel")
-                    onClicked: overwriteDialog.close()
-                }
-                AppButton {
-                    objectName: "fileChooserReplace"
-                    storm: true
-                    kind: "dangerPrimary"
-                    text: qsTr("Replace")
-                    onClicked: {
-                        var url = overwriteDialog.target
-                        overwriteDialog.close()
-                        root.finish([url])
-                    }
-                }
-            }
         }
     }
 }
