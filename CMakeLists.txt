@@ -1472,6 +1472,7 @@ set(APP_QML_FILES
     # Themed replacements for the unstyled Qt Basic controls.
     qml/AppDialog.qml
     qml/DialogBody.qml
+    qml/FieldFrame.qml
     qml/ImageCropDialog.qml
     qml/AttachmentReviewDialogs.qml
     qml/AttachmentImageEditDialog.qml

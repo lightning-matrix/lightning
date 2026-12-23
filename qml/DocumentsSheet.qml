@@ -3,18 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "documentsSheet"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property var controller: (typeof app !== "undefined" && app && app.document)
                              ? app.document : null
@@ -66,16 +62,16 @@ Dialog {
                 text: qsTr("Documents")
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textTitle
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHeadingSize
                 font.weight: AppTheme.weightStrong
             }
             Item { Layout.fillWidth: true }
-            AppButton {
+            IconButton {
                 objectName: "documentsSheetCloseButton"
-                text: qsTr("Close")
-                kind: "ghost"
                 storm: true
+                size: "sm"
+                iconName: "close"
                 Accessible.name: qsTr("Close documents")
                 onClicked: root.close()
             }
@@ -88,8 +84,8 @@ Dialog {
             text: qsTr("Documents are not available in this build.")
             textFormat: Text.PlainText
             color: AppTheme.stormDanger
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHintSize
         }
         ListView {
             objectName: "documentsList"
@@ -102,15 +98,39 @@ Dialog {
             keyNavigationEnabled: true
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Documents")
-            delegate: AppButton {
+            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: AbstractButton {
                 id: rowButton
                 objectName: "documentRow"
                 required property var modelData
                 required property int index
                 width: ListView.view ? ListView.view.width : implicitWidth
+                implicitHeight: AppTheme.settingsButtonHeight
+                leftPadding: AppTheme.spacing8
+                rightPadding: AppTheme.spacing8
+                hoverEnabled: true
+                focusPolicy: Qt.TabFocus
                 text: modelData.title || qsTr("Untitled document")
+                Accessible.role: Accessible.ListItem
                 Accessible.name: text
                 onClicked: root.documentChosen(modelData)
+                Keys.onReturnPressed: click()
+                Keys.onEnterPressed: click()
+                contentItem: ControlLabel {
+                    text: rowButton.text
+                    textFormat: Text.PlainText
+                    color: AppTheme.stormText
+                    font.pixelSize: AppTheme.settingsOptionSize
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+                background: Rectangle {
+                    radius: AppTheme.radiusMd
+                    color: rowButton.hovered || rowButton.down
+                           ? AppTheme.stormSelection : "transparent"
+                    border.width: rowButton.visualFocus ? AppTheme.focusRingWidth : 0
+                    border.color: AppTheme.switchOnEdge
+                }
             }
         }
         Label {
@@ -121,8 +141,8 @@ Dialog {
             text: qsTr("No documents in this room yet.")
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Rectangle {
             Layout.fillWidth: true
@@ -133,7 +153,7 @@ Dialog {
             text: qsTr("New document")
             textFormat: Text.PlainText
             color: AppTheme.stormText
-            font.family: AppTheme.uiFont
+            font.family: AppTheme.menuFont
             font.pixelSize: AppTheme.textBody
             font.weight: AppTheme.weightStrong
         }

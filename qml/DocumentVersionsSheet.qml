@@ -3,21 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Dialog {
+AppDialog {
     id: root
     objectName: "documentVersionsSheet"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    height: Math.min(implicitHeight,
-                     parent ? Math.max(200, parent.height - AppTheme.spacing24 * 2)
-                            : 720)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     property var controller: (typeof app !== "undefined" && app && app.document)
                              ? app.document : null
@@ -138,11 +131,14 @@ Dialog {
         boundsBehavior: Flickable.StopAtBounds
         onContentHeightChanged: root._consumePreviewScroll()
         onHeightChanged: root._consumePreviewScroll()
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: AppScrollBar {
+            policy: flickable.contentHeight > flickable.height + 0.5
+                    ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+        }
 
     ColumnLayout {
         id: column
-        width: flickable.width
+        width: flickable.width - AppTheme.spacing12
         Accessible.role: Accessible.Dialog
         Accessible.name: qsTr("Versions")
         spacing: AppTheme.spacing12
@@ -154,16 +150,16 @@ Dialog {
                 text: qsTr("Versions")
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textTitle
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHeadingSize
                 font.weight: AppTheme.weightStrong
             }
             Item { Layout.fillWidth: true }
-            AppButton {
+            IconButton {
                 objectName: "documentVersionsCloseButton"
-                text: qsTr("Close")
-                kind: "ghost"
                 storm: true
+                size: "sm"
+                iconName: "close"
                 Accessible.name: qsTr("Close versions")
                 onClicked: root.close()
             }
@@ -175,8 +171,8 @@ Dialog {
             text: qsTr("No saved versions yet.")
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHintSize
         }
         Repeater {
             model: root._versionList || []
@@ -191,7 +187,7 @@ Dialog {
                     text: modelData.label || ""
                     textFormat: Text.PlainText
                     color: AppTheme.stormText
-                    font.family: AppTheme.uiFont
+                    font.family: AppTheme.menuFont
                     font.pixelSize: AppTheme.textBody
                     elide: Label.ElideRight
                 }
@@ -200,8 +196,8 @@ Dialog {
                     text: modelData.sender || ""
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
-                    font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.textMeta
+                    font.family: AppTheme.menuFont
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 AppButton {
                     objectName: "documentVersionRestoreButton"
@@ -252,8 +248,8 @@ Dialog {
             text: root.restoreErrorText()
             textFormat: Text.PlainText
             color: AppTheme.stormDanger
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.settingsHintSize
         }
         ColumnLayout {
             objectName: "documentRestorePreview"
@@ -270,7 +266,7 @@ Dialog {
                 text: qsTr("Restore this version?")
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
-                font.family: AppTheme.uiFont
+                font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.textBody
                 font.weight: AppTheme.weightStrong
             }
@@ -280,8 +276,8 @@ Dialog {
                 text: qsTr("This replaces the current text with the saved version as a new edit. Earlier versions stay available.")
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 objectName: "documentRestoreStaleWarning"
@@ -291,15 +287,15 @@ Dialog {
                 text: qsTr("The document changed since this preview. Review the updated current text, then confirm again.")
                 textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 text: qsTr("Current text")
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 objectName: "documentRestoreCurrentText"
@@ -308,15 +304,15 @@ Dialog {
                 text: root.controller ? (root.controller.restoreCurrentText || "") : ""
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
-                font.family: AppTheme.uiFont
+                font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.textBody
             }
             Label {
                 text: qsTr("Saved version")
                 textFormat: Text.PlainText
                 color: AppTheme.stormTextMuted
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 objectName: "documentRestoreVersionText"
@@ -325,7 +321,7 @@ Dialog {
                 text: root.controller ? (root.controller.restoreVersionText || "") : ""
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
-                font.family: AppTheme.uiFont
+                font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.textBody
             }
             AppTextField {
@@ -343,7 +339,6 @@ Dialog {
                 AppButton {
                     objectName: "documentRestoreCancelButton"
                     text: qsTr("Cancel")
-                    kind: "ghost"
                     storm: true
                     Accessible.name: qsTr("Cancel restore")
                     onClicked: {

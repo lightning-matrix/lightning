@@ -52,8 +52,8 @@ AppDialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     standardButtons: Dialog.NoButton
-    width: Math.min(940, Overlay.overlay ? Overlay.overlay.width - 80 : 940)
-    height: Math.min(660, Overlay.overlay ? Overlay.overlay.height - 80 : 660)
+    width: Math.min(940, Overlay.overlay ? Overlay.overlay.width - 32 : 940)
+    height: Math.min(660, Overlay.overlay ? Overlay.overlay.height - 32 : 660)
 
     property int spacesTick: 0
     readonly property var info: {
@@ -274,9 +274,9 @@ AppDialog {
                 elide: Label.ElideRight
                 Layout.maximumWidth: 260
                 color: AppTheme.stormText
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
+                font.family: AppTheme.menuFont
+                font.pixelSize: AppTheme.settingsHeadingSize
+                font.weight: AppTheme.weightStrong
             }
             Rectangle {
                 implicitWidth: 1
@@ -289,7 +289,7 @@ AppDialog {
                 text: root.sections[root.section].label
                 color: AppTheme.stormTextSecondary
                 font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textTitle
+                font.pixelSize: AppTheme.settingsHeadingSize
                 font.weight: AppTheme.weightMedium
             }
             IconButton {
@@ -329,8 +329,8 @@ AppDialog {
                         required property int index
                         objectName: "spaceSettingsNav_" + modelData.key
                         Layout.fillWidth: true
-                        implicitHeight: 34
-                        radius: AppTheme.radiusMd
+                        implicitHeight: AppTheme.scaled(32)
+                        radius: height / 2
                         readonly property int sectionIndex:
                             root.roomMode ? 2 : index
                         readonly property bool current:
@@ -410,7 +410,10 @@ AppDialog {
                 objectName: "spaceSettingsBodyScroll"
                 anchors.fill: parent
                 clip: true
-                rightPadding: AppTheme.spacing8
+                rightPadding: AppTheme.spacing12
+                // Stays on while there is more below: the page is cut by the window.
+                ScrollBar.vertical.policy: contentHeight > availableHeight + 0.5
+                                           ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
                 readonly property real minContentWidth:
                     (root.section === 1 || root.section === 2) ? 500 : 0
                 contentWidth: Math.max(availableWidth, minContentWidth)
@@ -444,7 +447,7 @@ AppDialog {
                         wrapMode: Text.WordWrap
                         color: AppTheme.stormTextMuted
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         text: root.roomMode
                               ? qsTr("Loading this room's members. Controls remain disabled until the roster arrives.")
                               : qsTr("Loading this space's members. What you "
@@ -457,7 +460,7 @@ AppDialog {
                         Layout.fillWidth: true
                         Layout.topMargin: AppTheme.spacing12
                         visible: root.section === 0
-                        spacing: AppTheme.spacing16
+                        spacing: AppTheme.spacing8
 
                         NativeFileDialog {
                             id: spaceAvatarFile
@@ -493,20 +496,15 @@ AppDialog {
                             }
                         }
 
-                        MenuSectionLabel { text: qsTr("Profile") }
+                        SettingsHeading { text: qsTr("Profile") }
 
                         Rectangle {
                             Layout.fillWidth: true
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.color: AppTheme.stormBorder
-                            border.width: 1
+                            color: "transparent"
                             implicitHeight: profileCol.implicitHeight
-                                            + AppTheme.spacing16 * 2
                             ColumnLayout {
                                 id: profileCol
                                 anchors.fill: parent
-                                anchors.margins: AppTheme.spacing16
                                 spacing: AppTheme.spacing12
 
                                 RowLayout {
@@ -548,12 +546,7 @@ AppDialog {
                                     }
                                 }
 
-                                Label {
-                                    text: qsTr("Name")
-                                    color: AppTheme.stormTextMuted
-                                    font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
-                                }
+                                SettingsLabel { text: qsTr("Name") }
                                 SpaceTextEditRow {
                                     id: nameField
                                     Layout.fillWidth: true
@@ -576,12 +569,7 @@ AppDialog {
                                     }
                                 }
 
-                                Label {
-                                    text: qsTr("Topic")
-                                    color: AppTheme.stormTextMuted
-                                    font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
-                                }
+                                SettingsLabel { text: qsTr("Topic") }
                                 SpaceTextEditRow {
                                     id: topicField
                                     Layout.fillWidth: true
@@ -605,7 +593,8 @@ AppDialog {
                             }
                         }
 
-                        MenuSectionLabel {
+                        SettingsSeparator { visible: bannerCard.visible }
+                        SettingsHeading {
                             text: qsTr("Banner")
                             visible: bannerCard.visible
                         }
@@ -615,12 +604,8 @@ AppDialog {
                             objectName: "spaceSettingsBannerCard"
                             Layout.fillWidth: true
                             visible: !!app.banners
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.color: AppTheme.stormBorder
-                            border.width: 1
+                            color: "transparent"
                             implicitHeight: bannerCol.implicitHeight
-                                            + AppTheme.spacing16 * 2
 
                             // `revision` is the manager's change counter; both
                             // answers are method calls.
@@ -640,15 +625,14 @@ AppDialog {
                             ColumnLayout {
                                 id: bannerCol
                                 anchors.fill: parent
-                                anchors.margins: AppTheme.spacing16
                                 spacing: AppTheme.spacing12
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: Math.round(width / 3)
+                                    implicitHeight: Math.min(120, Math.round(width / 3))
                                     radius: AppTheme.radiusMd
                                     clip: true
-                                    color: AppTheme.stormPanel
+                                    color: AppTheme.stormInset
                                     Image {
                                         id: bannerPreview
                                         anchors.fill: parent
@@ -701,7 +685,7 @@ AppDialog {
                                         text: qsTr("No banner")
                                         color: AppTheme.stormTextMuted
                                         font.family: AppTheme.uiFont
-                                        font.pixelSize: AppTheme.textMeta
+                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                 }
 
@@ -741,7 +725,7 @@ AppDialog {
                                     wrapMode: Text.WordWrap
                                     color: AppTheme.stormDanger
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: app.banners
                                           ? qsTr("The banner could not be "
                                                  + "saved (%1).")
@@ -751,7 +735,8 @@ AppDialog {
                             }
                         }
 
-                        MenuSectionLabel {
+                        SettingsSeparator { visible: chatBackgroundCard.visible }
+                        SettingsHeading {
                             text: qsTr("Chat background")
                             visible: chatBackgroundCard.visible
                         }
@@ -761,16 +746,11 @@ AppDialog {
                             Layout.fillWidth: true
                             visible: !!app.backdrops && app.backdrops.sharedAvailable
                                      && root.spaceId !== ""
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.color: AppTheme.stormBorder
-                            border.width: 1
+                            color: "transparent"
                             implicitHeight: spaceBackdropEditor.implicitHeight
-                                            + AppTheme.spacing16 * 2
                             ChatBackgroundEditor {
                                 id: spaceBackdropEditor
                                 anchors.fill: parent
-                                anchors.margins: AppTheme.spacing16
                                 scopeKind: "space"
                                 scopeId: root.spaceId
                                 showTitle: false
@@ -782,13 +762,14 @@ AppDialog {
                             Layout.fillWidth: true
                             visible: !root.roomMode
                             spacing: AppTheme.spacing8
-                            MenuSectionLabel { text: qsTr("Default room order") }
+                            SettingsSeparator { }
+                            SettingsHeading { text: qsTr("Default room order") }
                             Label {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 text: qsTr("The starting order for everyone in this space. Personal room arrangements and sort choices take precedence.")
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                             Repeater {
                                 model: root.orderDraft
@@ -854,20 +835,16 @@ AppDialog {
                             }
                         }
 
-                        MenuSectionLabel { text: qsTr("Options") }
+                        SettingsSeparator { }
+                        SettingsHeading { text: qsTr("Options") }
 
                         Rectangle {
                             Layout.fillWidth: true
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.color: AppTheme.stormBorder
-                            border.width: 1
+                            color: "transparent"
                             implicitHeight: accessCol.implicitHeight
-                                            + AppTheme.spacing16 * 2
                             ColumnLayout {
                                 id: accessCol
                                 anchors.fill: parent
-                                anchors.margins: AppTheme.spacing16
                                 spacing: AppTheme.spacing12
 
                                 readonly property bool restricted:
@@ -890,7 +867,7 @@ AppDialog {
                                                + "the space.")
                                     color: AppTheme.stormTextMuted
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 AppComboBox {
                                     id: joinRuleCombo
@@ -927,7 +904,7 @@ AppDialog {
                                     wrapMode: Text.WordWrap
                                     color: AppTheme.stormTextMuted
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Members of another space can "
                                                + "join. Lightning can't change "
                                                + "space-restricted access yet.")
@@ -955,7 +932,7 @@ AppDialog {
                                                + "empty to remove it.")
                                     color: AppTheme.stormTextMuted
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -1002,7 +979,8 @@ AppDialog {
                             }
                         }
 
-                        MenuSectionLabel {
+                        SettingsSeparator { visible: root.infoIsOurs && app.roomInfo.roomVersion.length > 0 }
+                        SettingsHeading {
                             text: qsTr("Advanced")
                             visible: root.infoIsOurs
                                      && app.roomInfo.roomVersion.length > 0
@@ -1013,16 +991,11 @@ AppDialog {
                             Layout.fillWidth: true
                             visible: root.infoIsOurs
                                      && app.roomInfo.roomVersion.length > 0
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.color: AppTheme.stormBorder
-                            border.width: 1
+                            color: "transparent"
                             implicitHeight: advancedCol.implicitHeight
-                                            + AppTheme.spacing16 * 2
                             ColumnLayout {
                                 id: advancedCol
                                 anchors.fill: parent
-                                anchors.margins: AppTheme.spacing16
                                 spacing: AppTheme.spacing8
                                 Label {
                                     text: root.infoIsOurs
@@ -1039,7 +1012,7 @@ AppDialog {
                                     wrapMode: Text.WordWrap
                                     color: AppTheme.stormTextMuted
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: root.infoIsOurs
                                           && app.roomInfo.canUpgradeRoom
                                           ? qsTr("Upgrading is irreversible: "
@@ -1078,7 +1051,7 @@ AppDialog {
                             color: AppTheme.stormDanger
                             wrapMode: Text.WordWrap
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
 
                         RowLayout {
@@ -1104,7 +1077,7 @@ AppDialog {
                                 wrapMode: Text.WordWrap
                                 color: AppTheme.stormTextMuted
                                 font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 text: qsTr("Leaving does not remove the rooms inside it.")
                             }
                         }
@@ -1119,9 +1092,8 @@ AppDialog {
                             }
                         }
 
-                        MenuSectionLabel {
-                            Layout.fillWidth: true
-                            Layout.topMargin: AppTheme.spacing12
+                        SettingsSeparator { visible: closeSpaceButton.visible || deleteSpaceButton.visible }
+                        SettingsHeading {
                             visible: closeSpaceButton.visible
                                      || deleteSpaceButton.visible
                             text: qsTr("Close or delete")
@@ -1132,7 +1104,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("Closing makes the space and the rooms "
                                        + "you choose invite-only and removes "
                                        + "the members you are allowed to "
@@ -1199,7 +1171,7 @@ AppDialog {
                                   : ""
                             color: AppTheme.stormText
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textTitle
+                            font.pixelSize: AppTheme.settingsHeadingSize
                             font.weight: AppTheme.weightBold
                         }
                         Label {
@@ -1211,7 +1183,7 @@ AppDialog {
                                   : ""
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                         Label {
                             objectName: "spaceSettingsMemberTruncationNotice"
@@ -1220,7 +1192,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("This space has more members than "
                                        + "Lightning loads at once, so the list "
                                        + "below is a part of it — sorted "
@@ -1282,7 +1254,7 @@ AppDialog {
                             text: root.memberError
                             color: AppTheme.stormDanger
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
 
                         Label {
@@ -1295,7 +1267,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("No members match this name.")
                         }
 
@@ -1459,7 +1431,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: root.roomMode
                                   ? qsTr("You can only require a level at or below your own, and only set a member's role below your own — never for someone at or above it. A room using a custom level shows that number.")
                                   : qsTr("You can only require a level at or below your own, and only set a member's role below your own — never for someone at or above it. A space using a custom level shows that number rather than being relabelled.")
@@ -1471,7 +1443,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: root.roomMode
                                   ? qsTr("You don't have permission to change roles or permissions in this room.")
                                   : qsTr("You don't have permission to change roles or permissions in this space.")
@@ -1484,7 +1456,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: root.roomMode
                                   ? qsTr("This room's permission levels haven't loaded on this backend, so they are not shown.")
                                   : qsTr("This space's permission levels haven't "
@@ -1498,7 +1470,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormDanger
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: root.infoIsOurs
                                   ? app.roomInfo.powerMatrixError : ""
                         }
@@ -1596,7 +1568,7 @@ AppDialog {
                                             text: qsTr("Not known")
                                             color: AppTheme.stormTextMuted
                                             font.family: AppTheme.uiFont
-                                            font.pixelSize: AppTheme.textMeta
+                                            font.pixelSize: AppTheme.settingsHintSize
                                         }
 
                                         AppComboBox {
@@ -1686,9 +1658,8 @@ AppDialog {
                             }
                         }
 
-                        MenuSectionLabel {
-                            Layout.fillWidth: true
-                            Layout.topMargin: AppTheme.spacing12
+                        SettingsSeparator { }
+                        SettingsHeading {
                             text: qsTr("Member roles")
                         }
 
@@ -1741,7 +1712,7 @@ AppDialog {
                                     }
                                     color: AppTheme.stormTextSecondary
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 AppButton {
                                     storm: true
@@ -1835,7 +1806,7 @@ AppDialog {
                             wrapMode: Text.WordWrap
                             color: AppTheme.stormTextMuted
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("Read-only. Everything here is what "
                                        + "this device currently knows about "
                                        + "the space.")
@@ -1893,7 +1864,7 @@ AppDialog {
                                     text: devRow.modelData.k
                                     color: AppTheme.stormTextMuted
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 Label {
                                     Layout.fillWidth: true
@@ -1901,7 +1872,7 @@ AppDialog {
                                     text: devRow.modelData.v
                                     color: AppTheme.stormText
                                     font.family: AppTheme.monoFont
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 IconButton {
                                     id: devCopyButton
@@ -2032,8 +2003,7 @@ AppDialog {
             active: memberMenu.roleOptions.length > 0
             visible: active
             sourceComponent: MenuSectionLabel {
-                leftPadding: AppTheme.menuItemPadding + 6
-                rightPadding: AppTheme.menuItemPadding
+                inMenu: true
                 text: root.roomMode ? qsTr("Role in this room")
                                     : qsTr("Role in this space")
             }
@@ -2193,7 +2163,7 @@ AppDialog {
                 text: qsTr("This gives them your own level or higher. You "
                            + "will not be able to change it back.")
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 objectName: "spaceSelfDemotionWarning"
@@ -2207,7 +2177,7 @@ AppDialog {
                            + "nobody else holds a role as high as yours, "
                            + "nobody can.")
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
             Label {
                 objectName: "spaceSelfDemotionLosesControl"
@@ -2220,7 +2190,7 @@ AppDialog {
                       : qsTr("You will also no longer be able to change roles "
                              + "or permissions in this space.")
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
     }

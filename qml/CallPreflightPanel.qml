@@ -12,11 +12,7 @@ AppDialog {
 
     title: qsTr("Check your call setup")
     parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
-    height: Math.min(implicitHeight,
-                     parent ? parent.height - AppTheme.spacing24 * 2
-                            : implicitHeight)
     standardButtons: Dialog.Close
 
     readonly property var formats: {
@@ -110,20 +106,23 @@ AppDialog {
         objectName: "callPreflightScroller"
         contentWidth: availableWidth
         contentHeight: body.implicitHeight
-        implicitHeight: Math.min(body.implicitHeight, 520)
+        implicitHeight: body.implicitHeight
         clip: true
+        rightPadding: AppTheme.spacing12
+        ScrollBar.vertical.policy: contentHeight > availableHeight + 0.5
+                                   ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
             id: body
             width: scroller.availableWidth
-            spacing: AppTheme.spacing16
+            spacing: AppTheme.spacing12
 
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Test your microphone, speakers and camera here. "
                            + "Nothing is sent to the room until you join a "
                            + "call, and closing this panel turns the tests "
@@ -170,7 +169,7 @@ AppDialog {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("The check only asks the homeserver whether "
                                + "this room can take a call.")
                 }
