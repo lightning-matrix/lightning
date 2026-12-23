@@ -3922,6 +3922,10 @@ Rectangle {
                     updateStickAndPaginate()
                     captureViewAnchor()
                     scrollSettleTimer.restart()
+                    if (contentY > before) {
+                        glideTowardsNewer = false
+                        boundRowsWhileScrollingOlder()
+                    }
                     return moved
                 }
 
@@ -5116,6 +5120,65 @@ Rectangle {
                         pendingWindowSkip = -1
                 }
 
+                // applyRowWindow() waits for the scroll to settle, so one long
+                // scroll into history would keep every row it passed.
+                readonly property int windowMotionMaxRows: 560
+                Timer {
+                    id: rowWindowMotionTrimTimer
+                    interval: 16
+                    onTriggered: {
+                        if (timeline.trimRowWindowDuringMotion())
+                            start()
+                    }
+                }
+                function boundRowsWhileScrollingOlder() {
+                    if (count > windowMotionMaxRows
+                            && !rowWindowMotionTrimTimer.running)
+                        rowWindowMotionTrimTimer.start()
+                }
+                // Drops rows far behind the reader only: the old end, and so
+                // distanceFromTop(), never moves.
+                function trimRowWindowDuringMotion() {
+                    if (!selfDrivenScrollActive || glideTowardsNewer
+                            || stickToBottom || !presentationReady
+                            || count <= windowMotionMaxRows
+                            || !pane.timelineView
+                            || !pane.timelineView.trimWindowAtNewEnd)
+                        return false
+                    const anchorRow = viewRowAtContentY(contentY)
+                    const drop = Math.min(windowTrimStepRows,
+                                          anchorRow - windowRunwayRows)
+                    if (drop <= 0)
+                        return false
+                    const anchorItem = itemAtViewRow(anchorRow)
+                    if (!anchorItem)
+                        return false
+                    const anchorOffset = anchorItem.y - contentY
+                    // A settled trim's absolute target no longer applies.
+                    pendingWindowSkip = -1
+                    rowWindowTrimTimer.stop()
+
+                    const writerBeforeTrim = positionWriter
+                    positionWriter = "window-trim"
+                    const trimmed = pane.timelineView.trimWindowAtNewEnd(drop)
+                    rowColumn.forceLayout()
+                    positionWriter = writerBeforeTrim
+                    if (!trimmed)
+                        return false
+                    const movedItem = itemAtViewRow(anchorRow - drop)
+                    if (!movedItem) {
+                        ++diagWindowUnmeasuredRows
+                        return false
+                    }
+                    const before = contentY
+                    setPositionY(movedItem.y - anchorOffset, "window-trim")
+                    pane.timelineScroll.translateActiveMotion(contentY - before)
+                    ++diagWindowApplications
+                    newestEndInsertedRows = 0
+                    captureViewAnchor()
+                    return true
+                }
+
                 function updateStickAndPaginate(followStateApplies) {
                     if (followStateApplies !== false)
                         stickToBottom = atBottomEdge()
@@ -5255,22 +5318,24 @@ Rectangle {
                     nearTopRequestDistance = Infinity
                     nearTopRowsThisApproach = 0
                     nearTopRequestsThisApproach = 0
-                    explicitTopStartRows = count
+                    explicitTopStartRows = rowsReached
                     explicitTopCeilingLogged = false
                 }
                 readonly property int explicitTopRowCeiling: 600
+                // count alone falls when the window drops rows mid-gesture.
+                readonly property int rowsReached: count + rowWindowSkip
                 property int explicitTopStartRows: 0
                 property bool wheelPinnedAtTop: false
                 property bool explicitTopCeilingLogged: false
                 function renewPinnedTopBudget() {
                     if (pane.pagination && pane.pagination.busy)
                         return
-                    if (count - explicitTopStartRows >= explicitTopRowCeiling) {
+                    if (rowsReached - explicitTopStartRows >= explicitTopRowCeiling) {
                         if (!explicitTopCeilingLogged) {
                             explicitTopCeilingLogged = true
                             console.info("scroll-top-ceiling rows=" + count
                                 + " addedThisGesture="
-                                + (count - explicitTopStartRows)
+                                + (rowsReached - explicitTopStartRows)
                                 + " ceiling=" + explicitTopRowCeiling
                                 + " srcRows="
                                 + (pane.timeline ? pane.timeline.count : -1))
@@ -5657,6 +5722,10 @@ Rectangle {
                             }
                             timeline.diagNoteEvent(false)
                             scrollSettleTimer.restart()
+                        }
+                        if (towardsOlder) {
+                            timeline.glideTowardsNewer = false
+                            timeline.boundRowsWhileScrollingOlder()
                         }
                         timeline.diagNoteNotchCost(notchStartMs)
                         event.accepted = true
@@ -6412,6 +6481,10 @@ Rectangle {
                         timeline.renewPinnedTopBudget()
                     if (steering && travel > 0 && timeline.nearWindowNewEdge())
                         timeline.extendRowWindowAtNewEnd()
+                    if (steering && travel < 0) {
+                        timeline.glideTowardsNewer = false
+                        timeline.boundRowsWhileScrollingOlder()
+                    }
                     var now = Date.now()
                     if (now - middleClickScroller.lastMediaBandMs >= 500) {
                         middleClickScroller.lastMediaBandMs = now

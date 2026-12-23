@@ -2811,6 +2811,92 @@ private Q_SLOTS:
                  controller.timeline()->rowCount());
     }
 
+    void oneLongWheelScrollBoundsRowsBeforeItSettles()
+    {
+        AppController controller(AppController::MockBackend);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline =
+            deepHistoryPane(controller, engine, window, 2000, 0.5);
+        QVERIFY(timeline != nullptr);
+        const int rowsBefore = timeline->property("count").toInt();
+        QVERIFY(rowsBefore > 1700);
+
+        const QPointF pos(window.width() / 2.0, window.height() / 2.0);
+        bool neverSettled = true;
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 30000
+               && timeline->property("count").toInt() > 1000) {
+            QWheelEvent wheel(pos, window.mapToGlobal(pos.toPoint()),
+                              QPoint(0, 0), QPoint(0, 120),
+                              Qt::NoButton, Qt::NoModifier,
+                              Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&window, &wheel);
+            QTest::qWait(10);
+            neverSettled = neverSettled
+                && timeline->property("userScrollActive").toBool();
+        }
+        QVERIFY2(neverSettled, "the scroll settled; this test proves nothing");
+        QVERIFY2(timeline->property("count").toInt() <= 1000,
+                 qPrintable(QStringLiteral("%1 of %2 rows still built mid-scroll")
+                                .arg(timeline->property("count").toInt())
+                                .arg(rowsBefore)));
+        QVERIFY(timeline->property("rowWindowSkip").toInt() > 0);
+    }
+
+    void aMidScrollTrimDoesNotMoveTheReadersMessage()
+    {
+        AppController controller(AppController::MockBackend);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline =
+            deepHistoryPane(controller, engine, window, 2000, 0.5);
+        QVERIFY(timeline != nullptr);
+        const QPointF pos(window.width() / 2.0, window.height() / 2.0);
+        QWheelEvent wheel(pos, window.mapToGlobal(pos.toPoint()),
+                          QPoint(0, 0), QPoint(0, 120),
+                          Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&window, &wheel);
+        QVERIFY(timeline->property("wheelAnimating").toBool());
+
+        QQmlExpression step(qmlContext(timeline), timeline, QStringLiteral(
+            "(function() {"
+            " const row = viewRowAtContentY(contentY) + 2;"
+            " const id = eventIdAtViewRow(row);"
+            " const at = itemAtViewRow(row).y - contentY;"
+            " const top = distanceFromTop(); const rows = count;"
+            " if (!trimRowWindowDuringMotion()) return '-1 -1 -1';"
+            " const item = itemAtViewRow(viewRowForStableId(id));"
+            " return [rows - count, Math.abs(item.y - contentY - at),"
+            "         Math.abs(distanceFromTop() - top)].join(' ');"
+            "})()"));
+        for (int i = 0; i < 5; ++i) {
+            const QStringList r =
+                step.evaluate().toString().split(QLatin1Char(' '));
+            QVERIFY2(!step.hasError(),
+                     step.error().toString().toUtf8().constData());
+            QCOMPARE(r.size(), 3);
+            QCOMPARE(r.at(0).toInt(), 8);
+            QVERIFY2(r.at(1).toDouble() < 0.5,
+                     qPrintable(QStringLiteral("message moved %1 px")
+                                    .arg(r.at(1).toDouble())));
+            QVERIFY2(r.at(2).toDouble() < 0.5, "distance to the oldest row moved");
+        }
+
+        QQmlExpression ceiling(qmlContext(timeline), timeline, QStringLiteral(
+            "(function() {"
+            " beginExplicitTopApproach();"
+            " explicitTopStartRows -= explicitTopRowCeiling;"
+            " if (!trimRowWindowDuringMotion()) return -1;"
+            " nearTopRowsThisApproach = 100000;"
+            " renewPinnedTopBudget();"
+            " return nearTopRowsThisApproach;"
+            "})()"));
+        QCOMPARE(ceiling.evaluate().toInt(), 100000);
+    }
+
     void rowWindowTrimStartsWhileAPageIsInFlight()
     {
         AppController controller(AppController::MockBackend);
