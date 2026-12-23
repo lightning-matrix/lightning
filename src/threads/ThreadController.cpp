@@ -591,7 +591,6 @@ void ThreadController::openThread(const QString &roomId,
     resetEditState();
     clearComposerText();
     restoreDraft();
-    m_attachments->restoreEntries(m_parkedAttachments.take(timelineId()));
     clearNavigation(true);
     if (m_model.roomId() == timelineId())
         m_model.reloadFromBackend();
@@ -600,6 +599,8 @@ void ThreadController::openThread(const QString &roomId,
     resetFollowState();
     m_lastMarkedReadEventId.clear();
     setState(Opening);
+    // Not while the previous thread's Ready state still lets rows leave.
+    m_attachments->restoreEntries(m_parkedAttachments.take(timelineId()));
     if (!previousRoot.isEmpty()
         && (previousRoom != roomId || previousRoot != rootEventId))
         m_client->closeThreadView(previousRoom, previousRoot);

@@ -1109,6 +1109,29 @@ private Q_SLOTS:
         QCOMPARE(client.wire(roomB), QStringList{QStringLiteral("after-b")});
     }
 
+    void restoredRowsRestartTheirJobsBeforeTheTrayIsPumped()
+    {
+        FakeClient client;
+        QTemporaryDir dir;
+        AttachmentQueueModel tray;
+        tray.setClient(&client);
+        int asked = 0;
+        tray.setPosterRequestHook(
+            [&asked](const QString &, const QString &) { ++asked; });
+        QCOMPARE(tray.addFile(QUrl::fromLocalFile(
+                     writeFile(dir, QStringLiteral("clip.mp4"), kClip))),
+                 QString());
+        QCOMPARE(asked, 1);
+        const auto parked = tray.takeAll();
+        int askedWhenPumped = 0;
+        connect(&tray, &AttachmentQueueModel::countChanged, this,
+                [&] { askedWhenPumped = asked; });
+        tray.restoreEntries(parked);
+        QCOMPARE(askedWhenPumped, 2);
+        QCOMPARE(asked, 2);
+        tray.disconnect(this);
+    }
+
     void anInlineThreadPasteNeverCrossesIntoTheMainRoomOrAnotherThread()
     {
         FakeClient client;
