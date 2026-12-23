@@ -81,6 +81,7 @@ Rectangle {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
+            objectName: "themePresetPromptChanges"
             text: qsTr("This theme has its own changes: %1.")
                   .arg(AppTheme.customChangeText(root.changes,
                                                  root.gradientChanges))

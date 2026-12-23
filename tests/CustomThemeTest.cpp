@@ -1513,6 +1513,56 @@ private Q_SLOTS:
                  QStringLiteral("#102030"));
     }
 
+    void aThemeFromBeforeTheFixedRolesLoadsAndExportsUnchanged()
+    {
+        const QString old = QStringLiteral(
+            "{\"base\":2,\"colors\":{\"accent\":\"#FF8800\",\"danger\":\"#00FF00\","
+            "\"embedSurface\":\"#123456\",\"otherBubble\":\"#446688\",\"warning\":\"#0000FF\"},"
+            "\"gradients\":{\"background\":{\"angle\":180,\"stops\":[\"#101010\",\"#202020\"],"
+            "\"type\":\"linear\"}},\"lightning_theme\":1,\"name\":\"Old\"}");
+        const QStringList fixed = { QStringLiteral("dangerFill"), QStringLiteral("warningFill"),
+                                    QStringLiteral("info"), QStringLiteral("presenceAway"),
+                                    QStringLiteral("voiceCard") };
+        SettingsManager settings;
+        {
+            CustomThemeStore store(&settings);
+            QCOMPARE(store.importTheme(old), QString());
+            QCOMPARE(store.exportTheme(store.activeThemeId()), old);
+        }
+        CustomThemeStore reloaded(&settings);
+        QCOMPARE(reloaded.exportTheme(reloaded.activeThemeId()), old);
+        QCOMPARE(reloaded.overrideCount(), 5);
+        for (const QString &role : fixed) {
+            QVERIFY2(CustomThemeStore::roleIsEditable(role), qPrintable(role));
+            QVERIFY2(CustomThemeStore::roleFollows(role).isEmpty(),
+                     qPrintable(role + QStringLiteral(" follows a role an older theme may "
+                                                      "have changed")));
+            QVERIFY(!reloaded.colors().contains(role));
+            QVERIFY(reloaded.setColor(role, QStringLiteral("#ABCDEF")));
+        }
+        const QString now = reloaded.exportTheme(reloaded.activeThemeId());
+        QCOMPARE(reloaded.importTheme(now), QString());
+        for (const QString &role : fixed)
+            QCOMPARE(reloaded.colors().value(role).toString(), QStringLiteral("#ABCDEF"));
+    }
+
+    void theThemeListCountsGradientsApartFromColours()
+    {
+        SettingsManager settings;
+        CustomThemeStore store(&settings);
+        store.createTheme(QStringLiteral("counts"));
+        QVERIFY(store.setGradient(QStringLiteral("background"),
+            { { QStringLiteral("stops"),
+                QStringList{ QStringLiteral("#101010"), QStringLiteral("#202020") } } }));
+        QVariantMap entry;
+        for (const QVariant &t : store.themes()) {
+            if (t.toMap().value(QStringLiteral("id")).toString() == store.activeThemeId())
+                entry = t.toMap();
+        }
+        QCOMPARE(entry.value(QStringLiteral("overrideCount")).toInt(), 0);
+        QCOMPARE(entry.value(QStringLiteral("gradientCount")).toInt(), 1);
+    }
+
     void elementRolesAreSparseAndSurviveTheShareRoundTrip()
     {
         SettingsManager settings;

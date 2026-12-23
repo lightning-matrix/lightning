@@ -895,7 +895,7 @@ Popup {
         root.editingLabel = label
         root.reportOpen = false
         picker.load(root.pickerColourFor(key, root.editingStop))
-        preview.reveal(key)
+        preview.reveal(key, root.dependentsOf(key))
     }
 
     function openFromPreview(role, stack) {
@@ -1327,7 +1327,7 @@ Popup {
                             objectName: "themeEditorTitle"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            Layout.maximumWidth: Math.ceil(implicitWidth)
+                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                             visible: !root.narrowHeader
                             text: qsTr("Custom theme")
                             color: AppTheme.editorText

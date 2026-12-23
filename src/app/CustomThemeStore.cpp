@@ -593,7 +593,7 @@ constexpr ReadabilityCheck kReadability[] = {
       10.0, true  },
     { "warningFill", "warningFill", "timelineBackground", "timelineBackground",
       QT_TRANSLATE_NOOP("CustomThemeStore",
-          "A warning bar against the conversation background"),
+          "A warning bar on the conversation background"),
       8.0, true  },
     { "presenceAway", "presenceAway", "sidePanel", "sidePanel",
       QT_TRANSLATE_NOOP("CustomThemeStore",

@@ -4636,6 +4636,16 @@ backgrounds others set for this room" remove the two shared levels only.
   for surface roles (`gradients` in the theme JSON, additive, sanitised like
   colours) and are graded at their worst stop
   (`CustomThemeStore::auditWithGradients`).
+- **Theme editor.** Its chrome paints only from `AppTheme.editor*`, taken from the
+  base preset, so a bad theme can never hide the controls that fix it: use the
+  `ThemeEditor*` controls there, never the Settings ones (same geometry, live
+  colours). A role either `follows` another or is fixed. `dangerFill`,
+  `warningFill`, `info`, `presenceAway` and `voiceCard` are fixed on purpose:
+  following `danger` or `warning` would recolour themes saved before they
+  existed. The sample window has three pages (Chat, Call, Settings); a part the
+  app paints straight from a group is a Region with `shared: true`, every other
+  target names a role nothing follows. Changes are counted as colours and
+  gradients (`AppTheme.customChangeText`).
 - **NOT TESTED live** (2026-10-06): two Lightning accounts seeing one shared
   background, Element ignoring the state event, Windows/macOS rendering.
 

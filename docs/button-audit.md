@@ -31,7 +31,7 @@ has a resting tint too (6% of `stormTextSecondary`).
 | Space settings dialog | `SpaceTextEditRow` (storm) | **Fixed**, the same component. |
 | Invite People | AppButton primary with `iconName: "send"` and `busy` | **Fixed.** The custom `InvitePrimaryButton` (a literal 13 px font, an outset focus ring) is gone. |
 | Settings navigation | ItemDelegate row plus its own chevron AbstractButton (24 px) | **Changed.** The chevron is a real control with an accessible name and an expanded state in its description. Row selection is separate from expansion. |
-| Theme editor | `EditorButton` (an inline component in its own editor skin) | Kept custom, deliberately: the editor paints in its own `editor*` palette so it stays readable while the theme it edits is broken. New controls (Select elements, Link colours, Ungroup, Rename, Edit this element only) use it. |
+| Theme editor | `ThemeEditorButton` (Settings' pill geometry in the editor's own colours) | Kept custom, deliberately: the editor paints in its own `editor*` palette so it stays readable while the theme it edits is broken. New controls (Select elements, Link colours, Ungroup, Rename, Edit this element only) use it. |
 | Settings pages (63 AppButtons) | AppButton secondary/primary | Inherit the new secondary affordance. Not visually re-checked per theme: NOT TESTED. |
 | Home pane | Custom AbstractButton (the Space pills) using `buttonNeutral*` | Kept on purpose: it is a chip with an avatar, a pill radius and a "current Space" state, not a text button. It sits on the page, where `buttonNeutralFill` (cardElevated) does read. Seen live on 2026-10-26. |
 | Media players, viewers, calls | IconButton, CallControlButton, VideoControlBar | Out of scope for the text-button fix. Owned by the media/calls work. |

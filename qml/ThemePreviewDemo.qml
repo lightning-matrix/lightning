@@ -92,11 +92,12 @@ Item {
             out.push(found[j].item)
         return out
     }
-    function pageShowing(role) {
+    function pageShowing(roles) {
         var has = function (node) {
             var kids = node.children
             for (var i = 0; i < kids.length; ++i) {
-                if (kids[i].isThemeRegion === true && kids[i].role === role
+                if (kids[i].isThemeRegion === true
+                        && roles.indexOf(kids[i].role) >= 0
                         || has(kids[i]))
                     return true
             }
@@ -110,8 +111,9 @@ Item {
         }
         return -1
     }
-    function reveal(role) {
-        var p = root.pageShowing(role)
+    // Turns to a page that shows `role`, or a part that follows it.
+    function reveal(role, followers) {
+        var p = root.pageShowing([role].concat(followers || []))
         if (p >= 0)
             root.page = p
     }
@@ -476,7 +478,7 @@ Item {
         textFormat: Text.PlainText
         text: IconGlyphs.codepoints[name] || ""
         font.family: AppTheme.iconFont
-        font.pixelSize: 16
+        font.pixelSize: AppTheme.scaled(16)
     }
 
     component CallButton: Rectangle {
@@ -1078,7 +1080,7 @@ Item {
                                     implicitHeight: 14
                                 }
                                 Ink {
-                                    Layout.maximumWidth: Math.ceil(implicitWidth)
+                                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                     Layout.fillWidth: true
                                     role: tab.modelData.current ? "textPrimary"
                                                                 : "textSecondary"
