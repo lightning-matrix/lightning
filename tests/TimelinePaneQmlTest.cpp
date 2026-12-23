@@ -22,6 +22,7 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QTimeZone>
@@ -917,7 +918,18 @@ QtObject {
         return best;
     }
 
+    QTemporaryDir m_home;
+
 private Q_SLOTS:
+    // Settings an earlier run of this suite left behind must not reach this one.
+    void initTestCase()
+    {
+        QVERIFY(m_home.isValid());
+        qputenv("XDG_CONFIG_HOME", (m_home.path() + "/config").toUtf8());
+        qputenv("XDG_CACHE_HOME", (m_home.path() + "/cache").toUtf8());
+        QSettings().clear();
+    }
+
     void roomActivityComponentExpandsVisibleTypedEntries()
     {
         QQmlApplicationEngine engine;
