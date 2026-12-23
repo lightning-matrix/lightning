@@ -616,7 +616,8 @@ private Q_SLOTS:
         QVERIFY(extractFromBytes(makeOggOpusWithPicture(svg, "image/png", 3, true)).isNull());
 
         // Truncated containers.
-        const QByteArray goodMp4 = makeMp4WithCover(makeColorPng(Qt::red));
+        const QByteArray goodMp4 = makeMp4WithCover(makeColorPng(Qt::red), false,
+                                                    /*mdatBeforeMoov=*/true);
         for (int cut : { 4, 12, int(goodMp4.size() / 2), int(goodMp4.size() - 5) })
             QVERIFY(extractFromBytes(goodMp4.left(cut)).isNull());
         const QByteArray goodMp3 = makeMp3WithFrames(

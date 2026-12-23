@@ -2072,7 +2072,7 @@ Item {
             vp->clipInfo(QStringLiteral("mk-flac-cover"))
                 .value(QStringLiteral("artworkSource"))
                 .toString()
-                .startsWith(QLatin1String("image://lightning-media/artwork:")),
+                .startsWith(QLatin1String("image://lightning-media/artwork%3A")),
             5000);
         vp->stop();
 
