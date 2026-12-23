@@ -120,7 +120,7 @@ Item {
     property bool shortcutRowsBuilt: false
     Timer {
         interval: 1500
-        running: !root.shortcutRowsBuilt
+        running: root.visible && !root.shortcutRowsBuilt
         onTriggered: root.shortcutRowsBuilt = true
     }
     onSectionChanged: {
@@ -2143,7 +2143,9 @@ Item {
         var requested = app.takeRequestedSettingsSection()
         if (requested.length > 0)
             section = mapLegacySection(requested)
-        root.scheduleSectionWarming()
+        // Built hidden after start: the other pages wait until Settings is opened.
+        if (root.visible)
+            root.scheduleSectionWarming()
         if (app.takeSettingsSearchFocusRequested())
             root.focusSettingsSearch()
     }

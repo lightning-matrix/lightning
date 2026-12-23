@@ -418,6 +418,21 @@ private slots:
         delete m_controller;
     }
 
+    void prebuiltSettingsBuildNoOtherPageUntilOpened()
+    {
+        QQuickItem *screen = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (screen = findItem(m_window->contentItem(),
+                               QStringLiteral("settingsScreenRoot"))) != nullptr,
+            8000);
+        QVERIFY(!screen->isVisible());
+        QTest::qWait(1000);
+        QVERIFY2(screen->property("keptSections").toStringList().size() <= 1,
+                 qPrintable(screen->property("keptSections").toStringList()
+                                .join(QLatin1Char(','))));
+        QVERIFY(!screen->property("shortcutRowsBuilt").toBool());
+    }
+
     void settingsOpensOnAccountWithOutlineCollapsed()
     {
         m_controller->showSettings();
