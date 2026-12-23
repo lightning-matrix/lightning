@@ -892,20 +892,18 @@ void ThreadController::sendThreadBody(const QString &bodyIn,
     QVariantMap bodySpec = bodySpecIn;
     if (m_outgoingEmoji)
         m_outgoingEmoji(body, bodySpec);
-    if (m_drafts)
-        m_drafts->noteSent(timelineId(), m_roomId, m_rootEventId, body,
-                           currentDraft());
+    const quint64 sendId = m_drafts
+        ? m_drafts->noteSent(timelineId(), m_roomId, currentDraft()) : 0;
     // Always the SDK thread path (sendThreadReplyTo), never sendTextMessage,
     // so a thread reply cannot land as a room message. An empty in-reply-to
     // is a plain thread reply.
-    if (!m_replyToEventId.isEmpty()) {
+    {
+        const TextSendScope text(m_client, sendId);
         m_client->sendThreadReplyTo(m_roomId, m_rootEventId, m_replyToEventId,
                                     body, mentionIds, bodySpec);
-        cancelReply();
-    } else {
-        m_client->sendThreadReplyTo(m_roomId, m_rootEventId, QString(), body,
-                                    mentionIds, bodySpec);
     }
+    if (!m_replyToEventId.isEmpty())
+        cancelReply();
 }
 
 void ThreadController::retireComposerDraft()

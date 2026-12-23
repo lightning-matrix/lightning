@@ -2699,11 +2699,20 @@ impl TimelineRegistry {
         in_reply_to: Option<String>,
         mention_user_ids: Vec<String>,
         spec: SendBodySpec,
+        send_id: u64,
     ) -> Result<(), String> {
         self.send_thread_text_op(
             runtime, client, room_id, root_event_id, body, in_reply_to,
-            mention_user_ids, spec, 0,
+            mention_user_ids, spec, 0, send_id,
         )
+    }
+
+    /// Tells the sender of a text that nothing is left to return to its
+    /// draft: the queue holds the message or the user cancelled it.
+    fn text_settled(&self, send_id: u64) {
+        if send_id != 0 {
+            enqueue(&self.events, json!({ "type": "text_send_settled", "send_id": send_id }));
+        }
     }
 
     /// With a nonzero `op_id` the server's answer arrives as
@@ -2720,6 +2729,7 @@ impl TimelineRegistry {
         mention_user_ids: Vec<String>,
         spec: SendBodySpec,
         op_id: u64,
+        send_id: u64,
     ) -> Result<(), String> {
         let reply_to = match &in_reply_to {
             Some(id) if !id.trim().is_empty() => Some(
@@ -2792,6 +2802,7 @@ impl TimelineRegistry {
                 }
             };
             if !waiting.start() {
+                registry.text_settled(send_id);
                 return;
             }
             let queued = match timeline {
@@ -2801,6 +2812,7 @@ impl TimelineRegistry {
             let sent = queued.is_some();
             if sent {
                 waiting.sent();
+                registry.text_settled(send_id);
                 registry.subscribe_after_thread_send(
                     client.clone(), &room_id, &root_event_id, watcher, lifecycle,
                 );
@@ -2822,7 +2834,7 @@ impl TimelineRegistry {
                         "thread_root_id": root_event_id,
                         "lifecycle": lifecycle,
                         "category": "rejected",
-                        "body": body,
+                        "send_id": send_id,
                     }),
                 );
             }
@@ -3914,6 +3926,7 @@ impl TimelineRegistry {
         body: String,
         mention_user_ids: Vec<String>,
         spec: SendBodySpec,
+        send_id: u64,
     ) -> Result<(), String> {
         let open_view = self.sending_view(&client, &room_id)?;
         let room_gen = open_view.as_ref().map(|(_, gen, _)| *gen);
@@ -3931,6 +3944,7 @@ impl TimelineRegistry {
                 None => registry.sending_timeline(&client, &room_id, "", lifecycle).await,
             };
             if !waiting.start() {
+                registry.text_settled(send_id);
                 return;
             }
             let sent = if let Some(timeline) = timeline {
@@ -3942,6 +3956,7 @@ impl TimelineRegistry {
             };
             if sent {
                 waiting.sent();
+                registry.text_settled(send_id);
             } else if registry.lifecycle_current(lifecycle) {
                 enqueue(
                     &events,
@@ -3951,7 +3966,7 @@ impl TimelineRegistry {
                         "room_generation": room_gen,
                         "lifecycle": lifecycle,
                         "category": "rejected",
-                        "body": body,
+                        "send_id": send_id,
                     }),
                 );
             }
@@ -4096,6 +4111,7 @@ impl TimelineRegistry {
         body: String,
         mention_user_ids: Vec<String>,
         spec: SendBodySpec,
+        send_id: u64,
     ) -> Result<(), String> {
         let open_view = self.sending_view(&client, &room_id)?;
         let room_gen = open_view.as_ref().map(|(_, gen, _)| *gen);
@@ -4115,6 +4131,7 @@ impl TimelineRegistry {
                 None => registry.sending_timeline(&client, &room_id, "", lifecycle).await,
             };
             if !waiting.start() {
+                registry.text_settled(send_id);
                 return;
             }
             let sent = if let Some(timeline) = timeline {
@@ -4128,6 +4145,7 @@ impl TimelineRegistry {
             };
             if sent {
                 waiting.sent();
+                registry.text_settled(send_id);
             } else if registry.lifecycle_current(lifecycle) {
                 enqueue(
                     &events,
@@ -4137,7 +4155,7 @@ impl TimelineRegistry {
                         "room_generation": room_gen,
                         "lifecycle": lifecycle,
                         "category": "rejected",
-                        "body": body,
+                        "send_id": send_id,
                     }),
                 );
             }
@@ -17768,7 +17786,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
             .timelines
             .send_thread_text_op(
                 &bridge.runtime, client, room_id, root, body, None, Vec::new(),
-                SendBodySpec::default(), op_id,
+                SendBodySpec::default(), op_id, 0,
             )
             .map(|_| String::new())
     })

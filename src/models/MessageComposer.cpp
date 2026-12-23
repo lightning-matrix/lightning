@@ -764,17 +764,18 @@ void MessageComposer::dispatchHeldSend()
     const HeldSend held = m_heldSend;
     m_heldSend.sendPlace = 0;
     clearHeldSend();
-    const SendPlaceScope place(m_client, held.sendPlace);
-    if (!m_client || held.body.isEmpty())
-        return;
-    if (m_drafts)
-        m_drafts->noteSent(held.draftKey, held.roomId,
-                           held.threadRootId.isEmpty() ? held.threadRoot
-                                                       : held.threadRootId,
-                           held.body, held.draft);
-    sendComposedTo(held.roomId, held.threadRootId, held.threadRoot,
-                   held.replyToEventId, held.body, held.mentionIds,
-                   held.bodySpec);
+    {
+        const SendPlaceScope place(m_client, held.sendPlace);
+        if (!m_client || held.body.isEmpty())
+            return;
+        const TextSendScope text(
+            m_client, m_drafts ? m_drafts->noteSent(held.draftKey, held.roomId,
+                                                    held.draft)
+                               : 0);
+        sendComposedTo(held.roomId, held.threadRootId, held.threadRoot,
+                       held.replyToEventId, held.body, held.mentionIds,
+                       held.bodySpec);
+    }
     Q_EMIT ownMessageSent();
 }
 
@@ -1801,9 +1802,10 @@ void MessageComposer::sendComposed(const QString &body,
     QString outBody = body;
     QVariantMap bodySpec = bodySpecIn;
     prepareOutgoing(outBody, bodySpec);
-    if (m_drafts)
-        m_drafts->noteSent(draftKey(), m_roomId, sendThreadRootId(), outBody,
-                           currentDraft());
+    const TextSendScope text(
+        m_client, m_drafts ? m_drafts->noteSent(draftKey(), m_roomId,
+                                                currentDraft())
+                           : 0);
     sendComposedTo(m_roomId, m_threadRootId, sendThreadRootId(),
                    m_replyingToEventId, outBody, mentionIds, bodySpec);
 }

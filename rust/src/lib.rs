@@ -8727,6 +8727,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_text(
     body: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8738,7 +8739,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_text(
             .timelines
             .send_text(
                 &bridge.runtime, rooms::require_client(bridge)?, room_id, body,
-                mentions, spec,
+                mentions, spec, send_id,
             )
             .map(|_| String::new())
     })
@@ -8752,6 +8753,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
     body: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8764,7 +8766,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
             .timelines
             .send_reply(
                 &bridge.runtime, rooms::require_client(bridge)?, room_id, reply_to,
-                body, mentions, spec,
+                body, mentions, spec, send_id,
             )
             .map(|_| String::new())
     })
@@ -8925,6 +8927,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text(
     in_reply_to: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8946,7 +8949,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text(
             .timelines
             .send_thread_text(
                 &bridge.runtime, client, room_id, root, body, reply_to, mentions,
-                spec,
+                spec, send_id,
             )
             .map(|_| String::new())
     })

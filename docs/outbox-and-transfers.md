@@ -114,8 +114,10 @@ have been opened in this session and still be joined, and nothing is sent once
 the session ended. `attachment_send_result` then has no `room_generation`.
 
 A text or reply that could not be queued has no row to retry from.
-`MatrixClient::textSendFailed` names it and `DraftStore` puts it back, as it was
-written, above whatever that conversation's draft holds by then. Texts held for
+The composers send inside a `TextSendScope`; `MatrixClient::textSendFailed`
+names that id and `DraftStore` puts the text back, as it was written, above
+whatever that conversation's draft holds by then. `textSendSettled` ends the
+wait: the queue took the text, or the user cancelled it. Texts held for
 Undo are sent before a quit, an account switch or a sign-out; if the session
 ends without that, `saveOnLogout` keeps those of unencrypted rooms.
 

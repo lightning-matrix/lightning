@@ -12837,6 +12837,11 @@ void AppController::switchToAccountImpl(const QString &userId,
         return;
     }
     sendHeldMessages();
+    if (m_draftStore && m_draftStore->hasUnsavedReturn()) {
+        Q_EMIT errorReported(tr("A message could not be sent and is back in "
+                                "its room. Switch again to leave without it."));
+        return;
+    }
     retireMatrixLinkNavigation();
     if (m_sessionPool
         && beginLiveAccountSwitch(target, action ? action->request : 0))
