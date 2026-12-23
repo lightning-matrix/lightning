@@ -1548,6 +1548,8 @@ set(APP_QML_FILES
     qml/CollapsedEmbedRow.qml
     # A link that is itself a video, or an image too large to inline.
     qml/LinkMediaCard.qml
+    qml/ImageGroupToggle.qml
+    qml/ImageGroupLayout.js
     qml/RoomActivityDelegate.qml
     qml/ShortcutRow.qml
     qml/MessageComposerBar.qml
@@ -4526,6 +4528,19 @@ if(BUILD_TESTING)
     target_link_libraries(media-placeholder-qml-test PRIVATE Qt6::Test)
     add_test(NAME media-placeholder-qml COMMAND media-placeholder-qml-test)
     set_tests_properties(media-placeholder-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Several pictures in a row: places, "+N", expanding, the reader's place.
+    qt_add_executable(image-group-qml-test
+        tests/ImageGroupQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(image-group-qml-test)
+    target_link_libraries(image-group-qml-test PRIVATE Qt6::Test)
+    target_compile_definitions(image-group-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME image-group-qml COMMAND image-group-qml-test)
+    set_tests_properties(image-group-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # MSC4193 spoiler media: covered, tiny decode only, click/Enter reveals.
