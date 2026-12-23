@@ -195,8 +195,12 @@ private slots:
                  "the action ids are no longer readable from the header, so "
                  "this test is pinning nothing");
 
+        const QString narrow = withoutComments(
+            read(QStringLiteral("RoomListCompactPresenter.qml")));
         for (const QString &id : std::as_const(ids)) {
-            QVERIFY2(presenter.contains(QStringLiteral("\"%1\"").arg(id)),
+            const QString &shownBy =
+                id == QLatin1String("@more") ? narrow : presenter;
+            QVERIFY2(shownBy.contains(QStringLiteral("\"%1\"").arg(id)),
                      qPrintable(QStringLiteral(
                          "the presenter never names %1, so that row renders "
                          "as a control that does nothing").arg(id)));
