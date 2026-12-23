@@ -2,6 +2,8 @@
 // real AppController on the mock backend, and asserts zero engine warnings
 // across its presentation states. Binding and registration errors only show
 // up when a QQmlEngine evaluates the component, which a text scan cannot do.
+#include <QMetaMethod>
+#include <QSet>
 #include <QtTest/QtTest>
 
 #include <functional>
@@ -17055,7 +17057,31 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     TimelinePaneQmlTest testObject;
-    return QTest::qExec(&testObject, argc, argv);
+    // CTest runs every other case in each of two processes; without the
+    // variable, or with a case named on the command line, nothing is left out.
+    bool halved = false;
+    const int half = qEnvironmentVariableIntValue("LIGHTNING_TEST_HALF", &halved);
+    if (!halved || argc > 1)
+        return QTest::qExec(&testObject, argc, argv);
+    static const QSet<QByteArray> fixtures{ "initTestCase", "cleanupTestCase",
+                                            "init", "cleanup" };
+    QStringList arguments{ QString::fromLocal8Bit(argv[0]) };
+    const QMetaObject *meta = testObject.metaObject();
+    int cases = 0;
+    for (int i = meta->methodOffset(); i < meta->methodCount(); ++i) {
+        const QMetaMethod method = meta->method(i);
+        if (method.methodType() != QMetaMethod::Slot
+            || method.access() != QMetaMethod::Private
+            || method.parameterCount() != 0
+            || method.name().endsWith("_data")
+            || fixtures.contains(method.name()))
+            continue;
+        if (cases++ % 2 == half)
+            arguments << QString::fromLatin1(method.name());
+    }
+    if (arguments.size() < 2)
+        return 1;
+    return QTest::qExec(&testObject, arguments);
 }
 
 #include "TimelinePaneQmlTest.moc"

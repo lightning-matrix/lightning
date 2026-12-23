@@ -384,6 +384,7 @@ Rectangle {
             }
             TapHandler {
                 acceptedButtons: Qt.MiddleButton
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onTapped: app.roomTabs.closeEmptyTab()
             }
             Text {

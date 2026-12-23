@@ -23,12 +23,29 @@ Dialog {
     property var encryption: ({})
     property bool loading: false
     property bool failed: false
+    // For a state event: what it changed against the version before it.
+    readonly property var stateChanges: json.length > 0
+        && typeof app !== "undefined"
+        && typeof app.stateEventChanges === "function"
+        ? app.stateEventChanges(json, (encryption || {}).previousContent || {})
+        : ({})
+    readonly property var changeRows: stateChanges.changes || []
+    property bool showChanges: false
+
+    function changeText(row) {
+        if (row.kind === "added")
+            return "+ " + row.path + ": " + row.after
+        if (row.kind === "removed")
+            return "− " + row.path + ": " + row.before
+        return "~ " + row.path + ": " + row.before + " → " + row.after
+    }
 
     function openFor(model, id) {
         timelineModel = model
         eventId = id
         json = ""
         encryption = ({})
+        showChanges = false
         failed = false
         loading = true
         open()
@@ -62,8 +79,8 @@ Dialog {
                 return
             root.loading = false
             root.failed = !ok
-            root.json = ok ? text : ""
             root.encryption = ok ? enc : ({})
+            root.json = ok ? text : ""
         }
     }
 
@@ -87,6 +104,15 @@ Dialog {
             }
             Item { Layout.fillWidth: true }
             AppButton {
+                objectName: "eventSourceChanges"
+                kind: "secondary"
+                size: "sm"
+                visible: root.stateChanges.state === true
+                text: root.showChanges ? qsTr("Show source")
+                                       : qsTr("Show changes")
+                onClicked: root.showChanges = !root.showChanges
+            }
+            AppButton {
                 objectName: "eventSourceCopyId"
                 kind: "ghost"
                 size: "sm"
@@ -97,9 +123,20 @@ Dialog {
                 objectName: "eventSourceCopyJson"
                 kind: "secondary"
                 size: "sm"
+                visible: !root.showChanges
                 enabled: root.json.length > 0
                 text: qsTr("Copy JSON")
                 onClicked: root.copyText(root.json)
+            }
+            AppButton {
+                objectName: "eventSourceCopyChanges"
+                kind: "secondary"
+                size: "sm"
+                visible: root.showChanges
+                enabled: root.changeRows.length > 0
+                text: qsTr("Copy changes")
+                onClicked: root.copyText(
+                    root.changeRows.map(root.changeText).join("\n"))
             }
         }
         Label {
@@ -130,7 +167,47 @@ Dialog {
             font.pixelSize: AppTheme.textBody
             text: qsTr("The event could not be loaded.")
         }
+        Label {
+            objectName: "eventSourceChangesNote"
+            visible: root.showChanges && root.changeRows.length === 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            wrapMode: Text.WordWrap
+            verticalAlignment: Text.AlignTop
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textBody
+            text: root.stateChanges.known === true
+                ? qsTr("Nothing changed: this is the same as the version before it.")
+                : qsTr("The server did not send the version before this one, so there is nothing to compare with.")
+        }
+        ListView {
+            id: changeList
+            objectName: "eventSourceChangeList"
+            visible: root.showChanges && root.changeRows.length > 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: AppTheme.spacing4
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            keyNavigationEnabled: true
+            ScrollBar.vertical: AppScrollBar { thin: true }
+            model: root.changeRows
+            delegate: Text {
+                required property var modelData
+                width: ListView.view.width - AppTheme.spacing12
+                text: root.changeText(modelData)
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                color: modelData.kind === "added" ? AppTheme.stormSuccess
+                     : modelData.kind === "removed" ? AppTheme.stormDanger
+                     : AppTheme.stormText
+                font.family: AppTheme.monoFont
+                font.pixelSize: AppTheme.textMeta
+            }
+        }
         Item {
+            visible: !root.showChanges
             Layout.fillWidth: true
             Layout.fillHeight: true
             Flickable {

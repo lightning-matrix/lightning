@@ -20,6 +20,7 @@ public:
                            qintptr *result) override;
     bool matchesModifiersExactly() const override { return true; }
     bool altGrIsCtrlAlt() const override;
+    bool elevatedWindowsHidePlainKeys() const override { return true; }
 
 protected:
     Grab grab(int id, QKeyCombination key, bool hold) override;

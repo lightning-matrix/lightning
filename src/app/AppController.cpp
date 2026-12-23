@@ -20,6 +20,7 @@
 #include "crypto/BackupController.h"
 #include "privacy/AccountPrefsController.h"
 #include "crypto/E2eeDiagnostics.h"
+#include "models/EventChanges.h"
 #include "models/ScheduledSendController.h"
 #include "models/TextFold.h"
 #include "models/ActivityModel.h"
@@ -12194,6 +12195,17 @@ void AppController::copySessionDiagnostics()
     if (auto *clipboard = QGuiApplication::clipboard())
         clipboard->setText(sessionDiagnosticsText());
     noteClipboardCopy();
+}
+
+QVariantMap AppController::stateEventChanges(
+    const QString &eventJson, const QVariantMap &previousContent) const
+{
+    const eventchanges::Result result =
+        eventchanges::changesOf(eventJson.toUtf8(),
+                                QJsonObject::fromVariantMap(previousContent));
+    return { { QStringLiteral("state"), result.state },
+             { QStringLiteral("known"), result.known },
+             { QStringLiteral("changes"), result.changes } };
 }
 
 void AppController::noteClipboardCopy()

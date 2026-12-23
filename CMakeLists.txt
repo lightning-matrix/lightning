@@ -1068,6 +1068,7 @@ set(APP_SOURCES
     src/app/FileChooser.cpp
     src/models/FileBrowserModel.h
     src/models/FileBrowserModel.cpp
+    src/models/EventChanges.cpp
     src/app/LogExport.h
     src/app/LogExport.cpp
     src/app/LogExportController.h
@@ -4447,9 +4448,13 @@ if(BUILD_TESTING)
     )
     lightning_configure_qml_test(timeline-pane-qml-test)
     target_link_libraries(timeline-pane-qml-test PRIVATE Qt6::Test)
+    # Two halves: the whole suite no longer fits one test's time limit.
     add_test(NAME timeline-pane-qml COMMAND timeline-pane-qml-test)
+    add_test(NAME timeline-pane-qml-2 COMMAND timeline-pane-qml-test)
     set_tests_properties(timeline-pane-qml PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LIGHTNING_TEST_HALF=0")
+    set_tests_properties(timeline-pane-qml-2 PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LIGHTNING_TEST_HALF=1")
 
     # The docked voice/audio player strip over the real TimelinePane: its own
     # band under the room header, covering no row in any layout or width.
@@ -10028,6 +10033,14 @@ if(BUILD_TESTING)
     add_test(NAME handoff COMMAND handoff-test)
     set_tests_properties(handoff PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(event-changes-test
+        tests/EventChangesTest.cpp
+        src/models/EventChanges.cpp
+    )
+    target_include_directories(event-changes-test PRIVATE src)
+    target_link_libraries(event-changes-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME event-changes COMMAND event-changes-test)
 
     # The composer's emoji face, asserted on the document's applied format:
     # Qt's fallback differs by version, so emoji faces are applied per range by

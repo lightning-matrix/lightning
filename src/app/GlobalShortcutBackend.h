@@ -55,6 +55,9 @@ public:
     /// True when the keyboard layout types characters with AltGr and the system
     /// cannot tell AltGr from Ctrl+Alt.
     virtual bool altGrIsCtrlAlt() const { return false; }
+    /// True when the system withholds a key without Ctrl or Alt while a program
+    /// with more rights is in front.
+    virtual bool elevatedWindowsHidePlainKeys() const { return false; }
     virtual QString problemFor(const QString &actionId) const;
     /// The desktop's own name for the key, when it is not the one we asked for.
     virtual QString desktopKeyFor(const QString &) const { return {}; }

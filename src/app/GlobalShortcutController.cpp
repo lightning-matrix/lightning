@@ -202,10 +202,14 @@ QString GlobalShortcutController::hintFor(const QString &actionId) const
         return {};
     const QKeySequence keys = QKeySequence::fromString(
         m_registry->sequenceFor(actionId), QKeySequence::PortableText);
-    if (keys.count() != 1 || !isCharacter(keys[0].key()))
+    if (keys.count() != 1)
         return {};
     const Qt::KeyboardModifiers mods = keys[0].keyboardModifiers();
-    if (!mods.testFlag(Qt::ControlModifier) || !mods.testFlag(Qt::AltModifier)
+    if (m_backend->elevatedWindowsHidePlainKeys()
+        && !(mods & (Qt::ControlModifier | Qt::AltModifier)))
+        return tr("This does not work while a program running as administrator "
+                  "is in front. Add Ctrl or Alt if you need it there.");
+    if (!isCharacter(keys[0].key()) || !mods.testFlag(Qt::ControlModifier) || !mods.testFlag(Qt::AltModifier)
         || mods.testFlag(Qt::MetaModifier) || !m_backend->altGrIsCtrlAlt())
         return {};
     return tr("AltGr counts as Ctrl+Alt, so typing with it can press this too.");

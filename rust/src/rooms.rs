@@ -5143,6 +5143,19 @@ pub(crate) fn request_event_source(
             .collect();
         let (effective, edit_unreadable) =
             effective_revision(&json_value, event.encryption_info().is_some(), &candidates);
+        // Servers may name the state an event replaced without sending it.
+        let previous_content = match replaced_state_to_load(&json_value) {
+            Some(id) => room
+                .load_or_fetch_event(&id, None)
+                .await
+                .ok()
+                .and_then(|earlier| earlier.raw().deserialize_as::<serde_json::Value>().ok())
+                .and_then(|earlier| earlier.get("content").cloned()),
+            None => None,
+        };
+        if !timelines.lifecycle_current(lifecycle) {
+            return;
+        }
         let pretty = serde_json::to_string_pretty(&json_value).unwrap_or_default();
         let encryption = match event.encryption_info() {
             Some(info) => json!({
@@ -5160,6 +5173,7 @@ pub(crate) fn request_event_source(
             "room_id": room_id, "event_id": event_id, "ok": true,
             "json": pretty, "encryption": encryption,
             "effective_content": effective, "edit_unreadable": edit_unreadable,
+            "previous_content": previous_content,
         }));
     };
     if !bridge.spawn_correlated_action_emitting(
@@ -5167,6 +5181,16 @@ pub(crate) fn request_event_source(
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
+}
+
+/// The state event `event` replaced, when the server gave its id but not its content.
+fn replaced_state_to_load(event: &serde_json::Value) -> Option<OwnedEventId> {
+    event.get("state_key")?;
+    let unsigned = event.get("unsigned")?;
+    if unsigned.get("prev_content").is_some_and(|content| content.is_object()) {
+        return None;
+    }
+    EventId::parse(unsigned.get("replaces_state")?.as_str()?).ok()
 }
 
 /// The `m.new_content` of the latest valid replacement of `original` among
@@ -11835,5 +11859,22 @@ mod product_event_send_tests {
         drop(bridge);
         drop(server);
         drop(rt);
+    }
+
+    #[test]
+    fn only_a_state_event_without_its_earlier_content_asks_for_it() {
+        let load = |event: Value| super::replaced_state_to_load(&event).map(|id| id.to_string());
+        let old = "$old:example.org";
+        assert_eq!(
+            load(json!({"state_key": "", "unsigned": {"replaces_state": old}})),
+            Some(old.to_owned())
+        );
+        assert_eq!(
+            load(json!({"state_key": "",
+                        "unsigned": {"replaces_state": old, "prev_content": {"a": 1}}})),
+            None
+        );
+        assert_eq!(load(json!({"unsigned": {"replaces_state": old}})), None);
+        assert_eq!(load(json!({"state_key": "", "unsigned": {}})), None);
     }
 }
