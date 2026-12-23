@@ -7976,13 +7976,14 @@ Item {
                     model.mediaThumbAvailable ? "thumb" : "full")
             }
             // A new row's media roles arrive one at a time, in any order.
+            property bool built: false
             function refreshMissingSource() {
-                if (usesBridge && bridgeSource.length === 0
+                if (built && usesBridge && bridgeSource.length === 0
                         && animatedSource.length === 0 && !bridgeFailed)
                     refreshBridgeSource()
             }
-            onUsesBridgeChanged: Qt.callLater(refreshMissingSource)
-            onBridgeCacheKeyChanged: Qt.callLater(refreshMissingSource)
+            onUsesBridgeChanged: refreshMissingSource()
+            onBridgeCacheKeyChanged: refreshMissingSource()
             // A released picture re-reads the bridge's in-memory bytes, which
             // may have been evicted meanwhile; fetch them again.
             function reloadEvictedBytes() {
@@ -8014,6 +8015,7 @@ Item {
             Component.onCompleted: {
                 if (skeletonHeld)
                     heldSkeleton = skeletonWanted ? 1 : 0
+                built = true
                 refreshBridgeSource()
                 refreshStarredState()
             }
@@ -8458,20 +8460,24 @@ Item {
                     app.mediaBridge.animatedSource(model.mediaKey, true)
             }
             // A new row's media roles arrive one at a time, in any order.
+            property bool built: false
             function refreshMissingSource() {
-                if (usesBridge && bridgeSource.length === 0
+                if (built && usesBridge && bridgeSource.length === 0
                         && animatedSource.length === 0 && !bridgeFailed)
                     refreshBridgeSource()
             }
-            onUsesBridgeChanged: Qt.callLater(refreshMissingSource)
-            onBridgeCacheKeyChanged: Qt.callLater(refreshMissingSource)
+            onUsesBridgeChanged: refreshMissingSource()
+            onBridgeCacheKeyChanged: refreshMissingSource()
             onMediaIdentityChanged: {
                 animatedSource = ""
                 bridgeSource = ""
                 bridgeFailed = false
                 refreshBridgeSource()
             }
-            Component.onCompleted: refreshBridgeSource()
+            Component.onCompleted: {
+                built = true
+                refreshBridgeSource()
+            }
             Connections {
                 target: root
                 function onMediaHiddenChanged() {

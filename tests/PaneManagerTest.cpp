@@ -2091,6 +2091,10 @@ private Q_SLOTS:
         app.primaryPane()->composer()->reserveVoicePlace();
         const int cancelsBefore = recorder->cancelCalls;
 
+        // Saving a session also makes it the active one.
+        app.settings()->saveSession(kHsTwo, kBob, QStringLiteral("BOBDEV"),
+                                    QStringLiteral("bob-token"));
+        app.settings()->setActiveAccountUserId(kAlice);
         QVERIFY(signIn(app, kBob));
         app.setCurrentRoomId(kRoomB);
         QCOMPARE(app.primaryPane()->roomId(), kRoomB);

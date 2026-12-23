@@ -710,7 +710,8 @@ void RoomListModel::setPinnedRoomId(const QString &roomId)
     }
     const bool hadHold = m_hold.enabled();
     m_hold.release();
-    m_hold.setOpenRoom(roomId, liveNow);
+    m_hold.setOpenRoom(roomId, liveNow,
+                       m_client ? m_client->currentUserId() : QString());
     if (m_filterMode == 3) {
         ++m_filterGeneration;
         Q_EMIT filterGenerationChanged();

@@ -1589,7 +1589,7 @@ QtObject {
         audio.insert(QStringLiteral("isAudio"), true);
         audio.insert(QStringLiteral("mediaDurationMs"), 4000);
         audio.insert(QStringLiteral("mediaFilename"), QString{});
-        audio.insert(QStringLiteral("body"), QStringLiteral("song.mp3"));
+        audio.insert(QStringLiteral("body"), QStringLiteral("my summer mix"));
         Delegate a;
         QVERIFY(createDelegate(controller, audio, a));
         auto *audioBody = a.root->findChild<QQuickItem *>(
@@ -1597,12 +1597,12 @@ QtObject {
         QVERIFY2(audioBody && audioBody->isVisible(),
                  "filename-less audio caption hidden");
         QVERIFY(audioBody->property("text").toString()
-                    .contains(QStringLiteral("song.mp3")));
+                    .contains(QStringLiteral("my summer mix")));
         auto *audioTitle = a.root->findChild<QQuickItem *>(
             QStringLiteral("audioTitle"));
         QVERIFY2(audioTitle && audioTitle->isVisible(), "no audio title");
         QVERIFY2(audioTitle->property("text").toString()
-                     != QStringLiteral("song.mp3"),
+                     != QStringLiteral("my summer mix"),
                  qPrintable(QStringLiteral("audio title duplicates the "
                                            "caption: %1")
                                 .arg(audioTitle->property("text")
