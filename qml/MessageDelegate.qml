@@ -8051,6 +8051,10 @@ Item {
                         imageBox.refreshBridgeSource()
                 }
                 function onMediaCached(cacheKey) {
+                    if (cacheKey === imageBox.bridgeCacheKey) {
+                        imageBox.bridgeFailed = false
+                        imageBox.retrySeconds = 0
+                    }
                     // A re-cached key has the same bytes; a new revision URL
                     // would blank the drawn picture while it decodes again.
                     if (cacheKey === imageBox.bridgeCacheKey
@@ -8067,7 +8071,10 @@ Item {
                     }
                 }
                 function onMediaFetchFailed(cacheKey, category) {
-                    if (cacheKey === imageBox.bridgeCacheKey) {
+                    // A failed second use of bytes that already draw a picture.
+                    if (cacheKey === imageBox.bridgeCacheKey
+                        && (category === "removed"
+                            || app.mediaBridge.cachedSource(cacheKey).length === 0)) {
                         imageBox.retrySeconds = category === "server_unreachable"
                             ? app.mediaBridge.failureRetrySeconds(cacheKey) : 0
                         imageBox.bridgeFailed = true
@@ -8489,9 +8496,11 @@ Item {
                 target: app.mediaBridge
                 enabled: stickerBox.usesBridge
                 function onMediaCached(cacheKey) {
-                    if (cacheKey === stickerBox.bridgeCacheKey)
+                    if (cacheKey === stickerBox.bridgeCacheKey) {
+                        stickerBox.bridgeFailed = false
                         stickerBox.bridgeSource =
                             app.mediaBridge.cachedSource(cacheKey)
+                    }
                 }
                 function onMediaFetchFailed(cacheKey, category) {
                     if (cacheKey === stickerBox.bridgeCacheKey)
@@ -8750,6 +8759,8 @@ Item {
                 target: app.mediaBridge
                 enabled: videoBox.usesBridge
                 function onMediaCached(cacheKey) {
+                    if (cacheKey === videoBox.bridgeCacheKey)
+                        videoBox.bridgeFailed = false
                     if (cacheKey === videoBox.bridgeCacheKey
                         && !(thumbImg.status === Image.Ready
                              && videoBox.bridgeSource.length > 0))
