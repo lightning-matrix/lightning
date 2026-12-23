@@ -24,6 +24,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <algorithm>
+
 using namespace labstest;
 
 namespace {
@@ -1837,6 +1839,33 @@ private Q_SLOTS:
         QVERIFY(app.workspaces()->closePane(b->paneId()));
         QCOMPARE(app.panes()->rowCount(), 1);
         QVERIFY(roomHasBody());
+    }
+
+    void signingOutSendsAHeldMessageFirst()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        MessageComposer *composer = app.primaryPane()->composer();
+        composer->setUndoSendSeconds(15);
+        composer->setText(QStringLiteral("held at sign-out"));
+        composer->send();
+        QVERIFY(composer->undoPending());
+
+        QSignalSpy loggedOut(mock, &MatrixClient::loggedOut);
+        app.auth()->logout();
+        QVERIFY(!composer->undoPending());
+        QCOMPARE(loggedOut.count(), 0);
+        const auto events = mock->timeline(kRoomA);
+        QVERIFY(std::any_of(events.cbegin(), events.cend(),
+                            [](const TimelineEvent &event) {
+                                return event.body
+                                    == QLatin1String("held at sign-out");
+                            }));
+        QTRY_COMPARE_WITH_TIMEOUT(loggedOut.count(), 1, 8000);
     }
 
 private:

@@ -3163,6 +3163,16 @@ true, ringSeconds, acceptOffered,
     auto beforeLogout = std::make_shared<std::function<void(std::function<void()>)>>();
     *beforeLogout = [this, again = std::weak_ptr(beforeLogout)](
                         std::function<void()> proceed) {
+        if (sendHeldMessages()) {
+            // The store, and the queue in it, goes with the session, so the
+            // message needs a moment to reach the server.
+            constexpr int kSignOutHeldSendMs = 2000;
+            QTimer::singleShot(kSignOutHeldSendMs, this, [again, proceed] {
+                if (const auto self = again.lock())
+                    (*self)(proceed);
+            });
+            return;
+        }
         if (primaryPane()->readReceipts())
             primaryPane()->readReceipts()->flushFullyReadMarker();
         SfuCallController *call = m_groupCall.get();
@@ -5738,17 +5748,22 @@ void AppController::reopenCurrentRoomTimeline()
 
 // A message held for Undo was already sent as far as the user knows, so it is
 // queued before its session ends. The backend stores the queue.
-void AppController::sendHeldMessages()
+bool AppController::sendHeldMessages()
 {
     if (!m_client || !m_client->isLoggedIn())
-        return;
+        return false;
+    bool any = false;
+    const auto send = [&any](ConversationPane *pane) {
+        if (!pane || !pane->composer() || !pane->composer()->undoPending())
+            return;
+        pane->composer()->sendPendingNow();
+        any = true;
+    };
     const auto panes = findChildren<ConversationPane *>();
-    for (ConversationPane *pane : panes) {
-        if (pane->composer())
-            pane->composer()->sendPendingNow();
-    }
-    if (primaryPane() && primaryPane()->composer())
-        primaryPane()->composer()->sendPendingNow();
+    for (ConversationPane *pane : panes)
+        send(pane);
+    send(primaryPane());
+    return any;
 }
 
 void AppController::prepareForShutdown()
@@ -11235,7 +11250,6 @@ void AppController::resetLocalRustStore()
 
     if (m_client && m_client->isLoggedIn()) {
         m_resetResultPending = true;
-        sendHeldMessages();
         m_auth->logout();
     } else {
         resetLocalRustSession(homeserver, userId);
@@ -13557,7 +13571,6 @@ void AppController::removeAccount(const QString &userId)
             qCWarning(lcApp) << "removal could not resolve an account layout"
                              << "slug=" << matrix::app_data::safeUserSlug(target);
         }
-        sendHeldMessages();
         m_auth->logout();
         if (!m_pendingRemovalResolved) {
             // The Rust backend resolves and records the store it actually
