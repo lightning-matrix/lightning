@@ -882,20 +882,25 @@ private Q_SLOTS:
         if (created.isEmpty() && !created.wait(kSignalTimeoutMs))
             return 1;
         auto *second = qobject_cast<QQuickItem *>(created.at(0).at(0).value<QObject *>());
-        second->setY(300);
+        second->setY(120);
         second->setWidth(kRowWidth);
         second->setProperty("timelineView", QVariant::fromValue(older.view));
         second->setParentItem(older.window->contentItem());
         QObject *chip = visualChild(second, QLatin1String("readReceiptChip"));
         if (!chip || !chip->property("glideY").isValid())
             return 1;
+        // Drawn at the new place before it drops, it would seem to jump up first.
+        if (!reduced && chip->property("opacity").toReal() > 0)
+            return 1;
         qreal lowest = 0;
         for (int i = 0; i < 20; ++i) {
             QTest::qWait(10);
             lowest = qMin(lowest, chip->property("glideY").toReal());
         }
-        QTest::qWait(400);
+        QTest::qWait(500);
         const qreal rest = chip->property("glideY").toReal();
+        if (!qFuzzyCompare(chip->property("opacity").toReal(), 1.0))
+            return 1;
         theme->setProperty("reducedMotion", false);
         return qFuzzyIsNull(rest) ? lowest : 1;
     }

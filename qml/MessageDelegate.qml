@@ -4697,52 +4697,82 @@ Item {
         }
     }
 
-    // A read marker (avatar or sent tick) glides from where it was last drawn.
+    // A read marker (avatar or sent tick) drops down from the message it was on.
     // The view keeps one entry per marker in receiptPositions.
+    readonly property int receiptGlideMs: 300
+    function receiptPlace(markerId) {
+        var places = root.timelineView ? root.timelineView.receiptPositions
+                                       : undefined
+        var room = root.timelineModel && root.timelineModel.roomId
+                   ? String(root.timelineModel.roomId) : ""
+        var last = places ? places[markerId] : undefined
+        return last && last.room === room ? last : null
+    }
     function trackReceiptMarker(marker, markerId) {
-        receiptMoveComponent.createObject(marker, { marker: marker,
-                                                        markerId: markerId })
+        var move = receiptMoveComponent.createObject(
+            marker, { marker: marker, markerId: markerId })
+        var last = root.receiptPlace(markerId)
+        if (!last)
+            return
+        if (last.row !== root) {
+            // Never drawn at its new place first: that is what looked like a jump.
+            if (!AppTheme.reducedMotion)
+                marker.opacity = 0
+            return
+        }
+        // A change in the list of readers builds every marker anew; one that was
+        // still dropping carries on from the same point.
+        var left = 1 - (Date.now() - last.glideStart) / root.receiptGlideMs
+        if (left > 0 && left <= 1)
+            move.glide(last.glideFrom * left * left * left,
+                       root.receiptGlideMs * left)
     }
     function placeReceiptMarker(move) {
         var marker = move.marker
         var view = root.timelineView
         var places = view ? view.receiptPositions : undefined
         if (!marker || !places) {
+            if (marker)
+                marker.opacity = 1
             move.destroy()
             return
         }
-        var animating = false
-        var room = root.timelineModel && root.timelineModel.roomId
-                   ? String(root.timelineModel.roomId) : ""
-        var here = marker.mapToItem(null, 0, 0)
-        var last = places[move.markerId]
+        var last = root.receiptPlace(move.markerId)
         // A destroyed row is still an object here; only its functions are gone.
-        var moved = !!last && last.room === room && !!last.row
+        var moved = !!last && !!last.row && last.row !== root
                     && typeof last.row.eventIdForActions === "function"
-                    && last.row !== root
+        var here = marker.mapToItem(null, 0, 0)
+        var drop = 0
+        var fade = false
         if (!AppTheme.reducedMotion && !root.scrollHoldsParts
                 && root.rowOnScreen) {
-            var from = moved && last.row.eventIdForActions() === last.eventId
-                       ? last.row.mapToItem(null, last.x,
-                                            last.row.height - last.up) : null
-            var tick = places["*"]
-            // Only downwards, to a newer message, and never across screens.
-            if (from && from.y < here.y && here.y - from.y <= view.height) {
-                var start = marker.parent.mapFromItem(null, from.x, from.y)
-                move.glide(start.x - marker.x, start.y - marker.y)
-                animating = true
-            } else if (move.markerId === "*" ? moved
-                       : !!tick && tick.room === room && tick.row === root
-                         && (!last || last.row !== root)) {
-                move.fade()
-                animating = true
-            }
+            if (moved && last.row.eventIdForActions() === last.eventId)
+                drop = here.y - last.row.mapToItem(
+                    null, 0, last.row.height - last.up).y
+            // Only downwards and only a short way; anything else fades in place.
+            if (drop < 0 || drop > view.height / 2)
+                drop = 0
+            var tick = root.receiptPlace("*")
+            fade = drop === 0
+                && (move.markerId === "*" ? moved
+                    : moved || (!last && !!tick && tick.row === root))
         }
-        var at = marker.mapToItem(root, 0, 0)
-        places[move.markerId] = { row: root, room: room,
+        places[move.markerId] = { row: root,
+                                  room: root.timelineModel
+                                        && root.timelineModel.roomId
+                                        ? String(root.timelineModel.roomId) : "",
                                   eventId: root.eventIdForActions(),
-                                  x: at.x, up: root.height - at.y }
-        if (!animating)
+                                  up: root.height - marker.mapToItem(root, 0, 0).y,
+                                  glideFrom: -drop,
+                                  glideStart: drop > 0 ? Date.now() : 0 }
+        if (fade) {
+            move.fade()
+            return
+        }
+        marker.opacity = 1
+        if (drop > 0)
+            move.glide(-drop, root.receiptGlideMs)
+        else
             move.destroy()
     }
     Component {
@@ -4751,31 +4781,26 @@ Item {
             id: move
             property Item marker
             property string markerId
-            function glide(dx, dy) {
-                slideX.from = dx
-                slideY.from = dy
+            function glide(dy, ms) {
+                settle.stop()
+                slide.duration = ms
+                slide.from = dy
+                move.marker.glideY = dy
                 slide.start()
             }
             function fade() { fadeIn.start() }
             // One frame or two, so the row's layout has settled.
             Timer {
+                id: settle
                 interval: 32
                 running: true
                 onTriggered: root.placeReceiptMarker(move)
             }
-            ParallelAnimation {
+            NumberAnimation {
                 id: slide
+                target: move.marker; property: "glideY"; to: 0
+                easing.type: Easing.OutCubic
                 onFinished: move.destroy()
-                NumberAnimation {
-                    id: slideX
-                    target: move.marker; property: "glideX"; to: 0
-                    duration: 250; easing.type: Easing.OutCubic
-                }
-                NumberAnimation {
-                    id: slideY
-                    target: move.marker; property: "glideY"; to: 0
-                    duration: 250; easing.type: Easing.OutCubic
-                }
             }
             NumberAnimation {
                 id: fadeIn
@@ -5014,10 +5039,8 @@ Item {
                                 easing.bezierCurve: [0.22, 1, 0.36, 1, 1, 1]
                             }
                         }
-                        property real glideX: 0
                         property real glideY: 0
                         transform: Translate {
-                            x: chip.glideX
                             y: chip.glideY - chip.liftNow
                         }
                         Component.onCompleted:
@@ -5068,9 +5091,8 @@ Item {
                     visible: readReceiptStrip.sentOnly
                     width: 18
                     height: 18
-                    property real glideX: 0
                     property real glideY: 0
-                    transform: Translate { x: sentCheck.glideX; y: sentCheck.glideY }
+                    transform: Translate { y: sentCheck.glideY }
                     readonly property bool drawn: readReceiptStrip.sentOnly
                     function track() {
                         if (drawn)
