@@ -30,6 +30,8 @@ private:
     static constexpr qint64 kStaleMs = 1000;
 
     void pollHeldKey();
+    bool heldKeyDown();
+    bool heldKeyReadable(bool down) const;
 
     QHash<int, int> m_virtualKeys;
     QTimer m_poll;
@@ -37,6 +39,8 @@ private:
     HotkeyHold m_hold;
     int m_heldId = 0;
     int m_heldKey = 0;
+    /// The foreground window in front of which the held key was read as down.
+    void *m_readableWindow = nullptr;
     quint32 m_releasedTick = 0;
     qint64 m_releasedMs = -kStaleMs;
 };

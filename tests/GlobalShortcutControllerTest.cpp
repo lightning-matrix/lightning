@@ -389,6 +389,47 @@ private Q_SLOTS:
         QVERIFY2(hold.poll(61020, false, true), "a quick tap ends at once");
     }
 
+    void aKeyRegisteredWhileDownIsNoPress()
+    {
+        HotkeyHold hold;
+        QVERIFY(hold.registered(0, true, true, {}));
+        QVERIFY(hold.registered(0, true, true, {}));
+        for (qint64 at = 500; at < 3000; at += 32) {
+            QVERIFY2(!hold.signal(at, {}), "a repeat opened the microphone");
+            QVERIFY(!hold.poll(at + 1, true, true));
+        }
+        QVERIFY(hold.busy());
+        QVERIFY2(!hold.poll(3020, false, true), "nothing was pressed to release");
+        QVERIFY(!hold.busy());
+        QVERIFY(hold.signal(3100, {}));
+        QVERIFY(hold.poll(3200, false, true));
+
+        QVERIFY(!hold.registered(4000, false, true, {}));
+        QVERIFY(hold.signal(4010, {}));
+    }
+
+    void aKeyRegisteredWhileItCannotBeReadIsNoPressYet()
+    {
+        HotkeyHold hold;
+        QVERIFY(hold.registered(0, false, false, {}));
+        for (qint64 at = 500; at < 2000; at += 32) {
+            QVERIFY(!hold.signal(at, {}));
+            QVERIFY(!hold.poll(at + 1, false, false));
+        }
+        for (qint64 at = 2000; at <= 2300; at += 20)
+            QVERIFY(!hold.poll(at, false, false));
+        QVERIFY(!hold.busy());
+        QVERIFY(hold.signal(2400, {}));
+
+        HotkeyHold idle;
+        QVERIFY(idle.registered(0, false, false, {}));
+        QVERIFY(!idle.poll(750, false, false));
+        QVERIFY(!idle.poll(770, false, false));
+        QVERIFY(!idle.poll(790, false, false));
+        QVERIFY(!idle.busy());
+        QVERIFY(idle.signal(800, {}));
+    }
+
     void aHoldFollowsTheRepeatsWhileTheKeyCannotBeRead()
     {
         HotkeyHold hold;
