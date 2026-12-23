@@ -17521,7 +17521,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1740"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1745"/>
         <location line="+753"/>
         <source>The file could not be downloaded.</source>
         <translation>Nie udało się pobrać pliku.</translation>
@@ -19503,13 +19503,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="+60"/>
         <location line="+733"/>
         <location line="+6107"/>
-        <location line="+1182"/>
+        <location line="+1181"/>
         <location line="+97"/>
         <source>Video</source>
         <translation>Wideo</translation>
     </message>
     <message>
-        <location line="-8177"/>
+        <location line="-8176"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -19542,14 +19542,14 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="-7111"/>
         <location line="+789"/>
         <location line="+6246"/>
-        <location line="+1354"/>
+        <location line="+1353"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
         <translation>Plik</translation>
     </message>
     <message>
-        <location line="-8420"/>
+        <location line="-8419"/>
         <source>Attachment</source>
         <translation>Załącznik</translation>
     </message>
@@ -19919,13 +19919,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="+15"/>
         <location line="+3521"/>
-        <location line="+1571"/>
+        <location line="+1570"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation>Ponów</translation>
     </message>
     <message>
-        <location line="-6477"/>
+        <location line="-6476"/>
         <source>Verify this session</source>
         <translation type="unfinished">Zweryfikuj tę sesję</translation>
     </message>
@@ -20071,12 +20071,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+5882"/>
+        <location line="+5881"/>
         <source>Replies (%1)</source>
         <translation>Odpowiedzi (%1)</translation>
     </message>
     <message>
-        <location line="-5870"/>
+        <location line="-5869"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation>Pokaż odpowiedzi</translation>
@@ -20197,7 +20197,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-512"/>
+        <location line="+2147"/>
+        <source>The media server is slow to answer — trying again soon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2659"/>
         <source>Open in room</source>
         <translation>Otwórz w pokoju</translation>
     </message>
@@ -20624,26 +20629,26 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+830"/>
-        <location line="+1133"/>
+        <location line="+1132"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Pobierz %1</translation>
     </message>
     <message>
-        <location line="-1439"/>
-        <location line="+1440"/>
+        <location line="-1438"/>
+        <location line="+1439"/>
         <source>file</source>
         <translation>plik</translation>
     </message>
     <message>
-        <location line="-1439"/>
-        <location line="+1133"/>
+        <location line="-1438"/>
+        <location line="+1132"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Pobierz</translation>
     </message>
     <message>
-        <location line="-996"/>
+        <location line="-995"/>
         <source>Remove from the GIF picker</source>
         <translation>Usuń z wyboru GIF-ów</translation>
     </message>
@@ -20653,12 +20658,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Zapisz w wyborze GIF-ów</translation>
     </message>
     <message>
-        <location line="+72"/>
-        <source>Media server unreachable — retrying in %1 min</source>
-        <translation>Serwer multimediów nieosiągalny — ponowna próba za %1 min</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+73"/>
         <source>Image failed to load — click to retry</source>
         <translation>Nie udało się wczytać obrazu — kliknij, aby ponowić</translation>
     </message>
@@ -30543,13 +30543,13 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+13"/>
-        <source>%1 is hidden here: %2</source>
+        <source>You have %1 open, but it is not in this list. %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>The open room</source>
-        <translation type="unfinished"></translation>
+        <source>a room</source>
+        <translation type="unfinished">pokój</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -30804,7 +30804,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+39"/>
         <source>Spaces are shown on the Space rail.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30829,12 +30829,14 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-25"/>
+        <location line="+28"/>
         <source>It is not a direct message.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-27"/>
+        <location line="+29"/>
         <source>It is a direct message.</source>
         <translation type="unfinished"></translation>
     </message>

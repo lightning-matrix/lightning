@@ -8585,8 +8585,7 @@ Item {
                 textFormat: Text.PlainText
                 text: imageBox.bridgeFailed
                       ? (imageBox.retrySeconds > 0
-                         ? qsTr("Media server unreachable — retrying in %1 min")
-                               .arg(Math.max(1, Math.ceil(imageBox.retrySeconds / 60)))
+                         ? qsTr("The media server is slow to answer — trying again soon")
                          : qsTr("Image failed to load — click to retry"))
                       : imageBox.tooLargeToPreview
                         ? (app.mediaBridge.cachedImageTooLarge(imageBox.bridgeSource, true)

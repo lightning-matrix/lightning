@@ -17517,7 +17517,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1740"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1745"/>
         <location line="+753"/>
         <source>The file could not be downloaded.</source>
         <translation>Failo atsisiųsti nepavyko.</translation>
@@ -19600,13 +19600,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="+15"/>
         <location line="+3521"/>
-        <location line="+1571"/>
+        <location line="+1570"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation>Bandykite dar kartą</translation>
     </message>
     <message>
-        <location line="-6434"/>
+        <location line="-6433"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation>Atšaukti</translation>
@@ -20101,12 +20101,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="-714"/>
-        <location line="+5882"/>
+        <location line="+5881"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5870"/>
+        <location line="-5869"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -20600,25 +20600,20 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+830"/>
-        <location line="+1133"/>
+        <location line="+1132"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Atsisiųsti %1</translation>
     </message>
     <message>
-        <location line="-1438"/>
-        <location line="+1133"/>
+        <location line="-1437"/>
+        <location line="+1132"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Atsisiųsti</translation>
     </message>
     <message>
-        <location line="-923"/>
-        <source>Media server unreachable — retrying in %1 min</source>
-        <translation>Medijos serveris nepasiekiamas – bandoma dar kartą po %1 min.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-921"/>
         <source>Image failed to load — click to retry</source>
         <translation>Nepavyko įkelti vaizdo – spustelėkite ir bandykite dar kartą</translation>
     </message>
@@ -20745,11 +20740,11 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Vieta dar negauta.</translation>
     </message>
     <message>
-        <location line="-8694"/>
+        <location line="-8693"/>
         <location line="+60"/>
         <location line="+733"/>
         <location line="+6107"/>
-        <location line="+1182"/>
+        <location line="+1181"/>
         <location line="+97"/>
         <source>Video</source>
         <translation>Vaizdo įrašas</translation>
@@ -20761,10 +20756,10 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>vaizdo įrašą</translation>
     </message>
     <message>
-        <location line="-8190"/>
+        <location line="-8189"/>
         <location line="+789"/>
         <location line="+6246"/>
-        <location line="+1354"/>
+        <location line="+1353"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20791,13 +20786,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Išsaugoti nepavyko</translation>
     </message>
     <message>
-        <location line="-1382"/>
-        <location line="+1440"/>
+        <location line="-1381"/>
+        <location line="+1439"/>
         <source>file</source>
         <translation>failą</translation>
     </message>
     <message>
-        <location line="-992"/>
+        <location line="-991"/>
         <source>Remove from the GIF picker</source>
         <translation>Pašalinti iš GIF parinkiklio</translation>
     </message>
@@ -20807,7 +20802,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Įrašyti į GIF parinkiklį</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+72"/>
+        <source>The media server is slow to answer — trying again soon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Image unavailable</source>
         <translation>Paveikslėlis nepasiekiamas</translation>
     </message>
@@ -30527,7 +30527,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Pokalbiai</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+93"/>
+        <source>You have %1 open, but it is not in this list. %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>a room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+134"/>
         <source>In a call</source>
         <translation>Dalyvauja skambutyje</translation>
     </message>
@@ -30548,17 +30558,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>%1 is hidden here: %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The open room</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+27"/>
         <source>Show it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30800,7 +30800,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+39"/>
         <source>Spaces are shown on the Space rail.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30825,12 +30825,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-25"/>
+        <location line="+28"/>
         <source>It is not a direct message.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-27"/>
+        <location line="+29"/>
         <source>It is a direct message.</source>
         <translation type="unfinished"></translation>
     </message>

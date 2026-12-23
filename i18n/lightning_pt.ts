@@ -17453,7 +17453,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1740"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1745"/>
         <location line="+753"/>
         <source>The file could not be downloaded.</source>
         <translation>Não foi possível transferir o ficheiro.</translation>
@@ -19530,13 +19530,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+15"/>
         <location line="+3521"/>
-        <location line="+1571"/>
+        <location line="+1570"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation>Tentar novamente</translation>
     </message>
     <message>
-        <location line="-6434"/>
+        <location line="-6433"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
@@ -19865,12 +19865,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5882"/>
+        <location line="+5881"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5870"/>
+        <location line="-5869"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -20177,7 +20177,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Guardar no seletor de GIF</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+72"/>
+        <source>The media server is slow to answer — trying again soon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Image too large to preview — save it to view it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20298,7 +20303,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nenhuma posição recebida ainda.</translation>
     </message>
     <message>
-        <location line="-5586"/>
+        <location line="-5585"/>
         <location line="+1809"/>
         <source>Edit</source>
         <translation>Editar</translation>
@@ -20652,25 +20657,20 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+830"/>
-        <location line="+1133"/>
+        <location line="+1132"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>Transferir %1</translation>
     </message>
     <message>
-        <location line="-1438"/>
-        <location line="+1133"/>
+        <location line="-1437"/>
+        <location line="+1132"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>Transferir</translation>
     </message>
     <message>
-        <location line="-923"/>
-        <source>Media server unreachable — retrying in %1 min</source>
-        <translation>Servidor de multimédia inacessível — a tentar novamente em %1 min</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-921"/>
         <source>Image failed to load — click to retry</source>
         <translation>A imagem não carregou — clique para tentar novamente</translation>
     </message>
@@ -20681,11 +20681,11 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O autocolante não carregou — clique para tentar novamente</translation>
     </message>
     <message>
-        <location line="-7794"/>
+        <location line="-7793"/>
         <location line="+60"/>
         <location line="+733"/>
         <location line="+6107"/>
-        <location line="+1182"/>
+        <location line="+1181"/>
         <location line="+97"/>
         <source>Video</source>
         <translation>Vídeo</translation>
@@ -20697,10 +20697,10 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-8190"/>
+        <location line="-8189"/>
         <location line="+789"/>
         <location line="+6246"/>
-        <location line="+1354"/>
+        <location line="+1353"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20727,8 +20727,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Falha ao guardar</translation>
     </message>
     <message>
-        <location line="-1382"/>
-        <location line="+1440"/>
+        <location line="-1381"/>
+        <location line="+1439"/>
         <source>file</source>
         <translation>ficheiro</translation>
     </message>
@@ -30397,7 +30397,17 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Conversas</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+93"/>
+        <source>You have %1 open, but it is not in this list. %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>a room</source>
+        <translation type="unfinished">uma sala</translation>
+    </message>
+    <message>
+        <location line="+134"/>
         <source>In a call</source>
         <translation>Numa chamada</translation>
     </message>
@@ -30418,17 +30428,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>%1 is hidden here: %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The open room</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+27"/>
         <source>Show it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30669,7 +30669,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+39"/>
         <source>Spaces are shown on the Space rail.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30694,12 +30694,14 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-25"/>
+        <location line="+28"/>
         <source>It is not a direct message.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-27"/>
+        <location line="+29"/>
         <source>It is a direct message.</source>
         <translation type="unfinished"></translation>
     </message>

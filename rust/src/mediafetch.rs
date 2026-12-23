@@ -398,7 +398,7 @@ where
         None => return send().await,
     };
     if let (Err(wait), false) = (health.check(origin, file, std::time::Instant::now()), asked) {
-        let retry_after_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX).max(1);
+        let retry_after_ms = u64::try_from(wait.min(mediahealth::MAX_REFUSAL).as_millis()).unwrap_or(u64::MAX).max(1);
         return Err(matrix_sdk::Error::UnknownError(Box::new(
             mediahealth::BreakerOpen { retry_after_ms },
         )));
@@ -865,7 +865,7 @@ mod tests {
                 .expect("carries the wait")
                 .parse()
                 .expect("milliseconds");
-            assert!(ms > 0 && ms <= 60_000, "first backoff is one minute, got {ms}");
+            assert!(ms > 0 && ms <= 60_000, "a refusal lasts a minute at most, got {ms}");
         }
     }
 

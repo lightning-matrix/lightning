@@ -17453,7 +17453,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1740"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1745"/>
         <location line="+753"/>
         <source>The file could not be downloaded.</source>
         <translation>फ़ाइल डाउनलोड नहीं हो सकी।</translation>
@@ -19530,13 +19530,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+15"/>
         <location line="+3521"/>
-        <location line="+1571"/>
+        <location line="+1570"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation>फिर कोशिश करें</translation>
     </message>
     <message>
-        <location line="-6434"/>
+        <location line="-6433"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation>रद्द करें</translation>
@@ -19865,12 +19865,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5882"/>
+        <location line="+5881"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5870"/>
+        <location line="-5869"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -20177,7 +20177,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>GIF पिकर में सहेजें</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+72"/>
+        <source>The media server is slow to answer — trying again soon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Image too large to preview — save it to view it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20298,7 +20303,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>अभी तक कोई स्थिति नहीं मिली।</translation>
     </message>
     <message>
-        <location line="-5586"/>
+        <location line="-5585"/>
         <location line="+1809"/>
         <source>Edit</source>
         <translation>संपादित करें</translation>
@@ -20652,25 +20657,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+830"/>
-        <location line="+1133"/>
+        <location line="+1132"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation>%1 डाउनलोड करें</translation>
     </message>
     <message>
-        <location line="-1438"/>
-        <location line="+1133"/>
+        <location line="-1437"/>
+        <location line="+1132"/>
         <location line="+310"/>
         <source>Download</source>
         <translation>डाउनलोड करें</translation>
     </message>
     <message>
-        <location line="-923"/>
-        <source>Media server unreachable — retrying in %1 min</source>
-        <translation>मीडिया सर्वर तक पहुँचा नहीं जा सकता — %1 मिनट में दोबारा कोशिश होगी</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-921"/>
         <source>Image failed to load — click to retry</source>
         <translation>इमेज लोड नहीं हो सकी — फिर कोशिश करने के लिए क्लिक करें</translation>
     </message>
@@ -20681,11 +20681,11 @@ Signing out and signing in again is the only fix.</source>
         <translation>स्टिकर लोड नहीं हो सका — फिर कोशिश करने के लिए क्लिक करें</translation>
     </message>
     <message>
-        <location line="-7794"/>
+        <location line="-7793"/>
         <location line="+60"/>
         <location line="+733"/>
         <location line="+6107"/>
-        <location line="+1182"/>
+        <location line="+1181"/>
         <location line="+97"/>
         <source>Video</source>
         <translation>वीडियो</translation>
@@ -20697,10 +20697,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>वीडियो</translation>
     </message>
     <message>
-        <location line="-8190"/>
+        <location line="-8189"/>
         <location line="+789"/>
         <location line="+6246"/>
-        <location line="+1354"/>
+        <location line="+1353"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20727,8 +20727,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>सहेजना विफल</translation>
     </message>
     <message>
-        <location line="-1382"/>
-        <location line="+1440"/>
+        <location line="-1381"/>
+        <location line="+1439"/>
         <source>file</source>
         <translation>फ़ाइल</translation>
     </message>
@@ -30397,7 +30397,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>बातचीत</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+93"/>
+        <source>You have %1 open, but it is not in this list. %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>a room</source>
+        <translation type="unfinished">एक रूम</translation>
+    </message>
+    <message>
+        <location line="+134"/>
         <source>In a call</source>
         <translation>कॉल में हैं</translation>
     </message>
@@ -30418,17 +30428,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>%1 is hidden here: %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The open room</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+27"/>
         <source>Show it</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30669,7 +30669,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+39"/>
         <source>Spaces are shown on the Space rail.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30694,12 +30694,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-25"/>
+        <location line="+28"/>
         <source>It is not a direct message.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-27"/>
+        <location line="+29"/>
         <source>It is a direct message.</source>
         <translation type="unfinished"></translation>
     </message>

@@ -535,8 +535,12 @@ QString RoomListModel::scopeSummary() const
 
 void RoomListModel::updateOpenRoomHiddenReason()
 {
-    const QString reason = m_pinnedRoomId.isEmpty()
+    QString reason = m_pinnedRoomId.isEmpty()
         ? QString() : filterReasonFor(m_pinnedRoomId);
+    // The lit People or Rooms tab already says why the other kind is missing.
+    if (reason == tr("It is not a direct message.")
+        || reason == tr("It is a direct message."))
+        reason.clear();
     if (reason == m_openRoomHiddenReason)
         return;
     m_openRoomHiddenReason = reason;
