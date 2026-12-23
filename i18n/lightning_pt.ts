@@ -4794,7 +4794,7 @@ Orientação EXIF: %4</translation>
 <context>
     <name>BulkRedactionController</name>
     <message>
-        <location filename="../src/app/BulkRedactionController.cpp" line="+270"/>
+        <location filename="../src/app/BulkRedactionController.cpp" line="+278"/>
         <source>A previous deletion of this message is still in progress.</source>
         <translation>Uma eliminação anterior desta mensagem ainda está em curso.</translation>
     </message>
@@ -8094,18 +8094,18 @@ Orientação EXIF: %4</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+285"/>
+        <location line="+300"/>
         <source>Jump to latest</source>
         <translation>Ir para a mais recente</translation>
     </message>
     <message>
-        <location line="-278"/>
+        <location line="-293"/>
         <location line="+1"/>
         <source>Dismiss</source>
         <translation>Dispensar</translation>
     </message>
     <message>
-        <location line="+244"/>
+        <location line="+259"/>
         <location line="+29"/>
         <source>Could not load. Try again</source>
         <translation>Não foi possível carregar. Tente novamente</translation>
@@ -13111,12 +13111,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+2"/>
         <location line="+225"/>
-        <location line="+89"/>
+        <location line="+97"/>
         <source>Locations can&apos;t be forwarded yet.</source>
         <translation>Ainda não é possível reencaminhar localizações.</translation>
     </message>
     <message>
-        <location line="-312"/>
+        <location line="-320"/>
         <source>Albums can&apos;t be forwarded yet.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13128,7 +13128,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+2"/>
         <location line="+4"/>
-        <location line="+304"/>
+        <location line="+312"/>
         <location line="+456"/>
         <location line="+136"/>
         <source>Spoilers can&apos;t be forwarded.</source>
@@ -13188,12 +13188,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Não tem sessão iniciada.</translation>
     </message>
     <message>
-        <location line="-648"/>
+        <location line="-656"/>
         <source>Nothing to send.</source>
         <translation>Nada para enviar.</translation>
     </message>
     <message>
-        <location line="+709"/>
+        <location line="+717"/>
         <location line="+21"/>
         <location line="+237"/>
         <location line="+38"/>
@@ -14766,7 +14766,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7609"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7626"/>
         <source>Image %1 of %2</source>
         <translation>Imagem %1 de %2</translation>
     </message>
@@ -19211,7 +19211,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5560"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5568"/>
         <source>Today</source>
         <translation>Hoje</translation>
     </message>
@@ -19259,19 +19259,19 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+108"/>
-        <location line="+1177"/>
+        <location line="+1179"/>
         <location line="+1821"/>
-        <location line="+1870"/>
+        <location line="+1876"/>
         <source>Reply</source>
         <translation>Responder</translation>
     </message>
     <message>
-        <location line="-4845"/>
+        <location line="-4853"/>
         <source>(original message not loaded)</source>
         <translation>(mensagem original não carregada)</translation>
     </message>
     <message numerus="yes">
-        <location line="+207"/>
+        <location line="+209"/>
         <source>%n message(s) deleted</source>
         <comment>collapsed run of redactions</comment>
         <translation>
@@ -19305,8 +19305,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>À espera das chaves…</translation>
     </message>
     <message>
-        <location line="-1212"/>
-        <location line="+1222"/>
+        <location line="-1214"/>
+        <location line="+1224"/>
         <source>Retry decryption</source>
         <translation>Tentar desencriptar novamente</translation>
     </message>
@@ -19316,12 +19316,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Definições de segurança</translation>
     </message>
     <message>
-        <location line="-2433"/>
+        <location line="-2444"/>
         <source>Link</source>
         <translation>Ligação</translation>
     </message>
     <message>
-        <location line="+3568"/>
+        <location line="+3579"/>
         <source>Open this thread</source>
         <translation>Abrir este tópico</translation>
     </message>
@@ -19362,14 +19362,14 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3515"/>
+        <location line="+3521"/>
         <location line="+1571"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation>Tentar novamente</translation>
     </message>
     <message>
-        <location line="-6428"/>
+        <location line="-6434"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
@@ -19392,41 +19392,41 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3707"/>
+        <location line="+3713"/>
         <source>React to message</source>
         <translation>Reagir à mensagem</translation>
     </message>
     <message>
-        <location line="-3703"/>
-        <location line="+3704"/>
+        <location line="-3709"/>
+        <location line="+3710"/>
         <source>React</source>
         <translation>Reagir</translation>
     </message>
     <message>
-        <location line="-3681"/>
-        <location line="+3694"/>
+        <location line="-3687"/>
+        <location line="+3700"/>
         <source>Reply to message</source>
         <translation>Responder à mensagem</translation>
     </message>
     <message>
-        <location line="-3648"/>
+        <location line="-3654"/>
         <source>Edit message</source>
         <translation>Editar mensagem</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+3641"/>
+        <location line="+3647"/>
         <source>More message actions</source>
         <translation>Mais ações da mensagem</translation>
     </message>
     <message>
-        <location line="-3637"/>
-        <location line="+3638"/>
+        <location line="-3643"/>
+        <location line="+3644"/>
         <source>More</source>
         <translation>Mais</translation>
     </message>
     <message>
-        <location line="-3503"/>
+        <location line="-3509"/>
         <source>%1 and %2</source>
         <translation>%1 e %2</translation>
     </message>
@@ -19494,7 +19494,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Responder num tópico</translation>
     </message>
     <message>
-        <location line="-5835"/>
+        <location line="-5846"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19587,18 +19587,18 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3039"/>
+        <location line="+3050"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2247"/>
+        <location line="-2258"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished">Copiado</translation>
     </message>
     <message>
-        <location line="+1268"/>
+        <location line="+1277"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19613,7 +19613,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Mensagem original removida</translation>
     </message>
     <message>
-        <location line="+573"/>
+        <location line="+575"/>
         <source>Unable to decrypt this message</source>
         <translation type="unfinished">Não é possível desencriptar esta mensagem</translation>
     </message>
@@ -19698,12 +19698,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5876"/>
+        <location line="+5882"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5864"/>
+        <location line="-5870"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -19910,12 +19910,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+823"/>
+        <location line="+829"/>
         <source>Show link preview</source>
         <translation>Mostrar visualização do link</translation>
     </message>
     <message>
-        <location line="-813"/>
+        <location line="-819"/>
         <source>Copy image</source>
         <translation>Copiar a imagem</translation>
     </message>
@@ -19955,7 +19955,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Ver código-fonte</translation>
     </message>
     <message>
-        <location line="+428"/>
+        <location line="+434"/>
         <source>Pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20131,13 +20131,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nenhuma posição recebida ainda.</translation>
     </message>
     <message>
-        <location line="-5580"/>
+        <location line="-5586"/>
         <location line="+1809"/>
         <source>Edit</source>
         <translation>Editar</translation>
     </message>
     <message>
-        <location line="-4924"/>
+        <location line="-4935"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -20153,47 +20153,47 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+788"/>
+        <location line="+797"/>
         <source>Sticker</source>
         <translation>Autocolante</translation>
     </message>
     <message>
-        <location line="-785"/>
+        <location line="-794"/>
         <source>Voice message</source>
         <translation>Mensagem de voz</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+782"/>
+        <location line="+791"/>
         <source>Audio</source>
         <translation>Áudio</translation>
     </message>
     <message>
-        <location line="-780"/>
-        <location line="+778"/>
-        <location line="+5042"/>
+        <location line="-789"/>
+        <location line="+787"/>
+        <location line="+5050"/>
         <location line="+478"/>
         <location line="+1010"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7308"/>
+        <location line="-7325"/>
         <location line="+56"/>
-        <location line="+721"/>
-        <location line="+4389"/>
-        <location line="+1707"/>
+        <location line="+730"/>
+        <location line="+4391"/>
+        <location line="+1713"/>
         <location line="+217"/>
         <source>Image</source>
         <translation>Imagem</translation>
     </message>
     <message>
-        <location line="-7088"/>
+        <location line="-7105"/>
         <source>Attachment</source>
         <translation>Anexo</translation>
     </message>
     <message numerus="yes">
-        <location line="+761"/>
+        <location line="+770"/>
         <source>%n image(s)</source>
         <translation>
             <numerusform>%n imagem</numerusform>
@@ -20219,13 +20219,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Abrir tópico</translation>
     </message>
     <message>
-        <location line="+2383"/>
+        <location line="+2385"/>
         <source>Back to the room</source>
         <translation>Voltar à sala</translation>
     </message>
     <message>
-        <location line="-4096"/>
-        <location line="+4128"/>
+        <location line="-4107"/>
+        <location line="+4139"/>
         <source>in thread</source>
         <translation>no tópico</translation>
     </message>
@@ -20250,8 +20250,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>%1 • não enviada: o servidor recusou-a</translation>
     </message>
     <message>
-        <location line="-3105"/>
-        <location line="+3131"/>
+        <location line="-3116"/>
+        <location line="+3142"/>
         <source>(edited)</source>
         <translation>(editada)</translation>
     </message>
@@ -20275,13 +20275,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Remover as edições</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+44"/>
         <location line="+12"/>
         <source>End poll</source>
         <translation>Terminar a sondagem</translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-30"/>
         <source>Select messages</source>
         <translation>Selecionar mensagens</translation>
     </message>
@@ -20291,12 +20291,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Reencaminhar</translation>
     </message>
     <message>
-        <location line="+676"/>
+        <location line="+682"/>
         <source>Report message</source>
         <translation>Denunciar a mensagem</translation>
     </message>
     <message>
-        <location line="-2788"/>
+        <location line="-2794"/>
         <location line="+1480"/>
         <location line="+672"/>
         <source>Delete</source>
@@ -20318,7 +20318,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Remover</translation>
     </message>
     <message>
-        <location line="+1375"/>
+        <location line="+1381"/>
         <source>Message details</source>
         <translation>Detalhes da mensagem</translation>
     </message>
@@ -20395,7 +20395,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Alvo da resposta</translation>
     </message>
     <message>
-        <location line="-3120"/>
+        <location line="-3126"/>
         <source>Show preview</source>
         <translation>Mostrar a pré-visualização</translation>
     </message>
@@ -20410,7 +20410,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O Matrix não tem «desfazer edição»: isto oculta as edições, para que a mensagem volte ao texto original. Não pode ser desfeito.</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+56"/>
         <source>End poll?</source>
         <translation>Terminar a sondagem?</translation>
     </message>
@@ -20420,7 +20420,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Isto fecha a votação e publica o resultado. Uma sondagem não pode ser reaberta.</translation>
     </message>
     <message>
-        <location line="-2780"/>
+        <location line="-2786"/>
         <location line="+1480"/>
         <source>Delete message?</source>
         <translation>Eliminar a mensagem?</translation>
@@ -20432,7 +20432,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Isto remove a mensagem para todos na sala. Não pode ser desfeito.</translation>
     </message>
     <message>
-        <location line="+1578"/>
+        <location line="+1584"/>
         <source>Open link in browser</source>
         <translation>Abrir a ligação no navegador</translation>
     </message>
@@ -20514,10 +20514,10 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O autocolante não carregou — clique para tentar novamente</translation>
     </message>
     <message>
-        <location line="-7772"/>
+        <location line="-7789"/>
         <location line="+60"/>
-        <location line="+724"/>
-        <location line="+6094"/>
+        <location line="+733"/>
+        <location line="+6102"/>
         <location line="+1182"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20530,9 +20530,9 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-8168"/>
-        <location line="+780"/>
-        <location line="+6233"/>
+        <location line="-8185"/>
+        <location line="+789"/>
+        <location line="+6241"/>
         <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -48175,7 +48175,7 @@ Público proposto
         <translation>Marcar este tópico como lido</translation>
     </message>
     <message>
-        <location line="+1795"/>
+        <location line="+1813"/>
         <source>Jump to the newest reply</source>
         <translation>Ir para a resposta mais recente</translation>
     </message>
@@ -48188,7 +48188,7 @@ Público proposto
         </translation>
     </message>
     <message>
-        <location line="-2491"/>
+        <location line="-2509"/>
         <source>This room has been replaced.</source>
         <translation>Esta sala foi substituída.</translation>
     </message>
@@ -48487,12 +48487,12 @@ Público proposto
         <translation>Ainda não há respostas. Comece a conversa abaixo.</translation>
     </message>
     <message>
-        <location line="+763"/>
+        <location line="+765"/>
         <source>Loading older replies…</source>
         <translation>A carregar respostas mais antigas…</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+217"/>
         <location line="+48"/>
         <source>Replying to %1</source>
         <translation>A responder a %1</translation>
@@ -49100,12 +49100,12 @@ Público proposto
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6476"/>
+        <location line="+6547"/>
         <source>Space</source>
         <translation>Espaço</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7464"/>
+        <location filename="../qml/TimelinePane.qml" line="-7535"/>
         <location line="+989"/>
         <source>Home</source>
         <translation>Início</translation>
@@ -49218,12 +49218,12 @@ Público proposto
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4680"/>
+        <location line="+4751"/>
         <source>Room information</source>
         <translation>Informações da sala</translation>
     </message>
     <message>
-        <location line="-4669"/>
+        <location line="-4740"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Mais ações da sala</translation>
@@ -49520,14 +49520,14 @@ Público proposto
         <translation>Não foi possível concluir a procura.</translation>
     </message>
     <message>
-        <location line="+3296"/>
+        <location line="+3346"/>
         <location line="+27"/>
-        <location line="+477"/>
+        <location line="+498"/>
         <source>Loading older messages…</source>
         <translation>A carregar mensagens mais antigas…</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-525"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49552,7 +49552,7 @@ Público proposto
         <translation>Tentar novamente</translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+156"/>
         <source>Loading conversation…</source>
         <translation>A carregar a conversa…</translation>
     </message>
@@ -49930,9 +49930,9 @@ Público proposto
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7962"/>
+        <location filename="../qml/TimelinePane.qml" line="-8033"/>
         <location line="+5"/>
-        <location line="+8134"/>
+        <location line="+8205"/>
         <source>Room</source>
         <translation>Sala</translation>
     </message>
@@ -49998,13 +49998,13 @@ Público proposto
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-7077"/>
+        <location line="-7148"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>Ver perfil</translation>
     </message>
     <message>
-        <location line="+6295"/>
+        <location line="+6366"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Imagens (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50081,7 +50081,7 @@ Público proposto
         <translation>Largue ficheiros para os anexar</translation>
     </message>
     <message>
-        <location line="-6226"/>
+        <location line="-6297"/>
         <source>Join space</source>
         <translation>Entrar no espaço</translation>
     </message>
