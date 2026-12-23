@@ -62,7 +62,7 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
 
-            CheckBox {
+            SettingsCheckBox {
                 id: tick
                 objectName: "shareAudioAppCheck"
                 property string appKey: rowItem.modelData.key

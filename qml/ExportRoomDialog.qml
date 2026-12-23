@@ -375,9 +375,8 @@ Dialog {
             visible: root.isHtml
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
-            CheckBox {
+            SettingsSwitch {
                 objectName: "exportRoomAttachments"
-                palette.windowText: AppTheme.stormText
                 enabled: !root.busy
                 text: qsTr("Include attachments")
                 checked: root.includeAttachments
@@ -449,10 +448,9 @@ Dialog {
                     font.pixelSize: AppTheme.textMeta
                     font.weight: AppTheme.weightStrong
                 }
-                CheckBox {
+                SettingsCheckBox {
                     id: includeEncryptedBox
                     objectName: "exportRoomIncludeEncrypted"
-                    palette.windowText: AppTheme.stormText
                     enabled: !root.busy
                     Layout.fillWidth: true
                     contentItem: Label {

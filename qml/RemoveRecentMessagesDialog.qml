@@ -98,11 +98,9 @@ AppDialog {
             placeholderText: qsTr("Reason (optional)")
             Accessible.name: qsTr("Reason for removing messages")
         }
-        CheckBox {
+        SettingsSwitch {
             id: keepBox
             objectName: "removeRecentKeepState"
-            Layout.fillWidth: true
-            palette.windowText: AppTheme.stormText
             text: qsTr("Keep state events (name/avatar changes, joins)")
             checked: root.keepStateEvents
             onToggled: root.keepStateEvents = checked
