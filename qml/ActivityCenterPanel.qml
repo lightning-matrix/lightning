@@ -4,19 +4,15 @@ import QtQuick.Layouts
 import MatrixClient
 import "DialogListKeys.js" as DialogListKeys
 
-Dialog {
+AppDialog {
     id: root
     objectName: "activityCenterDialog"
-    modal: true
-    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     parent: Overlay.overlay
     width: Math.min(620, parent ? parent.width - AppTheme.spacing24 * 2 : 620)
     height: Math.min(640, parent ? parent.height - AppTheme.spacing24 * 2 : 640)
-    anchors.centerIn: parent
-    padding: AppTheme.spacing16
 
     readonly property var activity: app.activity
     readonly property var outbox: (typeof app !== "undefined" && app && app.outbox)
@@ -344,12 +340,6 @@ Dialog {
         return n
     }
 
-    background: Rectangle {
-        radius: AppTheme.radiusLg
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        border.width: 1
-    }
 
     contentItem: ColumnLayout {
         id: panelColumn
@@ -527,7 +517,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Threads found through activity in this account. Older and unrelated threads may be missing. Muted rooms are hidden. Opening this list does not mark threads read.")
         }
 
@@ -571,7 +561,8 @@ Dialog {
             spacing: AppTheme.spacing8
             // Not an AppTextField: that one keeps Ctrl+C with nothing selected,
             // which here belongs to the dialog's own keys.
-            TextField {
+            AppTextField {
+                storm: true
                 id: activitySearch
                 objectName: "activitySearch"
                 Layout.fillWidth: true
@@ -705,7 +696,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Older activity is not available from this server.")
         }
 
@@ -825,7 +816,7 @@ Dialog {
                             && listView.currentItem)
                         root.openEntry(listView.currentItem.entryId)
                 }
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: AppScrollBar { }
                 footer: Item {
                     width: listView.width
                     height: root.activity && root.activity.activityHasMore
@@ -937,14 +928,14 @@ Dialog {
                                     text: root.kindLabel(row.kind, row.reactionKey)
                                     textFormat: Text.PlainText
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
                                 }
                                 Label {
                                     text: root.timeLabel(row.timestampMs)
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                             }
                             Label {
@@ -992,7 +983,7 @@ Dialog {
                 function openCurrent() {
                     if (currentItem) currentItem.openThread()
                 }
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: AppScrollBar { }
                 footer: Item {
                     width: threadList.width
                     height: root.activity && root.activity.activityHasMore
@@ -1062,7 +1053,7 @@ Dialog {
                                 Label {
                                     text: root.timeLabel(modelData.timestampMs)
                                     color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                             }
                             Label {
@@ -1084,7 +1075,7 @@ Dialog {
                                       : qsTr("Root context loads when opened")
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 elide: Text.ElideRight
                             }
                             Label {
@@ -1105,7 +1096,7 @@ Dialog {
                                 visible: tags.length > 0
                                 text: tags.join(" · ")
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 wrapMode: Text.WordWrap
                             }
                         }
