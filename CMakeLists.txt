@@ -6634,6 +6634,18 @@ if(BUILD_TESTING)
     target_link_libraries(call-ring-policy-test PRIVATE Qt6::Test)
     add_test(NAME call-ring-policy COMMAND call-ring-policy-test)
 
+    # Push to talk on a full AppController: the real call controllers and the
+    # app lock must end a hold, not just the fakes in global-shortcut-controller.
+    qt_add_executable(push-to-talk-wiring-test
+        tests/PushToTalkWiringTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(push-to-talk-wiring-test)
+    target_link_libraries(push-to-talk-wiring-test PRIVATE Qt6::Test)
+    add_test(NAME push-to-talk-wiring COMMAND push-to-talk-wiring-test)
+    set_tests_properties(push-to-talk-wiring PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Call sounds, policy only: which cue plays when (no audio).
     qt_add_executable(call-sound-policy-test
         tests/CallSoundPolicyTest.cpp

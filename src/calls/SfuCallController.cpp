@@ -6622,6 +6622,8 @@ void SfuCallController::setMicrophoneMuted(bool muted)
         m_handoffIntent.microphone = false;
         m_targetLocalIntent.microphone = false;
         m_targetPendingIntent.microphone = false;
+        if (m_handoffSource)
+            m_handoffSource->microphoneMuted();
     }
     if (muted && m_deafened)
         m_micMutedBeforeDeafen = true;
@@ -6632,6 +6634,12 @@ void SfuCallController::setMicrophoneMuted(bool muted)
         m_deafened = false;
     applyAudioState();
     Q_EMIT mediaStateChanged();
+}
+
+void SfuCallController::setMicrophoneHeldOpen(bool held)
+{
+    m_micHeldOpen = held;
+    setMicrophoneMuted(!held);
 }
 
 void SfuCallController::toggleMicrophoneMuted()
@@ -7815,7 +7823,7 @@ bool SfuCallController::pauseForHandoff()
     if (!m_handoffQuiesceHookForTest)
         return false;
 #endif
-    m_handoffIntent.microphone = !m_micMuted;
+    m_handoffIntent.microphone = !m_micMuted && !m_micHeldOpen;
     m_handoffIntent.camera = m_cameraOn;
     m_handoffIntent.screenShare = m_screenSharing;
     m_handoffReadyMayHaveBeenSent = false;
@@ -8570,7 +8578,7 @@ bool SfuCallController::ensureHandoffSource(const CallHandoffControl &control)
     config.slotId = handoffSlotForProtocol(localMember.protocol);
     config.localDevice = localDevice;
     config.localMember = localMember;
-    config.localIntent.microphone = !m_micMuted;
+    config.localIntent.microphone = !m_micMuted && !m_micHeldOpen;
     config.localIntent.camera = m_cameraOn;
     config.clock = m_handoffClockForTest;
     config.isTrusted = [this](const QString &deviceId) {

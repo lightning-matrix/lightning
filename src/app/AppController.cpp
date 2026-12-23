@@ -5898,7 +5898,7 @@ void AppController::wirePushToTalk()
     };
     microphone.setMuted = [this](const QString &call, bool muted) {
         if (call.startsWith(QLatin1String("group:")))
-            m_groupCall->setMicrophoneMuted(muted);
+            m_groupCall->setMicrophoneHeldOpen(!muted);
         else
             m_calls->setMicrophoneMuted(muted);
     };

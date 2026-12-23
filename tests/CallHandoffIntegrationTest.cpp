@@ -458,6 +458,9 @@ class CallHandoffIntegrationTest : public QObject
 
 private slots:
     void cooperativeMovePublishesOnceWithExactFrames();
+    void aHeldMicrophoneIsHandedOverAsMuted_data();
+    void aHeldMicrophoneIsHandedOverAsMuted();
+    void aMuteWhileQuiescingReachesReady();
     void dropRequestTimesOutTargetWithoutFencingSource();
     void dropReadyLeavesSourcePausedTargetFailed();
     void dropCompleteRetransmitsUntilDelivered();
@@ -492,6 +495,9 @@ void CallHandoffIntegrationTest::cooperativeMovePublishesOnceWithExactFrames()
     QVERIFY(!pair.src->call->cameraOn());
 
     QVERIFY(pair.quiesce());
+    QVERIFY2(firstSubmitted(pair, CallHandoffOp::Ready, pair.srcDevice)
+                 .cmd.microphone,
+             "an ordinary live microphone must hand over as on");
     QCOMPARE(pair.tgt->call->handoffState(), QStringLiteral("moving"));
     QVERIFY(pair.tgt->call->handoffTargetFenceHeld());
     QVERIFY(!pair.tgt->publishing());
@@ -523,6 +529,51 @@ void CallHandoffIntegrationTest::cooperativeMovePublishesOnceWithExactFrames()
     QCOMPARE(pair.srcFrames, 3);
     QCOMPARE(pair.tgtFrames, 4);
     QCOMPARE(pair.overlapTicks, 0);
+}
+
+void CallHandoffIntegrationTest::aHeldMicrophoneIsHandedOverAsMuted_data()
+{
+    QTest::addColumn<bool>("releasedWhileMoving");
+    QTest::newRow("released while moving") << true;
+    QTest::newRow("still held at Ready") << false;
+}
+
+void CallHandoffIntegrationTest::aHeldMicrophoneIsHandedOverAsMuted()
+{
+    QFETCH(bool, releasedWhileMoving);
+    Pair pair;
+    SfuCallController *source = pair.src->call.get();
+    source->setMicrophoneMuted(true);
+    source->setMicrophoneHeldOpen(true);
+    QVERIFY(!source->microphoneMuted());
+
+    QVERIFY(pair.beginMove());
+    if (releasedWhileMoving)
+        source->setMicrophoneHeldOpen(false);
+    QVERIFY(pair.quiesce());
+    const Transport::Packet ready =
+        firstSubmitted(pair, CallHandoffOp::Ready, pair.srcDevice);
+    QVERIFY(!ready.cmd.handoffId.isEmpty());
+    QVERIFY(!ready.cmd.microphone);
+    QVERIFY(ready.cmd.camera);
+
+    QVERIFY(pair.targetJoinTransport());
+    QVERIFY(pair.tgt->call->microphoneMuted());
+    QVERIFY(pair.tgt->call->cameraOn());
+}
+
+void CallHandoffIntegrationTest::aMuteWhileQuiescingReachesReady()
+{
+    Pair pair;
+    QVERIFY(!pair.src->call->microphoneMuted());
+    QVERIFY(pair.beginMove());
+    pair.src->call->setMicrophoneMuted(true);
+    QVERIFY(pair.quiesce());
+    const Transport::Packet ready =
+        firstSubmitted(pair, CallHandoffOp::Ready, pair.srcDevice);
+    QVERIFY(!ready.cmd.handoffId.isEmpty());
+    QVERIFY(!ready.cmd.microphone);
+    QVERIFY(ready.cmd.camera);
 }
 
 void CallHandoffIntegrationTest::dropRequestTimesOutTargetWithoutFencingSource()

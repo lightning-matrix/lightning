@@ -405,6 +405,9 @@ public:
 
     Q_INVOKABLE void setMicrophoneMuted(bool muted);
     Q_INVOKABLE void toggleMicrophoneMuted();
+    /// Push to talk: live while held, muted on release. A held microphone is
+    /// never handed to another device, or restored, as one that was on.
+    void setMicrophoneHeldOpen(bool held);
     Q_INVOKABLE void setDeafened(bool deafened);
     Q_INVOKABLE void toggleDeafened();
     Q_INVOKABLE void setCameraOn(bool on);
@@ -1326,6 +1329,7 @@ private:
     static constexpr int kMaxShareAudioRebuildsPerShare = 3;
     bool m_deafened = false;
     bool m_micMutedBeforeDeafen = false;
+    bool m_micHeldOpen = false;
     bool m_cameraOn = false;
     bool m_screenSharing = false;
     QString m_screenShareSourceLabel;

@@ -517,6 +517,11 @@ void CallHandoffSource::userLeave()
     m_localIntent = {};
 }
 
+void CallHandoffSource::microphoneMuted()
+{
+    m_priorIntent.microphone = false;
+}
+
 void CallHandoffSource::resetForRestart()
 {
     m_state = State::Idle;

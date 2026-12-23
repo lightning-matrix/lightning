@@ -219,6 +219,9 @@ public:
     void transportRestored();
     void tick();
     void userLeave();
+    /// The user muted during the move: the microphone is no longer part of
+    /// what Ready hands over or a failed move restores.
+    void microphoneMuted();
     void resetForRestart();
 
 private:
