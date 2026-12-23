@@ -1077,33 +1077,22 @@ Rectangle {
                                     joinRuleCombo.ruleValues[index])
                             }
                         }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("Members of selected spaces can join")
-                                color: AppTheme.text
-                                font.pixelSize: AppTheme.textBody
-                                wrapMode: Text.WordWrap
-                            }
-                            AppSwitch {
-                                id: restrictedSwitch
-                                objectName: "roomRestrictedSwitch"
-                                checked: restrictedSwitch.parent.parent.restricted
-                                enabled: !app.roomInfo.editPending
-                                onToggled: {
-                                    if (!checked) {
-                                        var ids = restrictedPicker.selectedIds()
-                                        if (ids.length === 0) {
-                                            restrictedPicker.expanded = true
-                                            return
-                                        }
-                                        app.roomInfo.setRestrictedJoinRule(
-                                            "restricted", ids)
-                                    } else {
-                                        app.roomInfo.setJoinRule("invite")
+                        SettingsSwitchRow {
+                            text: qsTr("Members of selected spaces can join")
+                            switchName: "roomRestrictedSwitch"
+                            checked: parent.restricted
+                            switchEnabled: !app.roomInfo.editPending
+                            onToggled: {
+                                if (!checked) {
+                                    var ids = restrictedPicker.selectedIds()
+                                    if (ids.length === 0) {
+                                        restrictedPicker.expanded = true
+                                        return
                                     }
+                                    app.roomInfo.setRestrictedJoinRule(
+                                        "restricted", ids)
+                                } else {
+                                    app.roomInfo.setJoinRule("invite")
                                 }
                             }
                         }
@@ -1118,7 +1107,7 @@ Rectangle {
                                 var ids = []
                                 for (var i = 0; i < spaceRepeater.count; ++i) {
                                     var row = spaceRepeater.itemAt(i)
-                                    if (row && row.checked)
+                                    if (row && row.chosen)
                                         ids.push(row.spaceId)
                                 }
                                 return ids
@@ -1137,40 +1126,29 @@ Rectangle {
                             Repeater {
                                 id: spaceRepeater
                                 model: app.roomInfo.joinedSpaces
-                                delegate: RowLayout {
+                                delegate: SettingsSwitchRow {
                                     id: spaceRow
                                     required property var modelData
                                     readonly property string spaceId: modelData.roomId
-                                    property bool checked:
+                                    property bool chosen:
                                         app.roomInfo.restrictedAllowedRooms
                                             .indexOf(modelData.roomId) >= 0
                                     Connections {
                                         target: app.roomInfo
                                         function onMembersChanged() {
-                                            spaceRow.checked =
+                                            spaceRow.chosen =
                                                 app.roomInfo.restrictedAllowedRooms
                                                     .indexOf(spaceRow.spaceId) >= 0
                                         }
                                     }
-                                    Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: spaceRow.modelData.name
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.text
-                                        font.pixelSize: AppTheme.textBody
-                                        elide: Label.ElideRight
-                                    }
-                                    AppSwitch {
-                                        checked: spaceRow.checked
-                                        enabled: !app.roomInfo.editPending
-                                        onToggled: {
-                                            spaceRow.checked = !spaceRow.checked
-                                            if (restrictedPicker.parent.restricted)
-                                                restrictedPicker.apply(
-                                                    app.roomInfo.joinRule)
-                                        }
+                                    text: modelData.name
+                                    checked: chosen
+                                    switchEnabled: !app.roomInfo.editPending
+                                    onToggled: {
+                                        spaceRow.chosen = !spaceRow.chosen
+                                        if (restrictedPicker.parent.restricted)
+                                            restrictedPicker.apply(
+                                                app.roomInfo.joinRule)
                                     }
                                 }
                             }
@@ -1193,25 +1171,15 @@ Rectangle {
                                            + "rule Lightning can't show. It "
                                            + "is kept when you save.")
                             }
-                            RowLayout {
-                                Layout.fillWidth: true
+                            SettingsSwitchRow {
                                 visible: restrictedPicker.parent.restricted
-                                spacing: AppTheme.spacing8
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Others may ask to join (knock)")
-                                    color: AppTheme.text
-                                    font.pixelSize: AppTheme.textBody
-                                    wrapMode: Text.WordWrap
-                                }
-                                AppSwitch {
-                                    objectName: "roomKnockRestrictedSwitch"
-                                    checked: app.roomInfo.joinRule === "knock_restricted"
-                                    enabled: !app.roomInfo.editPending
-                                    onToggled: restrictedPicker.apply(
-                                                   !checked ? "knock_restricted"
-                                                            : "restricted")
-                                }
+                                text: qsTr("Others may ask to join (knock)")
+                                switchName: "roomKnockRestrictedSwitch"
+                                checked: app.roomInfo.joinRule === "knock_restricted"
+                                switchEnabled: !app.roomInfo.editPending
+                                onToggled: restrictedPicker.apply(
+                                               !checked ? "knock_restricted"
+                                                        : "restricted")
                             }
                             AppButton {
                                 visible: !restrictedPicker.parent.restricted
@@ -1265,45 +1233,26 @@ Rectangle {
                         }
                     }
 
-                    RowLayout {
-                        Layout.fillWidth: true
+                    SettingsSwitchRow {
                         visible: app.roomInfo.canChangeGuestAccess
-                        spacing: AppTheme.spacing8
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Guests can join")
-                            color: AppTheme.text
-                            font.pixelSize: AppTheme.textBody
-                        }
-                        AppSwitch {
-                            objectName: "roomGuestAccessSwitch"
-                            checked: app.roomInfo.guestAccess === "can_join"
-                            enabled: !app.roomInfo.editPending
-                            onToggled: app.roomInfo.setGuestAccess(
-                                           !checked ? "can_join" : "forbidden")
-                        }
+                        text: qsTr("Guests can join")
+                        switchName: "roomGuestAccessSwitch"
+                        checked: app.roomInfo.guestAccess === "can_join"
+                        switchEnabled: !app.roomInfo.editPending
+                        onToggled: app.roomInfo.setGuestAccess(
+                                       !checked ? "can_join" : "forbidden")
                     }
 
-                    RowLayout {
-                        Layout.fillWidth: true
+                    SettingsSwitchRow {
                         visible: app.roomInfo.canChangeAlias
-                        spacing: AppTheme.spacing8
-                        Label {
-                            Layout.fillWidth: true
-                            text: app.roomInfo.directoryPublished < 0
-                                  ? qsTr("Listed in the room directory (checking…)")
-                                  : qsTr("Listed in the room directory")
-                            color: AppTheme.text
-                            font.pixelSize: AppTheme.textBody
-                            wrapMode: Text.WordWrap
-                        }
-                        AppSwitch {
-                            objectName: "roomDirectorySwitch"
-                            checked: app.roomInfo.directoryPublished === 1
-                            enabled: !app.roomInfo.editPending
-                                     && app.roomInfo.directoryPublished >= 0
-                            onToggled: app.roomInfo.setDirectoryPublished(!checked)
-                        }
+                        text: app.roomInfo.directoryPublished < 0
+                              ? qsTr("Listed in the room directory (checking…)")
+                              : qsTr("Listed in the room directory")
+                        switchName: "roomDirectorySwitch"
+                        checked: app.roomInfo.directoryPublished === 1
+                        switchEnabled: !app.roomInfo.editPending
+                                       && app.roomInfo.directoryPublished >= 0
+                        onToggled: app.roomInfo.setDirectoryPublished(!checked)
                     }
 
                     Repeater {
