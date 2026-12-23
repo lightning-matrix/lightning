@@ -534,6 +534,60 @@ private Q_SLOTS:
         QTRY_VERIFY(!item->property("bridgeSource").toString().isEmpty());
     }
 
+    void aPictureThatArrivesClearsItsError_data()
+    {
+        QTest::addColumn<QString>("kindRole");
+        QTest::addColumn<QString>("box");
+        QTest::newRow("image") << QStringLiteral("isImage") << QStringLiteral("imageMedia");
+        QTest::newRow("sticker") << QStringLiteral("isSticker") << QStringLiteral("stickerMedia");
+    }
+    void aPictureThatArrivesClearsItsError()
+    {
+        QFETCH(QString, kindRole);
+        QFETCH(QString, box);
+        ReplyMediaClient client;
+        AppController controller(AppController::MockBackend);
+        controller.mediaBridge()->setClient(&client);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(kindRole, true);
+        fixture.insert(QStringLiteral("mediaWidth"), 64);
+        fixture.insert(QStringLiteral("mediaHeight"), 64);
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/png"));
+        fixture.insert(QStringLiteral("mediaKey"), QStringLiteral("$slow"));
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QTRY_VERIFY(client.ops.contains(0));
+        auto *item = d.root->findChild<QQuickItem *>(box);
+        QVERIFY(item);
+        const QString key = item->property("bridgeCacheKey").toString();
+        QVERIFY(!key.isEmpty());
+
+        Q_EMIT controller.mediaBridge()->mediaFetchFailed(key, QStringLiteral("timeout"));
+        QVERIFY(item->property("bridgeFailed").toBool());
+
+        QImage pixels(8, 8, QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::red);
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(pixels.save(&buffer, "PNG"));
+        Q_EMIT client.mediaReady(client.ops.value(0), QStringLiteral("$slow"), 0,
+                                 bytes, QStringLiteral("image/png"), QString{});
+        QTRY_VERIFY(!item->property("bridgeSource").toString().isEmpty());
+        QVERIFY2(!item->property("bridgeFailed").toBool(),
+                 "the error stays on top of the loaded picture");
+
+        if (box == QLatin1String("imageMedia")) {
+            Q_EMIT controller.mediaBridge()->mediaFetchFailed(
+                key, QStringLiteral("invalid_gif"));
+            QVERIFY(!item->property("bridgeFailed").toBool());
+            Q_EMIT controller.mediaBridge()->mediaFetchFailed(
+                key, QStringLiteral("removed"));
+            QVERIFY(item->property("bridgeFailed").toBool());
+        }
+    }
+
     void replyThumbnailReleasesAndReloadsWithoutSourceBindingLoops_data()
     {
         QTest::addColumn<bool>("decodeError");

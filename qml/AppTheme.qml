@@ -12,7 +12,7 @@ QtObject {
     readonly property int messageGroupGapExtra:
         messageSpacing === 0 ? -4 : messageSpacing === 2 ? 6 : 0
     readonly property int messageContinuationGapExtra:
-        messageSpacing === 0 ? -1 : messageSpacing === 2 ? 2 : 0
+        messageSpacing === 0 ? -4 : messageSpacing === 2 ? 4 : 0
     property bool underlineLinks: false
     function _contrast(base, ink, amount) {
         return highContrast ? Qt.tint(base, Qt.alpha(ink, amount)) : base

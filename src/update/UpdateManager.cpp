@@ -1070,10 +1070,18 @@ QString UpdateManager::explainInstallError(const QString &token, const QString &
 
     if (key.startsWith(QLatin1String("installer-exit-"))) {
         const QString code = key.mid(QStringLiteral("installer-exit-").size());
+#if defined(Q_OS_LINUX)
+        return tr("The system's package manager refused the update (code %1). "
+                  "Download the package for your distribution from the release "
+                  "page and install it by hand. On Ubuntu, that is the file "
+                  "with ubuntu in its name.")
+            .arg(code);
+#else
         return tr("The Windows installer refused the update (code %1). "
                   "Installing the new version over the old one by hand "
                   "usually works, and the code is worth reporting.")
             .arg(code);
+#endif
     }
 
     if (key == QLatin1String("artifact-digest-mismatch")
