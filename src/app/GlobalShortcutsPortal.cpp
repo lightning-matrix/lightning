@@ -721,6 +721,7 @@ void GlobalShortcutsPortal::createMonitor(int generation)
 
 void GlobalShortcutsPortal::dropMonitor(bool close)
 {
+    m_sessionLocked = false;
     if (m_monitorHandle.isEmpty())
         return;
     QDBusConnection::sessionBus().disconnect(
@@ -748,7 +749,10 @@ void GlobalShortcutsPortal::onSessionState(const QDBusObjectPath &session,
         QDBusConnection::sessionBus().asyncCall(answer, kCallTimeoutMs);
     }
     // KDE never sends the release of a key held while the session locks.
-    if (state.value(QStringLiteral("screensaver-active")).toBool()) {
+    const QVariant locked = state.value(QStringLiteral("screensaver-active"));
+    if (locked.isValid())
+        m_sessionLocked = locked.toBool();
+    if (locked.toBool()) {
         m_presses.releaseAll();
         schedulePressTimer();
     }
@@ -836,9 +840,13 @@ void GlobalShortcutsPortal::onPortalActivated(const QDBusObjectPath &session,
     if (m_state != Active || session.path() != m_sessionHandle
         || !wants(shortcutId))
         return;
+    const PortalKeyPresses::Kind kind = kindOf(shortcutId);
+    // A repeat queued before the lock must not start a hold again.
+    if (m_sessionLocked && kind != PortalKeyPresses::Kind::Toggle)
+        return;
     m_activationToken =
         options.value(QStringLiteral("activation_token")).toString();
-    m_presses.activated(shortcutId, kindOf(shortcutId),
+    m_presses.activated(shortcutId, kind,
                         { m_clock.elapsed(), timestamp });
     // A reported press has used it by now, and a repeat must not leave one.
     if (!m_presses.undecided(shortcutId))

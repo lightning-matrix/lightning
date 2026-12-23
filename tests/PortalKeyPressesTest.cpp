@@ -227,14 +227,44 @@ private Q_SLOTS:
         QFETCH(qint64, typedAt);
         Desk desk(true, Kind::PlainHold);
         desk.down(0);
-        desk.repeatUntil(0, typedAt);
-        desk.to(60000);
+        const qint64 last = desk.repeatUntil(0, typedAt);
+        desk.to(last + 11999);
         QVERIFY(desk.open);
         QCOMPARE(desk.count(QStringLiteral("up")), 0);
-        desk.up(60001);
+        desk.up(last + 12000);
         QVERIFY(!desk.open);
         desk.down(61000);
         QVERIFY(desk.open);
+    }
+
+    // The release of V is lost when Shift is down at that moment.
+    void aLostPlainReleaseIsBounded_data()
+    {
+        QTest::addColumn<qint64>("lastSignal");
+        QTest::newRow("before the first repeat") << qint64(0);
+        QTest::newRow("after one repeat") << qint64(500);
+        QTest::newRow("while repeating") << qint64(2000);
+    }
+    void aLostPlainReleaseIsBounded()
+    {
+        QFETCH(qint64, lastSignal);
+        Desk desk(true, Kind::PlainHold);
+        desk.down(0);
+        const qint64 last = desk.repeatUntil(0, lastSignal);
+        desk.to(last + 12050);
+        QVERIFY2(!desk.open, "a lost release left the microphone open");
+        desk.down(last + 20000);
+        QVERIFY2(desk.open, "the next press must open the microphone");
+    }
+
+    void aPlainKeyHasNoLimitWhereKeysNeverRepeat()
+    {
+        Desk desk(false, Kind::PlainHold);
+        desk.down(0);
+        desk.to(110000);
+        QVERIFY(desk.open);
+        desk.up(110001);
+        QVERIFY(!desk.open);
     }
 
     void aPlainPressAfterALostReleaseIsReported()
