@@ -23,6 +23,11 @@ public:
     {
         Q_EMIT identityWarningsChanged(event);
     }
+    QList<RoomInfo> rooms() const override
+    {
+        return fixedRooms.isEmpty() ? MockMatrixClient::rooms() : fixedRooms;
+    }
+    QList<RoomInfo> fixedRooms;
 };
 
 QVariantMap warning(const QString &userId, const QString &kind)
@@ -73,6 +78,7 @@ private slots:
     void accountResetDropsOldWarningsUntilTheRoomReopens();
     void warningsCarryOnlySafeDisplayFieldsForThatRoom();
     void pendingActionClearsOnFailureOutcome();
+    void aLargeRoomAnnouncesOnlyVerifiedPeopleAndContacts();
 
 private:
     static int state(const IdentityChangeModel &model, const QString &roomId)
@@ -424,6 +430,42 @@ void IdentityChangeModelTest::warningsCarryOnlySafeDisplayFieldsForThatRoom()
     QVERIFY(entry.contains(QStringLiteral("avatarUrl")));
     QVERIFY(!entry.contains(QStringLiteral("trusted")));
     QVERIFY(!entry.contains(QStringLiteral("verified")));
+}
+
+void IdentityChangeModelTest::aLargeRoomAnnouncesOnlyVerifiedPeopleAndContacts()
+{
+    IdentityMock client;
+    IdentityChangeModel model;
+    model.setClient(&client);
+    RoomInfo room;
+    room.id = kRoom;
+    room.joinedMemberCount = 12000;
+    RoomInfo chat;
+    chat.id = QStringLiteral("!dm:mock.local");
+    chat.isDirect = true;
+    chat.directUserId = QStringLiteral("@friend:mock.local");
+    client.fixedRooms = { room, chat };
+    model.roomViewOpened(kRoom, 1, 1);
+    const QString pin = QStringLiteral("pin_violation");
+    const auto stranger = warning(QStringLiteral("@stranger:mock.local"), pin);
+    client.deliver(change(kRoom, 1, 1, 1, QStringLiteral("ready"), { stranger }));
+    QCOMPARE(model.bannerCount(kRoom), 0);
+    QCOMPARE(model.warningCount(kRoom), 1);
+    QCOMPARE(model.warnings(kRoom).size(), 1);
+
+    client.deliver(change(
+        kRoom, 1, 1, 2, QStringLiteral("ready"),
+        { stranger, warning(QStringLiteral("@friend:mock.local"), pin),
+          warning(QStringLiteral("@verified:mock.local"),
+                  QStringLiteral("verification_violation")) }));
+    QCOMPARE(model.bannerCount(kRoom), 2);
+
+    client.fixedRooms[0].joinedMemberCount = 50;
+    QCOMPARE(model.bannerCount(kRoom), 3);
+    client.fixedRooms[0].joinedMemberCount = 0;
+    QCOMPARE(model.bannerCount(kRoom), 3);
+    client.fixedRooms = { chat };
+    QCOMPARE(model.bannerCount(kRoom), 3);
 }
 
 void IdentityChangeModelTest::pendingActionClearsOnFailureOutcome()

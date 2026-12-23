@@ -2,6 +2,10 @@
 
 #include "matrix/MatrixClient.h"
 
+#include <QSet>
+
+#include <algorithm>
+
 IdentityChangeModel::IdentityChangeModel(QObject *parent)
     : QObject(parent)
 {
@@ -110,6 +114,39 @@ int IdentityChangeModel::warningCount(const QString &roomId) const
 {
     const auto it = m_rooms.constFind(roomId);
     return it == m_rooms.constEnd() ? 0 : it->warnings.size();
+}
+
+int IdentityChangeModel::bannerCount(const QString &roomId) const
+{
+    constexpr int kLargeRoomMembers = 50;
+    const auto it = m_rooms.constFind(roomId);
+    if (it == m_rooms.constEnd() || it->warnings.isEmpty())
+        return 0;
+    const int all = it->warnings.size();
+    if (!m_client)
+        return all;
+    const QList<RoomInfo> rooms = m_client->rooms();
+    const auto room = std::find_if(
+        rooms.cbegin(), rooms.cend(),
+        [&roomId](const RoomInfo &info) { return info.id == roomId; });
+    if (room == rooms.cend() || room->joinedMemberCount <= kLargeRoomMembers)
+        return all;
+    QSet<QString> contacts;
+    for (const RoomInfo &info : rooms) {
+        if (!info.isDirect || info.membership != RoomInfo::Joined)
+            continue;
+        contacts.insert(info.directUserId);
+        for (const QString &userId : info.directUserIds)
+            contacts.insert(userId);
+    }
+    int count = 0;
+    for (auto warning = it->warnings.cbegin(); warning != it->warnings.cend();
+         ++warning) {
+        if (warning.value() != QLatin1String("pin_violation")
+            || contacts.contains(warning.key()))
+            ++count;
+    }
+    return count;
 }
 
 int IdentityChangeModel::loadState(const QString &roomId) const

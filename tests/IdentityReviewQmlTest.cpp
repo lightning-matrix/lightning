@@ -537,7 +537,7 @@ private slots:
         QVERIFY(timelineText.contains(
             QStringLiteral("app.identityChanges.warningsRevision")));
         QVERIFY(timelineText.contains(
-            QStringLiteral("app.identityChanges.warningCount(root.pane.roomId)")));
+            QStringLiteral("app.identityChanges.bannerCount(root.pane.roomId)")));
 
         QFile panel(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/RoomInfoPanel.qml"));
         QVERIFY(panel.open(QIODevice::ReadOnly | QIODevice::Text));
