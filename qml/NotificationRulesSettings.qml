@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "notificationRulesSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing12
+    spacing: AppTheme.spacing8
 
     readonly property var rules: (typeof app !== "undefined" && app)
                                  ? app.pushRules : null
@@ -53,30 +53,6 @@ ColumnLayout {
     onVisibleChanged: if (visible && root.rules) root.rules.refresh()
     Component.onCompleted: if (root.rules) root.rules.refresh()
 
-    component RulesCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-
-    component Hint: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
-
-    component SubTitle: Label {
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
-    }
-
     component LevelRow: RowLayout {
         id: levelRow
         property string title
@@ -96,7 +72,8 @@ ColumnLayout {
                 Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 text: levelRow.title
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
+                font.pixelSize: AppTheme.settingsOptionSize
+                font.weight: AppTheme.weightMedium
                 elide: Label.ElideRight
             }
             InfoTip {
@@ -105,8 +82,7 @@ ColumnLayout {
             }
             Item { Layout.fillWidth: true }
         }
-        AppComboBox {
-            storm: true
+        SettingsComboBox {
             objectName: levelRow.pickerName
             Layout.preferredWidth: levelRow.comboWidth
             enabled: root.ready
@@ -118,27 +94,19 @@ ColumnLayout {
         }
     }
 
-    Label {
+    SettingsHint {
         objectName: "pushRulesLoading"
         visible: root.supported && !root.ready
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Loading your account's notification rules…")
     }
 
+    SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         visible: root.ready
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Account notification rules")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("These are saved to your Matrix account, so they "
@@ -148,65 +116,41 @@ ColumnLayout {
         }
     }
 
-    RulesCard {
+    SettingsCard {
+        separated: false
         visible: root.ready
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing12
+            spacing: AppTheme.spacing8
 
-            Label {
+            SettingsHint {
                 objectName: "pushRulesError"
                 visible: root.rules.errorText.length > 0
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
                 text: root.rules.errorText
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing12
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    RowLayout {
-                        spacing: AppTheme.spacing8
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                            text: qsTr("Mute all notifications")
-                            color: AppTheme.stormText
-                            font.pixelSize: AppTheme.textBody
-                            font.weight: AppTheme.weightMedium
-                        }
-                        InfoTip {
-                            text: qsTr("Silences every room on every device until "
-                                       + "you turn it off.")
-                        }
-                    }
-                }
-                AppSwitch {
-                    objectName: "pushMasterMuteSwitch"
-                    checked: root.rules.masterMute
-                    Accessible.name: qsTr("Mute all notifications")
-                    onToggled: root.rules.setMasterMute(!root.rules.masterMute)
-                }
+            SettingsSwitchRow {
+                switchName: "pushMasterMuteSwitch"
+                text: qsTr("Mute all notifications")
+                checked: root.rules.masterMute
+                onToggled: root.rules.setMasterMute(!root.rules.masterMute)
+            }
+            SettingsHint {
+                underSwitch: true
+                text: qsTr("Silences every room on every device until "
+                           + "you turn it off.")
             }
         }
     }
 
+    SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         visible: root.ready
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Default alerts")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("This is the level for rooms that have no setting "
@@ -214,7 +158,8 @@ ColumnLayout {
                        + "information.")
         }
     }
-    RulesCard {
+    SettingsCard {
+        separated: false
         visible: root.ready
         ColumnLayout {
             width: parent.width
@@ -235,7 +180,7 @@ ColumnLayout {
                 level: root.rules.roomsAll ? 0 : 1
                 onPicked: (i) => root.rules.setDefaultAll(false, i === 0)
             }
-            Hint {
+            SettingsHint {
                 objectName: "pushDriftNote"
                 visible: root.rules.dmDrift || root.rules.roomsDrift
                 color: AppTheme.warning
@@ -245,17 +190,13 @@ ColumnLayout {
         }
     }
 
+    SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         visible: root.ready
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Mentions")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("Notify alerts you. Loud alerts you with a sound. "
@@ -263,7 +204,8 @@ ColumnLayout {
                        + "in every room that is not muted.")
         }
     }
-    RulesCard {
+    SettingsCard {
+        separated: false
         visible: root.ready
         ColumnLayout {
             width: parent.width
@@ -299,17 +241,13 @@ ColumnLayout {
         }
     }
 
+    SettingsSeparator { visible: root.ready }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         visible: root.ready
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Keywords")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("Your homeserver cannot read encrypted messages, so "
@@ -317,7 +255,8 @@ ColumnLayout {
                        + "devices that can decrypt them.")
         }
     }
-    RulesCard {
+    SettingsCard {
+        separated: false
         visible: root.ready
         ColumnLayout {
             width: parent.width
@@ -326,20 +265,17 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                AppTextField {
+                SettingsTextField {
                     id: keywordField
                     objectName: "pushKeywordField"
-                    storm: true
-                    Layout.fillWidth: true
                     placeholderText: qsTr("Add a word or phrase")
                     maximumLength: 120
                     Accessible.name: qsTr("New keyword")
                     onAccepted: addButton.add()
                     onTextChanged: keywordNote.text = ""
                 }
-                AppComboBox {
+                SettingsComboBox {
                     id: keywordLevel
-                    storm: true
                     objectName: "pushKeywordLevelCombo"
                     // Wide enough for the longest translated level.
                     Layout.preferredWidth: Math.max(
@@ -354,10 +290,9 @@ ColumnLayout {
                     currentIndex: 1
                     Accessible.name: qsTr("Level for the new keyword")
                 }
-                AppButton {
+                SettingsButton {
                     id: addButton
                     objectName: "pushKeywordAddButton"
-                    storm: true
                     text: qsTr("Add")
                     enabled: keywordField.text.trim().length > 0
                     function add() {
@@ -372,18 +307,15 @@ ColumnLayout {
                     onClicked: add()
                 }
             }
-            Label {
+            SettingsHint {
                 id: keywordNote
                 objectName: "pushKeywordNote"
                 visible: text.length > 0
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
             }
-            Hint {
+            SettingsHint {
                 visible: root.rules.keywords.length === 0
                 text: qsTr("No keywords. Add a word and you are notified "
                            + "whenever someone says it.")
@@ -398,8 +330,7 @@ ColumnLayout {
                     level: modelData.level
                     onPicked: (i) =>
                         root.rules.setKeywordLevel(modelData.keyword, i)
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         size: "sm"
                         text: qsTr("Remove")
                         Accessible.name:
@@ -415,20 +346,19 @@ ColumnLayout {
         }
     }
 
+    SettingsSeparator { visible: root.ready
+              && (root.rules.eventReactions >= 0
+                  || root.rules.eventInvites >= 0
+                  || root.rules.eventNotices >= 0) }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         visible: root.ready
               && (root.rules.eventReactions >= 0
                   || root.rules.eventInvites >= 0
                   || root.rules.eventNotices >= 0)
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Other events")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             objectName: "pushReactionsNote"
@@ -440,7 +370,8 @@ ColumnLayout {
                        + "desktop notifications for reactions.")
         }
     }
-    RulesCard {
+    SettingsCard {
+        separated: false
         visible: root.ready
               && (root.rules.eventReactions >= 0
                   || root.rules.eventInvites >= 0
@@ -479,29 +410,6 @@ ColumnLayout {
         }
     }
 
-    component SwitchRow: RowLayout {
-        id: switchRow
-        property string title
-        property bool checked: false
-        property string switchName
-        signal toggled(bool on)
-        Layout.fillWidth: true
-        spacing: AppTheme.spacing12
-        Label {
-            Layout.fillWidth: true
-            text: switchRow.title
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            wrapMode: Text.WordWrap
-        }
-        AppSwitch {
-            objectName: switchRow.switchName
-            checked: switchRow.checked
-            Accessible.name: switchRow.title
-            onToggled: switchRow.toggled(!switchRow.checked)
-        }
-    }
-
     function timeLabel(minute) {
         return Qt.formatTime(new Date(2000, 0, 1, Math.floor(minute / 60),
                                       minute % 60),
@@ -514,17 +422,13 @@ ColumnLayout {
         return out
     }
 
+    SettingsSeparator { visible: typeof app !== "undefined" && !!app && !!app.settings }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         visible: typeof app !== "undefined" && !!app && !!app.settings
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Quiet hours")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("On this device only, notifications are held "
@@ -533,18 +437,19 @@ ColumnLayout {
                        + "calls still ring.")
         }
     }
-    RulesCard {
+    SettingsCard {
+        separated: false
         objectName: "quietHoursCard"
         visible: typeof app !== "undefined" && !!app && !!app.settings
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            SwitchRow {
-                title: qsTr("Quiet hours")
+            SettingsSwitchRow {
+                text: qsTr("Quiet hours")
                 switchName: "quietHoursSwitch"
                 checked: app.settings.quietHoursEnabled
-                onToggled: (on) => app.settings.quietHoursEnabled = on
+                onToggled: app.settings.quietHoursEnabled = !checked
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -555,8 +460,7 @@ ColumnLayout {
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textBody
                 }
-                AppComboBox {
-                    storm: true
+                SettingsComboBox {
                     objectName: "quietHoursStartCombo"
                     Layout.preferredWidth: 120
                     model: root.halfHours
@@ -569,8 +473,7 @@ ColumnLayout {
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textBody
                 }
-                AppComboBox {
-                    storm: true
+                SettingsComboBox {
                     objectName: "quietHoursEndCombo"
                     Layout.preferredWidth: 120
                     model: root.halfHours
@@ -578,27 +481,28 @@ ColumnLayout {
                     currentIndex: Math.floor(app.settings.quietHoursEnd / 30)
                     onActivated: (index) => app.settings.quietHoursEnd = index * 30
                 }
-                Item { Layout.fillWidth: true }
             }
-            SubTitle {
+            SettingsHeading {
+                level: 3
+                Layout.topMargin: AppTheme.spacing8
                 text: qsTr("Still notify for")
                 enabled: app.settings.quietHoursEnabled
             }
-            SwitchRow {
-                title: qsTr("Mentions of you")
+            SettingsSwitchRow {
+                text: qsTr("Mentions of you")
                 switchName: "quietHoursMentionsSwitch"
-                enabled: app.settings.quietHoursEnabled
+                switchEnabled: app.settings.quietHoursEnabled
                 checked: app.settings.quietHoursAllowMentions
-                onToggled: (on) => app.settings.quietHoursAllowMentions = on
+                onToggled: app.settings.quietHoursAllowMentions = !checked
             }
-            SwitchRow {
-                title: qsTr("Direct messages")
+            SettingsSwitchRow {
+                text: qsTr("Direct messages")
                 switchName: "quietHoursDirectSwitch"
-                enabled: app.settings.quietHoursEnabled
+                switchEnabled: app.settings.quietHoursEnabled
                 checked: app.settings.quietHoursAllowDirect
-                onToggled: (on) => app.settings.quietHoursAllowDirect = on
+                onToggled: app.settings.quietHoursAllowDirect = !checked
             }
-            Hint {
+            SettingsHint {
                 objectName: "quietHoursRoomsHint"
                 text: app.settings.quietHoursRooms.length === 0
                       ? qsTr("Choose rooms that may still notify from a "
@@ -630,7 +534,8 @@ ColumnLayout {
                                   ? [qsTr("chosen rooms")] : [])
                           .join(", "))
             }
-            SubTitle {
+            SettingsHeading {
+                level: 3
                 objectName: "snoozedTitle"
                 visible: !!app.reminders && app.reminders.snoozed.length > 0
                 text: qsTr("Snoozed conversations")
@@ -651,8 +556,7 @@ ColumnLayout {
                         font.pixelSize: AppTheme.textBody
                         elide: Label.ElideRight
                     }
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         size: "sm"
                         text: qsTr("Unsnooze")
                         onClicked: app.reminders.unsnooze(snoozedRow.modelData.roomId)
@@ -662,17 +566,13 @@ ColumnLayout {
         }
     }
 
+    SettingsSeparator { visible: root.shoot !== null }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         visible: root.shoot !== null
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Not getting notifications?")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("Checks the things Lightning can see: whether "
@@ -682,7 +582,8 @@ ColumnLayout {
                        + "rest.")
         }
     }
-    RulesCard {
+    SettingsCard {
+        separated: false
         visible: root.shoot !== null
         ColumnLayout {
             width: parent.width
@@ -691,18 +592,16 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     objectName: "troubleshooterRunButton"
-                    storm: true
                     text: qsTr("Run checks")
                     onClicked: {
                         root.shootNote = "checks"
                         root.shoot.run(app.currentRoomId)
                     }
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "troubleshooterTestButton"
-                    storm: true
                     text: qsTr("Send a test notification")
                     onClicked: {
                         root.shootNote = "test"
@@ -740,7 +639,8 @@ ColumnLayout {
             RowLayout {
                 Layout.topMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                SubTitle {
+                SettingsHeading {
+                    level: 3
                     Layout.fillWidth: true
                     Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Test a message against your rules")
@@ -754,30 +654,22 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                AppTextField {
+                SettingsTextField {
                     id: sampleField
                     objectName: "ruleSimulatorText"
-                    storm: true
-                    Layout.fillWidth: true
                     text: qsTr("Hello")
                     maximumLength: 500
                     Accessible.name: qsTr("Sample message")
                     onAccepted: simulateButton.clicked()
                 }
-                AppSwitch {
+                SettingsCheckBox {
                     id: sampleMention
                     objectName: "ruleSimulatorMention"
-                    Accessible.name: qsTr("Mentions me")
-                }
-                Label {
                     text: qsTr("Mentions me")
-                    color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textBody
                 }
-                AppButton {
+                SettingsButton {
                     id: simulateButton
                     objectName: "ruleSimulatorButton"
-                    storm: true
                     text: qsTr("Check")
                     onClicked: root.shoot.simulate(app.currentRoomId, sampleField.text,
                                                    sampleMention.checked)
@@ -831,7 +723,7 @@ ColumnLayout {
                                  : checkRow.status === 2 ? AppTheme.stormDanger
                                  : checkRow.status === 1 ? AppTheme.warning
                                  : AppTheme.stormTextSecondary
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             font.weight: AppTheme.weightStrong
                             Layout.preferredWidth: 64
                         }
@@ -842,10 +734,9 @@ ColumnLayout {
                             font.pixelSize: AppTheme.textBody
                             wrapMode: Text.WordWrap
                         }
-                        AppButton {
+                        SettingsButton {
                             visible: checkRow.modelData.fix === "enableApp"
                                   || checkRow.modelData.fix === "unmute"
-                            storm: true
                             size: "sm"
                             text: checkRow.modelData.fix === "enableApp"
                                   ? qsTr("Turn on") : qsTr("Unmute")
@@ -859,7 +750,7 @@ ColumnLayout {
                             }
                         }
                     }
-                    Hint {
+                    SettingsHint {
                         Layout.leftMargin: 64 + AppTheme.spacing8
                         text: checkRow.modelData.detail
                     }
@@ -868,79 +759,23 @@ ColumnLayout {
         }
     }
 
-    Dialog {
+    SettingsConfirmDialog {
         id: removeKeywordConfirm
         objectName: "pushKeywordRemoveConfirm"
         property string keyword: ""
-        title: qsTr("Remove this keyword?")
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        width: 360
-        padding: AppTheme.spacing20
-        closePolicy: Popup.CloseOnEscape
-        // Default to the safe choice: a lone Space must not confirm a removal.
-        onOpened: removeCancelButton.forceActiveFocus(Qt.TabFocusReason)
+        title: qsTr("Remove this keyword?")
+        confirmText: qsTr("Remove keyword")
+        confirmKind: "dangerPrimary"
+        messageName: "pushKeywordRemoveBody"
+        cancelName: "pushKeywordRemoveCancel"
+        confirmName: "pushKeywordRemoveConfirmButton"
+        message: qsTr("You will stop being notified when someone says "
+                      + "“%1”, on every device signed in to this "
+                      + "account.").arg(removeKeywordConfirm.keyword)
         onAccepted: {
             if (root.rules && removeKeywordConfirm.keyword.length > 0)
                 root.rules.removeKeyword(removeKeywordConfirm.keyword)
-        }
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            border.width: 1
-            radius: AppTheme.radiusLg
-        }
-        header: Label {
-            text: removeKeywordConfirm.title
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-            leftPadding: AppTheme.spacing20
-            rightPadding: AppTheme.spacing20
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
-        footer: Item {
-            implicitHeight: removeKeywordFooter.implicitHeight
-                            + AppTheme.spacing20 * 2
-            RowLayout {
-                id: removeKeywordFooter
-                anchors.right: parent.right
-                anchors.rightMargin: AppTheme.spacing20
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: AppTheme.spacing8
-                AppButton {
-                    id: removeCancelButton
-                    objectName: "pushKeywordRemoveCancel"
-                    storm: true
-                    text: qsTr("Cancel")
-                    onClicked: removeKeywordConfirm.reject()
-                }
-                AppButton {
-                    objectName: "pushKeywordRemoveConfirmButton"
-                    storm: true
-                    kind: "dangerPrimary"
-                    text: qsTr("Remove keyword")
-                    onClicked: removeKeywordConfirm.accept()
-                }
-            }
-        }
-        Label {
-            objectName: "pushKeywordRemoveBody"
-            width: 300
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-            maximumLineCount: 6
-            elide: Text.ElideRight
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textBody
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            text: qsTr("You will stop being notified when someone says "
-                       + "“%1”, on every device signed in to this "
-                       + "account.").arg(removeKeywordConfirm.keyword)
         }
     }
 }

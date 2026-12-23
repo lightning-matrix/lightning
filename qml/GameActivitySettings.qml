@@ -43,8 +43,7 @@ ColumnLayout {
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textBody
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     kind: "ghost"
                     size: "sm"
                     text: editor.removeLabel
@@ -71,11 +70,9 @@ ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
-            AppTextField {
+            SettingsTextField {
                 id: entryField
                 objectName: "listEntryField"
-                Layout.fillWidth: true
-                storm: true
                 placeholderText: editor.placeholder
                 Accessible.name: editor.placeholder
                 onAccepted: addButton.clicked()
@@ -92,9 +89,8 @@ ColumnLayout {
                     }
                 }
             }
-            AppButton {
+            SettingsButton {
                 id: addButton
-                storm: true
                 text: editor.addLabel
                 enabled: entryField.text.trim().length > 0
                 onClicked: {
@@ -128,59 +124,30 @@ ColumnLayout {
                        + "while this is on, and does nothing when it is off.")
         }
     }
-    Label {
+    SettingsHint {
         objectName: "gameActivityDisclosure"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textMeta
+        underSwitch: true
         text: qsTr("Shares the game's name with people who can see your online status.")
     }
-    Label {
+    SettingsHint {
         objectName: "gameActivitySharingNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: root.featureOn && !root.sharing
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Nothing is sent while “Share my online status” is off.")
     }
-    Label {
+    SettingsHint {
         objectName: "gameActivitySandboxNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: !!app.gameActivity && app.gameActivity.limitedDetection
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("This sandboxed build detects games only partly or not at all.")
     }
-    Label {
+    SettingsHint {
         objectName: "gameActivityUnsupportedNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: !!app.gameActivity && !app.gameActivity.detectionSupported
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Game detection is not available on this system yet, so "
                    + "no game will be shown.")
     }
-    Label {
+    SettingsHint {
         objectName: "gameActivityCurrentLine"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: root.featureOn && root.sharing
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textMeta
         text: root.current.length > 0
               ? qsTr("Showing: %1").arg(root.current)
               : qsTr("No game detected right now.")
@@ -191,13 +158,10 @@ ColumnLayout {
         visible: root.featureOn
         spacing: AppTheme.spacing8
 
-        Label {
-            textFormat: Text.PlainText
+        SettingsHeading {
+            level: 3
+            Layout.topMargin: AppTheme.spacing16
             text: qsTr("Never show these games")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
-            Layout.topMargin: AppTheme.spacing8
         }
         ListEditor {
             objectName: "gameActivityHideList"
@@ -207,20 +171,12 @@ ColumnLayout {
             onChanged: (next) => app.settings.gameActivityHidden = next
         }
 
-        Label {
-            textFormat: Text.PlainText
+        SettingsHeading {
+            level: 3
+            Layout.topMargin: AppTheme.spacing16
             text: qsTr("Programs to recognise")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
-            Layout.topMargin: AppTheme.spacing8
         }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+        SettingsHint {
             text: qsTr("Steam games are found automatically; add others like mygame.exe=My Game.")
         }
         ListEditor {

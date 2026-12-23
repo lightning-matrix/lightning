@@ -12,20 +12,19 @@ ColumnLayout {
                                ? app.accountManagement : null
     readonly property string mode: ctl ? ctl.deactivateMode : "form"
     readonly property bool busy: ctl ? ctl.busy : false
+    readonly property string consequence:
+        qsTr("Permanent: signs out every device, cannot be undone, "
+             + "and your user ID can't be reused.")
 
+    // Closing the dialog throws away what was typed in it.
     function wipe() {
-        confirmationField.text = ""
-        eraseCheck.checked = false
+        dialogLoader.active = false
     }
-
-    function submit() {
-        if (!ctl || !deactivateButton.enabled)
-            return
-        var sent = ctl.deactivateAccount(confirmationField.text,
-                                         eraseCheck.checked)
-        confirmationField.text = ""
-        if (sent)
-            eraseCheck.checked = false
+    function openDialog() {
+        if (ctl)
+            ctl.clearResults()
+        dialogLoader.active = true
+        dialogLoader.item.open()
     }
 
     onVisibleChanged: {
@@ -51,14 +50,10 @@ ColumnLayout {
     }
 
     RowLayout {
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Deactivate account")
-            color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             objectName: "deactivateAccountInfo"
@@ -73,61 +68,107 @@ ColumnLayout {
         }
     }
 
-    ColumnLayout {
-        objectName: "deactivateAccountForm"
+    Label {
         Layout.fillWidth: true
         visible: root.mode === "form"
-        spacing: AppTheme.spacing8
+        wrapMode: Text.WordWrap
+        lineHeight: AppTheme.lineHeightBody
+        lineHeightMode: Text.ProportionalHeight
+        color: AppTheme.stormText
+        font.pixelSize: AppTheme.settingsOptionSize
+        text: root.consequence
+    }
+    SettingsButton {
+        objectName: "openDeactivateAccountButton"
+        visible: root.mode === "form"
+        kind: "danger"
+        text: root.busy ? qsTr("Deactivating…") : qsTr("Deactivate account")
+        enabled: !root.busy && root.ctl !== null
+        onClicked: root.openDialog()
+    }
 
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            text: qsTr("Permanent: signs out every device, cannot be undone, "
-                       + "and your user ID can't be reused.")
-        }
-        SettingsCheckBox {
-            id: eraseCheck
-            objectName: "eraseMessagesCheck"
-            palette.windowText: AppTheme.stormText
-            enabled: !root.busy
-            text: qsTr("Also erase my messages for new members")
-        }
-        Label {
-            Layout.fillWidth: true
-            visible: eraseCheck.checked
-            wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
-            text: qsTr("Asks the server to erase your messages where it can; "
-                       + "removal is not guaranteed.")
-        }
-        AppTextField {
-            id: confirmationField
-            objectName: "deactivateConfirmationField"
-            storm: true
-            Layout.fillWidth: true
-            placeholderText: qsTr("Type deactivate to confirm")
-            Accessible.name: qsTr("Type deactivate to confirm")
-            enabled: !root.busy
-            onTextEdited: if (root.ctl) root.ctl.clearResults()
-            onAccepted: root.submit()
-        }
-        AppButton {
-            id: deactivateButton
-            objectName: "deactivateAccountButton"
-            storm: true
-            kind: "danger"
-            Layout.alignment: Qt.AlignLeft
-            text: root.busy ? qsTr("Deactivating…") : qsTr("Deactivate account")
-            enabled: !root.busy && root.ctl !== null
-                     && confirmationField.text.trim().toLowerCase() === "deactivate"
-            onClicked: root.submit()
+    Loader {
+        id: dialogLoader
+        objectName: "deactivateAccountDialogLoader"
+        active: false
+        visible: false
+        sourceComponent: SettingsConfirmDialog {
+            id: dialog
+            objectName: "deactivateAccountDialog"
+
+            readonly property string resultText:
+                root.ctl ? root.ctl.deactivateResultMessage : ""
+
+            function submit() {
+                if (!root.ctl || !dialog.confirmEnabled)
+                    return
+                var sent = root.ctl.deactivateAccount(confirmationField.text,
+                                                      eraseCheck.checked)
+                confirmationField.text = ""
+                if (sent)
+                    eraseCheck.checked = false
+            }
+
+            parent: Overlay.overlay
+            width: Math.min(480, (parent ? parent.width : 480) - 32)
+            title: qsTr("Deactivate account")
+            cancelName: "deactivateCancelButton"
+            confirmName: "deactivateAccountButton"
+            confirmKind: "dangerPrimary"
+            confirmText: root.busy ? qsTr("Deactivating…") : qsTr("Deactivate account")
+            confirmEnabled: !root.busy && root.ctl !== null
+                            && confirmationField.text.trim().toLowerCase() === "deactivate"
+            // The server decides first; the password prompt opens on top.
+            closeOnConfirm: false
+            closePolicy: root.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
+            onConfirmed: dialog.submit()
+            onClosed: Qt.callLater(root.wipe)
+
+            contentItem: ColumnLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    wrapMode: Text.WordWrap
+                    lineHeight: AppTheme.lineHeightBody
+                    lineHeightMode: Text.ProportionalHeight
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.settingsOptionSize
+                    text: root.consequence
+                }
+                SettingsCheckBox {
+                    id: eraseCheck
+                    objectName: "eraseMessagesCheck"
+                    enabled: !root.busy
+                    text: qsTr("Also erase my messages for new members")
+                }
+                SettingsHint {
+                    visible: eraseCheck.checked
+                    Layout.preferredWidth: 1
+                    text: qsTr("Asks the server to erase your messages where it can; "
+                               + "removal is not guaranteed.")
+                }
+                SettingsTextField {
+                    id: confirmationField
+                    objectName: "deactivateConfirmationField"
+                    Layout.topMargin: AppTheme.spacing8
+                    placeholderText: qsTr("Type deactivate to confirm")
+                    Accessible.name: qsTr("Type deactivate to confirm")
+                    enabled: !root.busy
+                    onTextEdited: if (root.ctl) root.ctl.clearResults()
+                    onAccepted: dialog.submit()
+                }
+                SettingsHint {
+                    objectName: "deactivateDialogResult"
+                    visible: dialog.resultText.length > 0
+                    Layout.preferredWidth: 1
+                    color: root.ctl && root.ctl.deactivateResultOk
+                           ? AppTheme.stormSuccess : AppTheme.stormDanger
+                    text: dialog.resultText
+                    Accessible.role: Accessible.AlertMessage
+                    Accessible.name: text
+                }
+            }
         }
     }
 
@@ -147,11 +188,10 @@ ColumnLayout {
             return qsTr("Your account is managed by your account provider.")
         }
     }
-    AppButton {
+    SettingsButton {
         objectName: "deactivateManageAccountButton"
         visible: root.mode === "external" && root.ctl !== null
                  && root.ctl.managementUrl.length > 0
-        storm: true
         Layout.alignment: Qt.AlignLeft
         text: qsTr("Manage account")
         onClicked: app.media.openWebUrl(root.ctl.managementUrl)

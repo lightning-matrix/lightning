@@ -25,9 +25,13 @@ AbstractButton {
         radius: AppTheme.radiusMd
         // stormSelection / hover are the routed pair; a non-existent token name
         // yields an undefined colour silently.
-        color: root.current ? AppTheme.stormSelection : (root.hovered || root.activeFocus ? AppTheme.hover : AppTheme.stormPanel)
-        border.width: root.current || root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? AppTheme.focusRing : (root.current ? AppTheme.accentBorder : AppTheme.stormBorder)
+        color: root.hovered ? Qt.alpha(AppTheme.stormSelection, 0.55) : "transparent"
+        border.width: root.current ? 2 : 1
+        border.color: root.current ? AppTheme.switchOnEdge : AppTheme.settingsControlEdge
+        SettingsFocusRing {
+            visible: root.visualFocus
+            cornerRadius: parent.radius
+        }
         Behavior on color {
             ColorAnimation {
                 duration: 90
@@ -37,10 +41,29 @@ AbstractButton {
 
     contentItem: Grid {
         id: cardBody
-        columns: root.compact ? 2 : 1
-        spacing: AppTheme.spacing8
-        padding: root.compact ? AppTheme.spacing8 : AppTheme.spacing12
-        verticalItemAlignment: Grid.AlignVCenter
+        columns: root.compact ? 3 : 1
+        spacing: AppTheme.spacing12
+        padding: AppTheme.spacing12
+
+        Rectangle {
+            id: radio
+            objectName: "radioCircle"
+            width: AppTheme.scaled(20)
+            height: width
+            radius: width / 2
+            color: root.current ? AppTheme.bolt : "transparent"
+            border.width: 1
+            border.color: root.current || root.hovered ? AppTheme.switchOnEdge
+                                                       : AppTheme.settingsControlEdge
+            Rectangle {
+                anchors.centerIn: parent
+                width: 8
+                height: 8
+                radius: 4
+                visible: root.current
+                color: AppTheme.switchOnInk
+            }
+        }
 
         Rectangle {
             width: root.compact ? 72 : root.width - AppTheme.spacing12 * 2
@@ -139,7 +162,8 @@ AbstractButton {
             id: cardTexts
             spacing: AppTheme.spacing4
             width: root.compact
-                   ? root.width - 72 - cardBody.spacing - cardBody.padding * 2
+                   ? root.width - radio.width - 72 - cardBody.spacing * 2
+                     - cardBody.padding * 2
                    : root.width - AppTheme.spacing12 * 2
             Loader {
                 active: root.title.length > 0
@@ -153,13 +177,10 @@ AbstractButton {
             }
             Loader {
                 active: root.subtitle.length > 0
-                sourceComponent: Label {
-                    textFormat: Text.PlainText
+                sourceComponent: SettingsHint {
+                    lineHeight: AppTheme.lineHeightTight
                     width: cardTexts.width
                     text: root.subtitle
-                    wrapMode: Text.WordWrap
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
                 }
             }
         }

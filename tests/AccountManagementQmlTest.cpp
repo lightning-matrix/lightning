@@ -5,6 +5,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
@@ -98,6 +99,43 @@ bool load(Loaded &loaded, StubApp &app, const QString &component)
     return loaded.root != nullptr && loaded.warnings.isEmpty();
 }
 
+QObject *dialogOf(QObject *section)
+{
+    const auto loaders = named(section, QStringLiteral("deactivateAccountDialogLoader"));
+    return loaders.isEmpty() ? nullptr
+                             : loaders.first()->property("item").value<QObject *>();
+}
+
+QObject *openDialog(QObject *section, QQuickWindow &window)
+{
+    auto *item = qobject_cast<QQuickItem *>(section);
+    window.resize(700, 700);
+    item->setParentItem(window.contentItem());
+    item->setWidth(600);
+    window.show();
+    if (!QTest::qWaitForWindowExposed(&window))
+        return nullptr;
+    window.requestActivate();
+    const auto open = named(section, QStringLiteral("openDeactivateAccountButton"));
+    if (open.size() != 1 || !click(open.first()))
+        return nullptr;
+    QObject *dialog = dialogOf(section);
+    if (!dialog || !QTest::qWaitFor([&] {
+            return dialog->property("opened").toBool(); }, 5000))
+        return nullptr;
+    return dialog;
+}
+
+QObject *inDialog(QObject *dialog, const QString &name)
+{
+    for (const char *part : { "contentItem", "footer" }) {
+        const auto hits = named(dialog->property(part).value<QObject *>(), name);
+        if (!hits.isEmpty())
+            return hits.first();
+    }
+    return nullptr;
+}
+
 MockMatrixClient *scriptedClient(AccountManagementController &ctl)
 {
     auto *client = new MockMatrixClient(&ctl);
@@ -177,13 +215,19 @@ private Q_SLOTS:
         QObject *root = loaded.root;
         QCOMPARE(root->property("mode").toString(), QStringLiteral("form"));
 
-        QObject *field = root->findChild<QObject *>(
-            QStringLiteral("deactivateConfirmationField"));
-        QObject *button = root->findChild<QObject *>(
-            QStringLiteral("deactivateAccountButton"));
-        QObject *erase = root->findChild<QObject *>(
-            QStringLiteral("eraseMessagesCheck"));
-        QVERIFY(field && button && erase);
+        QQuickWindow window;
+        QVERIFY2(!dialogOf(root), "the dialog is built before it is asked for");
+        QObject *dialog = openDialog(root, window);
+        QVERIFY(dialog);
+        QCOMPARE(client->deactivateCalls, 0);
+
+        QObject *field = inDialog(dialog, QStringLiteral("deactivateConfirmationField"));
+        QObject *button = inDialog(dialog, QStringLiteral("deactivateAccountButton"));
+        QObject *cancel = inDialog(dialog, QStringLiteral("deactivateCancelButton"));
+        QObject *erase = inDialog(dialog, QStringLiteral("eraseMessagesCheck"));
+        QVERIFY(field && button && cancel && erase);
+        QTRY_VERIFY2(cancel->property("activeFocus").toBool(),
+                     "the dialog does not start on Cancel");
         QVERIFY(!button->property("enabled").toBool());
 
         QVERIFY(type(field, QStringLiteral("deactivat")));
@@ -199,6 +243,35 @@ private Q_SLOTS:
         QCOMPARE(client->deactivateCalls, 1);
         QVERIFY(client->lastDeactivateErase);
         QTRY_VERIFY(field->property("text").toString().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(root, "wipe"));
+    }
+
+    void closingTheDeactivateDialogForgetsWhatWasTyped()
+    {
+        AccountManagementController ctl;
+        auto *client = scriptedClient(ctl);
+        StubMedia media;
+        StubApp app(&ctl, &media);
+
+        Loaded loaded;
+        QVERIFY2(load(loaded, app, QStringLiteral("DeactivateAccountSection")),
+                 qPrintable(loaded.warnings.join(QLatin1Char('\n'))));
+        QQuickWindow window;
+        QObject *dialog = openDialog(loaded.root, window);
+        QVERIFY(dialog);
+        QObject *field = inDialog(dialog, QStringLiteral("deactivateConfirmationField"));
+        QVERIFY(field);
+        QVERIFY(field->setProperty("text", QStringLiteral("deactivate")));
+        QVERIFY(click(inDialog(dialog, QStringLiteral("deactivateCancelButton"))));
+        QTRY_VERIFY2(!dialogOf(loaded.root), "the closed dialog is kept");
+        QCOMPARE(client->deactivateCalls, 0);
+
+        dialog = openDialog(loaded.root, window);
+        QVERIFY(dialog);
+        field = inDialog(dialog, QStringLiteral("deactivateConfirmationField"));
+        QVERIFY(field);
+        QCOMPARE(field->property("text").toString(), QString());
+        QVERIFY(QMetaObject::invokeMethod(loaded.root, "wipe"));
     }
 
     void deactivateIsDisabledWhileBusyAndWipesOnHide()
@@ -214,10 +287,11 @@ private Q_SLOTS:
         QVERIFY2(load(loaded, app, QStringLiteral("DeactivateAccountSection")),
                  qPrintable(loaded.warnings.join(QLatin1Char('\n'))));
         QObject *root = loaded.root;
-        QObject *field = root->findChild<QObject *>(
-            QStringLiteral("deactivateConfirmationField"));
-        QObject *button = root->findChild<QObject *>(
-            QStringLiteral("deactivateAccountButton"));
+        QQuickWindow window;
+        QObject *dialog = openDialog(root, window);
+        QVERIFY(dialog);
+        QObject *field = inDialog(dialog, QStringLiteral("deactivateConfirmationField"));
+        QObject *button = inDialog(dialog, QStringLiteral("deactivateAccountButton"));
         QVERIFY(field && button);
         QVERIFY(type(field, QStringLiteral("deactivate")));
         QTRY_VERIFY(button->property("enabled").toBool());
@@ -227,10 +301,12 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(ctl.busy(), 5000);
         QVERIFY(!button->property("enabled").toBool());
         QVERIFY(field->property("text").toString().isEmpty());
+        QVERIFY2(dialog->property("visible").toBool(),
+                 "the dialog closed before the server answered");
 
         QVERIFY(field->setProperty("text", QStringLiteral("deactivate")));
         QVERIFY(root->setProperty("visible", false));
-        QCOMPARE(field->property("text").toString(), QString());
+        QVERIFY2(!dialogOf(root), "a hidden section keeps the typed word");
     }
 
     void oauthRoutesToTheManageAccountButton()

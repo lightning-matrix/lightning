@@ -46,7 +46,7 @@ private Q_SLOTS:
         for (const char *id : { "id: changeButton", "id: resetButton" }) {
             const int at = r.indexOf(QLatin1String(id));
             QVERIFY2(at > 0, id);
-            const int open = r.lastIndexOf(QStringLiteral("AppButton {"), at);
+            const int open = r.lastIndexOf(QStringLiteral("SettingsButton {"), at);
             QVERIFY2(open > 0 && at - open < 300, id);
         }
         QVERIFY(!r.contains(QStringLiteral("activateOnReturn: false")));

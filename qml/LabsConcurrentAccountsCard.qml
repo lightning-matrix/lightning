@@ -117,94 +117,54 @@ ColumnLayout {
         root.refusalPinned = pinnedAtAsk
     }
 
-    component SettingsCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-    component SettingsGroupLabel: Label {
-        Layout.topMargin: AppTheme.spacing8
-        color: AppTheme.stormTextMuted
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
-        font.letterSpacing: AppTheme.menuSectionTracking
-    }
-    component NoteLabel: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
-
-    SettingsGroupLabel {
+    SettingsSeparator { }
+    SettingsHeading {
         objectName: "labsConcurrentAccountsHeading"
+        Layout.bottomMargin: AppTheme.spacing8
         text: qsTr("Accounts")
     }
 
     SettingsCard {
+        separated: false
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing12
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: Number.POSITIVE_INFINITY
-                    spacing: AppTheme.spacing8
-                    Label {
-                        Layout.fillWidth: true
-                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                        text: qsTr("Run several accounts at once")
-                        color: AppTheme.stormText
-                        font.weight: AppTheme.weightStrong
-                        elide: Text.ElideRight
-                    }
-                    InfoTip {
-                        objectName: "labsConcurrentAccountsHelp"
-                        text: qsTr("Keep chosen accounts signed in while you use "
-                                   + "another one. They keep receiving messages and "
-                                   + "show their notifications. Each one uses its own "
-                                   + "memory, network and battery. Lightning sends no "
-                                   + "read receipts or typing from them, and does not "
-                                   + "show them as online.")
-                    }
-                    Item { Layout.fillWidth: true }
-                }
-                AppSwitch {
-                    objectName: "labsConcurrentAccountsSwitch"
-                    checked: root.enabledSetting
-                    enabled: root.available && !!app.settings
-                    Accessible.name: qsTr("Run several accounts at once")
-                    onToggled: app.settings.labsConcurrentAccounts =
-                        !(app.settings.labsConcurrentAccounts === true)
+            SettingsSwitchRow {
+                switchName: "labsConcurrentAccountsSwitch"
+                text: qsTr("Run several accounts at once")
+                checked: root.enabledSetting
+                switchEnabled: root.available && !!app.settings
+                onToggled: app.settings.labsConcurrentAccounts =
+                    !(app.settings.labsConcurrentAccounts === true)
+                InfoTip {
+                    objectName: "labsConcurrentAccountsHelp"
+                    text: qsTr("Keep chosen accounts signed in while you use "
+                               + "another one. They keep receiving messages and "
+                               + "show their notifications. Each one uses its own "
+                               + "memory, network and battery. Lightning sends no "
+                               + "read receipts or typing from them, and does not "
+                               + "show them as online.")
                 }
             }
-            NoteLabel {
+            SettingsHint {
                 objectName: "labsConcurrentAccountsCap"
                 text: qsTr("Up to %1 accounts can keep running.")
                       .arg(root.available ? app.maxPinnedAccounts : 0)
             }
-            NoteLabel {
+            SettingsHint {
                 objectName: "labsAlwaysSignedInHint"
                 visible: !root.enabledSetting
                 text: qsTr("Turn this on to choose which accounts stay "
                            + "signed in.")
             }
-            NoteLabel {
+            SettingsHint {
                 objectName: "labsConcurrentAccountsOffNote"
                 visible: root.enabledSetting
                 text: qsTr("Turning this off stops the background accounts "
                            + "now. It fully reverts at the next start.")
             }
-            NoteLabel {
+            SettingsHint {
                 objectName: "labsConcurrentAccountsUnavailable"
                 visible: root.enabledSetting && !root.active
                 text: qsTr("Background accounts are not available in this "
@@ -218,21 +178,18 @@ ColumnLayout {
                       .arg(root.active ? app.liveAccountCount : 0)
                       .arg(root.available ? app.maxLiveAccounts : 0)
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 font.weight: AppTheme.weightStrong
             }
 
-            Label {
+            SettingsHeading {
                 objectName: "labsAlwaysSignedInHeading"
                 visible: root.active
-                Layout.fillWidth: true
-                Layout.topMargin: AppTheme.spacing8
+                level: 3
+                Layout.topMargin: AppTheme.spacing16
                 text: qsTr("Always signed in")
-                color: AppTheme.stormText
-                font.weight: AppTheme.weightStrong
-                Accessible.role: Accessible.Heading
             }
-            NoteLabel {
+            SettingsHint {
                 objectName: "labsAlwaysSignedInIntro"
                 visible: root.active
                 text: qsTr("Chosen accounts stay signed in; others sign in only when you switch to them.")
@@ -309,7 +266,7 @@ ColumnLayout {
                                 font.pixelSize: AppTheme.fontMonoXS
                                 elide: Label.ElideMiddle
                             }
-                            NoteLabel {
+                            SettingsHint {
                                 objectName: "labsAccountState"
                                 visible: true
                                 Layout.minimumHeight: stateMetrics.height
@@ -322,14 +279,13 @@ ColumnLayout {
                                 Accessible.ignored: text.length === 0
                                 FontMetrics {
                                     id: stateMetrics
-                                    font.pixelSize: AppTheme.textMeta
+                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                             }
                         }
-                        AppButton {
+                        SettingsButton {
                             objectName: "labsSignInAgain_" + accountRow.userId
                             visible: accountRow.canSignInAgain
-                            storm: true
                             size: "sm"
                             text: qsTr("Sign in again")
                             onClicked: app.switchToAccount(accountRow.userId)
@@ -345,16 +301,12 @@ ColumnLayout {
                                                            !accountRow.keepRunning)
                         }
                     }
-                    Label {
+                    SettingsHint {
                         objectName: "labsKeepRunningRefusal"
                         visible: root.refusalUserId.length > 0
                                  && root.refusalUserId === accountRow.userId
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
                         text: root.refusalText
                         color: AppTheme.stormDanger
-                        font.pixelSize: AppTheme.textMeta
                         Accessible.role: Accessible.AlertMessage
                         Accessible.name: text
                     }

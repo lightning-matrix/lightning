@@ -11,18 +11,15 @@ ColumnLayout {
     readonly property bool masterOn: ai ? ai.enabled : false
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing12
+    spacing: AppTheme.spacing8
 
+    SettingsSeparator { }
     RowLayout {
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        Label {
+        SettingsHeading {
             objectName: "localAiHeading"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Local AI")
-            color: AppTheme.settingsHeading
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
         }
         InfoTip {
             text: qsTr("Experimental. Runs only on this device, works offline once a model is installed, and sends nothing anywhere. Results are kept in memory until you close them or Lightning.")
@@ -43,7 +40,7 @@ ColumnLayout {
         visible: active
         sourceComponent: ColumnLayout {
             Layout.fillWidth: true
-            spacing: AppTheme.spacing12
+            spacing: AppTheme.spacing8
             LocalAiCapabilityCard { capability: "transcription" }
             LocalAiCapabilityCard { capability: "ocr" }
             LocalAiCapabilityCard { capability: "translation" }

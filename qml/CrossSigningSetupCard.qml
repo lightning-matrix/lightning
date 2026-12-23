@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Rectangle {
+SettingsCard {
     id: root
     objectName: "crossSigningSetupCard"
 
@@ -39,23 +39,16 @@ Rectangle {
                  || working || needsRecoveryChoice
                  || (ownAction && (app.backup.recoveryKey.length > 0
                                    || app.backup.notice.length > 0)))
-    radius: AppTheme.radiusMd
-    color: AppTheme.stormPanel
-    border.color: AppTheme.stormBorder
-    border.width: 1
-    implicitHeight: col.implicitHeight + AppTheme.spacing16 * 2
 
     ColumnLayout {
         id: col
-        anchors.fill: parent
-        anchors.margins: AppTheme.spacing16
+        width: parent.width
         spacing: AppTheme.spacing8
 
         RowLayout {
+            Layout.bottomMargin: AppTheme.spacing8
             spacing: AppTheme.spacing8
-            MenuSectionLabel {
-                Layout.fillWidth: true
-                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+            SettingsHeading {
                 text: qsTr("Cross-signing")
             }
             InfoTip {
@@ -121,11 +114,9 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                AppTextField {
+                SettingsTextField {
                     id: passwordField
                     objectName: "crossSigningPasswordField"
-                    storm: true
-                    Layout.fillWidth: true
                     echoMode: TextInput.Password
                     inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                                       | Qt.ImhNoAutoUppercase
@@ -133,10 +124,9 @@ Rectangle {
                     Accessible.name: qsTr("Account password")
                     onAccepted: submitPassword.clicked()
                 }
-                AppButton {
+                SettingsButton {
                     id: submitPassword
                     objectName: "crossSigningPasswordSubmit"
-                    storm: true
                     kind: "primary"
                     text: qsTr("Continue")
                     enabled: passwordField.text.length > 0
@@ -147,9 +137,8 @@ Rectangle {
                         passwordField.text = ""
                     }
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "crossSigningPasswordCancel"
-                    storm: true
                     kind: "ghost"
                     text: qsTr("Cancel")
                     onClicked: {
@@ -178,16 +167,14 @@ Rectangle {
             }
             RowLayout {
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     objectName: "crossSigningOpenApproval"
-                    storm: true
                     kind: "primary"
                     text: qsTr("Open approval page")
                     onClicked: Qt.openUrlExternally(app.backup.approvalUrl)
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "crossSigningApprovalCancel"
-                    storm: true
                     kind: "ghost"
                     text: qsTr("Cancel")
                     onClicked: app.backup.cancelAuth()
@@ -214,11 +201,9 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                AppTextField {
+                SettingsTextField {
                     id: currentKeyField
                     objectName: "crossSigningCurrentRecoveryKey"
-                    storm: true
-                    Layout.fillWidth: true
                     echoMode: TextInput.Password
                     inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                                       | Qt.ImhNoAutoUppercase
@@ -226,10 +211,9 @@ Rectangle {
                     Accessible.name: qsTr("Current recovery key")
                     onAccepted: useCurrentKey.clicked()
                 }
-                AppButton {
+                SettingsButton {
                     id: useCurrentKey
                     objectName: "crossSigningUseCurrentKey"
-                    storm: true
                     kind: "primary"
                     text: qsTr("Continue")
                     enabled: currentKeyField.text.trim().length > 0 && !app.backup.busy
@@ -261,9 +245,8 @@ Rectangle {
             Flow {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     objectName: "crossSigningReplaceRecoveryKey"
-                    storm: true
                     kind: root.pendingConfirm === "replace" ? "danger" : "ghost"
                     size: "sm"
                     enabled: !app.backup.busy
@@ -280,9 +263,8 @@ Rectangle {
                         app.backup.runCrossSigning(app.backup.lastAction, "", true)
                     }
                 }
-                AppButton {
+                SettingsButton {
                     visible: root.pendingConfirm === "replace"
-                    storm: true
                     kind: "ghost"
                     size: "sm"
                     text: qsTr("Cancel")
@@ -364,8 +346,7 @@ Rectangle {
                     }
                 }
                 RowLayout {
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         kind: "primary"
                         size: "sm"
                         text: qsTr("I have saved it")
@@ -398,10 +379,9 @@ Rectangle {
             visible: !(app.backup && (app.backup.passwordRequired
                                       || app.backup.approvalUrl.length > 0))
                      && !root.needsRecoveryChoice
-            AppButton {
+            SettingsButton {
                 objectName: "setUpCrossSigningButton"
                 visible: root.setupState === "not_set_up" || root.setupState === "unconfirmed"
-                storm: true
                 kind: "primary"
                 size: "sm"
                 enabled: !app.backup.busy
@@ -414,10 +394,9 @@ Rectangle {
                     app.backup.runAction("setup_cross_signing")
                 }
             }
-            AppButton {
+            SettingsButton {
                 objectName: "resetCrossSigningButton"
                 visible: root.setupState === "keys_missing"
-                storm: true
                 kind: "danger"
                 size: "sm"
                 enabled: !app.backup.busy
@@ -432,9 +411,8 @@ Rectangle {
                     app.backup.runAction("reset_cross_signing")
                 }
             }
-            AppButton {
+            SettingsButton {
                 visible: root.pendingConfirm === "reset"
-                storm: true
                 kind: "ghost"
                 size: "sm"
                 text: qsTr("Cancel")

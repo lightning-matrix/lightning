@@ -22,15 +22,12 @@ ColumnLayout {
     }
 
     RowLayout {
+        Layout.topMargin: AppTheme.spacing16
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            font.pixelSize: AppTheme.textBody
+        SettingsHeading {
             objectName: "importRoomKeysHeading"
+            level: 3
             text: qsTr("Import room keys")
-            font.weight: AppTheme.weightStrong
-            color: AppTheme.stormText
         }
         InfoTip {
             text: qsTr(
@@ -42,8 +39,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
-        AppButton {
-            storm: true
+        SettingsButton {
             text: qsTr("Choose key export")
             enabled: app.loggedIn && !root.running
             onClicked: importFileDialog.open()
@@ -67,10 +63,8 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
         visible: root.selectedFileUrl.toString() !== ""
-        AppTextField {
-            storm: true
+        SettingsTextField {
             id: importPassphraseField
-            Layout.fillWidth: true
             echoMode: TextInput.Password
             placeholderText: qsTr("Export passphrase")
             enabled: !root.running
@@ -79,8 +73,7 @@ ColumnLayout {
                     importStartButton.clicked()
             }
         }
-        AppButton {
-            storm: true
+        SettingsButton {
             id: importStartButton
             text: root.running
                 ? qsTr("Importing…")
@@ -93,8 +86,7 @@ ColumnLayout {
                 importPassphraseField.text = ""
             }
         }
-        AppButton {
-            storm: true
+        SettingsButton {
             text: qsTr("Clear")
             enabled: !root.running
             onClicked: root.clearSelection()

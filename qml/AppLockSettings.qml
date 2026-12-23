@@ -69,14 +69,12 @@ ColumnLayout {
         lock.changePasscode(currentField.text, newField.text)
     }
 
+    SettingsSeparator { }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        Label {
+        SettingsHeading {
             text: qsTr("App lock")
-            color: AppTheme.settingsHeading
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             objectName: "appLockHint"
@@ -91,19 +89,15 @@ ColumnLayout {
                                 + "idle time and when it starts.")
         }
     }
-    Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
+    SettingsCard {
+        separated: false
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
             Label {
                 objectName: "appLockState"
+                Layout.bottomMargin: AppTheme.spacing8
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
@@ -142,9 +136,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 visible: !section.lock.enabled && section.editorMode === ""
-                AppButton {
+                SettingsButton {
                     objectName: "appLockSetButton"
-                    storm: true
                     kind: "primary"
                     text: qsTr("Set a passcode")
                     onClicked: section.begin("enable")
@@ -157,16 +150,13 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 visible: section.lock.enabled && section.editorMode === ""
 
-                Label {
+                SettingsLabel {
+                    Layout.topMargin: AppTheme.spacing8
                     text: qsTr("Lock after")
-                    color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textBody
                 }
-                AppComboBox {
+                SettingsComboBox {
                     id: timeoutCombo
                     objectName: "appLockTimeoutCombo"
-                    storm: true
-                    Layout.fillWidth: true
                     textRole: "label"
                     valueRole: "value"
                     model: [
@@ -190,22 +180,19 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing8
-                    AppButton {
+                    SettingsButton {
                         objectName: "appLockNowButton"
-                        storm: true
                         text: qsTr("Lock now")
                         iconName: "lock"
                         onClicked: section.lock.lockNow()
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "appLockChangeButton"
-                        storm: true
                         text: qsTr("Change passcode")
                         onClicked: section.begin("change")
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "appLockDisableButton"
-                        storm: true
                         kind: "danger"
                         text: qsTr("Turn off")
                         onClicked: section.begin("disable")
@@ -234,11 +221,9 @@ ColumnLayout {
                     visible: section.editorMode !== "disable"
                     text: qsTr("This is not disk encryption. A forgotten passcode means signing out every account.")
                 }
-                AppTextField {
+                SettingsTextField {
                     id: currentField
                     objectName: "appLockCurrentField"
-                    storm: true
-                    Layout.fillWidth: true
                     visible: section.editorMode !== "enable"
                     placeholderText: qsTr("Current passcode")
                     echoMode: TextInput.Password
@@ -247,11 +232,9 @@ ColumnLayout {
                     onAccepted: section.save()
                     Accessible.name: qsTr("Current passcode")
                 }
-                AppTextField {
+                SettingsTextField {
                     id: newField
                     objectName: "appLockNewField"
-                    storm: true
-                    Layout.fillWidth: true
                     visible: section.editorMode !== "disable"
                     placeholderText: qsTr("New passcode (at least 6 characters)")
                     echoMode: TextInput.Password
@@ -260,11 +243,9 @@ ColumnLayout {
                     onAccepted: section.save()
                     Accessible.name: qsTr("New passcode")
                 }
-                AppTextField {
+                SettingsTextField {
                     id: confirmField
                     objectName: "appLockConfirmField"
-                    storm: true
-                    Layout.fillWidth: true
                     visible: section.editorMode !== "disable"
                     placeholderText: qsTr("Repeat the new passcode")
                     echoMode: TextInput.Password
@@ -273,28 +254,23 @@ ColumnLayout {
                     onAccepted: section.save()
                     Accessible.name: qsTr("Repeat the new passcode")
                 }
-                Label {
+                SettingsHint {
                     objectName: "appLockEditorError"
-                    Layout.fillWidth: true
                     visible: section.editorError.length > 0
                     text: section.editorError
                     color: AppTheme.stormDanger
-                    font.pixelSize: AppTheme.textMeta
-                    wrapMode: Text.WordWrap
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing8
-                    AppButton {
+                    SettingsButton {
                         objectName: "appLockEditorCancel"
-                        storm: true
                         kind: "ghost"
                         text: qsTr("Cancel")
                         onClicked: section.end()
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "appLockEditorSave"
-                        storm: true
                         kind: section.editorMode === "disable" ? "danger" : "primary"
                         text: section.editorMode === "enable" ? qsTr("Turn on")
                             : section.editorMode === "change" ? qsTr("Change")
@@ -306,15 +282,12 @@ ColumnLayout {
                 }
             }
 
-            Label {
+            SettingsHint {
                 objectName: "appLockThrottleHint"
-                Layout.fillWidth: true
                 visible: section.lock.retryAfterSeconds > 0
                 text: qsTr("Too many attempts. Try again in %1 seconds.")
                     .arg(section.lock.retryAfterSeconds)
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
-                wrapMode: Text.WordWrap
             }
             Connections {
                 target: section.lock

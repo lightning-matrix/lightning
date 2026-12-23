@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "updatesSettingsSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing12
+    spacing: AppTheme.spacing8
 
     readonly property var um: (typeof app !== "undefined" && app)
                                ? app.updateManager : null
@@ -65,24 +65,12 @@ ColumnLayout {
         return Number(n / (1024 * 1024)).toLocaleString(Qt.locale(AppLocale.name), "f", 1) + " MB"
     }
 
-    component UpdateCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-
     RowLayout {
+        Layout.bottomMargin: AppTheme.spacing16
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
+            level: 1
             text: qsTr("Updates")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
         }
         InfoTip {
             text: qsTr("Check for and install new Lightning releases. Every "
@@ -91,15 +79,14 @@ ColumnLayout {
         }
     }
 
-    UpdateCard {
+    SettingsCard {
+        separated: false
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
+            SettingsHeading {
+                Layout.bottomMargin: AppTheme.spacing8
                 text: qsTr("This installation")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
             }
             Label {
                 objectName: "updateCurrentVersionLabel"
@@ -110,88 +97,57 @@ ColumnLayout {
             Label {
                 objectName: "updateInstallTypeLabel"
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Installation type: %1")
                       .arg(root.um ? root.um.installTypeLabel : "")
             }
             Label {
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Update channel: Stable")
             }
         }
     }
 
-    UpdateCard {
+    SettingsCard {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
             RowLayout {
+                Layout.bottomMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                Label {
+                SettingsHeading {
                     text: qsTr("Automatic checks")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightStrong
                 }
                 InfoTip {
                     objectName: "updateAutomaticChecksInfo"
                     text: qsTr("On by default; turn it off here at any time. Lightning periodically checks our release server for a newer version. The request never includes any account, device, or Matrix information, and creates no tracking identifier; Lightning sends only its own version number.")
                 }
             }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing12
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                    color: AppTheme.stormText
-                    text: qsTr("Automatically check for updates")
-                }
-                AppSwitch {
-                    id: automaticChecksSwitch
-                    objectName: "updateAutomaticChecksSwitch"
-                    checked: root.um ? root.um.automaticChecksEnabled : false
-                    Accessible.name: qsTr("Automatically check for updates")
-                    onToggled: {
-                        if (root.um)
-                            root.um.automaticChecksEnabled =
-                                !root.um.automaticChecksEnabled
-                    }
+            SettingsSwitchRow {
+                switchName: "updateAutomaticChecksSwitch"
+                text: qsTr("Automatically check for updates")
+                checked: root.um ? root.um.automaticChecksEnabled : false
+                onToggled: {
+                    if (root.um)
+                        root.um.automaticChecksEnabled =
+                            !root.um.automaticChecksEnabled
                 }
             }
-            Label {
+            SettingsHint {
                 objectName: "updateAutomaticChecksCaption"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                // States the real default (on). Only the release server is
-                // contacted, and nothing about the account, device or Matrix
-                // data is sent.
                 text: qsTr("On by default; turn it off here. A check never includes any account, device, or Matrix data.")
             }
-            Label {
+            SettingsHint {
                 objectName: "updateLastCheckedLabel"
                 visible: root.everChecked
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Last checked: %1").arg(
                     root.everChecked
                         ? Qt.locale(AppLocale.name).toString(root.um.lastCheckTime,
                                             "d MMM yyyy hh:mm")
                         : "")
             }
-            AppButton {
-                storm: true
+            SettingsButton {
                 objectName: "updateCheckNowButton"
                 text: root.um && root.um.state === UpdateManager.Checking
                       ? qsTr("Checking…") : qsTr("Check for updates")
@@ -200,45 +156,30 @@ ColumnLayout {
                          && root.um.state !== UpdateManager.Downloading
                 onClicked: if (root.um) root.um.checkForUpdates()
             }
-            Label {
+            SettingsHint {
                 objectName: "updateDevBuildNotice"
                 visible: root.isDevOrUnknown
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Automatic installation is disabled for this build; a check may still report a newer version.")
             }
         }
     }
 
-    UpdateCard {
+    SettingsCard {
         objectName: "updateStatusCard"
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            Label {
+            SettingsHeading {
+                Layout.bottomMargin: AppTheme.spacing8
                 text: qsTr("Status")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
             }
 
-            Label {
+            SettingsHint {
                 objectName: "updateStatusDetailLabel"
                 visible: root.um && root.um.statusDetail
                          && root.um.statusDetail.length > 0
                          && root.um.statusDetail !== root.um.handoffSummary
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                textFormat: Text.PlainText
                 text: root.um ? root.um.statusDetail : ""
             }
 
@@ -247,17 +188,11 @@ ColumnLayout {
                 visible: root.installRefusedReason.length > 0
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
+                SettingsHint {
                     color: AppTheme.stormDanger
-                    font.pixelSize: AppTheme.textMeta
                     text: root.installRefusedReason
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "updateInstallRefusedDismissButton"
                     text: qsTr("Dismiss")
                     onClicked: root.installRefusedReason = ""
@@ -324,18 +259,12 @@ ColumnLayout {
                 Label {
                     visible: root.um && root.um.totalBytes > 0
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("Download size: %1")
                           .arg(root.formatBytes(
                               root.um ? root.um.totalBytes : 0))
                 }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                SettingsHint {
                     text: qsTr("Update method: %1")
                           .arg(root.um ? root.um.installTypeLabel : "")
                 }
@@ -363,8 +292,7 @@ ColumnLayout {
                                         ? qsTr("Updates for this installation are managed by dnf.")
                                         : ""
                     }
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         objectName: "updateManagedHelpButton"
                         text: qsTr("Get update instructions")
                         onClicked: if (root.um) root.um.openManagedUpdateHelp()
@@ -385,11 +313,10 @@ ColumnLayout {
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormText
                                 font.family: AppTheme.monoFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                                 text: root.managedHelpCommand
                             }
-                            AppButton {
-                                storm: true
+                            SettingsButton {
                                 objectName: "updateManagedCopyCommandButton"
                                 text: root.managedHelpCopied
                                       ? qsTr("Copied") : qsTr("Copy")
@@ -413,16 +340,14 @@ ColumnLayout {
                     visible: !root.packageManaged && root.canInstallAutomatically
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing8
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         kind: "primary"
                         objectName: "updateNowButton"
                         visible: root.downloadAvailable
                         text: qsTr("Update now")
                         onClicked: if (root.um) root.um.downloadUpdate()
                     }
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         kind: "primary"
                         objectName: "updateReleasePageButton"
                         visible: !root.packageManaged && !root.downloadAvailable
@@ -430,8 +355,7 @@ ColumnLayout {
                         text: qsTr("Open release page")
                         onClicked: Qt.openUrlExternally(root.um.releaseNotesUrl)
                     }
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         objectName: "updateLaterButton"
                         text: qsTr("Later")
                         onClicked: if (root.um) root.um.dismissVersion()
@@ -457,15 +381,14 @@ ColumnLayout {
                 }
                 Label {
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: root.um && root.um.totalBytes > 0
                         ? qsTr("%1 of %2")
                             .arg(root.formatBytes(root.um.downloadedBytes))
                             .arg(root.formatBytes(root.um.totalBytes))
                         : root.formatBytes(root.um ? root.um.downloadedBytes : 0)
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "updateCancelDownloadButton"
                     text: qsTr("Cancel")
                     onClicked: if (root.um) root.um.cancelDownload()
@@ -510,15 +433,13 @@ ColumnLayout {
                     visible: root.canInstallAutomatically
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing8
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         kind: "primary"
                         objectName: "updateInstallAndRestartButton"
                         text: qsTr("Install and restart")
                         onClicked: if (root.um) root.um.installAndRestart()
                     }
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         objectName: "updateInstallButton"
                         text: qsTr("Install without restarting")
                         onClicked: if (root.um) root.um.installUpdate()
@@ -555,13 +476,7 @@ ColumnLayout {
                     text: qsTr("Lightning %1 is ready to install.")
                           .arg(root.um ? root.um.latestVersion : "")
                 }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                SettingsHint {
                     text: root.um ? root.um.handoffSummary : ""
                 }
             }
@@ -598,18 +513,14 @@ ColumnLayout {
                                    + "nothing was changed.")
                     }
                 }
-                Label {
+                SettingsHint {
                     objectName: "updateLastResultCode"
                     visible: root.um
                              && root.um.lastUpdateResult === UpdateManager.InstallFailed
                              && root.um.lastUpdateError.length > 0
-                    Layout.fillWidth: true
                     text: qsTr("Code: %1").arg(root.um ? root.um.lastUpdateError : "")
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
-                    wrapMode: Text.WordWrap
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "updateLastResultDismissButton"
                     text: qsTr("Dismiss")
                     Accessible.name: text
@@ -617,14 +528,10 @@ ColumnLayout {
                 }
             }
 
-            Label {
+            SettingsHint {
                 objectName: "updateFailureDismissedNote"
                 visible: root.um && root.um.state === UpdateManager.Failed
                          && root.failureDismissed
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("The last check failed. Use Check for updates to try again.")
             }
 
@@ -645,25 +552,17 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     text: root.um ? root.um.errorMessage : ""
                 }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                SettingsHint {
                     text: qsTr("Updates that fail verification are never installed; this cannot be bypassed.")
                 }
                 RowLayout {
                     spacing: AppTheme.spacing8
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         objectName: "updateRetryButton"
                         text: qsTr("Retry")
                         onClicked: if (root.um) root.um.checkForUpdates()
                     }
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         objectName: "updateDismissFailureButton"
                         text: qsTr("Dismiss")
                         onClicked: root.failureDismissed = true

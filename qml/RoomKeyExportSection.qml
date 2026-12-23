@@ -55,14 +55,12 @@ ColumnLayout {
     }
 
     RowLayout {
+        Layout.topMargin: AppTheme.spacing16
         spacing: AppTheme.spacing8
-        Label {
+        SettingsHeading {
             objectName: "exportRoomKeysHeading"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+            level: 3
             text: qsTr("Export room keys")
-            font.weight: AppTheme.weightStrong
-            color: AppTheme.stormText
         }
         InfoTip {
             objectName: "roomKeyExportExplanation"
@@ -79,23 +77,16 @@ ColumnLayout {
                        + "separately from it.")
         }
     }
-    Label {
+    SettingsHint {
         objectName: "roomKeyExportWarning"
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormText
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Anyone with this file and its passphrase can read your "
                    + "encrypted messages; keep both safe.")
     }
 
-    AppTextField {
+    SettingsTextField {
         id: passphraseField
         objectName: "roomKeyExportPassphraseField"
-        storm: true
-        Layout.fillWidth: true
         echoMode: TextInput.Password
         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
         placeholderText: qsTr("Passphrase for the file")
@@ -127,12 +118,9 @@ ColumnLayout {
                 }
             }
         }
-        Label {
+        SettingsHint {
             objectName: "roomKeyExportStrengthLabel"
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
             color: root.tooWeak ? AppTheme.stormDanger : AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
             text: {
                 if (root.level === 1)
                     return qsTr("Too short to export: use at least %1 "
@@ -148,11 +136,9 @@ ColumnLayout {
             }
         }
     }
-    AppTextField {
+    SettingsTextField {
         id: confirmField
         objectName: "roomKeyExportConfirmField"
-        storm: true
-        Layout.fillWidth: true
         echoMode: TextInput.Password
         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
         placeholderText: qsTr("Confirm the passphrase")
@@ -161,21 +147,17 @@ ColumnLayout {
         onTextEdited: if (root.ctl) root.ctl.clearResult()
         onAccepted: root.chooseLocation()
     }
-    Label {
+    SettingsHint {
         objectName: "roomKeyExportMismatchLabel"
-        Layout.fillWidth: true
         visible: confirmField.text.length > 0
                  && confirmField.text !== passphraseField.text
-        wrapMode: Text.WordWrap
         color: AppTheme.stormDanger
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("The passphrases do not match.")
         Accessible.name: text
     }
-    AppButton {
+    SettingsButton {
         id: exportButton
         objectName: "roomKeyExportButton"
-        storm: true
         Layout.alignment: Qt.AlignLeft
         text: root.busy ? qsTr("Exporting…") : qsTr("Export keys…")
         enabled: root.ctl !== null && root.ctl.available && root.signedIn
@@ -191,13 +173,9 @@ ColumnLayout {
         visible: root.busy
         indeterminate: true
     }
-    Label {
+    SettingsHint {
         objectName: "roomKeyExportProgressLabel"
-        Layout.fillWidth: true
         visible: root.busy
-        wrapMode: Text.WordWrap
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: root.ctl && root.ctl.collected > 0
               ? qsTr("Exporting room keys… %n gathered so far.", "",
                      root.ctl.collected)

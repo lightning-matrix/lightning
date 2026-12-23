@@ -48,31 +48,6 @@ ColumnLayout {
         }
     }
 
-    component SettingsCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-    component SettingsGroupLabel: Label {
-        Layout.topMargin: AppTheme.spacing8
-        color: AppTheme.stormTextMuted
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
-        font.letterSpacing: AppTheme.menuSectionTracking
-    }
-    component NoteLabel: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
-
     function formatDue(ms) {
         if (!(ms > 0))
             return ""
@@ -114,54 +89,42 @@ ColumnLayout {
         return count
     }
 
-    SettingsGroupLabel {
+    SettingsSeparator { }
+    SettingsHeading {
         objectName: "labsMessageExpiryHeading"
+        Layout.bottomMargin: AppTheme.spacing8
         text: qsTr("Remove messages later")
     }
 
     SettingsCard {
+        separated: false
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing12
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Remove messages later")
-                    color: AppTheme.stormText
-                    font.weight: AppTheme.weightStrong
-                    wrapMode: Text.WordWrap
-                }
-                AppSwitch {
-                    objectName: "labsMessageExpirySwitch"
-                    checked: root.enabledSetting
-                    enabled: !!app.settings && !!app.messageExpiry
-                    Accessible.name: qsTr("Remove messages later")
-                    onToggled: {
-                        if (root.enabledSetting && root.hasPending) {
-                            offDialog.open()
-                            return
-                        }
-                        app.settings.labsMessageExpiry = !root.enabledSetting
+            SettingsSwitchRow {
+                switchName: "labsMessageExpirySwitch"
+                text: qsTr("Remove messages later")
+                checked: root.enabledSetting
+                switchEnabled: !!app.settings && !!app.messageExpiry
+                onToggled: {
+                    if (root.enabledSetting && root.hasPending) {
+                        offDialog.open()
+                        return
                     }
+                    app.settings.labsMessageExpiry = !root.enabledSetting
                 }
             }
-            NoteLabel {
+            SettingsHint {
                 objectName: "labsMessageExpiryHelp"
                 text: app.messageExpiry ? app.messageExpiry.limitationText : ""
             }
-            Label {
+            SettingsHint {
                 objectName: "labsMessageExpiryError"
-                Layout.fillWidth: true
                 visible: !!app.messageExpiry
                          && app.messageExpiry.lastError.length > 0
                 text: app.messageExpiry ? app.messageExpiry.lastError : ""
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
             }
@@ -173,14 +136,12 @@ ColumnLayout {
                 Layout.preferredHeight: 1
                 color: AppTheme.stormBorder
             }
-            Label {
+            SettingsHeading {
                 objectName: "labsMessageExpiryListHeading"
                 visible: root.jobs.length > 0
-                Layout.fillWidth: true
+                level: 3
+                Layout.topMargin: AppTheme.spacing16
                 text: qsTr("Scheduled removals")
-                color: AppTheme.stormText
-                font.weight: AppTheme.weightStrong
-                Accessible.role: Accessible.Heading
             }
             Repeater {
                 objectName: "labsMessageExpiryRows"
@@ -207,21 +168,17 @@ ColumnLayout {
                         color: AppTheme.stormText
                         font.pixelSize: AppTheme.textBody
                     }
-                    Label {
+                    SettingsHint {
                         objectName: "scheduledRemovalStatus"
-                        Layout.fillWidth: true
                         text: root.statusText(jobState, nextRetryUtcMs)
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
                         color: jobState === "failed"
                                || jobState === "outcomeUnknown"
                                ? AppTheme.stormDanger : AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
                     }
                     Flow {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing8
-                        AppButton {
+                        SettingsButton {
                             objectName: "scheduledRemovalOpen"
                             text: qsTr("Open message")
                             kind: "ghost"
@@ -230,7 +187,7 @@ ColumnLayout {
                             onClicked: app.activity.openEvent(roomId, eventId,
                                                               threadRootId)
                         }
-                        AppButton {
+                        SettingsButton {
                             objectName: "scheduledRemovalCancel"
                             visible: root.canCancel(jobState)
                             text: qsTr("Cancel")
@@ -239,7 +196,7 @@ ColumnLayout {
                             Accessible.name: qsTr("Cancel this scheduled removal")
                             onClicked: app.messageExpiry.cancel(jobId)
                         }
-                        AppButton {
+                        SettingsButton {
                             objectName: "scheduledRemovalRetry"
                             visible: root.canRetry(jobState)
                             text: qsTr("Retry")
@@ -278,7 +235,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 Item { Layout.fillWidth: true }
-                AppButton {
+                SettingsButton {
                     id: keepPausedButton
                     objectName: "labsMessageExpiryKeepPaused"
                     text: qsTr("Keep them paused")
@@ -288,7 +245,7 @@ ColumnLayout {
                         offDialog.close()
                     }
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "labsMessageExpiryCancelAll"
                     text: qsTr("Cancel all pending")
                     kind: "dangerPrimary"

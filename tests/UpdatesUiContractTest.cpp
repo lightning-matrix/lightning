@@ -156,7 +156,8 @@ private Q_SLOTS:
         QVERIFY(block.contains(QStringLiteral("updateRetryButton")));
         QVERIFY(block.contains(QStringLiteral("root.um.checkForUpdates()")));
         QVERIFY(block.contains(QStringLiteral("updateDismissFailureButton")));
-        QCOMPARE(block.count(QStringLiteral("AppButton {")), 2);
+        QCOMPARE(block.count(QStringLiteral("SettingsButton {")), 2);
+        QCOMPARE(block.count(QStringLiteral("AppButton {")), 0);
         const int dismissIdx = block.indexOf(QStringLiteral("updateDismissFailureButton"));
         QVERIFY(dismissIdx >= 0);
         const QString dismissTail = block.mid(dismissIdx, 200);
@@ -235,8 +236,7 @@ private Q_SLOTS:
         const QString section = read(QStringLiteral("UpdatesSettingsSection.qml"));
         QVERIFY(!section.isEmpty());
         QVERIFY(section.contains(QStringLiteral("updateAutomaticChecksSwitch")));
-        QVERIFY(section.contains(QStringLiteral("AppSwitch {"))
-                || section.contains(QStringLiteral("SettingsSwitch {")));
+        QVERIFY(section.contains(QStringLiteral("SettingsSwitchRow {")));
         QVERIFY(section.contains(QStringLiteral(
             "checked: root.um ? root.um.automaticChecksEnabled : false")));
         QVERIFY(section.contains(QStringLiteral(
@@ -424,6 +424,7 @@ private Q_SLOTS:
         const QString restartBlock = section.mid(restartIdx, restartEnd - restartIdx);
         QVERIFY(!restartBlock.contains(QStringLiteral("installAndRestart()")));
         QVERIFY(!restartBlock.contains(QStringLiteral("installUpdate()")));
+        QCOMPARE(restartBlock.count(QStringLiteral("SettingsButton {")), 0);
         QCOMPARE(restartBlock.count(QStringLiteral("AppButton {")), 0);
         QVERIFY(restartBlock.contains(QStringLiteral("handoffSummary")));
     }

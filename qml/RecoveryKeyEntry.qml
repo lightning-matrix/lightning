@@ -105,11 +105,9 @@ ColumnLayout {
         rowSpacing: AppTheme.spacing8
         columns: width < 360 ? 1 : 2
 
-        AppTextField {
+        SettingsTextField {
             id: field
-            storm: root.storm
             objectName: root.fieldObjectName
-            Layout.fillWidth: true
             Layout.minimumWidth: 160
             echoMode: TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
@@ -125,10 +123,9 @@ ColumnLayout {
                 }
             }
         }
-        AppButton {
+        SettingsButton {
             id: submitButton
             objectName: root.fieldObjectName + "Submit"
-            storm: root.storm
             text: root.running
                   ? qsTr("Restoring…")
                   : root.interruptedVisible ? qsTr("Retry restore")

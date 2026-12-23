@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "aboutToolsSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing12
+    spacing: AppTheme.spacing8
 
     readonly property var about: (typeof app !== "undefined" && app) ? app.about : null
     readonly property int featurePreviewCount: 6
@@ -42,15 +42,6 @@ ColumnLayout {
         }).join("\n")
     }
 
-    component AboutCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-
     function maybeLoadHomeserver() {
         if (root.visible && root.about && root.about.homeserverState === "idle")
             root.about.refreshHomeserver()
@@ -68,15 +59,13 @@ ColumnLayout {
         onTriggered: root.versionCopied = false
     }
 
-    AboutCard {
+    SettingsCard {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
+            SettingsHeading {
+                Layout.bottomMargin: AppTheme.spacing8
                 text: qsTr("This build")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
             }
             Label {
                 objectName: "aboutVersionSummary"
@@ -86,13 +75,12 @@ ColumnLayout {
                 lineHeight: AppTheme.lineHeightBody
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.about ? root.isolateValues(root.about.versionSummary) : ""
             }
             RowLayout {
                 spacing: AppTheme.spacing8
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "aboutCopyVersionButton"
                     text: root.versionCopied ? qsTr("Copied") : qsTr("Copy version")
                     Accessible.description: qsTr("Copies the version, commit, platform and package kind")
@@ -102,41 +90,30 @@ ColumnLayout {
                         copiedTimer.restart()
                     }
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "aboutReportIssueButton"
                     text: qsTr("Report an issue")
                     Accessible.description: qsTr("Opens the issue tracker in your browser")
                     onClicked: Qt.openUrlExternally(root.about.reportIssueUrl)
                 }
             }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+            SettingsHint {
                 text: qsTr("Paste the version into your report. Please leave out "
                            + "anything private.")
             }
         }
     }
 
-    AboutCard {
+    SettingsCard {
         objectName: "featureGuideCard"
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
             RowLayout {
+                Layout.bottomMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                SettingsHeading {
                     text: qsTr("Feature guide")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightStrong
                 }
                 InfoTip {
                     text: qsTr("Useful features are listed here even before you meet "
@@ -145,10 +122,9 @@ ColumnLayout {
                                + "this account until you show it again.")
                 }
             }
-            TextField {
+            SettingsTextField {
                 id: featureGuideSearch
                 objectName: "featureGuideSearch"
-                Layout.fillWidth: true
                 placeholderText: qsTr("Search the feature guide")
                 Accessible.name: placeholderText
                 onTextChanged: root.tipQuery = text
@@ -172,22 +148,10 @@ ColumnLayout {
                         font.weight: AppTheme.weightStrong
                         text: modelData.title
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
-                        lineHeight: AppTheme.lineHeightBody
-                        lineHeightMode: Text.ProportionalHeight
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                    SettingsHint {
                         text: modelData.body
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                    SettingsHint {
                         text: modelData.where
                     }
                     RowLayout {
@@ -196,10 +160,9 @@ ColumnLayout {
                             visible: modelData.dismissed === true
                             text: qsTr("Dismissed")
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
-                        AppButton {
-                            storm: true
+                        SettingsButton {
                             visible: modelData.dismissed !== true
                             text: qsTr("Dismiss")
                             Accessible.description: qsTr("Hide this tip on this account")
@@ -209,16 +172,11 @@ ColumnLayout {
                     }
                 }
             }
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: root.filteredTips().length === 0
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("No tips match that search.")
             }
-            AppButton {
-                storm: true
+            SettingsButton {
                 objectName: "featureGuideReset"
                 text: qsTr("Show dismissed tips again")
                 onClicked: if (root.about) root.about.resetTips()
@@ -226,22 +184,16 @@ ColumnLayout {
         }
     }
 
-    AboutCard {
+    SettingsCard {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
+            SettingsHeading {
+                Layout.bottomMargin: AppTheme.spacing8
                 text: qsTr("Homeserver")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
             }
-            Label {
+            SettingsHint {
                 objectName: "aboutHomeserverStatus"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 visible: text !== ""
                 text: {
                     const s = root.about ? root.about.homeserverState : "idle"
@@ -261,7 +213,7 @@ ColumnLayout {
                 Label {
                     text: qsTr("Address")
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 Label {
                     objectName: "aboutHomeserverAddress"
@@ -275,7 +227,7 @@ ColumnLayout {
                 Label {
                     text: qsTr("Software")
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 Label {
                     objectName: "aboutHomeserverSoftware"
@@ -295,7 +247,7 @@ ColumnLayout {
                 Label {
                     text: qsTr("Features")
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                 }
                 Label {
                     objectName: "aboutHomeserverFeatures"
@@ -303,7 +255,7 @@ ColumnLayout {
                     wrapMode: Text.WrapAnywhere
                     textFormat: Text.PlainText
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: {
                         const h = root.about ? root.about.homeserver : ({})
                         const on = (h.features || []).filter(f => f.enabled)
@@ -322,8 +274,7 @@ ColumnLayout {
                     }
                 }
             }
-            AppButton {
-                storm: true
+            SettingsButton {
                 objectName: "aboutHomeserverRefresh"
                 text: qsTr("Refresh")
                 enabled: root.about && root.about.homeserverState !== "loading"
@@ -332,19 +283,15 @@ ColumnLayout {
         }
     }
 
-    AboutCard {
+    SettingsCard {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
             RowLayout {
+                Layout.bottomMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                SettingsHeading {
                     text: qsTr("Local data")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightStrong
                 }
                 InfoTip {
                     text: qsTr("If rooms look stale or stuck, clearing the local cache "
@@ -353,9 +300,8 @@ ColumnLayout {
             }
             RowLayout {
                 spacing: AppTheme.spacing12
-                AppButton {
+                SettingsButton {
                     id: resetCacheButton
-                    storm: true
                     objectName: "aboutResetCacheButton"
                     text: qsTr("Reset local cache")
                     kind: "danger"
@@ -372,13 +318,8 @@ ColumnLayout {
                     Layout.preferredHeight: 24
                 }
             }
-            Label {
+            SettingsHint {
                 objectName: "aboutResetSummary"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                font.pixelSize: AppTheme.textMeta
                 visible: text !== ""
                 color: root.about && root.about.resetState === "failed"
                        ? AppTheme.danger : AppTheme.stormTextMuted
@@ -429,16 +370,14 @@ ColumnLayout {
                 anchors.rightMargin: AppTheme.spacing20
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     id: resetCancelButton
                     objectName: "aboutResetCacheCancelButton"
-                    storm: true
                     text: qsTr("Cancel")
                     onClicked: resetCacheConfirm.reject()
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "aboutResetCacheConfirmButton"
-                    storm: true
                     kind: "dangerPrimary"
                     text: qsTr("Reset cache")
                     onClicked: resetCacheConfirm.accept()

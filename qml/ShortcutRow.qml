@@ -10,7 +10,7 @@ GridLayout {
 
     columns: row.compact ? 1 : 2
     rowSpacing: AppTheme.spacing4
-    columnSpacing: AppTheme.spacing8
+    columnSpacing: AppTheme.spacing12
 
     property string actionId: ""
     property string description: ""
@@ -181,6 +181,7 @@ GridLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
+        Layout.fillHeight: false
         spacing: 2
         Label {
             objectName: "shortcutName_" + row.actionId
@@ -201,8 +202,8 @@ GridLayout {
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
                 text: row.usageHelp
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.settingsText
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
@@ -215,7 +216,7 @@ GridLayout {
                 wrapMode: Text.WordWrap
                 text: row.conflictsWith
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
@@ -228,7 +229,7 @@ GridLayout {
                 wrapMode: Text.WordWrap
                 text: row.overlapNote
                 color: AppTheme.warning
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
@@ -240,8 +241,8 @@ GridLayout {
                 wrapMode: Text.WordWrap
                 objectName: "shortcutShadow_" + row.actionId
                 text: row.shadowNote
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.settingsText
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
@@ -254,8 +255,8 @@ GridLayout {
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
                 text: qsTr("Works only while you are not typing in a text field.")
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.settingsText
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
@@ -269,7 +270,7 @@ GridLayout {
                 textFormat: Text.PlainText
                 text: row.globalNote
                 color: AppTheme.warning
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
@@ -282,16 +283,15 @@ GridLayout {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 text: row.globalHint
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.settingsText
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
             active: row.offersDesktopSettings
             visible: active
-            sourceComponent: AppButton {
+            sourceComponent: SettingsButton {
                 objectName: "shortcutDesktopSettings_" + row.actionId
-                storm: true
                 size: "sm"
                 text: qsTr("Open your desktop's shortcut settings")
                 onClicked: app.globalShortcuts.configure()
@@ -307,8 +307,8 @@ GridLayout {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 text: qsTr("From other windows your desktop uses: %1").arg(row.desktopKey)
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.settingsText
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
         Loader {
@@ -321,14 +321,15 @@ GridLayout {
                 wrapMode: Text.WordWrap
                 text: row.captureError
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
     }
 
     RowLayout {
         id: controlGroup
-        spacing: AppTheme.spacing8
+        spacing: AppTheme.spacing12
+        Layout.minimumHeight: AppTheme.scaled(36)
         Layout.alignment: row.compact ? Qt.AlignLeft | Qt.AlignVCenter
                                       : Qt.AlignRight | Qt.AlignVCenter
 
@@ -349,16 +350,16 @@ GridLayout {
         Rectangle {
             id: chip
             objectName: "shortcutChip_" + row.actionId
-            Layout.preferredWidth: Math.max(132, chipLabel.implicitWidth
-                                            + AppTheme.spacing12 * 2)
-            Layout.preferredHeight: 28
-            radius: AppTheme.radiusControl
-            color: row.capturing ? AppTheme.stormSelection : AppTheme.stormPanel
-            border.width: row.capturing ? 2 : 1
-            border.color: row.capturing
-                          ? AppTheme.bolt
-                          : (row.conflictsWith !== "" ? AppTheme.stormDanger
-                                                      : AppTheme.stormBorder)
+            Layout.preferredWidth: Math.max(AppTheme.scaled(32), chipLabel.implicitWidth
+                                            + AppTheme.spacing8 * 2)
+            Layout.preferredHeight: AppTheme.scaled(28)
+            radius: AppTheme.radiusSm
+            color: row.capturing ? AppTheme.stormSelection : "transparent"
+            border.width: row.capturing ? 2
+                        : row.currentSequence !== "" || row.conflictsWith !== "" ? 1 : 0
+            border.color: row.capturing ? AppTheme.switchOnEdge
+                        : row.conflictsWith !== "" ? AppTheme.stormDanger
+                                                   : AppTheme.settingsControlEdge
             Label {
                 id: chipLabel
                 objectName: "shortcutChipLabel_" + row.actionId
@@ -370,7 +371,8 @@ GridLayout {
                       : (row.currentSequence !== ""
                          ? app.shortcuts.displayText(row.currentSequence)
                          : qsTr("Not set"))
-                color: row.capturing ? AppTheme.stormText : AppTheme.stormTextSecondary
+                color: row.capturing || row.currentSequence !== ""
+                       ? AppTheme.stormText : AppTheme.settingsText
                 font.pixelSize: AppTheme.textMeta
                 font.family: AppTheme.monoFont
             }
@@ -428,9 +430,9 @@ GridLayout {
             }
         }
 
-        AppButton {
+        SettingsButton {
             id: changeButton
-            storm: true
+            kind: "ghost"
             size: "sm"
             objectName: "shortcutChange_" + row.actionId
             text: row.capturing ? qsTr("Cancel") : qsTr("Change")
@@ -440,8 +442,7 @@ GridLayout {
                 ? qsTr("Cancel capturing a new shortcut for %1").arg(row.description)
                 : qsTr("Capture a new shortcut for %1").arg(row.description)
         }
-        AppButton {
-            storm: true
+        SettingsButton {
             size: "sm"
             id: resetButton
             kind: "ghost"

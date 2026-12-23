@@ -1300,8 +1300,7 @@ Item {
                 // A heading with an info button sits first in its own row.
                 if (typeof s.text !== "string" && s.children.length > 0)
                     s = s.children[0]
-                if (s.visible && typeof s.text === "string"
-                        && s.font && s.font.pixelSize === AppTheme.textTitle)
+                if (s.visible && (s.level === 1 || s.level === 2))
                     return s
             }
         }
@@ -1316,11 +1315,11 @@ Item {
             return -1
         var top = target.mapToItem(contentFlick.contentItem, 0, 0).y
         var maxY = Math.max(0, contentFlick.contentHeight - contentFlick.height)
-        var land = top - AppTheme.spacing24 * 2
+        var land = top - AppTheme.spacing24
         var heading = root.sectionHeadingOf(target)
         if (heading) {
             var headTop = heading.mapToItem(contentFlick.contentItem, 0, 0).y
-                          - AppTheme.spacing8
+                          - AppTheme.spacing24
             var targetBottom = top + target.height
             if (headTop < land && targetBottom - headTop <= contentFlick.height)
                 land = headTop
@@ -1683,6 +1682,33 @@ Item {
 
     property string themeEditorStartRole: ""
 
+    // The theme cards and the chips under them are one radio group: one Tab
+    // stop, and the arrow keys move and select.
+    readonly property var moreThemes: AppTheme.themeList.filter(
+        (t) => t.id !== 8 && t.id !== 9 && t.id !== 10
+               && t.id !== 11 && t.id !== 12)
+    readonly property var themeOrder:
+        [9, 8, 10, 11].concat(root.moreThemes.map((t) => t.id))
+    readonly property int themeTabStop:
+        root.themeOrder.indexOf(app.settings.theme) >= 0
+        ? app.settings.theme : root.themeOrder[0]
+    function themeCardKey(event, id) {
+        var back = root.LayoutMirroring.enabled ? Qt.Key_Right : Qt.Key_Left
+        var forward = root.LayoutMirroring.enabled ? Qt.Key_Left : Qt.Key_Right
+        var delta = event.key === back || event.key === Qt.Key_Up ? -1
+                  : event.key === forward || event.key === Qt.Key_Down ? 1 : 0
+        if (delta === 0 || event.modifiers !== Qt.NoModifier)
+            return
+        event.accepted = true
+        var order = root.themeOrder
+        var next = order[(order.indexOf(id) + delta + order.length) % order.length]
+        app.settings.theme = next
+        var card = root.findInPane(contentColumn, "featuredThemeCard_" + next)
+                   || root.findInPane(contentColumn, "miniThemeCard_" + next)
+        if (card)
+            card.forceActiveFocus(Qt.TabFocusReason)
+    }
+
     Timer {
         id: searchRevealSettle
         interval: 16
@@ -1700,133 +1726,6 @@ Item {
                 return
             }
             lastTop = top
-        }
-    }
-
-    component SettingsGroupLabel: Label {
-        Layout.topMargin: AppTheme.spacing8
-        color: AppTheme.stormTextMuted
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
-        font.letterSpacing: AppTheme.menuSectionTracking
-    }
-
-    component ConfirmDialog: Dialog {
-        id: confirmDialog
-        property string confirmText: qsTr("Confirm")
-        property string confirmKind: "primary"
-        anchors.centerIn: parent
-        modal: true
-        property Item focusBeforeOpen: null
-        onAboutToShow: {
-            var win = confirmDialog.parent ? confirmDialog.parent.Window.window : null
-            focusBeforeOpen = win ? win.activeFocusItem : null
-        }
-        onOpened: confirmCancelButton.forceActiveFocus(Qt.PopupFocusReason)
-        onClosed: {
-            if (focusBeforeOpen && focusBeforeOpen.visible)
-                focusBeforeOpen.forceActiveFocus(Qt.PopupFocusReason)
-            focusBeforeOpen = null
-        }
-        width: 340
-        padding: AppTheme.spacing20
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorderStrong
-            border.width: 1
-            radius: AppTheme.radiusLg
-        }
-        header: Label {
-            text: confirmDialog.title
-            visible: text.length > 0
-            color: AppTheme.stormText
-            font.family: AppTheme.menuFont
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightBold
-            elide: Label.ElideRight
-            leftPadding: AppTheme.spacing20
-            rightPadding: AppTheme.spacing20
-            topPadding: AppTheme.spacing16
-            bottomPadding: AppTheme.spacing8
-        }
-        footer: Item {
-            implicitHeight: confirmFooter.implicitHeight + AppTheme.spacing20 * 2
-            RowLayout {
-                id: confirmFooter
-                anchors.right: parent.right
-                anchors.rightMargin: AppTheme.spacing20
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: AppTheme.spacing8
-                AppButton {
-                    id: confirmCancelButton
-                    objectName: "confirmDialogCancel"
-                    storm: true
-                    text: qsTr("Cancel")
-                    onClicked: confirmDialog.reject()
-                }
-                AppButton {
-                    objectName: "confirmDialogConfirm"
-                    storm: true
-                    kind: confirmDialog.confirmKind
-                    text: confirmDialog.confirmText
-                    onClicked: confirmDialog.accept()
-                }
-            }
-        }
-    }
-
-    component SettingsCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            objectName: "settingsCardSurface"
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-
-    component SettingsSlider: Slider {
-        id: styledSlider
-        // The custom background and handle have no implicit height: without
-        // this the slider is zero pixels tall and cannot be pressed.
-        implicitHeight: 24
-        snapMode: Slider.SnapAlways
-        background: Rectangle {
-            x: styledSlider.leftPadding
-            y: styledSlider.topPadding + styledSlider.availableHeight / 2 - 2
-            width: styledSlider.availableWidth
-            height: 4
-            radius: AppTheme.radiusPill
-            color: AppTheme.stormInset
-            Rectangle {
-                x: styledSlider.mirrored ? parent.width - width : 0
-                width: (styledSlider.mirrored ? 1 - styledSlider.visualPosition : styledSlider.visualPosition)
-                       * parent.width
-                height: parent.height
-                radius: AppTheme.radiusPill
-                color: AppTheme.bolt
-            }
-        }
-        handle: Rectangle {
-            x: styledSlider.leftPadding
-               + styledSlider.visualPosition * (styledSlider.availableWidth - width)
-            y: styledSlider.topPadding + styledSlider.availableHeight / 2 - height / 2
-            width: 16
-            height: 16
-            radius: 8
-            color: "#FFFFFF"
-            Rectangle {
-                anchors.fill: parent
-                anchors.topMargin: 1
-                anchors.bottomMargin: -1
-                radius: 8
-                z: -1
-                color: "#40000000"
-            }
-            border.width: styledSlider.visualFocus ? 2 : 1
-            border.color: styledSlider.visualFocus ? AppTheme.bolt
-                                                   : AppTheme.stormBorderStrong
         }
     }
 
@@ -1860,6 +1759,55 @@ Item {
         root.setOutlineExpanded(key, !root.outlineExpanded(key))
     }
 
+    // The sidebar is one Tab stop; the arrow keys, Home and End walk it.
+    readonly property string navTabStop: {
+        if (root.settingsSearchQuery.trim().length === 0
+                || root.matchedSearchResults.length === 0
+                || root.matchedSearchSections[root.section] === true)
+            return root.section
+        for (var i = 0; i < root.navSectionOrder.length; ++i) {
+            if (root.matchedSearchSections[root.navSectionOrder[i]] === true)
+                return root.navSectionOrder[i]
+        }
+        return root.section
+    }
+    readonly property var navSectionOrder: [
+        "account", "privacy", "sessions", "appearance", "layout", "chat",
+        "shortcuts", "notifications", "sound", "labs", "updates", "about" ]
+    function navStops() {
+        var stops = []
+        for (var i = 0; i < navColumn.children.length; ++i) {
+            var child = navColumn.children[i]
+            if (!child.visible)
+                continue
+            if (child.objectName.indexOf("settingsNavRow_") === 0)
+                stops.push(child)
+            else if (child.objectName.indexOf("settingsNavOutline_") === 0)
+                stops = stops.concat(child.entryItems())
+        }
+        return stops
+    }
+    function navKey(event) {
+        if (event.modifiers !== Qt.NoModifier)
+            return
+        var stops = root.navStops()
+        var at = -1
+        for (var i = 0; i < stops.length; ++i) {
+            if (stops[i].activeFocus)
+                at = i
+        }
+        if (at < 0)
+            return
+        var to = event.key === Qt.Key_Down ? (at + 1) % stops.length
+               : event.key === Qt.Key_Up ? (at + stops.length - 1) % stops.length
+               : event.key === Qt.Key_Home ? 0
+               : event.key === Qt.Key_End ? stops.length - 1 : -1
+        if (to < 0)
+            return
+        stops[to].forceActiveFocus(Qt.TabFocusReason)
+        event.accepted = true
+    }
+
     component SettingsNavOutlineFor: SettingsNavOutline {
         required property string sectionKey
         objectName: "settingsNavOutline_" + sectionKey
@@ -1888,10 +1836,10 @@ Item {
             hasOutline && root.outlineExpanded(sectionKey)
         objectName: "settingsNavRow_" + sectionKey
         Layout.fillWidth: true
-        implicitHeight: Math.max(32, navRowText.implicitHeight * AppTheme.lineHeightBody
-                                     + AppTheme.spacing12)
-        readonly property int caretGutter: 4 + 11 + AppTheme.spacing4
-        leftPadding: root.navCollapsed ? padding : padding + caretGutter
+        implicitHeight: root.navCollapsed ? 32
+            : Math.max(AppTheme.scaled(40), navRowText.implicitHeight + AppTheme.spacing16)
+        leftPadding: root.navCollapsed ? (width - 20) / 2 : AppTheme.spacing12
+        rightPadding: root.navCollapsed ? leftPadding : AppTheme.spacing8
         PlainToolTip {
             objectName: "settingsNavRowTip_" + navRow.sectionKey
             visible: root.navCollapsed && navRow.hovered
@@ -1906,7 +1854,7 @@ Item {
                  || root.matchedSearchResults.length === 0
                  || root.matchedSearchSections[sectionKey] === true
         highlighted: root.section === sectionKey
-        focusPolicy: Qt.TabFocus
+        focusPolicy: root.navTabStop === sectionKey ? Qt.TabFocus : Qt.NoFocus
         onActiveFocusChanged: if (activeFocus) navFlick.ensureVisibleItem(navRow)
         Accessible.name: navLabel
         Accessible.selected: navRow.highlighted
@@ -1941,11 +1889,11 @@ Item {
             }
         }
         contentItem: RowLayout {
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.spacing12
             ControlIcon {
                 objectName: "settingsNavIcon_" + navRow.sectionKey
                 name: navRow.iconName
-                size: 16
+                size: 20
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredHeight: navRowText.implicitHeight
                 color: navRow.highlighted ? AppTheme.settingsNavSelectedMark
@@ -1964,7 +1912,7 @@ Item {
                                           : AppTheme.settingsNavText
                 font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.settingsOptionSize
-                font.weight: navRow.highlighted ? AppTheme.weightBold : AppTheme.weightStrong
+                font.weight: AppTheme.weightMedium
                 wrapMode: Text.WordWrap
             }
             AbstractButton {
@@ -1975,7 +1923,8 @@ Item {
                 implicitWidth: 24
                 implicitHeight: 24
                 hoverEnabled: true
-                focusPolicy: Qt.TabFocus
+                // Left and Right on the row do the same from the keyboard.
+                focusPolicy: Qt.NoFocus
                 Accessible.role: Accessible.Button
                 Accessible.name: navRow.outlineOpen
                                  ? qsTr("Collapse %1").arg(navRow.navLabel)
@@ -2029,22 +1978,12 @@ Item {
         }
         background: Rectangle {
             objectName: "settingsNavRowFill_" + navRow.sectionKey
-            radius: AppTheme.radiusTile
+            radius: height / 2
             color: navRow.highlighted ? AppTheme.settingsNavSelected
                  : navRow.hovered ? Qt.alpha(AppTheme.settingsNavSelected, 0.55)
                  : "transparent"
-            border.width: navRow.visualFocus ? 2 : 0
-            border.color: AppTheme.bolt
-            Icon {
-                objectName: "settingsNavCaret"
-                visible: navRow.highlighted
-                name: "bolt"
-                size: 11
-                color: AppTheme.settingsNavSelectedMark
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: 4
-            }
+            border.width: navRow.visualFocus ? AppTheme.focusRingWidth : 0
+            border.color: AppTheme.switchOnEdge
         }
     }
 
@@ -2094,6 +2033,7 @@ Item {
             root.shortcutRowsBuilt = root.section === "shortcuts"
         }
     }
+    // An unsaved account draft: the page is kept while it exists.
     property bool identityEditing: false
     property var nameColorPickerRef: null
     property var backupCardRef: null
@@ -2221,7 +2161,7 @@ Item {
         // is dead. `root.visible` is required: the screen is kept alive when
         // hidden, and a second enabled Escape in the window would make Qt fire
         // neither.
-        enabled: (!app.appLock.locked) && (root.visible && !root.identityEditing
+        enabled: (!app.appLock.locked) && (root.visible
                  && root.renamingSessionDeviceId === "")
         onActivated: root.dismissLayer()
     }
@@ -2288,7 +2228,7 @@ Item {
             outline.focusEntry(available[next])
     }
     readonly property bool dialogShortcutsEnabled:
-        !root.identityEditing && root.renamingSessionDeviceId === ""
+        root.renamingSessionDeviceId === ""
     Connections {
         target: app
         function onSettingsDialogActionRequested(action) {
@@ -2414,88 +2354,56 @@ Item {
         }
     }
 
-    ConfirmDialog {
+    SettingsConfirmDialog {
         id: clearIndexConfirm
         title: qsTr("Clear the search index?")
         confirmText: qsTr("Clear index")
         confirmKind: "dangerPrimary"
         onAccepted: app.messageSearch.clearIndex()
-        Label {
-            width: 280
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.settingsOptionSize
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            text: qsTr("Searching your history stops working until Lightning "
-                + "has indexed it again, which it does on its own. No "
-                + "messages are deleted — the index is only a copy Lightning "
-                + "built so it can search.")
-        }
+        message: qsTr("Searching your history stops working until Lightning "
+            + "has indexed it again, which it does on its own. No "
+            + "messages are deleted — the index is only a copy Lightning "
+            + "built so it can search.")
     }
 
-    ConfirmDialog {
+    SettingsConfirmDialog {
         id: gifClearConfirm
         property string kind: ""
         function open(k) { kind = k; title = k === "favorites"
             ? qsTr("Clear saved provider GIFs?") : qsTr("Clear recent GIFs?"); visible = true }
         confirmText: qsTr("Clear")
         confirmKind: "dangerPrimary"
-        Label {
-            width: 280
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.settingsOptionSize
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            text: gifClearConfirm.kind === "favorites"
-                ? qsTr("Remove every provider GIF you've saved on this device? "
-                       + "GIFs you saved out of chats are unaffected. This "
-                       + "cannot be undone.")
-                : qsTr("Clear the list of recently used GIFs on this device?")
-        }
+        message: gifClearConfirm.kind === "favorites"
+            ? qsTr("Remove every provider GIF you've saved on this device? "
+                   + "GIFs you saved out of chats are unaffected. This "
+                   + "cannot be undone.")
+            : qsTr("Clear the list of recently used GIFs on this device?")
         onAccepted: {
             if (kind === "favorites") app.gif.favorites.clearAll()
             else if (kind === "recent") app.gif.recent.clearAll()
         }
     }
 
-    ConfirmDialog {
+    SettingsConfirmDialog {
         id: starredGifsClearConfirm
         objectName: "starredGifsClearConfirm"
         title: qsTr("Clear images saved on this device?")
         confirmText: qsTr("Delete")
         confirmKind: "dangerPrimary"
-        Label {
-            width: 280
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.settingsOptionSize
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            text: qsTr("Delete every image you saved out of a chat from this "
-                       + "device? Saved provider GIFs are unaffected — they "
-                       + "are only links. This cannot be undone.")
-        }
+        message: qsTr("Delete every image you saved out of a chat from this "
+                   + "device? Saved provider GIFs are unaffected — they "
+                   + "are only links. This cannot be undone.")
         onAccepted: app.gif.starredStore.clearAll()
     }
 
-    ConfirmDialog {
+    SettingsConfirmDialog {
         id: displayNameClearConfirm
         objectName: "displayNameClearConfirm"
         title: qsTr("Clear your display name?")
         confirmText: qsTr("Clear name")
         confirmKind: "dangerPrimary"
-        Label {
-            width: 280
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.settingsOptionSize
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            text: qsTr("People will see your Matrix ID instead. You can set a "
-                       + "new display name at any time.")
-        }
+        message: qsTr("People will see your Matrix ID instead. You can set a "
+                   + "new display name at any time.")
         onAccepted: app.clearOwnDisplayName()
     }
 
@@ -2530,7 +2438,7 @@ Item {
                     color: AppTheme.settingsHeading
                     font.family: AppTheme.menuFont
                     font.pixelSize: AppTheme.textTitle
-                    font.weight: AppTheme.weightBold
+                    font.weight: AppTheme.weightStrong
                     elide: Label.ElideRight
                     Layout.fillWidth: true
                 }
@@ -2585,12 +2493,13 @@ Item {
                     }
                 ColumnLayout {
                     id: navColumn
+                    Keys.onPressed: (event) => root.navKey(event)
                     x: AppTheme.spacing12
                     y: AppTheme.spacing12
                     width: navFlick.width - AppTheme.spacing12 * 2
                     height: Math.max(implicitHeight,
                                      navFlick.height - AppTheme.spacing12 * 2)
-                    spacing: 2
+                    spacing: AppTheme.spacing4
 
                     IconButton {
                         objectName: "settingsNavExpandButton"
@@ -2606,23 +2515,9 @@ Item {
                     }
                     RowLayout {
                         visible: !root.navCollapsed
-                        spacing: AppTheme.spacing8
-                        Layout.leftMargin: AppTheme.spacing8
-                        Layout.topMargin: AppTheme.spacing4
-                        Layout.bottomMargin: 0
-                        Icon {
-                            name: "bolt"
-                            size: 15
-                            color: AppTheme.bolt
-                        }
-                        Label {
-                            text: qsTr("Settings")
-                            color: AppTheme.settingsHeading
-                            font.family: AppTheme.menuFont
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
-                            Layout.fillWidth: true
-                        }
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: AppTheme.spacing4
+                        spacing: AppTheme.spacing6
                         IconButton {
                             objectName: "settingsNavCollapseButton"
                             visible: root.navNarrow
@@ -2635,20 +2530,13 @@ Item {
                             ToolTip.delay: 500
                             onClicked: root.navOpenAtNarrow = false
                         }
-                    }
-
-                    RowLayout {
-                        visible: !root.navCollapsed
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: AppTheme.spacing4
-                        spacing: AppTheme.spacing6
-                        AppTextField {
+                        SettingsTextField {
                             id: settingsSearchField
                             objectName: "settingsSearchField"
-                            Layout.fillWidth: true
+                            cornerRadius: height / 2
+                            iconSidePadding: 40
                             searchIcon: true
                             clearButton: true
-                            storm: true
                             placeholderText: qsTr("Search settings…")
                             Accessible.name: qsTr("Search settings")
                             onTextChanged: {
@@ -2719,7 +2607,7 @@ Item {
                                 required property int index
                                 objectName: "settingsSearchResult_" + index
                                 Layout.fillWidth: true
-                                radius: AppTheme.radiusLg
+                                radius: AppTheme.radiusMd
                                 color: resultHover.hovered
                                        ? AppTheme.selectedHover : "transparent"
                                 implicitHeight: resultContent.implicitHeight
@@ -3185,13 +3073,13 @@ Item {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: 190
-                backdropColor: AppTheme.stormDeep
+                backdropColor: AppTheme.settingsPage
             }
             Flickable {
                 id: contentFlick
                 objectName: "settingsContentFlick"
                 anchors.fill: parent
-                contentHeight: contentColumn.implicitHeight + AppTheme.spacing24 * 2
+                contentHeight: contentColumn.y + contentColumn.implicitHeight + 80
                 clip: true
                 ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                 SmoothWheelArea { id: settingsWheelArea }
@@ -3293,10 +3181,14 @@ Item {
 
                 ColumnLayout {
                     id: contentColumn
-                    x: AppTheme.spacing24
-                    y: AppTheme.spacing24
-                    width: Math.min(860, contentFlick.width - AppTheme.spacing24 * 2)
-                    spacing: AppTheme.spacing16
+                    readonly property int sideMargin:
+                        contentFlick.width < 560 ? AppTheme.spacing24 : 40
+                    x: root.LayoutMirroring.enabled
+                       ? contentFlick.width - width - sideMargin : sideMargin
+                    y: 32
+                    width: Math.min(AppTheme.settingsContentMaxWidth,
+                                    contentFlick.width - sideMargin * 2)
+                    spacing: AppTheme.spacing8
 
                     Loader {
                         Layout.fillWidth: true
@@ -3305,17 +3197,14 @@ Item {
                         visible: root.section === "appearance"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing16
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
+                                level: 1
                                 text: qsTr("Appearance")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightBold
                             }
                             InfoTip {
                                 objectName: "appearanceOverviewInfo"
@@ -3325,24 +3214,24 @@ Item {
                                            + "the message box are under Chat.")
                             }
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.topMargin: -AppTheme.spacing8
+                        SettingsHint {
+                            Layout.topMargin: -AppTheme.spacing16
+                            Layout.bottomMargin: AppTheme.spacing16
                             text: qsTr("Theme, colours, chat background and fonts — per "
                                        + "account; see Layout and Chat for more.")
-                            color: AppTheme.settingsText
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
                         }
 
-                        SettingsGroupLabel { text: qsTr("Theme") }
+                        SettingsHeading {
+                            Layout.bottomMargin: AppTheme.spacing8
+                            text: qsTr("Theme")
+                        }
                         Flow {
                             id: featuredThemeFlow
                             objectName: "featuredThemeFlow"
                             Layout.fillWidth: true
                             spacing: 14
+                            // Room for the ring around the chosen card.
+                            Layout.topMargin: 2
                             function previewFor(id, name) {
                                 var p = AppTheme.paletteForTheme(id)
                                 return { id: id, name: name,
@@ -3371,8 +3260,8 @@ Item {
                                     implicitWidth: 150
                                     implicitHeight: previewTop.height
                                                     + Math.ceil(cardFoot.height)
-                                    radius: AppTheme.radiusLg
-                                    color: AppTheme.stormPanel
+                                    radius: AppTheme.radiusMd
+                                    color: AppTheme.settingsPage
                                     border.width: 0
                                     Accessible.role: Accessible.RadioButton
                                     Accessible.name: themeCard.inEffect
@@ -3380,9 +3269,10 @@ Item {
                                         : modelData.name
                                     Accessible.checked: themeCard.selectedTheme
                                     Accessible.focusable: true
-                                    activeFocusOnTab: true
+                                    activeFocusOnTab: root.themeTabStop === modelData.id
                                     Keys.onReturnPressed: app.settings.theme = modelData.id
                                     Keys.onSpacePressed: app.settings.theme = modelData.id
+                                    Keys.onPressed: (event) => root.themeCardKey(event, modelData.id)
 
                                     Rectangle {
                                         anchors.fill: parent
@@ -3414,8 +3304,8 @@ Item {
                                         anchors.right: parent.right
                                         height: 96
                                         color: themeCard.modelData.frame
-                                        topLeftRadius: AppTheme.radiusLg - 1
-                                        topRightRadius: AppTheme.radiusLg - 1
+                                        topLeftRadius: AppTheme.radiusMd - 1
+                                        topRightRadius: AppTheme.radiusMd - 1
                                         Rectangle {
                                             x: 10; y: 10
                                             width: 26
@@ -3460,9 +3350,9 @@ Item {
                                         anchors.left: parent.left
                                         anchors.right: parent.right
                                         height: footRow.implicitHeight + 20
-                                        color: AppTheme.stormPanel
-                                        bottomLeftRadius: AppTheme.radiusLg - 1
-                                        bottomRightRadius: AppTheme.radiusLg - 1
+                                        color: AppTheme.settingsPage
+                                        bottomLeftRadius: AppTheme.radiusMd - 1
+                                        bottomRightRadius: AppTheme.radiusMd - 1
                                         RowLayout {
                                             id: footRow
                                             anchors.fill: parent
@@ -3472,20 +3362,20 @@ Item {
                                             Rectangle {
                                                 objectName: "themeCardRadio_"
                                                             + themeCard.modelData.id
-                                                implicitWidth: 14
-                                                implicitHeight: 14
-                                                radius: 7
+                                                implicitWidth: 20
+                                                implicitHeight: 20
+                                                radius: 10
                                                 color: themeCard.selectedTheme
                                                        ? AppTheme.bolt : "transparent"
-                                                border.width: 2
+                                                border.width: themeCard.inEffect ? 2 : 1
                                                 border.color: themeCard.cardIsLive
                                                               ? AppTheme.bolt
-                                                              : AppTheme.stormTextMuted
+                                                              : AppTheme.settingsControlEdge
                                                 Rectangle {
                                                     anchors.centerIn: parent
-                                                    width: 5; height: 5; radius: 2.5
+                                                    width: 8; height: 8; radius: 4
                                                     visible: themeCard.selectedTheme
-                                                    color: AppTheme.stormText
+                                                    color: AppTheme.switchOnInk
                                                 }
                                             }
                                             Label {
@@ -3506,7 +3396,7 @@ Item {
                                                     + themeCard.modelData.id
                                         anchors.fill: parent
                                         z: 5
-                                        radius: AppTheme.radiusLg
+                                        radius: AppTheme.radiusMd
                                         color: "transparent"
                                         border.width: themeCard.cardIsLive ? 2 : 1
                                         border.color: themeCard.cardIsLive
@@ -3523,14 +3413,16 @@ Item {
                             }
                         }
 
-                        SettingsGroupLabel { text: qsTr("More themes") }
+                        SettingsHeading {
+                            level: 3
+                            Layout.topMargin: AppTheme.spacing16
+                            text: qsTr("More themes")
+                        }
                         Flow {
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing8
                             Repeater {
-                                model: AppTheme.themeList.filter(
-                                    (t) => t.id !== 8 && t.id !== 9 && t.id !== 10
-                                           && t.id !== 11 && t.id !== 12)
+                                model: root.moreThemes
                                 delegate: Rectangle {
                                     id: miniThemeCard
                                     required property var modelData
@@ -3540,22 +3432,24 @@ Item {
                                     readonly property bool selectedTheme:
                                         app.settings.theme === modelData.id
                                     implicitWidth: miniRow.implicitWidth + 24
-                                    implicitHeight: 34
-                                    radius: AppTheme.radiusTile
+                                    implicitHeight: AppTheme.settingsControlMinHeight
+                                    radius: height / 2
                                     color: selectedTheme ? AppTheme.stormSelection
                                            : miniHover.hovered
                                              ? Qt.alpha(AppTheme.stormSelection, 0.55)
-                                             : AppTheme.stormInset
+                                             : "transparent"
                                     // Integer border: 1.5px renders as two
                                     // half-covered rows.
-                                    border.width: selectedTheme ? 2 : 0
-                                    border.color: AppTheme.bolt
+                                    border.width: selectedTheme ? 2 : 1
+                                    border.color: selectedTheme ? AppTheme.bolt
+                                                                : AppTheme.stormBorderStrong
                                     Accessible.role: Accessible.RadioButton
                                     Accessible.name: modelData.name
                                     Accessible.focusable: true
-                                    activeFocusOnTab: true
+                                    activeFocusOnTab: root.themeTabStop === modelData.id
                                     Keys.onReturnPressed: app.settings.theme = modelData.id
                                     Keys.onSpacePressed: app.settings.theme = modelData.id
+                                    Keys.onPressed: (event) => root.themeCardKey(event, modelData.id)
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: -3
@@ -3603,28 +3497,34 @@ Item {
                             }
                         }
 
-                        SettingsGroupLabel { text: qsTr("Custom colours and gradients") }
+                        SettingsSeparator { }
+                        SettingsHeading {
+                            Layout.bottomMargin: AppTheme.spacing8
+                            text: qsTr("Custom colours and gradients")
+                        }
                         Rectangle {
                             id: customThemeRow
                             objectName: "customThemeRow"
                             Layout.fillWidth: true
+                            readonly property int inset:
+                                selectedTheme ? AppTheme.spacing12 : 0
                             implicitHeight: customThemeLayout.implicitHeight
-                                            + AppTheme.spacing12 * 2
-                            radius: AppTheme.radiusTile
+                                            + inset * 2
+                            radius: AppTheme.radiusMd
                             readonly property bool selectedTheme:
                                 app.settings.theme === 12
-                            color: selectedTheme ? AppTheme.stormSelection
-                                                 : AppTheme.stormInset
+                            color: "transparent"
                             border.width: selectedTheme ? 2 : 0
                             border.color: AppTheme.bolt
 
                             RowLayout {
                                 id: customThemeLayout
                                 anchors.fill: parent
-                                anchors.margins: AppTheme.spacing12
+                                anchors.margins: customThemeRow.inset
                                 spacing: AppTheme.spacing12
 
                                 Row {
+                                    visible: app.customTheme.exists
                                     spacing: 2
                                     Repeater {
                                         model: app.customTheme.exists
@@ -3685,11 +3585,7 @@ Item {
                                                        + "watch a sample room repaint.")
                                         }
                                     }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
+                                    SettingsHint {
                                         text: !app.customTheme.exists
                                               ? qsTr("Pick colours or gradients for any part of the window with a live preview.")
                                               : app.customTheme.themes.length > 1
@@ -3700,9 +3596,6 @@ Item {
                                                 : qsTr("%n colour(s) changed. Pick a colour for any part of the window.",
                                                        "custom theme summary",
                                                        app.customTheme.overrideCount)
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                     Label {
                                         objectName: "customThemeGradientSummary"
@@ -3729,11 +3622,10 @@ Item {
                                         Layout.fillWidth: true
                                         Layout.topMargin: AppTheme.spacing6
                                         spacing: AppTheme.spacing8
-                                        AppButton {
+                                        SettingsButton {
                                             objectName: "customThemeEditButton"
                                             kind: app.customTheme.exists ? "secondary"
                                                                          : "primary"
-                                            storm: true
                                             text: app.customTheme.exists ? qsTr("Edit colours")
                                                                          : qsTr("Create a theme")
                                             onClicked: {
@@ -3741,9 +3633,8 @@ Item {
                                                 themeEditorLoader.active = true
                                             }
                                         }
-                                        AppButton {
+                                        SettingsButton {
                                             objectName: "customThemeGradientButton"
-                                            storm: true
                                             iconName: "palette"
                                             text: qsTr("Add a gradient")
                                             Accessible.description: qsTr(
@@ -3755,9 +3646,8 @@ Item {
                                                 themeEditorLoader.active = true
                                             }
                                         }
-                                        AppButton {
+                                        SettingsButton {
                                             objectName: "customThemeUseButton"
-                                            storm: true
                                             visible: app.customTheme.exists
                                                      && !customThemeRow.selectedTheme
                                             text: qsTr("Use this theme")
@@ -3796,22 +3686,21 @@ Item {
                             }
                         }
 
-                        RowLayout {
+                        SettingsSwitch {
+                            objectName: "matchSystemSwitch"
                             Layout.topMargin: AppTheme.spacing8
-                            spacing: AppTheme.spacing8
-                            SettingsSwitch {
-                                objectName: "matchSystemSwitch"
-                                text: qsTr("Match system light/dark")
-                                checked: app.settings.theme === 0
-                                onToggled: app.settings.theme =
-                                    app.settings.theme === 0 ? AppTheme.effectiveTheme : 0
-                            }
-                            InfoTip {
-                                text: qsTr("When on, Lightning follows the system scheme: "
-                                           + "Moss Light in light mode, Indigo Night in dark mode.")
-                            }
+                            text: qsTr("Match system light/dark")
+                            checked: app.settings.theme === 0
+                            onToggled: app.settings.theme =
+                                app.settings.theme === 0 ? AppTheme.effectiveTheme : 0
+                        }
+                        SettingsHint {
+                            underSwitch: true
+                            text: qsTr("When on, Lightning follows the system scheme: "
+                                       + "Moss Light in light mode, Indigo Night in dark mode.")
                         }
 
+                        SettingsSeparator { }
                         ChatBackgroundSettings {
                             objectName: "chatBackgroundSettingsSection"
                             Layout.fillWidth: true
@@ -3821,15 +3710,18 @@ Item {
                             }
                         }
 
+                        SettingsSeparator { }
+                        SettingsHeading {
+                            Layout.bottomMargin: AppTheme.spacing8
+                            text: qsTr("Text and fonts")
+                        }
                         RowLayout {
+                            Layout.topMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsLabel {
                                 text: qsTr("Text size")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("Scales message, list and Settings text, "
                                            + "and the Spaces rail with it, so its "
                                            + "nesting levels stay readable at any "
@@ -3840,68 +3732,25 @@ Item {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: AppTheme.spacing12
+                            spacing: AppTheme.spacing8
                             Label {
                                 text: "A"
                                 color: AppTheme.stormTextMuted
                                 font.pixelSize: AppTheme.scaled(12)
                                 Layout.preferredWidth: 20
                             }
-                            Slider {
+                            SettingsSlider {
                                 id: textScaleSlider
                                 objectName: "textScaleSlider"
-                                implicitHeight: 24
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: 320
                                 from: 75
                                 to: 150
                                 stepSize: 5
-                                snapMode: Slider.SnapAlways
                                 value: app.settings.textScale
                                 onMoved: if (!pressed)
                                     app.settings.textScale = Math.round(value)
                                 onPressedChanged: if (!pressed)
                                     app.settings.textScale = Math.round(value)
                                 Accessible.name: qsTr("Message text size")
-                                background: Rectangle {
-                                    x: textScaleSlider.leftPadding
-                                    y: textScaleSlider.topPadding
-                                       + textScaleSlider.availableHeight / 2 - 2
-                                    width: textScaleSlider.availableWidth
-                                    height: 4
-                                    radius: AppTheme.radiusPill
-                                    color: AppTheme.stormInset
-                                    Rectangle {
-                                        x: textScaleSlider.mirrored ? parent.width - width : 0
-                                        width: (textScaleSlider.mirrored ? 1 - textScaleSlider.visualPosition : textScaleSlider.visualPosition)
-                                               * parent.width
-                                        height: parent.height
-                                        radius: AppTheme.radiusPill
-                                        color: AppTheme.bolt
-                                    }
-                                }
-                                handle: Rectangle {
-                                    x: textScaleSlider.leftPadding
-                                       + textScaleSlider.visualPosition
-                                         * (textScaleSlider.availableWidth - width)
-                                    y: textScaleSlider.topPadding
-                                       + textScaleSlider.availableHeight / 2
-                                       - height / 2
-                                    width: 16; height: 16; radius: 8
-                                    color: "#FFFFFF"
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        anchors.topMargin: 1
-                                        anchors.bottomMargin: -1
-                                        radius: 8
-                                        z: -1
-                                        color: "#40000000"
-                                    }
-                                    border.width: textScaleSlider.visualFocus ? 2 : 1
-                                    border.color: textScaleSlider.visualFocus
-                                                  ? AppTheme.bolt
-                                                  : AppTheme.stormBorderStrong
-                                }
                             }
                             Label {
                                 text: "A"
@@ -3917,14 +3766,12 @@ Item {
                         }
 
                         RowLayout {
+                            Layout.topMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsLabel {
                                 text: qsTr("Interface zoom")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("Scales the entire interface — text, "
                                            + "icons and layout. Ctrl+= and Ctrl+- "
                                            + "adjust it anywhere. Takes effect the "
@@ -3933,66 +3780,20 @@ Item {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: AppTheme.spacing12
+                            spacing: AppTheme.spacing8
                             Item { Layout.preferredWidth: 20 }
-                            Slider {
+                            SettingsSlider {
                                 id: interfaceZoomSlider
                                 objectName: "interfaceZoomSlider"
-                                implicitHeight: 24
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: 320
                                 from: 75
                                 to: 150
                                 stepSize: 5
-                                snapMode: Slider.SnapAlways
                                 value: app.settings.interfaceZoom
                                 onMoved: if (!pressed)
                                     app.settings.interfaceZoom = Math.round(value)
                                 onPressedChanged: if (!pressed)
                                     app.settings.interfaceZoom = Math.round(value)
                                 Accessible.name: qsTr("Interface zoom")
-                                background: Rectangle {
-                                    x: interfaceZoomSlider.leftPadding
-                                    y: interfaceZoomSlider.topPadding
-                                       + interfaceZoomSlider.availableHeight / 2
-                                       - 2
-                                    width: interfaceZoomSlider.availableWidth
-                                    height: 4
-                                    radius: AppTheme.radiusPill
-                                    color: AppTheme.stormInset
-                                    Rectangle {
-                                        x: interfaceZoomSlider.mirrored ? parent.width - width : 0
-                                        width: (interfaceZoomSlider.mirrored ? 1 - interfaceZoomSlider.visualPosition : interfaceZoomSlider.visualPosition)
-                                               * parent.width
-                                        height: parent.height
-                                        radius: AppTheme.radiusPill
-                                        color: AppTheme.bolt
-                                    }
-                                }
-                                handle: Rectangle {
-                                    x: interfaceZoomSlider.leftPadding
-                                       + interfaceZoomSlider.visualPosition
-                                         * (interfaceZoomSlider.availableWidth
-                                            - width)
-                                    y: interfaceZoomSlider.topPadding
-                                       + interfaceZoomSlider.availableHeight / 2
-                                       - height / 2
-                                    width: 16; height: 16; radius: 8
-                                    color: "#FFFFFF"
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        anchors.topMargin: 1
-                                        anchors.bottomMargin: -1
-                                        radius: 8
-                                        z: -1
-                                        color: "#40000000"
-                                    }
-                                    border.width: interfaceZoomSlider.visualFocus
-                                                  ? 2 : 1
-                                    border.color: interfaceZoomSlider.visualFocus
-                                                  ? AppTheme.bolt
-                                                  : AppTheme.stormBorderStrong
-                                }
                             }
                             Item { Layout.preferredWidth: 20 }
                             SettingsPercentBox {
@@ -4006,14 +3807,12 @@ Item {
                         }
 
                         RowLayout {
+                            Layout.topMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsLabel {
                                 text: qsTr("Text rendering")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("Native hands text to your system's "
                                            + "font renderer, so it follows its "
                                            + "hinting and anti-aliasing settings. "
@@ -4021,12 +3820,9 @@ Item {
                                            + "Lightning starts.")
                             }
                         }
-                        AppComboBox {
+                        SettingsComboBox {
                             id: textRenderingCombo
                             objectName: "textRenderingCombo"
-                            storm: true
-                            Layout.fillWidth: true
-                            Layout.maximumWidth: 420
                             textRole: "label"
                             valueRole: "value"
                             model: [
@@ -4053,14 +3849,12 @@ Item {
                         }
 
                         RowLayout {
+                            Layout.topMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsLabel {
                                 text: qsTr("Font")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("Applies to the whole interface. Code, Matrix "
                                            + "IDs, icons, and emoji keep their own fonts.")
                             }
@@ -4077,7 +3871,7 @@ Item {
                                     readonly property bool selected:
                                         app.settings.uiFont === modelData
                                     Layout.fillWidth: true
-                                    Layout.maximumWidth: 420
+                                    Layout.maximumWidth: AppTheme.settingsFieldMaxWidth
                                     implicitHeight: 56
                                     topPadding: 0
                                     bottomPadding: 0
@@ -4091,7 +3885,7 @@ Item {
                                                ? AppTheme.stormSelection
                                                : (fontRow.hovered || fontRow.down)
                                                  ? Qt.alpha(AppTheme.stormSelection, 0.55)
-                                                 : AppTheme.stormInset
+                                                 : "transparent"
                                         border.width: 1
                                         border.color: fontRow.visualFocus
                                                       ? AppTheme.bolt
@@ -4100,7 +3894,7 @@ Item {
                                                         : AppTheme.stormBorder
                                     }
                                     contentItem: RowLayout {
-                                        spacing: AppTheme.spacing12
+                                        spacing: AppTheme.spacing8
                                         ColumnLayout {
                                             Layout.fillWidth: true
                                             spacing: 0
@@ -4131,24 +3925,21 @@ Item {
 
                         SettingsCard {
                             objectName: "systemFontCard"
+                            separated: false
                             visible: root.fontManager !== null
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
 
-                                Label {
+                                SettingsLabel {
+                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Interface font")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
-                                AppComboBox {
+                                SettingsComboBox {
                                     id: systemUiFontCombo
                                     objectName: "systemUiFontCombo"
-                                    storm: true
                                     filterable: true
                                     filterPlaceholder: qsTr("Search fonts")
-                                    Layout.fillWidth: true
                                     model: root.fontManager ? root.fontManager.uiFamilies : []
                                     restoreAfterModelReset: false
                                     Accessible.name: qsTr("Interface font family")
@@ -4168,15 +3959,9 @@ Item {
                                     }
                                     onActivated: root.fontManager.setUiFamily(currentText)
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "uiFontMissingNotice"
                                     visible: root.fontManager && !root.fontManager.uiFamilyAvailable
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: root.fontManager
                                         ? (root.fontManager.uiFamilyUnavailableReason === "unusable"
                                            ? qsTr("\u201C%1\u201D has no letters to draw text "
@@ -4194,14 +3979,10 @@ Item {
                                 }
 
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Code font")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("The code font is used for code blocks, "
@@ -4209,13 +3990,11 @@ Item {
                                                    + "identifiers.")
                                     }
                                 }
-                                AppComboBox {
+                                SettingsComboBox {
                                     id: monoFontCombo
                                     objectName: "monoFontCombo"
-                                    storm: true
                                     filterable: true
                                     filterPlaceholder: qsTr("Search fonts")
-                                    Layout.fillWidth: true
                                     model: root.fontManager ? root.fontManager.monospaceFamilies : []
                                     restoreAfterModelReset: false
                                     Accessible.name: qsTr("Monospace font family")
@@ -4232,15 +4011,9 @@ Item {
                                     }
                                     onActivated: root.fontManager.setMonospaceFamily(currentText)
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "monoFontMissingNotice"
                                     visible: root.fontManager && !root.fontManager.monospaceFamilyAvailable
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: root.fontManager
                                         ? (root.fontManager.monospaceFamilyUnavailableReason === "unusable"
                                            ? qsTr("\u201C%1\u201D cannot draw letters and "
@@ -4260,19 +4033,17 @@ Item {
 
                         SettingsCard {
                             objectName: "importedFontCard"
+                            separated: false
                             visible: root.fontManager !== null
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing16
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
+                                        level: 3
                                         text: qsTr("Your own fonts")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Load a TrueType or OpenType file that is "
@@ -4301,8 +4072,7 @@ Item {
                                                   ? importedRow.modelData.families.join(", ")
                                                   : qsTr("Unavailable — the file is gone")
                                         }
-                                        AppButton {
-                                            storm: true
+                                        SettingsButton {
                                             text: qsTr("Remove")
                                             Accessible.name: qsTr("Remove this imported font")
                                             onClicked: root.fontManager.removeImportedFont(
@@ -4310,15 +4080,10 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "fontImportError"
                                     visible: root.fontManager && root.fontManager.lastImportError.length > 0
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: {
                                         if (!root.fontManager) return ""
                                         switch (root.fontManager.lastImportError) {
@@ -4359,9 +4124,8 @@ Item {
                                         }
                                     }
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "importFontButton"
-                                    storm: true
                                     text: qsTr("Load a font file…")
                                     onClicked: fontFileDialog.open()
                                 }
@@ -4384,14 +4148,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Application icon")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Applies to the window and to task "
@@ -4401,7 +4161,7 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    spacing: AppTheme.spacing12
+                                    spacing: AppTheme.spacing8
                                     Image {
                                         objectName: "appIconPreview"
                                         source: app.appIconSource
@@ -4415,30 +4175,23 @@ Item {
                                             qsTr("Current application icon")
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     id: customAppIconError
                                     objectName: "customAppIconError"
                                     property string message: ""
                                     visible: message.length > 0
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: message
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "chooseAppIconButton"
-                                        storm: true
                                         text: qsTr("Choose image…")
                                         onClicked: appIconDialog.open()
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "resetAppIconButton"
-                                        storm: true
                                         visible: app.settings.customAppIconEnabled
                                         text: qsTr("Reset to Lightning default")
                                         onClicked: {
@@ -4472,20 +4225,17 @@ Item {
                         visible: root.section === "appearance"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Language")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
                                     InfoTip {
                                         objectName: "languageInfo"
@@ -4494,11 +4244,9 @@ Item {
                                                    + "next open their panel.")
                                     }
                                 }
-                                AppComboBox {
+                                SettingsComboBox {
                                     id: languageCombo
                                     objectName: "languageCombo"
-                                    storm: true
-                                    Layout.fillWidth: true
                                     model: app.localization.languages
                                     textRole: "endonym"
                                     valueRole: "code"
@@ -4523,11 +4271,7 @@ Item {
                                     onActivated: app.localization.language = currentValue
                                     Accessible.name: qsTr("Interface language")
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
+                                SettingsHint {
                                     text: {
                                         if (!app.localization.translationsAvailable)
                                             return qsTr("This build was compiled without translations, so the interface stays in English.")
@@ -4537,12 +4281,9 @@ Item {
                                                     app.localization.effectiveLanguage))
                                         return qsTr("Changes take effect now; a few open panels update next time you open them.")
                                     }
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                             }
                         }
-
                         }
                     }
 
@@ -4553,18 +4294,16 @@ Item {
                         visible: root.section === "appearance"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
                                     objectName: "accessibilityHeading"
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     text: qsTr("Accessibility")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
@@ -4619,12 +4358,8 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Name colour readability")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
                                     InfoTip {
                                         text: qsTr("Sender names are lightened or darkened until "
@@ -4633,12 +4368,8 @@ Item {
                                                    + "colour exactly as chosen.")
                                     }
                                 }
-                                SegmentedControl {
-                                    storm: true
+                                SettingsRadioGroup {
                                     objectName: "nameColorCorrectionControl"
-                                    fitWidth: true
-                                    wrap: true
-                                    Layout.fillWidth: true
                                     model: [
                                         { label: qsTr("Strong"), value: 0 },
                                         { label: qsTr("Weak"), value: 1 },
@@ -4694,11 +4425,9 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     text: qsTr("Motion and time")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
@@ -4744,12 +4473,8 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Animated images")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
                                     InfoTip {
                                         objectName: "gifAutoplayHint"
@@ -4760,11 +4485,9 @@ Item {
                                                    + "they play only under the pointer.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: gifAutoplayCombo
                                     objectName: "gifAutoplayCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"; valueRole: "value"
                                     Accessible.name: qsTr("Animated images")
                                     Accessible.description: qsTr(
@@ -4788,17 +4511,13 @@ Item {
                                     }
                                     onActivated: app.settings.gifAutoplay = currentValue
                                 }
-                                Label {
+                                SettingsLabel {
                                     Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Clock")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
-                                AppComboBox {
+                                SettingsComboBox {
                                     id: clockFormatCombo
                                     objectName: "clockFormatCombo"
-                                    storm: true
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: [
@@ -4821,7 +4540,6 @@ Item {
                                 }
                             }
                         }
-
                         }
                     }
 
@@ -4832,17 +4550,14 @@ Item {
                         visible: root.section === "layout"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing16
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
+                                level: 1
                                 text: qsTr("Layout")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightBold
                             }
                             InfoTip {
                                 text: qsTr("How the window is arranged: messages and threads, "
@@ -4852,15 +4567,13 @@ Item {
                         }
 
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
+                            SettingsHeading {
                                 objectName: "layoutPresetHeading"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Messages and threads")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("Preview uses your current font and colours. "
                                            + "The preset changes message layout, spacing "
                                            + "and where threads open; reset restores only "
@@ -4868,48 +4581,42 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing12
+                                spacing: AppTheme.spacing8
                                 SettingsChoiceRow {
+                                    id: layoutPresetRow
                                     label: qsTr("Layout preset")
-                                    RowLayout {
-                                        spacing: AppTheme.spacing8
-                                        SegmentedControl {
-                                            storm: true
-                                            objectName: "layoutPresetControl"
-                                            model: [
-                                                { label: qsTr("Lightning"), value: 0 },
-                                                { label: qsTr("Nheko compact"), value: 1 },
-                                            ]
-                                            current: app.settings.layoutPreset
-                                            onActivated: (value) =>
-                                                app.settings.layoutPreset = value
-                                            Accessible.description: layoutPresetHint.text
-                                        }
-                                        InfoTip {
-                                            id: layoutPresetHint
-                                            objectName: "layoutPresetHint"
-                                            text: app.settings.layoutPreset === 1
-                                                  ? (app.settings.layoutPresetCustomized
-                                                     ? qsTr("Nheko compact, customized. Your "
-                                                            + "Lightning layout is kept and "
-                                                            + "comes back when you switch.")
-                                                     : qsTr("Flat rows with a small avatar "
-                                                            + "above each sender's messages, "
-                                                            + "Nheko's close row spacing, and threads in "
-                                                            + "the main view. Your fonts, text "
-                                                            + "size and colours are unchanged."))
-                                                  : qsTr("Lightning's own layout. Nheko "
-                                                         + "compact is a denser layout you can "
-                                                         + "switch back from at any time. A "
-                                                         + "preset sets the three choices just "
-                                                         + "below it; a choice it set says so.")
-                                        }
+                                    infoObjectName: "layoutPresetHint"
+                                    info: app.settings.layoutPreset === 1
+                                              ? (app.settings.layoutPresetCustomized
+                                                 ? qsTr("Nheko compact, customized. Your "
+                                                        + "Lightning layout is kept and "
+                                                        + "comes back when you switch.")
+                                                 : qsTr("Flat rows with a small avatar "
+                                                        + "above each sender's messages, "
+                                                        + "Nheko's close row spacing, and threads in "
+                                                        + "the main view. Your fonts, text "
+                                                        + "size and colours are unchanged."))
+                                              : qsTr("Lightning's own layout. Nheko "
+                                                     + "compact is a denser layout you can "
+                                                     + "switch back from at any time. A "
+                                                     + "preset sets the three choices just "
+                                                     + "below it; a choice it set says so.")
+                                    SettingsRadioGroup {
+                                        objectName: "layoutPresetControl"
+                                        model: [
+                                            { label: qsTr("Lightning"), value: 0 },
+                                            { label: qsTr("Nheko compact"), value: 1 },
+                                        ]
+                                        current: app.settings.layoutPreset
+                                        onActivated: (value) =>
+                                            app.settings.layoutPreset = value
+                                        Accessible.description: layoutPresetRow.info
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "layoutPresetResetButton"
-                                        storm: true
                                         size: "sm"
                                         visible: app.settings.layoutPreset === 1
                                                  && app.settings.layoutPresetCustomized
@@ -4936,12 +4643,8 @@ Item {
                                                + "Small avatars puts a small avatar beside each "
                                                + "sender's name, above their messages.")
                                     label: qsTr("Message layout")
-                                    SegmentedControl {
-                                        storm: true
+                                    SettingsRadioGroup {
                                         objectName: "messageLayoutControl"
-                                        fitWidth: true
-                                        wrap: true
-                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Modern"), value: 0 },
                                             { label: qsTr("Bubbles"), value: 1 },
@@ -4956,20 +4659,15 @@ Item {
                                         objectName: "messageLayoutPresetOrigin"
                                         key: "messageLayout"
                                     }
-                                    Label {
+                                    SettingsLabel {
                                         visible: bubbleScopeCombo.visible
-                                        Layout.fillWidth: true
                                         Layout.topMargin: AppTheme.spacing8
                                         text: qsTr("Use bubbles in")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
-                                    AppComboBox {
-                                        storm: true
+                                    SettingsComboBox {
                                         id: bubbleScopeCombo
                                         objectName: "bubbleScopeCombo"
                                         visible: app.settings.messageLayout === 1
-                                        Layout.fillWidth: true
                                         textRole: "label"
                                         valueRole: "value"
                                         model: [
@@ -4994,12 +4692,8 @@ Item {
                                 }
                                 SettingsChoiceRow {
                                     label: qsTr("Message spacing")
-                                    SegmentedControl {
-                                        storm: true
+                                    SettingsRadioGroup {
                                         objectName: "messageSpacingControl"
-                                        fitWidth: true
-                                        wrap: true
-                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Compact"), value: 0 },
                                             { label: qsTr("Cozy"), value: 1 },
@@ -5022,12 +4716,8 @@ Item {
                                                + "Either way it loads the thread's whole "
                                                + "history and keeps its own draft.")
                                     label: qsTr("Threads open in")
-                                    SegmentedControl {
-                                        storm: true
+                                    SettingsRadioGroup {
                                         objectName: "threadPlacementControl"
-                                        fitWidth: true
-                                        wrap: true
-                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Main view"), value: 1 },
                                             { label: qsTr("Side panel"), value: 0 },
@@ -5047,12 +4737,8 @@ Item {
                                                + "room in time order with a thread tag, like "
                                                + "Nheko; click a tag to open that thread.")
                                     label: qsTr("Thread style")
-                                    SegmentedControl {
-                                        storm: true
+                                    SettingsRadioGroup {
                                         objectName: "threadStyleControl"
-                                        fitWidth: true
-                                        wrap: true
-                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Thread panel"), value: 0 },
                                             { label: qsTr("Inline"), value: 1 },
@@ -5074,16 +4760,15 @@ Item {
                             }
                         }
 
+                        SettingsSeparator { }
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
+                            SettingsHeading {
                                 objectName: "starterLayoutsHeading"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Starter layouts")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("A starting point for a goal. Each one "
                                            + "changes only the choices written under "
                                            + "its button — never security, privacy, "
@@ -5093,24 +4778,25 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             objectName: "starterLayoutsCard"
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing12
+                                spacing: AppTheme.spacing8
                                 GridLayout {
-                                    columns: root.width < 720 ? 1 : 2
-                                    columnSpacing: AppTheme.spacing16
-                                    rowSpacing: AppTheme.spacing12
+                                    columns: contentColumn.width < 560 ? 1 : 2
+                                    columnSpacing: AppTheme.spacing24
+                                    rowSpacing: AppTheme.spacing16
                                     Repeater {
                                         model: root.starterLayoutPlans
                                         delegate: ColumnLayout {
                                             required property var modelData
                                             Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
                                             Layout.fillHeight: false
                                             Layout.alignment: Qt.AlignTop
                                             spacing: AppTheme.spacing4
-                                            AppButton {
-                                                storm: true
+                                            SettingsButton {
                                                 objectName: "starterLayoutButton_"
                                                             + modelData.key
                                                 text: modelData.label
@@ -5118,14 +4804,7 @@ Item {
                                                 onClicked: root.applyStarterLayout(
                                                     modelData)
                                             }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.WordWrap
-                                                textFormat: Text.PlainText
-                                                lineHeight: AppTheme.lineHeightBody
-                                                lineHeightMode: Text.ProportionalHeight
-                                                color: AppTheme.stormTextMuted
-                                                font.pixelSize: AppTheme.settingsHintSize
+                                            SettingsHint {
                                                 text: modelData.changes
                                             }
                                         }
@@ -5134,21 +4813,13 @@ Item {
                                 RowLayout {
                                     visible: root.appliedStarterLayout.length > 0
                                     spacing: AppTheme.spacing8
-                                    Label {
+                                    SettingsHint {
                                         objectName: "starterLayoutApplied"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        textFormat: Text.PlainText
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsHintSize
                                         text: qsTr("%1 applied. The controls above "
                                                    + "still work.").arg(
                                                   root.appliedStarterLayout)
                                     }
-                                    AppButton {
-                                        storm: true
+                                    SettingsButton {
                                         objectName: "starterLayoutRevertButton"
                                         size: "sm"
                                         text: qsTr("Revert")
@@ -5161,38 +4832,41 @@ Item {
                             }
                         }
 
+                        SettingsSeparator { }
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
+                            SettingsHeading {
                                 objectName: "roomListLayoutHeading"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Room list and panels")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("Drag the line between two panels to "
                                            + "resize them. Widths are remembered.")
                             }
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing12
+                                spacing: AppTheme.spacing8
                                 SettingsChoiceRow {
                                     info: qsTr("Channels lists every space you are in as "
                                                + "a folder, with the rooms it contains "
                                                + "underneath. Rooms in no space, and your "
                                                + "direct messages, stay together in Rooms.")
                                     label: qsTr("Conversation list")
-                                    RowLayout {
+                                    GridLayout {
                                         objectName: "roomNavigationLayoutCards"
                                         Layout.fillWidth: true
-                                        spacing: AppTheme.spacing12
+                                        columns: width < 560 ? 1 : 2
+                                        columnSpacing: AppTheme.spacing12
+                                        rowSpacing: AppTheme.spacing12
 
                                         NavigationLayoutCard {
                                             objectName: "navLayoutClassicCard"
                                             Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
                                             compact: true
                                             variant: "classic"
                                             title: qsTr("Classic")
@@ -5204,6 +4878,7 @@ Item {
                                         NavigationLayoutCard {
                                             objectName: "navLayoutChannelsCard"
                                             Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
                                             compact: true
                                             variant: "channels"
                                             title: qsTr("Channels")
@@ -5217,6 +4892,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
@@ -5238,18 +4914,11 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing4
-                                    Layout.leftMargin: AppTheme.spacing4
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
+                                    SettingsLabel {
                                         objectName: "spacesRailDepthLabel"
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Spaces rail depth")
-                                        color: AppTheme.stormText
-                                        font.family: AppTheme.uiFont
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Regions tint the rail behind a Space "
@@ -5259,15 +4928,9 @@ Item {
                                                    + "Both show the same Spaces.")
                                     }
                                 }
-                                SegmentedControl {
-                                    storm: true
+                                SettingsRadioGroup {
                                     objectName: "spacesRailDepthControl"
-                                    fitWidth: true
-                                    wrap: true
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4 - 12
                                     enabled: app.settings.spacesRailVisible
-                                    opacity: enabled ? 1.0 : 0.5
                                     model: [
                                         { label: qsTr("Regions"), value: 0 },
                                         { label: qsTr("Classic"), value: 1 },
@@ -5286,14 +4949,14 @@ Item {
                         }
 
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    level: 3
+                                    Layout.topMargin: AppTheme.spacing16
                                     text: qsTr("Room list")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 SettingsSwitch {
                                     objectName: "showBridgeBadgesCheck"
@@ -5311,15 +4974,13 @@ Item {
                                     Accessible.description: qsTr(
                                         "One line per room, without the last message")
                                 }
-                                Label {
+                                SettingsLabel {
                                     Layout.topMargin: AppTheme.spacing8
                                     text: app.settings.roomListWidth
                                           < app.settings.roomListExpandedMinWidth
                                           ? qsTr("Conversation list: compact")
                                           : qsTr("Conversation list width: %1 px")
                                               .arg(app.settings.roomListWidth)
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
                                 SettingsSlider {
                                     objectName: "roomListWidthSlider"
@@ -5356,14 +5017,14 @@ Item {
                         }
 
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    level: 3
+                                    Layout.topMargin: AppTheme.spacing16
                                     text: qsTr("Spaces and side panel")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
@@ -5387,19 +5048,17 @@ Item {
                                 }
                                 SettingsSwitch {
                                     objectName: "spaceBannerExpandedCheck"
-                                    Layout.leftMargin: AppTheme.spacing16
+                                    Layout.leftMargin: AppTheme.settingsSwitchIndent
                                     enabled: app.settings.spaceBannersVisible
                                     text: qsTr("Show the whole banner instead of a strip")
                                     checked: app.settings.spaceBannerExpanded
                                     onToggled: app.settings.spaceBannerExpanded = checked
                                     SettingsNeedsBadge { needs: qsTr("Show Space banners") }
                                 }
-                                Label {
+                                SettingsLabel {
                                     Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Side panel width: %1 px")
                                         .arg(app.settings.sidePanelWidth)
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
                                 SettingsSlider {
                                     objectName: "sidePanelWidthSlider"
@@ -5414,11 +5073,14 @@ Item {
                             }
                         }
 
-                        SettingsGroupLabel {
+                        SettingsSeparator { visible: app.trayAvailable }
+                        SettingsHeading {
                             visible: app.trayAvailable
+                            Layout.bottomMargin: AppTheme.spacing8
                             text: Qt.platform.os === "osx" ? qsTr("Menu bar") : qsTr("System tray")
                         }
                         SettingsCard {
+                            separated: false
                             visible: app.trayAvailable
                             ColumnLayout {
                                 width: parent.width
@@ -5465,7 +5127,6 @@ Item {
                                 }
                             }
                         }
-
                         }
                     }
 
@@ -5476,17 +5137,14 @@ Item {
                         visible: root.section === "chat"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing16
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
+                                level: 1
                                 text: qsTr("Chat")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightBold
                             }
                             InfoTip {
                                 text: qsTr("What a room shows, and how you write in it "
@@ -5495,18 +5153,15 @@ Item {
                         }
 
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Timeline")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         objectName: "timelineVisibilityHint"
@@ -5535,7 +5190,7 @@ Item {
                                 }
                                 SettingsSwitch {
                                     objectName: "showMembershipEventsCheck"
-                                    Layout.leftMargin: AppTheme.spacing16
+                                    Layout.leftMargin: AppTheme.settingsSwitchIndent
                                     enabled: app.settings.showRoomActivity
                                     text: qsTr("Joins, leaves and invites")
                                     checked: app.settings.showMembershipEvents
@@ -5546,7 +5201,7 @@ Item {
                                 }
                                 SettingsSwitch {
                                     objectName: "showProfileChangeEventsCheck"
-                                    Layout.leftMargin: AppTheme.spacing16
+                                    Layout.leftMargin: AppTheme.settingsSwitchIndent
                                     enabled: app.settings.showRoomActivity
                                     text: qsTr("Display name and avatar changes")
                                     checked: app.settings.showProfileChangeEvents
@@ -5601,17 +5256,13 @@ Item {
                                     checked: app.settings.showImageFileNames
                                     onToggled: app.settings.showImageFileNames = checked
                                 }
-                                Label {
+                                SettingsLabel {
                                     Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Avatars in messages")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: timelineAvatarsCombo
                                     objectName: "timelineAvatarsCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: root.timelineVisibilityChoices
@@ -5628,17 +5279,13 @@ Item {
                                     onActivated: app.settings.timelineAvatars = currentValue
                                     Accessible.description: qsTr("Show sender pictures beside messages, only on the message under the pointer, or not at all")
                                 }
-                                Label {
+                                SettingsLabel {
                                     Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Reactions")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: timelineReactionsCombo
                                     objectName: "timelineReactionsCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: root.timelineVisibilityChoices
@@ -5655,17 +5302,13 @@ Item {
                                     onActivated: app.settings.timelineReactions = currentValue
                                     Accessible.description: qsTr("Show reactions under messages, only on the message under the pointer, or not at all")
                                 }
-                                Label {
+                                SettingsLabel {
                                     Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Read receipts")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: timelineReadReceiptsCombo
                                     objectName: "timelineReadReceiptsCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: root.timelineVisibilityChoices
@@ -5682,17 +5325,13 @@ Item {
                                     onActivated: app.settings.timelineReadReceipts = currentValue
                                     Accessible.description: qsTr("Show who has read up to a message, only on the message under the pointer, or not at all")
                                 }
-                                Label {
+                                SettingsLabel {
                                     Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Message actions on hover")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: timelineMessageActionsCombo
                                     objectName: "timelineMessageActionsCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: [root.timelineVisibilityChoices[0],
@@ -5731,12 +5370,8 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Mouse-wheel speed")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
                                     InfoTip {
                                         text: qsTr("How far one physical mouse-wheel notch moves "
@@ -5744,11 +5379,9 @@ Item {
                                                    + "stay fine-grained regardless of this setting.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: wheelSpeedCombo
                                     objectName: "timelineWheelSpeedCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: [
@@ -5773,12 +5406,8 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("When returning to a conversation")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
                                     InfoTip {
                                         objectName: "conversationReturnHint"
@@ -5791,11 +5420,9 @@ Item {
                                                    + "always goes to its message.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: returnModeCombo
                                     objectName: "conversationReturnCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: [
@@ -5834,11 +5461,9 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     text: qsTr("Forwarding")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
@@ -5867,11 +5492,9 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     text: qsTr("Replying")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 SettingsSwitch {
                                     objectName: "selectReplyJumpTargetCheck"
@@ -5892,11 +5515,9 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     text: qsTr("Message box")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 SettingsSwitch {
                                     objectName: "enterInsertsNewlineCheck"
@@ -5904,28 +5525,17 @@ Item {
                                     checked: app.settings.enterInsertsNewline
                                     onToggled: app.settings.enterInsertsNewline = checked
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
+                                    underSwitch: true
                                     text: app.settings.enterInsertsNewline
                                         ? qsTr("Enter starts a new line; Ctrl+Enter sends.")
                                         : qsTr("Enter sends; Shift+Enter starts a new line.")
                                 }
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing8
-                                    Layout.leftMargin: AppTheme.spacing4
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Undo send delay")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
                                     InfoTip {
                                         text: qsTr("Holds a text message briefly so it can be "
@@ -5933,11 +5543,9 @@ Item {
                                                    + "recall a message the server already has.")
                                     }
                                 }
-                                AppComboBox {
+                                SettingsComboBox {
                                     id: undoSendCombo
                                     objectName: "undoSendCombo"
-                                    storm: true
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     model: [
@@ -6002,22 +5610,17 @@ Item {
                                     enabled: !app.spell || app.spell.available
                                     onToggled: app.settings.spellCheckEnabled = checked
                                 }
-                                RowLayout {
+                                ColumnLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
                                     spacing: AppTheme.spacing8
                                     enabled: app.settings.spellCheckEnabled
-                                    Label {
+                                    SettingsLabel {
                                         text: qsTr("Spelling language")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
-                                    AppComboBox {
+                                    SettingsComboBox {
                                         id: spellLanguageCombo
                                         objectName: "spellLanguageCombo"
-                                        storm: true
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: 320
                                         textRole: "label"
                                         valueRole: "tag"
                                         model: app.spell ? app.spell.languageOptions : []
@@ -6039,16 +5642,10 @@ Item {
                                                          ? "" : currentValue
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "spellCheckDetail"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     color: app.spell && app.spell.available
                                            ? AppTheme.stormTextMuted : AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: {
                                         if (!app.spell)
                                             return ""
@@ -6087,24 +5684,19 @@ Item {
                                         return qsTr("Spell checking is unavailable because no system dictionary is installed for %1.").arg(wanted) + " " + how
                                     }
                                 }
-                                RowLayout {
+                                ColumnLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
                                     spacing: AppTheme.spacing8
                                     enabled: app.settings.spellCheckEnabled
                                     visible: !!app.spell
                                              && app.spell.availableLanguages.length > 1
-                                    Label {
+                                    SettingsLabel {
                                         text: qsTr("Also check")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
-                                    AppComboBox {
+                                    SettingsComboBox {
                                         id: spellExtraCombo
                                         objectName: "spellExtraLanguageCombo"
-                                        storm: true
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: 320
                                         textRole: "label"
                                         valueRole: "tag"
                                         displayText: qsTr("Add a language…")
@@ -6139,7 +5731,6 @@ Item {
                                 Flow {
                                     objectName: "spellExtraLanguageChips"
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
                                     spacing: AppTheme.spacing6
                                     visible: app.settings.spellCheckExtraLanguages.length > 0
                                     Repeater {
@@ -6187,16 +5778,9 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "spellMissingLanguages"
-                                    textFormat: Text.PlainText
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     visible: !!app.spell && app.settings.spellCheckEnabled
                                              && app.spell.missingLanguages.length > 0
                                     text: {
@@ -6228,22 +5812,14 @@ Item {
                                             : qsTr("Only clear typos are changed, after you finish the word, and never in code, links, mentions or commands. Press Backspace or Ctrl+Z right after a correction to undo it.")
                                     }
                                 }
-                                Label {
+                                SettingsHeading {
                                     objectName: "personalDictionaryHeading"
-                                    Layout.topMargin: AppTheme.spacing8
+                                    level: 3
+                                    Layout.topMargin: AppTheme.spacing16
                                     text: qsTr("Personal dictionary")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "personalDictionaryEmpty"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     visible: !app.spell || app.spell.personalWords.length === 0
                                     text: qsTr("Words you add with “Add to dictionary” are listed here and accepted in every language.")
                                 }
@@ -6251,8 +5827,7 @@ Item {
                                     id: personalWordsList
                                     objectName: "personalDictionaryList"
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    Layout.maximumWidth: 420
+                                    Layout.maximumWidth: AppTheme.settingsFieldMaxWidth
                                     Layout.preferredHeight: Math.min(contentHeight, 180)
                                     visible: !!app.spell && app.spell.personalWords.length > 0
                                     clip: true
@@ -6296,21 +5871,19 @@ Item {
                                     implicitHeight: 1
                                     color: AppTheme.settingsDivider
                                 }
-                                RowLayout {
+                                SettingsSwitch {
+                                    objectName: "sendTextAsCaptionCheck"
                                     Layout.topMargin: AppTheme.spacing8
-                                    spacing: AppTheme.spacing8
-                                    SettingsSwitch {
-                                        objectName: "sendTextAsCaptionCheck"
-                                        text: qsTr("Send text with an attachment as its caption")
-                                        checked: app.settings.sendTextAsCaption
-                                        onToggled: app.settings.sendTextAsCaption = checked
-                                    }
-                                    InfoTip {
-                                        text: qsTr("One event instead of two. Clients "
-                                                   + "that do not understand captions "
-                                                   + "show the attachment without the "
-                                                   + "text.")
-                                    }
+                                    text: qsTr("Send text with an attachment as its caption")
+                                    checked: app.settings.sendTextAsCaption
+                                    onToggled: app.settings.sendTextAsCaption = checked
+                                }
+                                SettingsHint {
+                                    underSwitch: true
+                                    text: qsTr("One event instead of two. Clients "
+                                               + "that do not understand captions "
+                                               + "show the attachment without the "
+                                               + "text.")
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
@@ -6331,16 +5904,11 @@ Item {
 
                                 RowLayout {
                                     Layout.topMargin: AppTheme.spacing16
-                                    Layout.leftMargin: AppTheme.spacing4
                                     spacing: AppTheme.spacing8
-                                    Label {
+                                    SettingsHeading {
                                         objectName: "composerButtonsHeading"
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                        level: 3
                                         text: qsTr("Message box buttons")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Turn off what you do not use. "
@@ -6365,8 +5933,7 @@ Item {
                                         required property var modelData
                                         objectName: "composerButtonCheck_"
                                                     + modelData.key
-                                        Layout.leftMargin: AppTheme.spacing4
-                                        text: modelData.label
+                                            text: modelData.label
                                         // Guarded because a binding that throws
                                         // sticks at its last value, and this one
                                         // decides whether a control exists (see
@@ -6405,18 +5972,15 @@ Item {
                         visible: root.section === "shortcuts"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing16
                             spacing: AppTheme.spacing8
-                            Label {
+                            SettingsHeading {
                                 objectName: "shortcutsHeading"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                level: 1
                                 text: qsTr("Keyboard shortcuts")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightBold
                             }
                             InfoTip {
                                 text: qsTr("Per account, like your theme. Press Change "
@@ -6425,6 +5989,7 @@ Item {
                         }
 
                         SettingsCard {
+                            separated: false
                             objectName: "shortcutPracticeCard"
                             id: practiceCard
                             // While practising every key is claimed through
@@ -6548,18 +6113,12 @@ Item {
                                                        app.shortcuts.sequenceFor(
                                                            practiceCard.currentAction)))
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "shortcutPracticeResult"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        textFormat: Text.PlainText
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
                                         color: practiceCard.practiceOutcome
                                                === "correct"
                                                    ? AppTheme.stormTextSecondary
                                                    : AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
                                         text: {
                                             if (practiceCard.practiceOutcome
                                                     === "correct")
@@ -6588,15 +6147,13 @@ Item {
                                     }
                                     RowLayout {
                                         spacing: AppTheme.spacing8
-                                        AppButton {
-                                            storm: true
+                                        SettingsButton {
                                             objectName: "shortcutPracticeNextButton"
                                             size: "sm"
                                             text: qsTr("Try another")
                                             onClicked: practiceCard.nextPractice()
                                         }
-                                        AppButton {
-                                            storm: true
+                                        SettingsButton {
                                             objectName: "shortcutPracticeStopButton"
                                             size: "sm"
                                             text: qsTr("Stop practising")
@@ -6616,16 +6173,11 @@ Item {
                                 onShownChanged: if (shown) app.globalShortcuts.refresh()
                                 Component.onCompleted: if (shown) app.globalShortcuts.refresh()
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
+                                    SettingsHeading {
                                         objectName: "globalShortcutsHeading"
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Global shortcuts")
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Turn on Global next to a shortcut to use it "
@@ -6634,24 +6186,16 @@ Item {
                                                    + "showing the window can be global.")
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "globalShortcutsStatus"
                                     visible: text !== ""
-                                    Layout.fillWidth: true
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: app.globalShortcuts.statusText !== ""
                                         ? app.globalShortcuts.statusText
                                         : app.globalShortcuts.anyGlobal
                                           ? "" : qsTr("No shortcut is global yet.")
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "globalShortcutsConfigure"
-                                    storm: true
                                     visible: app.globalShortcuts.canConfigure
                                     text: qsTr("Change the keys in your desktop's settings")
                                     onClicked: app.globalShortcuts.configure()
@@ -6701,19 +6245,14 @@ Item {
                                 }
                                 ColumnLayout {
                                     width: parent.width
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.spacing4
                                     RowLayout {
+                                        Layout.bottomMargin: AppTheme.spacing12
                                         spacing: AppTheme.spacing8
-                                        Label {
+                                        SettingsHeading {
                                             objectName: shortcutCategoryCard.isDialogCategory
                                                 ? "shortcutDialogsHeading" : ""
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: shortcutCategoryCard.modelData.label
-                                            textFormat: Text.PlainText
-                                            color: AppTheme.stormTextSecondary
-                                            font.pixelSize: AppTheme.settingsOptionSize
-                                            font.weight: AppTheme.weightStrong
                                         }
                                         InfoTip {
                                             objectName: shortcutCategoryCard.isDialogCategory
@@ -6765,11 +6304,11 @@ Item {
                                 spacing: AppTheme.spacing8
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    AppButton {
+                                    SettingsButton {
                                         Layout.fillWidth: true
                                         Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        storm: true
                                         size: "sm"
+                                        kind: "danger"
                                         objectName: "shortcutResetAllButton"
                                         text: qsTr("Reset all shortcuts")
                                         enabled: app.shortcuts.anyCustomised
@@ -6809,25 +6348,19 @@ Item {
                         visible: root.section === "privacy"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
-                        Label {
+                        SettingsHeading {
+                            level: 1
+                            Layout.bottomMargin: AppTheme.spacing16
                             text: qsTr("Privacy & security")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
                         }
 
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 text: qsTr("Device trust")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightStrong
                             }
                             InfoTip {
                                 objectName: "strictDeviceTrustInfo"
@@ -6856,6 +6389,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 id: strictTrustCard
                                 width: parent.width
@@ -6879,22 +6413,18 @@ Item {
                                     onToggled:
                                         app.settings.strictDeviceTrust = checked
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "strictDeviceTrustDetail"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                    underSwitch: true
                                     text: qsTr("You and unverified devices "
                                                + "can't read each other's new "
                                                + "messages, and calls may be "
                                                + "silent.")
                                 }
                                 RowLayout {
+                                    Layout.leftMargin: AppTheme.settingsSwitchIndent
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing12
+                                    spacing: AppTheme.spacing8
                                     Label {
                                         objectName: "strictDeviceTrustConfiguredValue"
                                         color: AppTheme.stormText
@@ -6925,15 +6455,9 @@ Item {
                                     font.weight: AppTheme.weightStrong
                                     text: qsTr("Saved. Restart Lightning or reconnect this account to apply it. Until then, this session keeps the policy it started with.")
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "strictDeviceTrustVerificationNotice"
-                                    Layout.fillWidth: true
                                     visible: strictTrustCard.strictTrustVerificationOffer
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Verify this session so your "
                                                + "other sessions can share "
                                                + "encryption keys with it.")
@@ -6943,30 +6467,22 @@ Item {
                                     spacing: AppTheme.spacing8
                                     visible: strictTrustCard.strictTrustVerificationOffer
                                              || strictTrustCard.verificationRunning
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "strictDeviceTrustVerifyButton"
-                                        storm: true
                                         size: "sm"
                                         visible: strictTrustCard.strictTrustVerificationOffer
                                                  && !strictTrustCard.verificationRunning
                                         text: qsTr("Verify this session")
                                         onClicked: app.startOwnVerification()
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "strictDeviceTrustVerificationInProgress"
-                                        Layout.fillWidth: true
                                         visible: strictTrustCard.verificationRunning
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
                                         text: qsTr("Verification is in progress. "
                                                    + "It does not change this setting.")
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "strictDeviceTrustCancelVerificationButton"
-                                        storm: true
                                         kind: "ghost"
                                         size: "sm"
                                         visible: strictTrustCard.verificationRunning
@@ -6978,27 +6494,22 @@ Item {
                             }
                         }
 
-                        Label {
+                        SettingsSeparator { }
+                        SettingsHeading {
+                            Layout.bottomMargin: AppTheme.spacing8
                             text: qsTr("Reading and typing")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
-                            Layout.topMargin: AppTheme.spacing8
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
 
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Read receipts")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Private receipts still clear the "
@@ -7010,10 +6521,8 @@ Item {
                                                    + "shown to you.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     objectName: "readReceiptModeCombo"
-                                    Layout.fillWidth: true
                                     model: [
                                         qsTr("Send read receipts"),
                                         qsTr("Private — only my own devices")
@@ -7043,15 +6552,14 @@ Item {
                             }
                         }
 
-                        Label {
+                        SettingsSeparator { visible: app.presence && app.presence.supported }
+                        SettingsHeading {
                             visible: app.presence && app.presence.supported
+                            Layout.bottomMargin: AppTheme.spacing8
                             text: qsTr("Presence")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
-                            Layout.topMargin: AppTheme.spacing8
                         }
                         SettingsCard {
+                            separated: false
                             visible: app.presence && app.presence.supported
                             ColumnLayout {
                                 width: parent.width
@@ -7075,15 +6583,10 @@ Item {
                                     }
                                 }
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing4
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Show online status dots")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Online, away and offline dots next to people. "
@@ -7093,10 +6596,8 @@ Item {
                                                    + "Never also stops asking the server.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     objectName: "presenceDisplayCombo"
-                                    Layout.fillWidth: true
                                     model: [
                                         qsTr("Automatic — only if my server provides it"),
                                         qsTr("Always"),
@@ -7109,17 +6610,13 @@ Item {
                             }
                         }
 
+                        SettingsSeparator { visible: app.moderation.supported }
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing8
                             visible: app.moderation.supported
-                            Layout.topMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 text: qsTr("Ignored users")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightStrong
                             }
                             InfoTip {
                                 visible: app.moderation.ignoredUsers.length > 0
@@ -7132,6 +6629,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             id: ignoredUsersCard
                             objectName: "ignoredUsersCard"
                             visible: app.moderation.supported
@@ -7273,14 +6771,11 @@ Item {
                                             color: AppTheme.stormTextMuted
                                             font.pixelSize: AppTheme.settingsHintSize
                                         }
-                                        AppButton {
+                                        SettingsButton {
+                                            size: "sm"
                                             id: stopBtn
                                             objectName: "stopIgnoringButton"
                                             visible: !ignoredRow.gone
-                                            storm: true
-                                            implicitHeight: 26
-                                            leftPadding: 10
-                                            rightPadding: 10
                                             enabled: !app.moderation.busy
                                             text: qsTr("Stop ignoring")
                                             Accessible.name:
@@ -7298,15 +6793,10 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "ignoredUsersWriteError"
                                     visible: ignoredUsersCard.unignoreError.length > 0
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: ignoredUsersCard.unignoreError
                                 }
                             }
@@ -7320,17 +6810,13 @@ Item {
                         // The local message index stores decrypted message text
                         // (the sanctioned exception in CLAUDE.md §6), so the
                         // user must be able to see it and clear it.
+                        SettingsSeparator { visible: app.messageSearch.localAvailable }
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
                             visible: app.messageSearch.localAvailable
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 text: qsTr("Message search index")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightStrong
                             }
                             InfoTip {
                                 objectName: "searchIndexInfo"
@@ -7349,33 +6835,22 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             visible: app.messageSearch.localAvailable
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHint {
                                     objectName: "searchIndexHelpText"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    textFormat: Text.PlainText
                                     text: qsTr("Decrypted message text is "
                                         + "stored on this device so you can "
                                         + "search encrypted rooms.")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
-                                RowLayout {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing12
-                                    Label {
+                                    spacing: AppTheme.spacing8
+                                    SettingsHint {
                                         objectName: "searchIndexStatsLabel"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        textFormat: Text.PlainText
                                         text: {
                                             const state = app.messageSearch.indexRebuildState
                                             if (state === "locked")
@@ -7390,9 +6865,8 @@ Item {
                                                         app.messageSearch.indexedMessages)
                                         }
                                         color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "clearSearchIndexButton"
                                         text: qsTr("Clear index")
                                         kind: "danger"
@@ -7433,18 +6907,12 @@ Item {
                                             + "rooms not yet indexed.")
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "indexAllHelpText"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    textFormat: Text.PlainText
+                                    underSwitch: true
                                     text: qsTr("Fetches older encrypted rooms "
                                         + "one at a time and stores their "
                                         + "message text on this device.")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
                                 Label {
                                     objectName: "indexAllProgressLabel"
@@ -7531,8 +6999,8 @@ Item {
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing12
-                                    AppButton {
+                                    spacing: AppTheme.spacing8
+                                    SettingsButton {
                                         objectName: "indexAllRoomsButton"
                                         text: app.messageSearch.indexAllActive
                                               ? qsTr("Pause")
@@ -7548,7 +7016,7 @@ Item {
                                                 app.messageSearch.indexAllRooms()
                                         }
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "indexAllCancelButton"
                                         text: qsTr("Stop")
                                         kind: "ghost"
@@ -7564,16 +7032,12 @@ Item {
                             objectName: "mediaPreviewSettingsSection"
                             Layout.fillWidth: true
                         }
+                        SettingsSeparator { }
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 text: qsTr("Link previews & media")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightStrong
                             }
                             InfoTip {
                                 text: qsTr("Your homeserver loads the preview, so the "
@@ -7592,6 +7056,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
@@ -7604,6 +7069,7 @@ Item {
                                     onToggled: app.settings.autoLoadLinkPreviews = checked
                                 }
                                 SettingsHint {
+                                    underSwitch: true
                                     objectName: "autoPreviewHint"
                                     text: qsTr("If your homeserver can't preview a link, the site sees your IP address.")
                                 }
@@ -7614,6 +7080,7 @@ Item {
                                     onToggled: app.settings.loadPreviewsInEncryptedRooms = checked
                                 }
                                 SettingsHint {
+                                    underSwitch: true
                                     objectName: "encryptedPreviewHint"
                                     text: qsTr("Asking for a preview tells your homeserver which "
                                                + "link was in an encrypted message.")
@@ -7632,18 +7099,11 @@ Item {
                                                    + "from the link's site only when you press Play or open it.")
                                     }
                                 }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 1
-                                    color: AppTheme.stormBorder
-                                }
 
-                                Label {
+                                SettingsHeading {
+                                    level: 3
+                                    Layout.topMargin: AppTheme.spacing16
                                     text: qsTr("Media")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                    Layout.topMargin: AppTheme.spacing4
                                 }
 
                                 RowLayout {
@@ -7668,11 +7128,10 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing4
                                     visible: app.settings.videoPrefetchEnabled
-                                    Label {
+                                    SettingsLabel {
                                         objectName: "videoPrefetchLimitLabel"
+                                        Layout.topMargin: AppTheme.spacing8
                                         text: qsTr("Up to %1 MB").arg(app.settings.videoPrefetchMaxMb)
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -7687,11 +7146,12 @@ Item {
                                             onMoved: app.settings.videoPrefetchMaxMb = Math.round(value)
                                             Accessible.name: qsTr("Largest video to preload, in megabytes")
                                         }
-                                        AppTextField {
+                                        SettingsTextField {
                                             id: videoPrefetchField
-                                            storm: true
                                             objectName: "videoPrefetchField"
-                                            implicitWidth: 72
+                                        Layout.fillWidth: false
+                                            implicitWidth: AppTheme.scaled(76)
+                                        implicitHeight: AppTheme.settingsControlMinHeight
                                             horizontalAlignment: TextInput.AlignRight
                                             inputMethodHints: Qt.ImhDigitsOnly
                                             validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}/ }
@@ -7726,11 +7186,10 @@ Item {
                                     Layout.topMargin: AppTheme.spacing4
                                 }
 
-                                Label {
-                                    font.pixelSize: AppTheme.textBody
+                                SettingsLabel {
                                     objectName: "spoilerBlurLabel"
+                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Spoiler blur")
-                                    color: AppTheme.stormTextSecondary
                                 }
                                 SettingsSlider {
                                     objectName: "spoilerBlurSlider"
@@ -7744,13 +7203,10 @@ Item {
                                 }
 
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        font.pixelSize: AppTheme.textBody
+                                    SettingsLabel {
                                         text: qsTr("Photo details when sending")
-                                        color: AppTheme.stormTextSecondary
                                     }
                                     InfoTip {
                                         objectName: "imageMetadataInfo"
@@ -7770,14 +7226,13 @@ Item {
                                 }
                                 PhotoMetadataSetting { Layout.fillWidth: true }
 
-                                Label {
-                                    font.pixelSize: AppTheme.textBody
-                                    text: qsTr("GIF safe search"); color: AppTheme.stormTextSecondary }
-                                AppComboBox {
-                                    storm: true
+                                SettingsLabel {
+                                    Layout.topMargin: AppTheme.spacing8
+                                    text: qsTr("GIF safe search")
+                                }
+                                SettingsComboBox {
                                     id: gifRatingCombo
                                     objectName: "gifRatingCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"; valueRole: "value"
                                     Accessible.name: qsTr("GIF safe search rating")
                                     model: [
@@ -7800,12 +7255,11 @@ Item {
                                 }
 
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        font.pixelSize: AppTheme.textBody
-                                        text: qsTr("Preferred GIF provider"); color: AppTheme.stormTextSecondary }
+                                    SettingsLabel {
+                                        text: qsTr("Preferred GIF provider")
+                                    }
                                     InfoTip {
                                         text: qsTr("GIF searches are sent directly to the "
                                                    + "selected provider. Saved and recent "
@@ -7814,11 +7268,9 @@ Item {
                                                    + "are not saved.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: gifProviderCombo
                                     objectName: "gifProviderCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"; valueRole: "value"
                                     Accessible.name: qsTr("Preferred GIF provider")
                                     model: [
@@ -7843,14 +7295,7 @@ Item {
                                                + "the provider, never your "
                                                + "Matrix ID, rooms or messages.")
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: AppTheme.spacing4
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     text: qsTr("GIPHY: %1 · KLIPY: %2")
                                         .arg(app.gif.providerConfigured("giphy")
                                              ? qsTr("configured") : qsTr("no API key"))
@@ -7868,15 +7313,13 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing8
-                                    AppButton {
-                                        storm: true
+                                    SettingsButton {
                                         kind: "danger"
                                         text: qsTr("Clear recent GIFs")
                                         enabled: app.gif.recent.count > 0
                                         onClicked: gifClearConfirm.open("recent")
                                     }
-                                    AppButton {
-                                        storm: true
+                                    SettingsButton {
                                         kind: "danger"
                                         text: qsTr("Clear saved provider GIFs")
                                         enabled: app.gif.favorites.count > 0
@@ -7884,27 +7327,14 @@ Item {
                                     }
                                 }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 1
-                                    color: AppTheme.stormBorder
-                                }
 
-                                Label {
+                                SettingsHeading {
+                                    level: 3
+                                    Layout.topMargin: AppTheme.spacing16
                                     text: qsTr("Images saved from chats")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                    Layout.topMargin: AppTheme.spacing4
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "starredGifsSummaryLabel"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("%1 image(s), %2 — kept on this "
                                                + "device only and removed "
                                                + "when you sign out of this "
@@ -7913,37 +7343,25 @@ Item {
                                         .arg(root.formatBytes(
                                             app.gif.starredStore.totalBytes))
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "clearStarredGifsButton"
-                                    storm: true
                                     kind: "danger"
                                     text: qsTr("Clear all images saved from chats")
                                     enabled: app.gif.starredStore.count > 0
                                     onClicked: starredGifsClearConfirm.open()
                                 }
 
-                                RowLayout {
-                                    spacing: AppTheme.spacing8
-                                    Layout.topMargin: AppTheme.spacing4
-                                    Label {
-                                        text: qsTr("Hidden images")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
-                                    }
-                                    InfoTip {
-                                        objectName: "hiddenMediaInfo"
-                                        text: qsTr("Hiding one affects only what you see, and nothing is sent.")
-                                    }
+                                SettingsHeading {
+                                    level: 3
+                                    Layout.topMargin: AppTheme.spacing16
+                                    text: qsTr("Hidden images")
                                 }
-                                Label {
+                                SettingsHint {
+                                    objectName: "hiddenMediaInfo"
+                                    text: qsTr("Hiding one affects only what you see, and nothing is sent.")
+                                }
+                                SettingsHint {
                                     objectName: "hiddenMediaSummaryLabel"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: app.mediaVisibility.hiddenCount === 0
                                         ? qsTr("You have not hidden any images.")
                                         : (app.mediaVisibility.hiddenCount === 1
@@ -7951,13 +7369,7 @@ Item {
                                            : qsTr("%1 images are hidden on this device for this account.")
                                              .arg(app.mediaVisibility.hiddenCount))
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     text: qsTr("You can hide up to %1 images. Show an image to free a slot.")
                                         .arg(app.mediaVisibility.capacity)
                                 }
@@ -7988,8 +7400,7 @@ Item {
                                             font.pixelSize:
                                                 AppTheme.settingsHintSize
                                         }
-                                        AppButton {
-                                            storm: true
+                                        SettingsButton {
                                             text: qsTr("Show")
                                             Accessible.name:
                                                 qsTr("Show this hidden image")
@@ -7999,24 +7410,19 @@ Item {
                                         }
                                     }
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "showAllHiddenMediaButton"
-                                    storm: true
                                     text: qsTr("Show all hidden images")
                                     enabled: app.mediaVisibility.hiddenCount > 0
                                     onClicked: app.mediaVisibility.clear()
                                 }
 
                                 RowLayout {
-                                    Layout.topMargin: AppTheme.spacing4
+                                    Layout.topMargin: AppTheme.spacing16
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
+                                        level: 3
                                         text: qsTr("Media kept on this device")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         objectName: "keepMediaOnDeviceInfo"
@@ -8061,17 +7467,13 @@ Item {
                                     onToggled:
                                         app.settings.keepMediaOnDevice = checked
                                 }
-                                Label {
+                                SettingsHint {
+                                    underSwitch: true
                                     objectName: "keepMediaOnDeviceState"
                                     readonly property string keepState:
                                         app.mediaKeepState
                                     visible: app.settings.keepMediaOnDevice
                                              && text !== ""
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     color: keepState.indexOf("notKept") === 0
                                            ? AppTheme.stormDanger
                                            : AppTheme.stormTextSecondary
@@ -8113,23 +7515,17 @@ Item {
                                         return ""
                                     }
                                 }
-                                Label {
+                                SettingsHint {
+                                    underSwitch: true
                                     objectName: "keepMediaOnDeviceNote"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Keeps opened media on this "
                                                + "device up to about 2 GB for "
                                                + "60 days, until you sign out.")
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "clearStoredMediaButton"
-                                        storm: true
                                         kind: "danger"
                                         text: qsTr("Clear kept media")
                                         enabled: !root.storedMediaClearing
@@ -8164,25 +7560,13 @@ Item {
                                                    + "space they use.")
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "clearStoredMediaNote"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Removes downloaded media; unsent attachments are kept.")
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "storedMediaStatusLabel"
                                     visible: root.storedMediaStatus !== ""
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: root.storedMediaStatus
                                 }
                                 Connections {
@@ -8251,19 +7635,18 @@ Item {
                                     }
                                 }
 
-                                Label {
+                                SettingsHeading {
+                                    level: 3
+                                    Layout.topMargin: AppTheme.spacing16
                                     text: qsTr("Downloads")
-                                    color: AppTheme.stormText
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                    Layout.topMargin: AppTheme.spacing8
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.spacing16
                                     Label {
                                         objectName: "downloadFolderLabel"
                                         Layout.fillWidth: true
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         Layout.minimumWidth: 0
                                         textFormat: Text.PlainText
                                         elide: Text.ElideMiddle
@@ -8274,18 +7657,17 @@ Item {
                                               .arg(app.downloads.folderDisplay)
                                             : ""
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "downloadFolderChangeButton"
-                                        storm: true
+                                        kind: "ghost"
                                         size: "sm"
                                         text: qsTr("Change…")
                                         enabled: !!app.downloads
                                                  && !app.downloads.sandboxRequiresAsking
                                         onClicked: app.downloads.chooseFolder()
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "downloadFolderResetButton"
-                                        storm: true
                                         size: "sm"
                                         kind: "ghost"
                                         visible: !!app.downloads && app.downloads.customFolder
@@ -8333,17 +7715,14 @@ Item {
                         visible: root.section === "notifications"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing16
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
+                                level: 1
                                 text: qsTr("Notifications")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightStrong
                             }
                             InfoTip {
                                 text: (app.serverRoomNotificationModes
@@ -8362,6 +7741,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
@@ -8372,14 +7752,10 @@ Item {
                                     onToggled: app.settings.notificationsEnabled = checked
                                 }
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Notification preview")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         objectName: "notificationPreviewHelp"
@@ -8396,10 +7772,8 @@ Item {
                                                    + "focused, and at the latest message.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     objectName: "notificationPreviewCombo"
-                                    Layout.fillWidth: true
                                     enabled: app.settings.notificationsEnabled
                                     model: [
                                         qsTr("Sender and message"),
@@ -8414,16 +7788,12 @@ Item {
                                 // notification body is written to the desktop
                                 // daemon and its log in plaintext, outside the
                                 // room's encryption.
-                                Label {
+                                SettingsLabel {
+                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("In encrypted rooms")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     objectName: "notificationPreviewEncryptedCombo"
-                                    Layout.fillWidth: true
                                     enabled: app.settings.notificationsEnabled
                                     model: [
                                         qsTr("Sender and message"),
@@ -8437,14 +7807,10 @@ Item {
                                         app.settings.notificationPreviewEncrypted = index
                                 }
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Notification sound")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("The sound plays only when a "
@@ -8453,10 +7819,8 @@ Item {
                                                    + "coalesced into a single alert.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     objectName: "notificationSoundCombo"
-                                    Layout.fillWidth: true
                                     enabled: app.settings.notificationsEnabled
                                     model: [
                                         qsTr("Off"),
@@ -8468,14 +7832,10 @@ Item {
                                         app.settings.notificationSound = index
                                 }
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Notification sound style")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Lightning plays its own chime, and "
@@ -8488,10 +7848,8 @@ Item {
                                                    + "chime plays instead.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     objectName: "notificationSoundSourceCombo"
-                                    Layout.fillWidth: true
                                     enabled: app.settings.notificationsEnabled
                                         && app.settings.notificationSound !== 0
                                     model: [
@@ -8504,23 +7862,21 @@ Item {
                                         app.settings.notificationSoundSource = index
                                 }
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     Layout.fillWidth: true
+                                    Layout.maximumWidth: 480
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
+                                    SettingsLabel {
                                         text: qsTr("Notification volume")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightMedium
                                     }
+                                    Item { Layout.fillWidth: true }
                                     SettingsPercentBox {
                                         objectName: "notificationVolumePercentBox"
                                         slider: notificationSoundVolumeSlider
                                         follows: app.settings.notificationSoundVolume
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "notificationSoundPreviewButton"
-                                        storm: true
                                         size: "sm"
                                         text: qsTr("Test")
                                         Accessible.name:
@@ -8528,9 +7884,8 @@ Item {
                                         onClicked:
                                             app.callSounds.previewNotification(false)
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "notificationMentionPreviewButton"
-                                        storm: true
                                         size: "sm"
                                         text: qsTr("Test mention")
                                         Accessible.name:
@@ -8574,16 +7929,12 @@ Item {
                                 }
                             }
                         }
+                        SettingsSeparator { }
                         RowLayout {
-                            Layout.topMargin: AppTheme.spacing8
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 text: qsTr("Muted people")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightStrong
                             }
                             InfoTip {
                                 visible: app.settings.mutedSenders.length > 0
@@ -8598,6 +7949,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             id: mutedPeopleCard
                             objectName: "mutedPeopleCard"
                             ColumnLayout {
@@ -8660,13 +8012,10 @@ Item {
                                                 text: mutedRow.modelData.userId
                                             }
                                         }
-                                        AppButton {
+                                        SettingsButton {
+                                            size: "sm"
                                             objectName:
                                                 "mutedPeopleUnmuteButton"
-                                            storm: true
-                                            implicitHeight: 26
-                                            leftPadding: 10
-                                            rightPadding: 10
                                             text: qsTr("Unmute")
                                             Accessible.name:
                                                 qsTr("Unmute %1")
@@ -8692,14 +8041,10 @@ Item {
                                 spacing: AppTheme.spacing8
 
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Unread dot")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Muted rooms never show it. With "
@@ -8710,10 +8055,8 @@ Item {
                                                    + "always shown.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     objectName: "unreadDotModeCombo"
-                                    Layout.fillWidth: true
                                     model: [
                                         qsTr("All rooms"),
                                         qsTr("Only rooms with notifications on"),
@@ -8724,14 +8067,10 @@ Item {
                                         app.settings.unreadDotMode = index
                                 }
                                 RowLayout {
+                                    Layout.topMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsLabel {
                                         text: qsTr("Mark all rooms read automatically")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         objectName: "autoMarkReadInfo"
@@ -8752,10 +8091,8 @@ Item {
                                         app.settings.autoMarkReadMinutes
                                     readonly property int presetIndex:
                                         presets.indexOf(minutes)
-                                    AppComboBox {
-                                        storm: true
+                                    SettingsComboBox {
                                         objectName: "autoMarkReadCombo"
-                                        Layout.fillWidth: true
                                         model: [
                                             qsTr("Off"),
                                             qsTr("Every 15 minutes"),
@@ -8778,9 +8115,8 @@ Item {
                                                 autoReadRow.presets[index]
                                         }
                                     }
-                                    AppTextField {
+                                    SettingsTextField {
                                         objectName: "autoMarkReadMinutesField"
-                                        storm: true
                                         visible: autoReadRow.custom
                                                  || autoReadRow.presetIndex < 0
                                         Layout.preferredWidth: 96
@@ -8800,13 +8136,7 @@ Item {
                                         onActiveFocusChanged: if (!activeFocus) commitMinutes()
                                     }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     text: qsTr("Marks other unread rooms read on a timer, sending receipts as your settings allow.")
                                 }
                             }
@@ -8829,15 +8159,15 @@ Item {
                             visible: false
                         }
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
-                        Label {
+                        SettingsHeading {
+                            level: 1
+                            Layout.bottomMargin: AppTheme.spacing16
                             text: qsTr("Sound & video")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
@@ -8863,43 +8193,22 @@ Item {
 
                         SettingsCard {
                             objectName: "soundNoiseSuppressionRow"
-                            RowLayout {
+                            ColumnLayout {
                                 width: parent.width
-                                spacing: AppTheme.spacing12
-                                Icon {
-                                    name: "science"
-                                    size: 18
-                                    color: AppTheme.stormTextSecondary
-                                    Layout.alignment: Qt.AlignVCenter
+                                spacing: AppTheme.spacing8
+                                SettingsHeading {
+                                    text: qsTr("Microphone noise suppression")
                                 }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Microphone noise suppression")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
-                                        elide: Text.ElideRight
-                                    }
-                                    Label {
-                                        objectName: "soundNoiseSuppressionValue"
-                                        Layout.fillWidth: true
-                                        text: qsTr("%1 · an experiment, set in Labs or "
-                                                   + "from the call's microphone menu")
-                                              .arg(noiseTitles.titleFor(
-                                                  app.settings.noiseSuppressionMode))
-                                        textFormat: Text.PlainText
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                        elide: Text.ElideRight
-                                    }
+                                SettingsHint {
+                                    objectName: "soundNoiseSuppressionValue"
+                                    text: qsTr("%1 · an experiment, set in Labs or "
+                                               + "from the call's microphone menu")
+                                          .arg(noiseTitles.titleFor(
+                                              app.settings.noiseSuppressionMode))
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "soundNoiseSuppressionOpenLabs"
-                                    storm: true
-                                    size: "sm"
+                                    kind: "ghost"
                                     text: qsTr("Change…")
                                     Accessible.name: qsTr("Change noise suppression in Labs")
                                     onClicked: root.revealSearchResult(
@@ -8908,42 +8217,28 @@ Item {
                             }
                         }
 
-                        Label {
+                        SettingsSeparator { }
+                        SettingsHeading {
+                            Layout.bottomMargin: AppTheme.spacing8
                             text: qsTr("Media playback")
-                            color: AppTheme.stormText
-                            font.pixelSize: AppTheme.settingsOptionSize
-                            font.weight: AppTheme.weightBold
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: 4
+                                spacing: AppTheme.spacing8
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.maximumWidth: 480
                                     spacing: AppTheme.spacing8
-
-                                    Icon {
-                                        name: mediaVolumeSettingSlider.value <= 0
-                                              ? "volume_off" : "volume_up"
-                                        size: 18
-                                        color: AppTheme.stormTextSecondary
+                                    SettingsLabel {
+                                        text: qsTr("Media playback volume")
                                     }
-                                    RowLayout {
-                                        spacing: AppTheme.spacing8
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                            text: qsTr("Media playback volume")
-                                            color: AppTheme.stormText
-                                            font.pixelSize: AppTheme.settingsOptionSize
-                                            font.weight: AppTheme.weightMedium
-                                        }
-                                        InfoTip {
-                                            text: qsTr("The level voice messages, audio files and videos start at. Changing the volume on a player remembers it here too.")
-                                        }
-                                        Item { Layout.fillWidth: true }
+                                    InfoTip {
+                                        text: qsTr("The level voice messages, audio files and videos start at. Changing the volume on a player remembers it here too.")
                                     }
+                                    Item { Layout.fillWidth: true }
                                     SettingsPercentBox {
                                         objectName: "mediaVolumeSettingReadout"
                                         slider: mediaVolumeSettingSlider
@@ -8996,16 +8291,13 @@ Item {
                                         app.settings.voiceLevelVolume = checked
                                     Accessible.description: qsTr("Raises quiet voice messages and lowers loud ones by analysing each file on this device. Applies to voice messages only.")
                                 }
-                                Label {
+                                SettingsLabel {
+                                    Layout.topMargin: AppTheme.spacing8
                                     text: qsTr("Album art")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: albumArtStyleCombo
                                     objectName: "albumArtStyleCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"; valueRole: "value"
                                     Accessible.name: qsTr("Album art")
                                     Accessible.description: qsTr("How the cover of an audio file is shown: a small tile beside the play button, a larger tile beside the title and controls, or a big square above the controls. A file with no cover, or a narrow message, always gets the small tile.")
@@ -9029,24 +8321,22 @@ Item {
                             }
                         }
 
+                        SettingsSeparator { }
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 text: qsTr("Call sounds")
-                                color: AppTheme.stormText
-                                font.pixelSize: AppTheme.settingsOptionSize
-                                font.weight: AppTheme.weightBold
                             }
                             InfoTip {
                                 text: qsTr("These sounds play only on this computer; nobody else in the call hears them. While you are deafened, only your own actions make a sound. Whether a call rings at all is set under Notifications.")
                             }
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
-                                spacing: 4
+                                spacing: AppTheme.spacing8
 
                                 SettingsSwitch {
                                     objectName: "callSoundsEnabledCheck"
@@ -9062,7 +8352,7 @@ Item {
                                 }
                                 SettingsSwitch {
                                     objectName: "callSoundsPresenceCheck"
-                                    Layout.leftMargin: AppTheme.spacing24
+                                    Layout.leftMargin: AppTheme.settingsSwitchIndent
                                     text: qsTr("People joining and leaving")
                                     enabled: app.settings.callSoundsEnabled
                                     checked: app.settings.callSoundsPresence
@@ -9072,7 +8362,7 @@ Item {
                                 }
                                 SettingsSwitch {
                                     objectName: "callSoundsControlsCheck"
-                                    Layout.leftMargin: AppTheme.spacing24
+                                    Layout.leftMargin: AppTheme.settingsSwitchIndent
                                     text: qsTr("Muting and deafening")
                                     enabled: app.settings.callSoundsEnabled
                                     checked: app.settings.callSoundsControls
@@ -9082,7 +8372,7 @@ Item {
                                 }
                                 SettingsSwitch {
                                     objectName: "callSoundsShareAndHandCheck"
-                                    Layout.leftMargin: AppTheme.spacing24
+                                    Layout.leftMargin: AppTheme.settingsSwitchIndent
                                     text: qsTr("Screen shares and raised hands")
                                     enabled: app.settings.callSoundsEnabled
                                     checked: app.settings.callSoundsShareAndHand
@@ -9092,24 +8382,21 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.fillWidth: true
                                     Layout.topMargin: AppTheme.spacing8
+                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: 480
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
+                                    SettingsLabel {
                                         text: qsTr("Call sound volume")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightMedium
                                     }
+                                    Item { Layout.fillWidth: true }
                                     SettingsPercentBox {
                                         objectName: "callSoundVolumePercentBox"
                                         slider: callSoundVolumeSlider
                                         follows: app.settings.callSoundVolume
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "callSoundPreviewButton"
-                                        storm: true
                                         size: "sm"
                                         text: qsTr("Test")
                                         Accessible.name:
@@ -9132,24 +8419,21 @@ Item {
                                 }
 
                                 RowLayout {
-                                    Layout.fillWidth: true
                                     Layout.topMargin: AppTheme.spacing8
+                                    Layout.fillWidth: true
+                                    Layout.maximumWidth: 480
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
+                                    SettingsLabel {
                                         text: qsTr("Ringer volume")
-                                        color: AppTheme.stormText
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightMedium
                                     }
+                                    Item { Layout.fillWidth: true }
                                     SettingsPercentBox {
                                         objectName: "ringerVolumePercentBox"
                                         slider: ringerVolumeSlider
                                         follows: app.settings.ringerVolume
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "ringerPreviewButton"
-                                        storm: true
                                         size: "sm"
                                         text: qsTr("Test")
                                         Accessible.name:
@@ -9172,15 +8456,12 @@ Item {
                             }
                         }
 
+                        SettingsSeparator { }
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 text: qsTr("Sounds")
-                                color: AppTheme.stormText
-                                font.pixelSize: AppTheme.settingsOptionSize
-                                font.weight: AppTheme.weightBold
                             }
                             InfoTip {
                                 text: qsTr("Replace any sound with a file of your "
@@ -9194,6 +8475,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             objectName: "soundEventList"
                             ColumnLayout {
                                 width: parent.width
@@ -9201,17 +8483,20 @@ Item {
 
                                 Repeater {
                                     model: root.soundEventChoices
-                                    delegate: ColumnLayout {
+                                    delegate: GridLayout {
                                         objectName: "soundEventRow_"
                                                     + modelData.event
                                         Layout.fillWidth: true
-                                        spacing: 2
+                                        columns: width < 480 ? 1 : 2
+                                        columnSpacing: AppTheme.spacing12
+                                        rowSpacing: AppTheme.spacing4
 
-                                        RowLayout {
+                                        Flow {
                                             Layout.fillWidth: true
-                                            spacing: AppTheme.spacing8
+                                            spacing: AppTheme.spacing12
                                             Label {
-                                                Layout.fillWidth: true
+                                                height: AppTheme.settingsControlMinHeight
+                                                verticalAlignment: Text.AlignVCenter
                                                 text: modelData.label
                                                 textFormat: Text.PlainText
                                                 color: AppTheme.stormText
@@ -9221,20 +8506,41 @@ Item {
                                                     AppTheme.weightMedium
                                             }
                                             Label {
+                                                height: AppTheme.settingsControlMinHeight
+                                                verticalAlignment: Text.AlignVCenter
                                                 visible: resetSoundButton.isCustom
                                                 text: qsTr("Custom file")
-                                                color: AppTheme.stormTextMuted
+                                                color: AppTheme.settingsText
                                                 font.pixelSize:
                                                     AppTheme.settingsHintSize
                                             }
+                                            SettingsButton {
+                                                id: resetSoundButton
+                                                objectName: "soundReset_"
+                                                            + modelData.event
+                                                size: "sm"
+                                                kind: "ghost"
+                                                text: qsTr("Reset to default")
+                                                Accessible.name: qsTr(
+                                                    "Reset the %1 sound to its "
+                                                    + "default").arg(modelData.label)
+                                                property bool isCustom:
+                                                    app.soundRegistry.revision >= 0
+                                                    && app.soundRegistry.hasCustom(
+                                                        modelData.event)
+                                                enabled: isCustom
+                                                visible: isCustom
+                                                onClicked:
+                                                    app.soundRegistry.resetSound(
+                                                        modelData.event)
+                                            }
                                         }
                                         RowLayout {
-                                            Layout.fillWidth: true
+                                            Layout.fillWidth: false
                                             spacing: AppTheme.spacing8
-                                            AppButton {
+                                            SettingsButton {
                                                 objectName: "soundPreview_"
                                                             + modelData.event
-                                                storm: true
                                                 size: "sm"
                                                 text: qsTr("Play")
                                                 Accessible.name: qsTr(
@@ -9244,10 +8550,9 @@ Item {
                                                     app.callSounds.preview(
                                                         modelData.event)
                                             }
-                                            AppButton {
+                                            SettingsButton {
                                                 objectName: "soundChoose_"
                                                             + modelData.event
-                                                storm: true
                                                 size: "sm"
                                                 text: qsTr("Choose file…")
                                                 Accessible.name: qsTr(
@@ -9258,25 +8563,6 @@ Item {
                                                         modelData.event
                                                     soundFilePicker.open()
                                                 }
-                                            }
-                                            AppButton {
-                                                id: resetSoundButton
-                                                objectName: "soundReset_"
-                                                            + modelData.event
-                                                storm: true
-                                                size: "sm"
-                                                text: qsTr("Reset to default")
-                                                Accessible.name: qsTr(
-                                                    "Reset the %1 sound to its "
-                                                    + "default").arg(modelData.label)
-                                                property bool isCustom:
-                                                    app.soundRegistry.revision >= 0
-                                                    && app.soundRegistry.hasCustom(
-                                                        modelData.event)
-                                                enabled: isCustom
-                                                onClicked:
-                                                    app.soundRegistry.resetSound(
-                                                        modelData.event)
                                             }
                                         }
                                     }
@@ -9289,17 +8575,11 @@ Item {
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "soundImportErrorLabel"
                                     visible: root.soundImportError !== ""
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: root.soundImportError
-                                    textFormat: Text.PlainText
                                 }
                             }
                         }
@@ -9341,15 +8621,15 @@ Item {
                         visible: root.section === "account"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
-                        Label {
+                        SettingsHeading {
+                            level: 1
+                            Layout.bottomMargin: AppTheme.spacing16
                             text: qsTr("Account")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
                         }
                         SettingsCard {
+                            separated: false
                             id: accountIdentityCard
                             objectName: "accountIdentityCard"
                             property var accountRecord: ({})
@@ -9360,7 +8640,9 @@ Item {
                                     : ({})
                             }
                             Component.onCompleted: refreshAccountRecord()
-                            onEditingDisplayNameChanged: root.identityEditing = editingDisplayName
+                            readonly property bool hasDraft:
+                                displayNameEdit.changed || ownPronounsEdit.changed
+                            onHasDraftChanged: root.identityEditing = hasDraft
                             Component.onDestruction: root.identityEditing = false
                             Connections {
                                 target: app.accounts
@@ -9375,80 +8657,223 @@ Item {
                                 accountRecord && accountRecord.displayName
                                 ? accountRecord.displayName : ""
 
-                            property bool editingDisplayName: false
-                            function beginDisplayNameEdit() {
-                                displayNameField.text =
-                                    accountIdentityCard.accountDisplayName
-                                app.dismissOwnDisplayNameError()
-                                editingDisplayName = true
-                                displayNameField.forceActiveFocus()
-                                displayNameField.selectAll()
-                            }
-                            function cancelDisplayNameEdit() {
-                                if (app.ownDisplayNameBusy) return
-                                editingDisplayName = false
-                                app.dismissOwnDisplayNameError()
-                                displayNameField.text =
-                                    accountIdentityCard.accountDisplayName
-                            }
-                            function commitDisplayName() {
-                                if (app.ownDisplayNameBusy) return
-                                var wanted = displayNameField.text.trim()
-                                if (wanted === accountIdentityCard.accountDisplayName) {
-                                    editingDisplayName = false
-                                    app.dismissOwnDisplayNameError()
-                                    return
-                                }
-                                app.submitOwnDisplayName(wanted)
-                            }
+                            readonly property string avatarUrl:
+                                accountRecord && accountRecord.avatarUrl
+                                ? accountRecord.avatarUrl : ""
                             Connections {
                                 target: app
                                 function onOwnDisplayNameSaved() {
-                                    accountIdentityCard.editingDisplayName = false
-                                }
-                                function onLoggedInChanged() {
-                                    accountIdentityCard.editingDisplayName = false
+                                    displayNameEdit.markSaved()
                                 }
                             }
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                RowLayout {
-                                    spacing: AppTheme.spacing12
-                                    Avatar {
-                                        size: 48
-                                        circle: false
-                                        squareRadius: 14
-                                        mxc: accountIdentityCard.accountRecord
-                                             && accountIdentityCard.accountRecord.avatarUrl
-                                             ? accountIdentityCard.accountRecord.avatarUrl : ""
-                                        name: accountIdentityCard.accountDisplayName.length > 0
-                                              ? accountIdentityCard.accountDisplayName
-                                              : (app.accounts ? (app.accounts.activeUserId || "") : "")
-                                        colorKey: app.accounts ? (app.accounts.activeUserId || "") : ""
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
+                                    text: qsTr("Profile")
+                                }
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: width < 480 ? 1 : 2
+                                    columnSpacing: AppTheme.spacing24
+                                    rowSpacing: AppTheme.spacing16
+                                    Item {
+                                        objectName: "ownAvatarSection"
+                                        Layout.alignment: Qt.AlignTop
+                                        implicitWidth: 120
+                                        implicitHeight: 120
+                                        Avatar {
+                                            objectName: "ownAvatarPreview"
+                                            size: 120
+                                            mxc: accountIdentityCard.avatarUrl
+                                            name: accountIdentityCard.accountDisplayName.length > 0
+                                                  ? accountIdentityCard.accountDisplayName
+                                                  : (app.accounts ? (app.accounts.activeUserId || "") : "")
+                                            colorKey: app.accounts
+                                                ? (app.accounts.activeUserId || "") : ""
+                                        }
+                                        AppBusyIndicator {
+                                            anchors.centerIn: parent
+                                            visible: running
+                                            running: app.ownAvatarBusy
+                                            size: 32
+                                            color: AppTheme.bolt
+                                        }
+                                        // Ringed in the page's colour, so it reads as cut
+                                        // out of the picture.
+                                        Rectangle {
+                                            anchors.centerIn: chooseOwnAvatarButton
+                                            visible: chooseOwnAvatarButton.visible
+                                            width: 36
+                                            height: 36
+                                            radius: 18
+                                            color: AppTheme.settingsPage
+                                        }
+                                        IconButton {
+                                            id: chooseOwnAvatarButton
+                                            objectName: "chooseOwnAvatarButton"
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            implicitWidth: 28
+                                            implicitHeight: 28
+                                            radius: 14
+                                            storm: true
+                                            fill: true
+                                            fillInk: AppTheme.buttonPrimaryInk
+                                            iconName: "edit_square"
+                                            iconSize: 16
+                                            visible: app.canEditOwnAvatar()
+                                            enabled: !app.ownAvatarBusy
+                                            Accessible.name: app.ownAvatarBusy
+                                                ? qsTr("Uploading…") : qsTr("Change picture")
+                                            Accessible.description:
+                                                qsTr("You choose which part of the image to use.")
+                                            ToolTip.text: Accessible.name + "\n" + Accessible.description
+                                            ToolTip.visible: hovered
+                                            ToolTip.delay: 500
+                                            onClicked: {
+                                                if (accountIdentityCard.avatarUrl.length === 0) {
+                                                    ownAvatarFileDialog.open()
+                                                    return
+                                                }
+                                                ownAvatarMenuLoader.active = true
+                                                ownAvatarMenuLoader.item.popup(
+                                                    chooseOwnAvatarButton, 0,
+                                                    chooseOwnAvatarButton.height + AppTheme.spacing4)
+                                            }
+                                        }
+                                        Loader {
+                                            id: ownAvatarMenuLoader
+                                            active: false
+                                            sourceComponent: AppMenu {
+                                                objectName: "ownAvatarMenu"
+                                                AppMenuItem {
+                                                    objectName: "changeOwnAvatarItem"
+                                                    iconName: "image"
+                                                    text: qsTr("Change picture")
+                                                    onTriggered: ownAvatarFileDialog.open()
+                                                }
+                                                AppMenuItem {
+                                                    objectName: "removeOwnAvatarButton"
+                                                    iconName: "delete"
+                                                    text: qsTr("Remove")
+                                                    onTriggered: app.clearOwnAvatar()
+                                                }
+                                            }
+                                        }
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 2
-                                        RowLayout {
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: AppTheme.spacing12
+                                        Label {
                                             Layout.fillWidth: true
-                                            spacing: AppTheme.spacing8
-                                            Label {
-                                                text: accountIdentityCard.accountDisplayName.length > 0
-                                                      ? accountIdentityCard.accountDisplayName
-                                                      : (app.accounts
-                                                         ? (app.accounts.activeUserId || qsTr("(signed out)"))
-                                                         : "")
-                                                textFormat: Text.PlainText
-                                                color: AppTheme.stormText
-                                                font.pixelSize: AppTheme.textTitle
-                                                font.weight: AppTheme.weightBold
-                                                elide: Label.ElideRight
-                                                Layout.maximumWidth: 300
+                                            visible: !app.canEditOwnDisplayName
+                                            text: accountIdentityCard.accountDisplayName.length > 0
+                                                  ? accountIdentityCard.accountDisplayName
+                                                  : (app.accounts
+                                                     ? (app.accounts.activeUserId || qsTr("(signed out)"))
+                                                     : "")
+                                            textFormat: Text.PlainText
+                                            color: AppTheme.stormText
+                                            font.pixelSize: AppTheme.textTitle
+                                            font.weight: AppTheme.weightStrong
+                                            elide: Label.ElideRight
+                                        }
+                                        ColumnLayout {
+                                            objectName: "ownDisplayNameSection"
+                                            Layout.fillWidth: true
+                                            spacing: AppTheme.spacing4
+                                            visible: app.canEditOwnDisplayName
+                                            SettingsEditField {
+                                                id: displayNameEdit
+                                                readonly property int used:
+                                                    app.displayNameLength(draft)
+                                                readonly property int most:
+                                                    app.ownDisplayNameMaxLength()
+                                                fieldName: "ownDisplayNameField"
+                                                saveName: "saveDisplayNameButton"
+                                                cancelName: "cancelDisplayNameButton"
+                                                errorName: "ownDisplayNameError"
+                                                label: qsTr("Display name")
+                                                placeholderText: qsTr("Your display name")
+                                                owner: app.accounts ? (app.accounts.activeUserId || "") : ""
+                                                value: accountIdentityCard.accountDisplayName
+                                                busy: app.ownDisplayNameBusy
+                                                error: app.ownDisplayNameError
+                                                valid: draft.length > 0 && used <= most
+                                                counter: used > most - 40
+                                                    ? qsTr("%1 / %2 characters").arg(used).arg(most)
+                                                    : ""
+                                                onSave: (text) => app.submitOwnDisplayName(text)
+                                                onCancelled: app.dismissOwnDisplayNameError()
                                             }
+                                            SettingsButton {
+                                                objectName: "clearDisplayNameButton"
+                                                kind: "ghost"
+                                                size: "sm"
+                                                inkOverride: enabled ? AppTheme.stormDanger
+                                                                     : "transparent"
+                                                text: qsTr("Clear")
+                                                visible: accountIdentityCard.accountDisplayName.length > 0
+                                                enabled: !app.ownDisplayNameBusy
+                                                onClicked: displayNameClearConfirm.visible = true
+                                            }
+                                        }
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: 480
+                                            visible: app.accounts
+                                                     && app.accounts.activeUserId !== ""
+                                            implicitHeight: AppTheme.settingsFieldHeight
+                                            radius: AppTheme.radiusMd
+                                            color: AppTheme.stormInset
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: AppTheme.spacing16
+                                                anchors.rightMargin: AppTheme.spacing6
+                                                spacing: AppTheme.spacing8
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: app.accounts ? (app.accounts.activeUserId || "") : ""
+                                                    textFormat: Text.PlainText
+                                                    color: AppTheme.stormTextSecondary
+                                                    font.family: AppTheme.monoFont
+                                                    font.pixelSize: AppTheme.settingsHintSize
+                                                    elide: Label.ElideMiddle
+                                                }
+                                                IconButton {
+                                                    objectName: "copyMatrixIdButton"
+                                                    storm: true
+                                                    size: "md"
+                                                    iconName: matrixIdCopied.running
+                                                              ? "check" : "content_copy"
+                                                    iconSize: 18
+                                                    Accessible.name: qsTr("Copy Matrix ID")
+                                                    ToolTip.text: matrixIdCopied.running
+                                                        ? qsTr("Copied") : qsTr("Copy Matrix ID")
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.delay: 500
+                                                    onClicked: {
+                                                        root.copyToClipboard(
+                                                            app.accounts
+                                                            ? app.accounts.activeUserId : "")
+                                                        matrixIdCopied.restart()
+                                                    }
+                                                    Timer {
+                                                        id: matrixIdCopied
+                                                        interval: 1500
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Flow {
+                                            Layout.fillWidth: true
+                                            visible: app.backendName === "rust"
+                                            spacing: AppTheme.spacing12
                                             StatusChip {
                                                 storm: true
-                                                visible: app.backendName === "rust"
                                                 label: root.trustStateText(app.sessionTrustState)
                                                 iconName: app.sessionTrustState === "Verified"
                                                           ? "verified_user" : ""
@@ -9457,168 +8882,21 @@ Item {
                                                       : app.sessionTrustState === "Not verified"
                                                         ? "danger" : "neutral"
                                             }
-                                            Item { Layout.fillWidth: true }
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: AppTheme.spacing4
                                             Label {
-                                                Layout.fillWidth: true
-                                                text: app.accounts ? (app.accounts.activeUserId || "") : ""
-                                                color: AppTheme.stormTextMuted
+                                                visible: app.sessionDeviceId !== ""
+                                                text: qsTr("Device %1").arg(app.sessionDeviceId)
+                                                color: AppTheme.settingsText
                                                 font.family: AppTheme.monoFont
                                                 font.pixelSize: AppTheme.settingsHintSize
-                                                elide: Label.ElideMiddle
                                             }
-                                            IconButton {
-                                                objectName: "copyMatrixIdButton"
-                                                implicitWidth: 24
-                                                implicitHeight: 24
-                                                radius: AppTheme.radiusControl
-                                                iconName: "content_copy"
-                                                iconSize: 14
-                                                visible: app.accounts
-                                                         && app.accounts.activeUserId !== ""
-                                                Accessible.name: qsTr("Copy Matrix ID")
-                                                ToolTip.text: matrixIdCopied.running
-                                                    ? qsTr("Copied") : qsTr("Copy Matrix ID")
-                                                ToolTip.visible: hovered
-                                                ToolTip.delay: 500
-                                                onClicked: {
-                                                    root.copyToClipboard(
-                                                        app.accounts
-                                                        ? app.accounts.activeUserId : "")
-                                                    matrixIdCopied.restart()
-                                                }
-                                                Timer {
-                                                    id: matrixIdCopied
-                                                    interval: 1500
-                                                }
-                                            }
-                                        }
-                                        Label {
-                                            visible: app.backendName === "rust" && app.sessionDeviceId !== ""
-                                            text: qsTr("Device %1").arg(app.sessionDeviceId)
-                                            color: AppTheme.stormTextMuted
-                                            font.family: AppTheme.monoFont
-                                            font.pixelSize: AppTheme.settingsHintSize
                                         }
                                     }
                                 }
-                                ColumnLayout {
-                                    objectName: "ownDisplayNameSection"
-                                    Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
-                                    visible: app.canEditOwnDisplayName
-                                    Label {
-                                        text: qsTr("Display name")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
-                                    }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: AppTheme.spacing8
-                                        visible: !accountIdentityCard.editingDisplayName
-                                        Label {
-                                            font.pixelSize: AppTheme.textBody
-                                            objectName: "ownDisplayNameValue"
-                                            Layout.fillWidth: true
-                                            elide: Label.ElideRight
-                                            text: accountIdentityCard.accountDisplayName.length > 0
-                                                  ? accountIdentityCard.accountDisplayName
-                                                  : qsTr("Not set")
-                                            textFormat: Text.PlainText
-                                            color: accountIdentityCard.accountDisplayName.length > 0
-                                                   ? AppTheme.stormText
-                                                   : AppTheme.stormTextMuted
-                                        }
-                                        AppButton {
-                                            objectName: "editDisplayNameButton"
-                                            storm: true
-                                            text: qsTr("Edit")
-                                            Accessible.name: qsTr("Edit display name")
-                                            onClicked: accountIdentityCard.beginDisplayNameEdit()
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: AppTheme.spacing8
-                                        visible: accountIdentityCard.editingDisplayName
-                                        AppTextField {
-                                            id: displayNameField
-                                            objectName: "ownDisplayNameField"
-                                            storm: true
-                                            Layout.fillWidth: true
-                                            enabled: !app.ownDisplayNameBusy
-                                            placeholderText: qsTr("Your display name")
-                                            Accessible.name: qsTr("Display name")
-                                            onAccepted: accountIdentityCard.commitDisplayName()
-                                            Keys.onEscapePressed: accountIdentityCard.cancelDisplayNameEdit()
-                                        }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            horizontalAlignment: Text.AlignRight
-                                            font.pixelSize: AppTheme.settingsHintSize
-                                            readonly property int used:
-                                                app.displayNameLength(displayNameField.text.trim())
-                                            visible: used > app.ownDisplayNameMaxLength() - 40
-                                            color: used > app.ownDisplayNameMaxLength()
-                                                   ? AppTheme.stormDanger
-                                                   : AppTheme.stormTextMuted
-                                            text: qsTr("%1 / %2 characters")
-                                                  .arg(used)
-                                                  .arg(app.ownDisplayNameMaxLength())
-                                        }
-                                        Label {
-                                            objectName: "ownDisplayNameError"
-                                            Layout.fillWidth: true
-                                            wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
-                                            visible: app.ownDisplayNameError.length > 0
-                                            color: AppTheme.stormDanger
-                                            font.pixelSize: AppTheme.settingsHintSize
-                                            text: app.ownDisplayNameError
-                                            textFormat: Text.PlainText
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: AppTheme.spacing8
-                                            AppButton {
-                                                objectName: "saveDisplayNameButton"
-                                                storm: true
-                                                kind: "primary"
-                                                text: app.ownDisplayNameBusy
-                                                      ? qsTr("Saving…") : qsTr("Save")
-                                                enabled: !app.ownDisplayNameBusy
-                                                         && displayNameField.text.trim().length > 0
-                                                         && displayNameField.text.trim()
-                                                            !== accountIdentityCard.accountDisplayName
-                                                         && app.displayNameLength(
-                                                                displayNameField.text.trim())
-                                                            <= app.ownDisplayNameMaxLength()
-                                                onClicked: accountIdentityCard.commitDisplayName()
-                                            }
-                                            AppButton {
-                                                objectName: "cancelDisplayNameButton"
-                                                storm: true
-                                                text: qsTr("Cancel")
-                                                enabled: !app.ownDisplayNameBusy
-                                                onClicked: accountIdentityCard.cancelDisplayNameEdit()
-                                            }
-                                            Item { Layout.fillWidth: true }
-                                            AppButton {
-                                                objectName: "clearDisplayNameButton"
-                                                storm: true
-                                                kind: "danger"
-                                                text: qsTr("Clear")
-                                                visible: accountIdentityCard.accountDisplayName.length > 0
-                                                enabled: !app.ownDisplayNameBusy
-                                                onClicked: displayNameClearConfirm.visible = true
-                                            }
-                                        }
-                                    }
+                                SettingsHint {
+                                    objectName: "ownAvatarError"
+                                    visible: app.ownAvatarError.length > 0
+                                    text: app.ownAvatarError
+                                    color: AppTheme.stormDanger
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
@@ -9627,14 +8905,10 @@ Item {
                                     visible: app.nameColors.available
                                              && app.nameColors.supported
                                     RowLayout {
+                                        Layout.topMargin: AppTheme.spacing8
                                         spacing: AppTheme.spacing8
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                        SettingsLabel {
                                             text: qsTr("Name colour")
-                                            color: AppTheme.stormText
-                                            font.pixelSize: AppTheme.settingsOptionSize
-                                            font.weight: AppTheme.weightStrong
                                         }
                                         InfoTip {
                                             objectName: "nameColorHelpText"
@@ -9714,11 +8988,10 @@ Item {
                                         Item {
                                             implicitWidth: clearNameColorButton.implicitWidth
                                             implicitHeight: 30
-                                            AppButton {
+                                            SettingsButton {
                                                 id: clearNameColorButton
                                                 objectName: "clearNameColorButton"
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                storm: true
                                                 kind: "ghost"
                                                 text: qsTr("Use theme colour")
                                                 enabled: !app.nameColors.busy
@@ -9774,30 +9047,22 @@ Item {
                                             font.pixelSize: AppTheme.settingsHintSize
                                         }
                                         Item { Layout.fillWidth: true }
-                                        AppButton {
+                                        SettingsButton {
                                             objectName: "applyNameColorButton"
-                                            storm: true
                                             text: qsTr("Apply")
                                             enabled: !app.nameColors.busy && nameColorPicker.draft.length > 0
                                                      && nameColorPicker.draft.toLowerCase() !== app.nameColors.ownColor.toLowerCase()
                                             onClicked: app.nameColors.setOwnColor(nameColorPicker.draft)
                                         }
-                                        AppButton {
-                                            storm: true
+                                        SettingsButton {
                                             text: qsTr("Cancel")
                                             onClicked: nameColorPicker.open = false
                                         }
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "nameColorError"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        textFormat: Text.PlainText
                                         visible: app.nameColors.lastError.length > 0
                                         color: AppTheme.stormDanger
-                                        font.pixelSize: AppTheme.settingsHintSize
                                         text: app.nameColors.lastError
                                               === "unsupported"
                                             ? qsTr("Your homeserver cannot store "
@@ -9806,95 +9071,26 @@ Item {
                                     }
                                 }
 
-                                ColumnLayout {
-                                    objectName: "ownAvatarSection"
-                                    Layout.fillWidth: true
-                                    spacing: AppTheme.spacing8
-                                    visible: app.canEditOwnAvatar()
+                                NativeFileDialog {
+                                    id: ownAvatarFileDialog
+                                    purpose: "image"
+                                    currentFolder: app.defaultFileDialogFolder()
+                                    title: qsTr("Choose a profile picture")
+                                    nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)"))]
+                                    onAccepted: ownAvatarCrop.openFor(selectedFile)
+                                }
+                                ImageCropDialog {
+                                    id: ownAvatarCrop
+                                    role: "avatar"
+                                    // Pass the URL as-is; stripping "file://"
+                                    // breaks Windows paths.
+                                    onCropped: function (file) {
+                                        app.submitOwnAvatar(file)
+                                    }
+                                }
 
-                                    RowLayout {
-                                        spacing: AppTheme.spacing8
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                            text: qsTr("Profile picture")
-                                            color: AppTheme.stormTextSecondary
-                                            font.pixelSize: AppTheme.settingsOptionSize
-                                            font.weight: AppTheme.weightStrong
-                                        }
-                                        InfoTip {
-                                            text: qsTr("You choose which part of the image to use.")
-                                        }
-                                    }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: AppTheme.spacing12
-                                        Avatar {
-                                            objectName: "ownAvatarPreview"
-                                            size: AppTheme.scaled(64)
-                                            mxc: accountIdentityCard.accountRecord
-                                                 && accountIdentityCard.accountRecord.avatarUrl
-                                                 ? accountIdentityCard.accountRecord.avatarUrl : ""
-                                            name: accountIdentityCard.accountDisplayName
-                                            colorKey: app.accounts
-                                                ? (app.accounts.activeUserId || "") : ""
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: AppTheme.spacing8
-                                            RowLayout {
-                                                spacing: AppTheme.spacing8
-                                                AppButton {
-                                                    objectName: "chooseOwnAvatarButton"
-                                                    storm: true
-                                                    kind: "primary"
-                                                    text: app.ownAvatarBusy
-                                                        ? qsTr("Uploading…")
-                                                        : qsTr("Change picture")
-                                                    enabled: !app.ownAvatarBusy
-                                                    onClicked: ownAvatarFileDialog.open()
-                                                }
-                                                AppButton {
-                                                    objectName: "removeOwnAvatarButton"
-                                                    storm: true
-                                                    text: qsTr("Remove")
-                                                    visible: !!(accountIdentityCard.accountRecord
-                                                             && accountIdentityCard.accountRecord.avatarUrl
-                                                             && accountIdentityCard.accountRecord.avatarUrl.length > 0)
-                                                    enabled: !app.ownAvatarBusy
-                                                    onClicked: app.clearOwnAvatar()
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Label {
-                                        objectName: "ownAvatarError"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        visible: app.ownAvatarError.length > 0
-                                        text: app.ownAvatarError
-                                        color: AppTheme.stormDanger
-                                        font.pixelSize: AppTheme.settingsHintSize
-                                    }
-                                    NativeFileDialog {
-                                        id: ownAvatarFileDialog
-                                        purpose: "image"
-                                        currentFolder: app.defaultFileDialogFolder()
-                                        title: qsTr("Choose a profile picture")
-                                        nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)"))]
-                                        onAccepted: ownAvatarCrop.openFor(selectedFile)
-                                    }
-                                    ImageCropDialog {
-                                        id: ownAvatarCrop
-                                        role: "avatar"
-                                        // Pass the URL as-is; stripping "file://"
-                                        // breaks Windows paths.
-                                        onCropped: function (file) {
-                                            app.submitOwnAvatar(file)
-                                        }
-                                    }
+                                SettingsSeparator {
+                                    visible: !!(app.bio && app.bio.available)
                                 }
 
                                 ColumnLayout {
@@ -9906,20 +9102,12 @@ Item {
                                     onVisibleChanged: if (visible) app.bio.request(app.accounts.activeUserId)
                                     Component.onCompleted: if (visible) app.bio.request(app.accounts.activeUserId)
 
-                                    Label {
+                                    SettingsHeading {
+                                        Layout.bottomMargin: AppTheme.spacing8
                                         text: qsTr("About you")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
+                                    SettingsHint {
                                         text: qsTr("A short note about yourself. Anyone who opens your profile can read it.")
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                     ScrollView {
                                         Layout.fillWidth: true
@@ -9952,33 +9140,28 @@ Item {
                                             placeholderText: qsTr("Say something about yourself")
                                             placeholderTextColor: AppTheme.placeholderInk
                                             color: AppTheme.stormText
-                                            font.pixelSize: AppTheme.scaled(13)
+                                            font.pixelSize: AppTheme.settingsOptionSize
+                                            leftPadding: AppTheme.spacing16
+                                            rightPadding: AppTheme.spacing16
+                                            topPadding: AppTheme.spacing8
+                                            bottomPadding: AppTheme.spacing8
                                             background: Rectangle {
-                                                radius: AppTheme.radiusSm
-                                                color: AppTheme.stormInset
-                                                border.width: 1
+                                                radius: AppTheme.radiusMd
+                                                color: ownBioField.enabled
+                                                    ? AppTheme.settingsPage : AppTheme.stormInset
+                                                border.width: ownBioField.activeFocus
+                                                    ? AppTheme.focusRingWidth : 1
                                                 border.color: ownBioField.activeFocus
-                                                    ? AppTheme.bolt
-                                                    : AppTheme.stormBorder
+                                                    ? AppTheme.switchOnEdge
+                                                    : AppTheme.settingsControlEdge
                                             }
                                         }
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        spacing: AppTheme.spacing8
-                                        Label {
-                                            objectName: "ownBioCounter"
-                                            text: qsTr("%1 / %2")
-                                                .arg(ownBioField.text.length)
-                                                .arg(app.bio ? app.bio.maxLength : 0)
-                                            color: (app.bio && ownBioField.text.length > app.bio.maxLength)
-                                                ? AppTheme.stormDanger : AppTheme.stormTextMuted
-                                            font.pixelSize: AppTheme.settingsHintSize
-                                        }
-                                        Item { Layout.fillWidth: true }
-                                        AppButton {
+                                        spacing: AppTheme.spacing20
+                                        SettingsButton {
                                             objectName: "saveOwnBioButton"
-                                            storm: true
                                             kind: "primary"
                                             text: app.bio && app.bio.busy
                                                 ? qsTr("Saving…") : qsTr("Save")
@@ -9991,9 +9174,10 @@ Item {
                                                 ownBioField.dirty = false
                                             }
                                         }
-                                        AppButton {
+                                        SettingsButton {
                                             objectName: "clearOwnBioButton"
-                                            storm: true
+                                            kind: "ghost"
+                                            inkOverride: enabled ? AppTheme.stormDanger : "transparent"
                                             text: qsTr("Clear")
                                             visible: !!(app.bio && app.bio.ownBio.length > 0)
                                             enabled: !!(app.bio && app.bio.supported
@@ -10003,28 +9187,27 @@ Item {
                                                 ownBioField.dirty = false
                                             }
                                         }
+                                        Item { Layout.fillWidth: true }
+                                        Label {
+                                            objectName: "ownBioCounter"
+                                            text: qsTr("%1 / %2")
+                                                .arg(ownBioField.text.length)
+                                                .arg(app.bio ? app.bio.maxLength : 0)
+                                            color: (app.bio && ownBioField.text.length > app.bio.maxLength)
+                                                ? AppTheme.stormDanger : AppTheme.stormTextMuted
+                                            font.pixelSize: AppTheme.settingsHintSize
+                                        }
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "ownBioUnsupportedNote"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
                                         visible: !!(app.bio && !app.bio.supported)
                                         text: qsTr("Your homeserver does not support profile bios yet.")
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "ownBioError"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
                                         visible: !!(app.bio && app.bio.lastError.length > 0)
                                         text: app.bio ? app.bio.lastError : ""
                                         color: AppTheme.stormDanger
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                 }
                                 ColumnLayout {
@@ -10036,45 +9219,22 @@ Item {
                                     onVisibleChanged: if (visible) app.profileFields.requestOwn()
                                     Component.onCompleted: if (visible) app.profileFields.requestOwn()
 
-                                    RowLayout {
-                                        spacing: AppTheme.spacing8
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                            text: qsTr("Time zone")
-                                            color: AppTheme.stormTextSecondary
-                                            font.pixelSize: AppTheme.settingsOptionSize
-                                            font.weight: AppTheme.weightStrong
-                                        }
-                                        InfoTip {
-                                            objectName: "ownTimezoneInfo"
-                                            text: qsTr("Your profile shows your local time. "
-                                                       + "Your time zone and pronouns are "
-                                                       + "public: anyone can read them.")
-                                        }
+                                    SettingsLabel {
+                                        Layout.topMargin: AppTheme.spacing8
+                                        text: qsTr("Time zone")
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "ownProfileFieldsPublicNote"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        text: qsTr("Time zone and pronouns are public: anyone can read them.")
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
+                                        text: qsTr("Your profile shows your local time. "
+                                                   + "Your time zone and pronouns are "
+                                                   + "public: anyone can read them.")
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "ownTimezoneUnavailableNote"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
                                         visible: !(app.profileFields
                                                    && app.profileFields.timezonesAvailable)
                                         text: qsTr("This device has no time zone list, so "
                                                    + "time zone and local times are unavailable.")
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                     RowLayout {
                                         id: ownTimezoneRow
@@ -10083,13 +9243,11 @@ Item {
                                         spacing: AppTheme.spacing8
                                         visible: !!(app.profileFields
                                                  && app.profileFields.timezonesAvailable)
-                                        AppComboBox {
+                                        SettingsComboBox {
                                             id: ownTimezoneCombo
                                             objectName: "ownTimezoneCombo"
-                                            storm: true
                                             filterable: true
                                             filterPlaceholder: qsTr("Search time zones")
-                                            Layout.fillWidth: true
                                             readonly property string notSet: qsTr("Not set")
                                             model: [notSet].concat(app.profileFields
                                                 ? app.profileFields.timezones : [])
@@ -10114,9 +9272,8 @@ Item {
                                             onActivated: app.profileFields.setOwnTimezone(
                                                 currentIndex === 0 ? "" : currentText)
                                         }
-                                        AppButton {
+                                        SettingsButton {
                                             objectName: "useSystemTimezoneButton"
-                                            storm: true
                                             readonly property string zone:
                                                 app.profileFields ? app.profileFields.systemTimezone : ""
                                             visible: zone.length > 0
@@ -10126,61 +9283,32 @@ Item {
                                             onClicked: app.profileFields.setOwnTimezone(zone)
                                         }
                                     }
-                                    Label {
+                                    SettingsEditField {
+                                        id: ownPronounsEdit
                                         Layout.topMargin: AppTheme.spacing8
-                                        text: qsTr("Pronouns")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
+                                        fieldName: "ownPronounsField"
+                                        saveName: "saveOwnPronounsButton"
+                                        cancelName: "cancelOwnPronounsButton"
+                                        label: qsTr("Pronouns")
+                                        placeholderText: qsTr("she/her, they/them")
+                                        maximumLength: 80
+                                        owner: app.accounts ? (app.accounts.activeUserId || "") : ""
+                                        value: app.profileFields ? app.profileFields.ownPronouns : ""
+                                        enabled: !!(app.profileFields
+                                                 && app.profileFields.canEditPronouns)
+                                        busy: changed && !!app.profileFields
+                                              && app.profileFields.busy
+                                        onSave: (text) => app.profileFields.setOwnPronouns(text)
                                     }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: AppTheme.spacing8
-                                        AppTextField {
-                                            id: ownPronounsField
-                                            objectName: "ownPronounsField"
-                                            storm: true
-                                            Layout.fillWidth: true
-                                            maximumLength: 80
-                                            text: app.profileFields ? app.profileFields.ownPronouns : ""
-                                            enabled: !!(app.profileFields
-                                                     && app.profileFields.canEditPronouns
-                                                     && !app.profileFields.busy)
-                                            placeholderText: qsTr("she/her, they/them")
-                                            Accessible.name: qsTr("Pronouns")
-                                            onAccepted: app.profileFields.setOwnPronouns(text)
-                                        }
-                                        AppButton {
-                                            objectName: "saveOwnPronounsButton"
-                                            storm: true
-                                            kind: "primary"
-                                            text: qsTr("Save")
-                                            enabled: ownPronounsField.enabled
-                                                     && ownPronounsField.text.trim()
-                                                        !== app.profileFields.ownPronouns
-                                            onClicked: app.profileFields.setOwnPronouns(
-                                                ownPronounsField.text)
-                                        }
-                                    }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "ownProfileFieldsUnsupportedNote"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
                                         visible: !!(app.profileFields
                                                  && !app.profileFields.canEditTimezone
                                                  && !app.profileFields.canEditPronouns)
                                         text: qsTr("Your homeserver does not allow these profile fields.")
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
-                                    Label {
+                                    SettingsHint {
                                         objectName: "ownProfileFieldsError"
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
                                         visible: !!(app.profileFields
                                                  && app.profileFields.lastError.length > 0)
                                         text: app.profileFields
@@ -10188,21 +9316,15 @@ Item {
                                                 .arg(app.profileFields.lastError)
                                             : ""
                                         color: AppTheme.stormDanger
-                                        font.pixelSize: AppTheme.settingsHintSize
                                     }
                                 }
-                                AppButton {
-                                    storm: true
+                                SettingsButton {
+                                    Layout.topMargin: AppTheme.spacing8
+                                    kind: "ghost"
                                     text: qsTr("Open Privacy & security")
                                     onClicked: root.section = "privacy"
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     text: qsTr("To sign out, use the account menu at the "
                                                + "bottom of the sidebar.")
                                 }
@@ -10228,14 +9350,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Profile banner")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("A wide image shown behind your profile card, "
@@ -10324,17 +9442,15 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "chooseProfileBannerButton"
-                                        storm: true
                                         text: qsTr("Choose image…")
                                         enabled: !app.banners.busy
                                                  && profileBannerCard.serverSupports
                                         onClicked: bannerFileDialog.open()
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "removeProfileBannerButton"
-                                        storm: true
                                         kind: "danger"
                                         text: qsTr("Remove")
                                         visible: app.banners.ownBanner.length > 0
@@ -10343,15 +9459,10 @@ Item {
                                         onClicked: app.banners.clearOwnBanner()
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "profileBannerError"
-                                    Layout.fillWidth: true
                                     visible: text.length > 0
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormDanger
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: {
                                         if (!profileBannerCard.serverSupports)
                                             return ""
@@ -10368,15 +9479,9 @@ Item {
                                         return qsTr("The banner could not be saved (%1).").arg(e)
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "profileBannerUnsupported"
-                                    Layout.fillWidth: true
                                     visible: !profileBannerCard.serverSupports
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Your homeserver does not support profile banners yet; your image is fine.")
                                 }
                                 NativeFileDialog {
@@ -10418,6 +9523,8 @@ Item {
                         }
 
                         SettingsCard {
+                            id: deactivateCard
+                            danger: true
                             objectName: "deactivateAccountCard"
                             visible: !!app.accountManagement
                                      && app.accountManagement.available
@@ -10427,6 +9534,7 @@ Item {
                         }
 
                         SettingsCard {
+                            danger: deactivateCard.visible
                             objectName: "networkRouteCard"
                             visible: !!app.networkRoute && app.networkRoute.available
                             NetworkRouteSettings {
@@ -10438,27 +9546,24 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     text: qsTr("Homeserver")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
-                                AppTextField {
-                                    storm: true
-                                    objectName: "homeserverField"
-                                    Layout.fillWidth: true
-                                    text: app.settings.homeserverUrl
+                                SettingsEditField {
+                                    id: homeserverEdit
+                                    fieldName: "homeserverField"
+                                    saveName: "saveHomeserverButton"
+                                    cancelName: "cancelHomeserverButton"
+                                    field.Accessible.name: qsTr("Homeserver")
                                     placeholderText: "https://matrix.org"
-                                    onEditingFinished: app.settings.homeserverUrl = text
+                                    value: app.settings.homeserverUrl
+                                    onSave: (text) => {
+                                        app.settings.homeserverUrl = text
+                                        homeserverEdit.markSaved()
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     text: qsTr("Changing the homeserver takes effect at the next sign-in.")
                                 }
                             }
@@ -10468,11 +9573,9 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                Label {
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     text: qsTr("Startup")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
                                 }
                                 SettingsSwitch {
                                     objectName: "startMinimizedCheck"
@@ -10486,7 +9589,6 @@ Item {
                         SettingsBackupSection {
                             Layout.fillWidth: true
                         }
-
                         }
                     }
 
@@ -10497,7 +9599,7 @@ Item {
                         visible: root.section === "privacy"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         StorageDashboardCard {
                             objectName: "storageDashboardSection"
@@ -10510,14 +9612,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Event cache")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         objectName: "eventCacheRetentionInfo"
@@ -10531,11 +9629,9 @@ Item {
                                                    + "server.")
                                     }
                                 }
-                                AppComboBox {
-                                    storm: true
+                                SettingsComboBox {
                                     id: eventCacheRetentionCombo
                                     objectName: "eventCacheRetentionCombo"
-                                    Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "value"
                                     Accessible.name: qsTr("Event cache retention")
@@ -10561,14 +9657,8 @@ Item {
                                     }
                                     onActivated: app.settings.eventCacheRetentionDays = currentValue
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "eventCacheRetentionHint"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Removes cached history for "
                                                + "unopened rooms after this "
                                                + "time; opening fetches it again.")
@@ -10582,14 +9672,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("What leaves this device")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("A policy view of this client's "
@@ -10636,27 +9722,13 @@ Item {
                                                 font.pixelSize: AppTheme.settingsHintSize
                                             }
                                         }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            wrapMode: Text.WordWrap
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
-                                            color: AppTheme.stormTextMuted
-                                            font.pixelSize: AppTheme.settingsHintSize
+                                        SettingsHint {
                                             text: modelData.summary
-                                            textFormat: Text.PlainText
                                         }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            wrapMode: Text.WordWrap
-                                            color: AppTheme.stormTextMuted
-                                            font.pixelSize: AppTheme.settingsHintSize
-                                            lineHeight: AppTheme.lineHeightBody
-                                            lineHeightMode: Text.ProportionalHeight
+                                        SettingsHint {
                                             text: qsTr("Recipient: %1 · Control: %2")
                                                   .arg(modelData.destination)
                                                   .arg(modelData.control)
-                                            textFormat: Text.PlainText
                                         }
                                     }
                                 }
@@ -10671,14 +9743,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Get set up on this device")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("Verifying this session and having a "
@@ -10699,6 +9767,7 @@ Item {
                                 }
                                 Label {
                                     objectName: "trustOnboardingStatus"
+                                    font.pixelSize: AppTheme.settingsOptionSize
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
@@ -10713,9 +9782,8 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "trustOnboardingVerifyButton"
-                                        storm: true
                                         kind: "primary"
                                         size: "sm"
                                         visible: app.trustOnboarding
@@ -10723,9 +9791,8 @@ Item {
                                         text: qsTr("Verify this session")
                                         onClicked: app.startOwnVerification()
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "trustOnboardingBackupButton"
-                                        storm: true
                                         kind: "primary"
                                         size: "sm"
                                         visible: app.trustOnboarding
@@ -10767,14 +9834,10 @@ Item {
                                 property bool wantActivity: true
                                 property bool wantReceipts: true
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Pause activity sharing")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("For a meeting or a screen share: "
@@ -10792,6 +9855,7 @@ Item {
                                 }
                                 Label {
                                     objectName: "activityPauseState"
+                                    font.pixelSize: AppTheme.settingsOptionSize
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
@@ -10807,10 +9871,11 @@ Item {
                                           : qsTr("Nothing is paused.")
                                     textFormat: Text.PlainText
                                 }
-                                RowLayout {
+                                Flow {
+                                    Layout.fillWidth: true
                                     visible: !(app.activityPause
                                                && app.activityPause.active)
-                                    spacing: AppTheme.spacing8
+                                    spacing: AppTheme.spacing20
                                     SettingsCheckBox {
                                         objectName: "pausePresenceCheck"
                                         text: qsTr("Online status")
@@ -10838,11 +9903,10 @@ Item {
                                 }
                                 RowLayout {
                                     spacing: AppTheme.spacing8
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "pauseActivityButton"
                                         visible: !(app.activityPause
                                                    && app.activityPause.active)
-                                        storm: true
                                         kind: "primary"
                                         size: "sm"
                                         text: qsTr("Pause for 1 hour")
@@ -10859,11 +9923,10 @@ Item {
                                             app.activityPause.pauseFor(60, scopes)
                                         }
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "pauseActivity15Button"
                                         visible: !(app.activityPause
                                                    && app.activityPause.active)
-                                        storm: true
                                         size: "sm"
                                         text: qsTr("15 minutes")
                                         onClicked: {
@@ -10879,9 +9942,8 @@ Item {
                                             app.activityPause.pauseFor(15, scopes)
                                         }
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "resumeActivityButton"
-                                        storm: true
                                         kind: "danger"
                                         size: "sm"
                                         visible: app.activityPause
@@ -10891,17 +9953,10 @@ Item {
                                     }
                                     Item { Layout.fillWidth: true }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "activityPauseAudience"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: app.activityPause
                                           ? app.activityPause.audienceText : ""
-                                    textFormat: Text.PlainText
                                 }
                             }
                         }
@@ -10912,14 +9967,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Workspace label")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("A local name and colour for this "
@@ -10931,25 +9982,30 @@ Item {
                                                    + "accounts.")
                                     }
                                 }
-                                RowLayout {
+                                ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing8
-                                    AppTextField {
-                                        id: workspaceNameField
-                                        objectName: "workspaceNameField"
-                                        Layout.fillWidth: true
+                                    SettingsEditField {
+                                        id: workspaceNameEdit
+                                        fieldName: "workspaceNameField"
+                                        saveName: "saveWorkspaceNameButton"
+                                        cancelName: "cancelWorkspaceNameButton"
+                                        field.Accessible.name: qsTr("Workspace label")
                                         placeholderText: qsTr("e.g. Work")
-                                        text: app.workspacePresets
-                                              ? app.workspacePresets.displayNameFor(
-                                                    app.settings.userId) : ""
-                                        onEditingFinished: app.workspacePresets.setPreset(
-                                            app.settings.userId, text,
-                                            workspaceAccentCombo.currentValue)
+                                        owner: app.settings.userId
+                                        value: app.workspacePresets
+                                               ? app.workspacePresets.displayNameFor(
+                                                     app.settings.userId) : ""
+                                        onSave: (text) => {
+                                            app.workspacePresets.setPreset(
+                                                app.settings.userId, text,
+                                                workspaceAccentCombo.currentValue)
+                                            workspaceNameEdit.markSaved()
+                                        }
                                     }
-                                    AppComboBox {
+                                    SettingsComboBox {
                                         id: workspaceAccentCombo
                                         objectName: "workspaceAccentCombo"
-                                        Layout.preferredWidth: 140
                                         textRole: "label"
                                         valueRole: "value"
                                         model: [
@@ -10967,18 +10023,18 @@ Item {
                                                   app.settings.userId) : "")
                                         onActivated: app.workspacePresets.setPreset(
                                             app.settings.userId,
-                                            workspaceNameField.text,
+                                            workspaceNameEdit.stored,
                                             currentValue)
                                     }
-                                    AppButton {
+                                    SettingsButton {
+                                        kind: "ghost"
                                         objectName: "workspaceClearButton"
-                                        storm: true
                                         size: "sm"
                                         text: qsTr("Clear")
                                         onClicked: {
                                             app.workspacePresets.clearPreset(
                                                 app.settings.userId)
-                                            workspaceNameField.text = ""
+                                            workspaceNameEdit.reset("")
                                             workspaceAccentCombo.syncToValue("")
                                         }
                                     }
@@ -11061,12 +10117,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     Layout.fillWidth: true
-                                    Label {
+                                    SettingsHeading {
                                         text: qsTr("Security status")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     Item { Layout.fillWidth: true }
                                     Label {
@@ -11128,8 +10182,7 @@ Item {
                                         Accessible.name: text
                                     }
                                 }
-                                AppButton {
-                                    storm: true
+                                SettingsButton {
                                     objectName: "requestKeysAgain"
                                     visible: app.cryptoBootstrap.canRequestKeys
                                     enabled: app.loggedIn
@@ -11142,8 +10195,7 @@ Item {
                                         === CryptoBootstrapModel.IdentityIncomplete
                                     || app.cryptoBootstrap.phase
                                         === CryptoBootstrapModel.ManualRecoveryRequired
-                                AppButton {
-                                    storm: true
+                                SettingsButton {
                                     objectName: "verifyAgainForKeys"
                                     visible: parent.verifyAgainOffered
                                     enabled: app.loggedIn
@@ -11161,8 +10213,7 @@ Item {
                                         app.startOwnVerification()
                                     }
                                 }
-                                AppButton {
-                                    storm: true
+                                SettingsButton {
                                     objectName: "verifyAgainWithRecoveryKey"
                                     visible: parent.verifyAgainOffered
                                              && app.sessionTrustState !== "Verified"
@@ -11382,7 +10433,6 @@ Item {
                                 }
                             }
                         }
-
                         }
                     }
 
@@ -11393,22 +10443,19 @@ Item {
                         visible: root.section === "sessions"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
                         onVisibleChanged: {
                             if (visible && app.backendName === "rust")
                                 app.refreshSessionDevices()
                         }
 
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing16
                             spacing: AppTheme.spacing8
-                            Label {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                            SettingsHeading {
                                 objectName: "sessionsHeading"
+                                level: 1
                                 text: qsTr("Sessions")
-                                color: AppTheme.settingsHeading
-                                font.pixelSize: AppTheme.textTitle
-                                font.weight: AppTheme.weightBold
                             }
                             InfoTip {
                                 text: qsTr("This account's Matrix sessions and device "
@@ -11417,15 +10464,16 @@ Item {
                         }
 
                         SettingsCard {
+                            id: qrLoginCard
+                            separated: false
                             visible: app.qrLogin && app.qrLogin.available
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    MenuSectionLabel {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Sign in another device")
                                     }
                                     InfoTip {
@@ -11437,7 +10485,7 @@ Item {
                                                    + "conversations immediately.")
                                     }
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "qrLoginOpenButton"
                                     text: qsTr("Sign in another device…")
                                     onClicked: qrLoginDialog.openDialog()
@@ -11445,23 +10493,19 @@ Item {
                             }
                         }
 
-                        Rectangle {
+                        SettingsCard {
+                            separated: qrLoginCard.visible
                             objectName: "crossSigningDetailCard"
-                            Layout.fillWidth: true
                             visible: app.cryptoHealth
                                      && app.cryptoHealth.cryptoSupported
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.color: AppTheme.stormBorder
-                            border.width: 1
-                            implicitHeight: crossSigningCol.implicitHeight
-                                            + AppTheme.spacing16 * 2
                             ColumnLayout {
                                 id: crossSigningCol
-                                anchors.fill: parent
-                                anchors.margins: AppTheme.spacing16
+                                width: parent.width
                                 spacing: AppTheme.spacing6
-                                MenuSectionLabel { text: qsTr("Cross-signing") }
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
+                                    text: qsTr("Cross-signing")
+                                }
                                 Repeater {
                                     model: [
                                         { label: qsTr("Master key"),
@@ -11498,20 +10542,13 @@ Item {
                             }
                         }
 
-                        Rectangle {
+                        SettingsCard {
                             id: backupCard
                             objectName: "backupManagementCard"
                             Component.onDestruction: root.backupCardRef = null
-                            Layout.fillWidth: true
                             visible: app.cryptoHealth
                                      && app.cryptoHealth.cryptoSupported
                                      && app.backup
-                            radius: AppTheme.radiusMd
-                            color: AppTheme.stormInset
-                            border.color: AppTheme.stormBorder
-                            border.width: 1
-                            implicitHeight: backupCol.implicitHeight
-                                            + AppTheme.spacing16 * 2
                             property string pendingConfirm: ""
                             readonly property bool shown: root.visible
                             onShownChanged: if (shown && app.backup) app.backup.requestProgress()
@@ -11522,10 +10559,12 @@ Item {
                             }
                             ColumnLayout {
                                 id: backupCol
-                                anchors.fill: parent
-                                anchors.margins: AppTheme.spacing16
+                                width: parent.width
                                 spacing: AppTheme.spacing8
-                                MenuSectionLabel { text: qsTr("Key backup") }
+                                SettingsHeading {
+                                    Layout.bottomMargin: AppTheme.spacing8
+                                    text: qsTr("Key backup")
+                                }
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
@@ -11583,11 +10622,10 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     text: qsTr("Lightning has not recorded that you saved the new recovery key. Only confirm if you have a copy of that key.")
                                 }
-                                AppButton {
+                                SettingsButton {
                                     visible: app.backup.savedRecoveryKeyPending
                                              && app.backup.recoveryKey.length === 0
                                     enabled: !app.backup.busy
-                                    storm: true
                                     kind: "primary"
                                     size: "sm"
                                     text: qsTr("I have saved it")
@@ -11640,8 +10678,7 @@ Item {
                                             }
                                         }
                                         RowLayout {
-                                            AppButton {
-                                                storm: true
+                                            SettingsButton {
                                                 kind: "primary"
                                                 size: "sm"
                                                 text: qsTr("I have saved it")
@@ -11668,11 +10705,10 @@ Item {
                                 Flow {
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing8
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "backupEnableButton"
                                         visible: app.cryptoHealth.keyBackupAvailable === CryptoHealthModel.No
                                                  && !app.cryptoHealth.secretStorageAvailable
-                                        storm: true
                                         kind: "primary"
                                         size: "sm"
                                         enabled: !app.backup.busy
@@ -11705,24 +10741,22 @@ Item {
                                                 app.backup.runAction("enable")
                                         }
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "backupCreateButton"
                                         visible: app.cryptoHealth.keyBackupAvailable === CryptoHealthModel.No
                                                  && app.cryptoHealth.secretStorageAvailable
-                                        storm: true
                                         kind: "primary"
                                         size: "sm"
                                         enabled: !app.backup.busy
                                         text: qsTr("Create backup")
                                         onClicked: app.backup.runAction("create_backup")
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "backupResetKeyButton"
                                         visible: app.cryptoHealth.secretStorageAvailable
                                                  && app.cryptoHealth.crossSigningReady
                                                  && app.cryptoHealth.currentDeviceVerified
                                                     === CryptoHealthModel.Yes
-                                        storm: true
                                         kind: backupCard.pendingConfirm === "reset_key" ? "danger" : "secondary"
                                         size: "sm"
                                         enabled: !app.backup.busy
@@ -11736,10 +10770,9 @@ Item {
                                             }
                                         }
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         objectName: "backupDeleteButton"
                                         visible: app.cryptoHealth.keyBackupAvailable === CryptoHealthModel.Yes
-                                        storm: true
                                         kind: "danger"
                                         size: "sm"
                                         enabled: !app.backup.busy
@@ -11753,9 +10786,8 @@ Item {
                                             }
                                         }
                                     }
-                                    AppButton {
+                                    SettingsButton {
                                         visible: backupCard.pendingConfirm.length > 0
-                                        storm: true
                                         kind: "ghost"
                                         size: "sm"
                                         text: qsTr("Cancel")
@@ -11767,6 +10799,7 @@ Item {
 
                         TrustCard {
                             id: sessionsTrustCard
+                            Layout.topMargin: AppTheme.spacing16
                             objectName: "sessionsTrustCard"
                             Layout.fillWidth: true
                             visible: app.cryptoHealth
@@ -11874,13 +10907,7 @@ Item {
                                                    + "verified without another device.")
                                     }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     text: qsTr("Restores message keys and "
                                                + "verifies this session if "
                                                + "cross-signing keys are stored.")
@@ -11951,13 +10978,11 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     RowLayout {
+                                        Layout.bottomMargin: AppTheme.spacing8
                                         spacing: AppTheme.spacing6
-                                        Icon {
-                                            name: "devices"
-                                            size: 13
-                                            color: AppTheme.stormTextFaint
+                                        SettingsHeading {
+                                            text: qsTr("Sessions")
                                         }
-                                        MenuSectionLabel { text: qsTr("Sessions") }
                                         InfoTip {
                                             text: qsTr("Signing out a session may require "
                                                        + "your account password. "
@@ -12006,12 +11031,12 @@ Item {
                                 }
                                 SegmentedControl {
                                     id: sessionFilter
+                                    pill: true
                                     objectName: "sessionFilter"
                                     fitWidth: true
                                     wrap: true
                                     Layout.fillWidth: true
                                     storm: true
-                                    dense: true
                                     model: [
                                         { value: "all", label: qsTr("All") },
                                         { value: "current", label: qsTr("Current") },
@@ -12053,31 +11078,23 @@ Item {
                                     }
                                     delegate: Rectangle {
                                         Layout.fillWidth: true
-                                        radius: AppTheme.radiusTile
-                                        color: AppTheme.stormInset
-                                        border.width: 1
-                                        border.color: modelData.isCurrent === true
-                                                      ? AppTheme.stormBorderStrong
-                                                      : AppTheme.stormBorder
+                                        color: "transparent"
                                         implicitHeight: sessionTileRow.implicitHeight
-                                                        + AppTheme.spacing8 * 2
+                                                        + AppTheme.spacing8
 
                                         RowLayout {
                                             id: sessionTileRow
                                             anchors.left: parent.left
                                             anchors.right: parent.right
                                             anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: AppTheme.spacing8 + 2
-                                            anchors.rightMargin: AppTheme.spacing8 + 2
-                                            spacing: AppTheme.spacing8 + 2
+                                            spacing: AppTheme.spacing12
 
                                             Rectangle {
-                                                implicitWidth: 30
-                                                implicitHeight: 30
-                                                radius: AppTheme.radiusTile
-                                                color: AppTheme.stormCanvas
-                                                border.width: 1
-                                                border.color: AppTheme.stormBorder
+                                                implicitWidth: 36
+                                                implicitHeight: 36
+                                                radius: AppTheme.radiusMd
+                                                color: AppTheme.stormInset
+                                                Layout.alignment: Qt.AlignTop
                                                 Icon {
                                                     anchors.centerIn: parent
                                                     name: "devices"
@@ -12105,6 +11122,7 @@ Item {
                                                         font.weight: AppTheme.weightStrong
                                                         elide: Label.ElideRight
                                                         Layout.fillWidth: true
+                                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                                     }
                                                     StatusChip {
                                                         storm: true
@@ -12144,16 +11162,15 @@ Item {
                                                         return parts.join(" · ")
                                                     }
                                                 }
-                                                RowLayout {
+                                                Flow {
                                                     Layout.fillWidth: true
-                                                    spacing: AppTheme.spacing8
+                                                    spacing: AppTheme.spacing12
                                                     Label {
                                                         objectName: "sessionVerification_"
                                                                     + modelData.deviceId
-                                                        Layout.fillWidth: true
-                                                        color: AppTheme.stormTextMuted
+                                                        color: AppTheme.settingsText
                                                         font.pixelSize: AppTheme.settingsHintSize
-                                                        elide: Label.ElideRight
+                                                        textFormat: Text.PlainText
                                                         text: qsTr("Verification: %1")
                                                               .arg(root.sessionFactText("verification",
                                                                                         modelData.verificationState))
@@ -12161,10 +11178,9 @@ Item {
                                                     Label {
                                                         objectName: "sessionCrossSigning_"
                                                                     + modelData.deviceId
-                                                        Layout.fillWidth: true
-                                                        color: AppTheme.stormTextMuted
+                                                        color: AppTheme.settingsText
                                                         font.pixelSize: AppTheme.settingsHintSize
-                                                        elide: Label.ElideRight
+                                                        textFormat: Text.PlainText
                                                         text: qsTr("Cross-signing: %1")
                                                               .arg(root.sessionFactText("crossSigning",
                                                                                         modelData.crossSigningState))
@@ -12172,10 +11188,9 @@ Item {
                                                     Label {
                                                         objectName: "sessionPolicyInclusion_"
                                                                     + modelData.deviceId
-                                                        Layout.fillWidth: true
-                                                        color: AppTheme.stormTextMuted
+                                                        color: AppTheme.settingsText
                                                         font.pixelSize: AppTheme.settingsHintSize
-                                                        elide: Label.ElideRight
+                                                        textFormat: Text.PlainText
                                                         text: qsTr("Strict trust: %1")
                                                               .arg(root.sessionFactText("policy",
                                                                                         modelData.policyInclusionState))
@@ -12183,11 +11198,10 @@ Item {
                                                 }
                                             }
 
-                                            AppButton {
+                                            SettingsButton {
                                                 objectName: "sessionRenameButton_"
                                                             + modelData.deviceId
                                                 visible: !renameField.visible
-                                                storm: true
                                                 kind: "ghost"
                                                 size: "sm"
                                                 enabled: !app.sessionDeviceRenaming
@@ -12202,12 +11216,11 @@ Item {
                                                     renameField.forceActiveFocus()
                                                 }
                                             }
-                                            AppTextField {
+                                            SettingsTextField {
                                                 id: renameField
                                                 objectName: "sessionRenameField_"
                                                             + modelData.deviceId
                                                 visible: false
-                                                storm: true
                                                 Layout.preferredWidth: 160
                                                 placeholderText: qsTr("Session name")
                                                 onAccepted: {
@@ -12231,16 +11244,13 @@ Item {
                                                     visible = false
                                                 }
                                             }
-                                            AppButton {
+                                            SettingsButton {
+                                                size: "sm"
                                                 objectName: "sessionSignOutButton_"
                                                             + modelData.deviceId
                                                 visible: modelData.isCurrent !== true
                                                          && app.uia.supported
-                                                storm: true
                                                 kind: "danger"
-                                                implicitHeight: 26
-                                                leftPadding: 10
-                                                rightPadding: 10
                                                 enabled: !app.uia.busy
                                                          && !app.uia.challengeActive
                                                 text: qsTr("Sign out")
@@ -12267,11 +11277,10 @@ Item {
                                     text: sessionsListCard.actionNotice
                                     Accessible.name: text
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "signOutOtherSessionsButton"
                                     visible: app.uia.supported
                                              && app.sessionDevices.length > 1
-                                    storm: true
                                     kind: "danger"
                                     Layout.alignment: Qt.AlignLeft
                                     enabled: !app.uia.busy
@@ -12290,14 +11299,10 @@ Item {
                                 spacing: AppTheme.spacing8
 
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing6
-                                    Icon {
-                                        name: "key"
-                                        size: 13
-                                        color: AppTheme.stormTextFaint
-                                    }
-                                    MenuSectionLabel {
+                                    SettingsHeading {
                                         objectName: "currentSessionHeading"
                                         text: qsTr("Current session")
                                     }
@@ -12338,13 +11343,7 @@ Item {
                                                 ? app.rustDeviceIdRedacted
                                                 : qsTr("(not yet available)")))
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     visible: app.sessionTrustState !== "Verified"
                                     text: qsTr("Verify with another signed-in "
                                                + "session or your recovery key; "
@@ -12357,16 +11356,14 @@ Item {
                                             && app.verificationState === ""
                                             && !(app.cryptoHealth
                                                  && app.cryptoHealth.cryptoSupported)
-                                    AppButton {
-                                        storm: true
+                                    SettingsButton {
                                         text: app.sessionTrustState === "Verified"
                                             ? qsTr("Verify again")
                                             : qsTr("Verify this session")
                                         enabled: app.loggedIn
                                         onClicked: app.startOwnVerification()
                                     }
-                                    AppButton {
-                                        storm: true
+                                    SettingsButton {
                                         objectName: "plainVerifyRecoveryButton"
                                         kind: "ghost"
                                         visible: app.backendName === "rust"
@@ -12414,8 +11411,8 @@ Item {
                                         border.color:
                                             app.sessionVerificationNeeded
                                             ? AppTheme.stormDanger
-                                            : AppTheme.stormBorder
-                                        radius: AppTheme.radiusSm
+                                            : AppTheme.settingsDivider
+                                        radius: AppTheme.radiusMd
                                     }
                                     RowLayout {
                                         width: parent.width
@@ -12455,8 +11452,7 @@ Item {
                                                     : qsTr("Checking this session's verification "
                                                            + "state\u2026")
                                         }
-                                        AppButton {
-                                            storm: true
+                                        SettingsButton {
                                             objectName: "verificationDismissButton"
                                             text: qsTr("Stop reminding me")
                                             visible: app.sessionVerificationWarning
@@ -12466,7 +11462,6 @@ Item {
                                 }
                             }
                         }
-
                         }
                     }
 
@@ -12477,7 +11472,7 @@ Item {
                         visible: root.section === "privacy"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
                         CrossSigningSetupCard {
                             Layout.fillWidth: true
@@ -12491,10 +11486,9 @@ Item {
                                 spacing: AppTheme.spacing8
 
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    MenuSectionLabel {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Recovery key")
                                     }
                                     InfoTip {
@@ -12552,14 +11546,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Local storage passphrase")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         objectName: "storeUnlockInfo"
@@ -12570,15 +11560,8 @@ Item {
                                             + "\n\n" + root.storeProtectionFullDetailText()
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "storeUnlockStatus"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: {
                                         var unlock = storeUnlockCard.storeUnlock
                                         if (unlock === null || !unlock.available)
@@ -12608,32 +11591,18 @@ Item {
                                           .arg(root.storeProtectionStatusText())
                                     Accessible.name: text
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "storeProtectionDetail"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: root.storeProtectionDetailText()
                                     Accessible.name: text
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
+                                SettingsHint {
                                     visible: storeUnlockCard.storeMode === "enroll"
                                     color: AppTheme.stormDanger
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("If you forget the passphrase, the local data it "
                                                + "protects may become unreadable.")
                                 }
-                                AppButton {
-                                    storm: true
+                                SettingsButton {
                                     kind: "primary"
                                     objectName: "storeUnlockOpenButton"
                                     Layout.alignment: Qt.AlignLeft
@@ -12663,14 +11632,10 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                                    SettingsHeading {
                                         text: qsTr("Offline archive")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         text: qsTr("One encrypted file holding the "
@@ -12680,9 +11645,8 @@ Item {
                                                    + "holds room keys only, no message text.")
                                     }
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "offlineArchiveExportButton"
-                                    storm: true
                                     Layout.alignment: Qt.AlignLeft
                                     text: qsTr("Export offline archive…")
                                     Accessible.name: qsTr("Export offline archive")
@@ -12698,12 +11662,7 @@ Item {
 
                         SettingsCard {
                             visible: app.backendName === "rust"
-                            background: Rectangle {
-                                color: AppTheme.stormPanel
-                                border.color: dangerZone.expanded ? AppTheme.stormDanger
-                                                                  : AppTheme.stormBorder
-                                radius: AppTheme.radiusMd
-                            }
+                            danger: true
                             ColumnLayout {
                                 id: dangerZone
                                 objectName: "dangerZone"
@@ -12712,13 +11671,11 @@ Item {
                                 spacing: AppTheme.spacing8
 
                                 RowLayout {
+                                    Layout.bottomMargin: AppTheme.spacing8
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        font.pixelSize: AppTheme.textBody
+                                    SettingsHeading {
                                         text: qsTr("Danger Zone")
-                                        color: AppTheme.stormDanger
-                                        font.weight: AppTheme.weightStrong
                                     }
                                     InfoTip {
                                         objectName: "dangerZoneInfo"
@@ -12730,8 +11687,7 @@ Item {
                                             "in again afterwards.")
                                     }
                                     Item { Layout.fillWidth: true }
-                                    AppButton {
-                                        storm: true
+                                    SettingsButton {
                                         text: dangerZone.expanded ? qsTr("Hide") : qsTr("Show")
                                         Accessible.name: qsTr("Toggle danger zone")
                                         onClicked: dangerZone.expanded = !dangerZone.expanded
@@ -12741,18 +11697,11 @@ Item {
                                     visible: dangerZone.expanded
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing8
-                                    Label {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        color: AppTheme.stormTextMuted
-                                        font.pixelSize: AppTheme.settingsHintSize
+                                    SettingsHint {
                                         text: qsTr("Deletes only Lightning's local store for "
                                                    + "this account; you will need to sign in again.")
                                     }
-                                    AppButton {
-                                        storm: true
+                                    SettingsButton {
                                         id: resetDangerButton
                                         kind: "danger"
                                         text: qsTr("Reset local Lightning session")
@@ -12781,26 +11730,18 @@ Item {
                                         resetStatus.text = message
                                     }
                                 }
-                                ConfirmDialog {
+                                SettingsConfirmDialog {
                                     id: resetConfirmDialog
                                     title: qsTr("Reset local Lightning session?")
                                     confirmText: qsTr("Reset")
                                     confirmKind: "dangerPrimary"
-                                    width: 440
-                                    Label {
-                                        width: 380
-                                        wrapMode: Text.WordWrap
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                        lineHeight: AppTheme.lineHeightBody
-                                        lineHeightMode: Text.ProportionalHeight
-                                        text: qsTr(
-                                            "This deletes Lightning's local Matrix Rust SDK " +
-                                            "store and any saved smoke session for this " +
-                                            "account. Server messages, Element data, and " +
-                                            "other accounts are untouched. You will need to " +
-                                            "sign in again after this.")
-                                    }
+                                    message: qsTr(
+                                        "This deletes Lightning's local Matrix Rust SDK " +
+                                        "store and any saved smoke session for this " +
+                                        "account. Server messages, Element data, and " +
+                                        "other accounts are untouched. You will need to " +
+                                        "sign in again after this.")
+
                                     onAccepted: app.resetLocalRustStore()
                                 }
                             }
@@ -12815,24 +11756,21 @@ Item {
                         visible: root.section === "labs"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
-                        Label {
+                        SettingsHeading {
+                            level: 1
+                            Layout.bottomMargin: AppTheme.spacing16
                             text: qsTr("Labs")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
                         }
                         RowLayout {
+                            Layout.bottomMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            SettingsGroupLabel {
+                            SettingsHeading {
                                 objectName: "noiseSuppressionHeading"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Microphone noise suppression")
                             }
                             InfoTip {
-                                Layout.topMargin: AppTheme.spacing8
                                 text: qsTr("Filters background noise out of "
                                            + "your microphone in calls. One "
                                            + "method runs at a time, and a "
@@ -12841,6 +11779,7 @@ Item {
                             }
                         }
                         SettingsCard {
+                            separated: false
                             objectName: "noiseSuppressionCard"
                             ColumnLayout {
                                 width: parent.width
@@ -12874,21 +11813,27 @@ Item {
                             }
                         }
                         LocalAiSettings {}
-                        SettingsGroupLabel {
+                        SettingsSeparator { }
+                        SettingsHeading {
                             objectName: "gameActivityHeading"
+                            Layout.bottomMargin: AppTheme.spacing8
                             text: qsTr("Game activity")
                         }
                         SettingsCard {
+                            separated: false
                             objectName: "gameActivityCard"
                             GameActivitySettings {
                                 width: parent.width
                             }
                         }
-                        SettingsGroupLabel {
+                        SettingsSeparator { }
+                        SettingsHeading {
                             objectName: "musicActivityHeading"
+                            Layout.bottomMargin: AppTheme.spacing8
                             text: qsTr("Music activity")
                         }
                         SettingsCard {
+                            separated: false
                             objectName: "musicActivityCard"
                             MusicActivitySettings {
                                 width: parent.width
@@ -12896,45 +11841,29 @@ Item {
                         }
                         SettingsCard {
                             objectName: "roomTabsLabCard"
-                            RowLayout {
-                                width: parent.width
-                                spacing: AppTheme.spacing12
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: AppTheme.spacing4
-                                    RowLayout {
-                                        spacing: AppTheme.spacing8
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                            text: qsTr("Room tabs")
-                                            color: AppTheme.stormText
-                                            font.weight: AppTheme.weightStrong
-                                            elide: Text.ElideRight
-                                        }
-                                        InfoTip {
-                                            text: qsTr("Keep open rooms as tabs above "
-                                                       + "the conversation. Each account "
-                                                       + "restores its own tabs and open "
-                                                       + "thread.")
-                                        }
-                                    }
-                                }
-                                AppSwitch {
-                                    objectName: "roomTabsLabSwitch"
-                                    checked: app.settings.roomTabsEnabled
-                                    Accessible.name: qsTr("Room tabs")
-                                    onToggled: app.settings.roomTabsEnabled =
-                                        !(app.settings.roomTabsEnabled === true)
+                            SettingsSwitchRow {
+                                switchName: "roomTabsLabSwitch"
+                                text: qsTr("Room tabs")
+                                checked: app.settings.roomTabsEnabled
+                                onToggled: app.settings.roomTabsEnabled =
+                                    !(app.settings.roomTabsEnabled === true)
+                                InfoTip {
+                                    text: qsTr("Keep open rooms as tabs above "
+                                               + "the conversation. Each account "
+                                               + "restores its own tabs and open "
+                                               + "thread.")
                                 }
                             }
                         }
                         LabsConcurrentAccountsCard {}
-                        SettingsGroupLabel {
+                        SettingsSeparator { }
+                        SettingsHeading {
                             objectName: "labsProtectFreshStoresHeading"
+                            Layout.bottomMargin: AppTheme.spacing8
                             text: qsTr("Encrypted local storage")
                         }
                         SettingsCard {
+                            separated: false
                             id: labsProtectCard
                             objectName: "labsProtectFreshStoresCard"
                             readonly property var storeUnlock:
@@ -12957,44 +11886,28 @@ Item {
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: AppTheme.spacing12
-                                    RowLayout {
-                                        spacing: AppTheme.spacing8
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                            text: qsTr("Protect storage for new accounts")
-                                            color: AppTheme.stormText
-                                            font.pixelSize: AppTheme.settingsOptionSize
-                                            font.weight: AppTheme.weightStrong
-                                            elide: Text.ElideRight
-                                        }
-                                        InfoTip {
-                                            objectName: "labsProtectFreshStoresHelp"
-                                            text: qsTr("When on, a newly created account opens its "
-                                                       + "local stores with per-account keys. "
-                                                       + "This request does not protect, migrate or "
-                                                       + "sign in again any existing account, and "
-                                                       + "turning it off does not unprotect a store "
-                                                       + "that was created protected.")
-                                                + (root.storeProtectionAvailable ? "" : "\n\n" + qsTr("Not available in this session. Protecting a new account's storage needs a secure credential store to keep its store keys; without one, Lightning cannot create a protected account here."))
-                                                + "\n\n" + root.storeProtectionFullDetailText()
-                                        }
-                                    }
-                                    AppSwitch {
-                                        objectName: "labsProtectFreshStoresSwitch"
-                                        checked: typeof app !== "undefined" && app
-                                                 && app.settings
-                                                 && app.settings.labsProtectFreshStores === true
-                                        enabled: typeof app !== "undefined" && app
-                                                 && !!app.settings
-                                                 && (root.storeProtectionAvailable
-                                                     || app.settings.labsProtectFreshStores === true)
-                                        Accessible.name: qsTr("Protect storage for new accounts")
-                                        onToggled: app.settings.labsProtectFreshStores =
-                                            !(app.settings.labsProtectFreshStores === true)
+                                SettingsSwitchRow {
+                                    switchName: "labsProtectFreshStoresSwitch"
+                                    text: qsTr("Protect storage for new accounts")
+                                    checked: typeof app !== "undefined" && app
+                                             && app.settings
+                                             && app.settings.labsProtectFreshStores === true
+                                    switchEnabled: typeof app !== "undefined" && app
+                                             && !!app.settings
+                                             && (root.storeProtectionAvailable
+                                                 || app.settings.labsProtectFreshStores === true)
+                                    onToggled: app.settings.labsProtectFreshStores =
+                                        !(app.settings.labsProtectFreshStores === true)
+                                    InfoTip {
+                                        objectName: "labsProtectFreshStoresHelp"
+                                        text: qsTr("When on, a newly created account opens its "
+                                                   + "local stores with per-account keys. "
+                                                   + "This request does not protect, migrate or "
+                                                   + "sign in again any existing account, and "
+                                                   + "turning it off does not unprotect a store "
+                                                   + "that was created protected.")
+                                            + (root.storeProtectionAvailable ? "" : "\n\n" + qsTr("Not available in this session. Protecting a new account's storage needs a secure credential store to keep its store keys; without one, Lightning cannot create a protected account here."))
+                                            + "\n\n" + root.storeProtectionFullDetailText()
                                     }
                                 }
                                 Label {
@@ -13011,34 +11924,19 @@ Item {
                                           .arg(root.storeProtectionStatusText())
                                     Accessible.name: text
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "labsProtectFreshStoresDetail"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: root.storeProtectionDetailText()
                                     Accessible.name: text
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "labsProtectFreshStoresUnavailable"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     visible: !root.storeProtectionAvailable
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Not available: this needs a secure credential store.")
                                     Accessible.name: text
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "labsProtectFreshStoresVaultButton"
-                                    storm: true
                                     kind: "primary"
                                     Layout.alignment: Qt.AlignLeft
                                     visible: labsProtectCard.needsVault
@@ -13051,9 +11949,8 @@ Item {
                                     onClicked: root.revealSearchResult(
                                         { section: "privacy", anchor: "storeUnlockCard" })
                                 }
-                                AppButton {
+                                SettingsButton {
                                     objectName: "labsProtectExistingButton"
-                                    storm: true
                                     Layout.alignment: Qt.AlignLeft
                                     visible: root.storeProtectionState === "unprotected"
                                              || root.storeProtectionState === "partial"
@@ -13065,19 +11962,12 @@ Item {
                                     Accessible.name: text
                                     onClicked: storeProtectionDialogItem.open()
                                 }
-                                Label {
+                                SettingsHint {
                                     objectName: "labsProtectExistingUnavailable"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
                                     visible: (root.storeProtectionState === "unprotected"
                                               || root.storeProtectionState === "partial"
                                               || root.storeProtectionState === "protected_with_plaintext_copy")
                                              && !labsProtectCard.migrationAvailable
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Protecting storage is not available "
                                                + "for this account yet.")
                                     Accessible.name: text
@@ -13087,17 +11977,10 @@ Item {
                                 }
                             }
                         }
-                        Label {
+                        SettingsHint {
                             objectName: "labsMemoryAdmissionReason"
                             visible: typeof app !== "undefined" && app
                                      && app.liveAccountsMemoryPressure === true
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
-                            lineHeightMode: Text.ProportionalHeight
-                            textFormat: Text.PlainText
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.settingsHintSize
                             text: qsTr("New background accounts wait while memory is tight. Accounts already running keep working.")
                             Accessible.role: Accessible.StaticText
                             Accessible.name: text
@@ -13138,21 +12021,15 @@ Item {
                                     color: AppTheme.stormTextMuted
                                     text: qsTr("Connection: %1").arg(app.connectionStatus)
                                 }
-                                RowLayout {
-                                    spacing: AppTheme.spacing8
-                                    AppButton {
-                                        objectName: "labsRefreshRoomButton"
-                                        Layout.fillWidth: true
-                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                        storm: true
-                                        text: qsTr("Refresh current room")
-                                        enabled: app.currentRoomId !== ""
-                                        onClicked: app.reloadCurrentRoomTimeline(50)
-                                    }
-                                    InfoTip {
-                                        text: qsTr("Rebuilds the open room's timeline from the "
-                                                   + "SDK. Safe at any time.")
-                                    }
+                                SettingsButton {
+                                    objectName: "labsRefreshRoomButton"
+                                    text: qsTr("Refresh current room")
+                                    enabled: app.currentRoomId !== ""
+                                    onClicked: app.reloadCurrentRoomTimeline(50)
+                                }
+                                SettingsHint {
+                                    text: qsTr("Rebuilds the open room's timeline from the "
+                                               + "SDK. Safe at any time.")
                                 }
                             }
                         }
@@ -13184,20 +12061,20 @@ Item {
                         visible: root.section === "about"
                         sourceComponent: ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
 
-                        Label {
+                        SettingsHeading {
+                            level: 1
+                            Layout.bottomMargin: AppTheme.spacing16
                             text: qsTr("About")
-                            color: AppTheme.settingsHeading
-                            font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightStrong
                         }
                         SettingsCard {
+                            separated: false
                             ColumnLayout {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 RowLayout {
-                                    spacing: AppTheme.spacing12
+                                    spacing: AppTheme.spacing8
                                     Image {
                                         objectName: "aboutAppLogo"
                                         source: app.appIconSource
@@ -13230,23 +12107,11 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
+                                SettingsHint {
                                     visible: app.backendName === "rust"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
                                     text: qsTr("Matrix engine: matrix-sdk 0.20.0 / matrix-sdk-ui 0.20.0 (Rust)")
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.settingsHintSize
+                                SettingsHint {
                                     text: qsTr("License: GPL-3.0-or-later")
                                 }
                             }
@@ -13264,7 +12129,6 @@ Item {
                     }
                 }
             }
-
             }
         }
     }

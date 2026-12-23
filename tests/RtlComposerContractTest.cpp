@@ -36,14 +36,15 @@ private slots:
         QCOMPARE(handlers, 2);
     }
 
-    void theSettingsOutlineBarFollowsTheReadingDirection()
+    void theSettingsOutlineInsetFollowsTheReadingDirection()
     {
         const QString src = read(QStringLiteral("SettingsNavOutline.qml"));
         QVERIFY(!src.isEmpty());
         QVERIFY2(src.contains(QStringLiteral("entryRow.mirrored")),
-                 "the outline entry never consults mirrored: the active bar "
-                 "stays at the left edge of a right-aligned row in Arabic");
-        QVERIFY(src.contains(QStringLiteral("parent.width - width - (AppTheme.spacing12 - 1)")));
+                 "the outline entry never consults mirrored: its text keeps "
+                 "the left-to-right inset in a right-aligned Arabic sidebar");
+        QVERIFY(src.contains(QStringLiteral(
+            "rightPadding: entryRow.mirrored ? entryRow.startInset")));
     }
 
     void roomListNamesAndPreviewsAlignWithTheLayoutDirection()

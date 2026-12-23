@@ -41,58 +41,29 @@ ColumnLayout {
                                 + "off to keep a song to yourself.")
         }
     }
-    Label {
+    SettingsHint {
         objectName: "musicActivityDisclosure"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textMeta
+        underSwitch: true
         text: qsTr("Shares the song and artist with people who can see your online status.")
     }
-    Label {
+    SettingsHint {
         objectName: "musicActivityPrivateSessionNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: root.featureOn
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Spotify's Private Session is not detected: songs are still shown.")
     }
-    Label {
+    SettingsHint {
         objectName: "musicActivitySharingNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: root.featureOn && !root.sharing
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Nothing is sent while “Share my online status” is off.")
     }
-    Label {
+    SettingsHint {
         objectName: "musicActivityServerNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: root.featureOn && root.sharing && root.supported && !root.presenceWorks
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Your server does not share online status, so nothing is shown.")
     }
-    Label {
+    SettingsHint {
         objectName: "musicActivityUnsupportedNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
         visible: !!root.activity && !root.supported
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("This build cannot see what Spotify is playing, so nothing "
                    + "will be shown.")
     }
@@ -119,7 +90,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 font.weight: AppTheme.weightStrong
                 text: root.listening ? qsTr("Listening to Spotify")
                                      : qsTr("Spotify is not playing right now.")
@@ -141,7 +112,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.listening ? qsTr("by %1").arg(root.activity.artist) : ""
             }
             Label {
@@ -150,18 +121,13 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.listening ? qsTr("on %1").arg(root.activity.album) : ""
             }
-            Label {
+            SettingsHint {
                 objectName: "musicActivityPreviewLine"
-                Layout.fillWidth: true
                 Layout.topMargin: AppTheme.spacing4
                 visible: root.listening
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: !root.listening ? ""
                       : root.activity.shownAsStatus
                         ? qsTr("Your status will show: %1").arg(root.activity.statusLine)

@@ -295,18 +295,74 @@ private slots:
         QCoreApplication::processEvents();
     }
 
-    void navRowsTakeTabFocus()
+    void theSidebarIsOneTabStopWalkedWithTheArrowKeys()
     {
         openSection(QStringLiteral("account"));
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        screen->setProperty("expandedOutlines", QVariantMap{});
+        QCoreApplication::processEvents();
+        int stops = 0;
         int checked = 0;
-        for (const char *key : {"account", "privacy", "sessions", "updates", "about"}) {
+        for (const char *key : {"account", "privacy", "sessions", "appearance",
+                                "layout", "chat", "shortcuts", "notifications",
+                                "sound", "labs", "updates", "about"}) {
             auto *row = item((QByteArray("settingsNavRow_") + key).constData());
-            if (!row)
-                continue;
+            QVERIFY2(row, key);
             ++checked;
-            QVERIFY2(row->property("focusPolicy").toInt() & Qt::TabFocus, key);
+            if (row->property("focusPolicy").toInt() & Qt::TabFocus)
+                ++stops;
         }
-        QVERIFY2(checked >= 4, "too few nav rows were found");
+        QCOMPARE(checked, 12);
+        QCOMPARE(stops, 1);
+
+        auto *account = item("settingsNavRow_account");
+        QVERIFY(account->property("focusPolicy").toInt() & Qt::TabFocus);
+        account->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(account->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QVERIFY(item("settingsNavRow_privacy")->hasActiveFocus());
+        QCOMPARE(screen->property("section").toString(), QStringLiteral("account"));
+        QTest::keyClick(m_window, Qt::Key_End);
+        QVERIFY(item("settingsNavRow_about")->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QVERIFY2(account->hasActiveFocus(), "Down does not wrap to the first row");
+        QTest::keyClick(m_window, Qt::Key_Up);
+        QVERIFY(item("settingsNavRow_about")->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Home);
+        QVERIFY(account->hasActiveFocus());
+
+        // An open branch's entries are on the way.
+        QTest::keyClick(m_window, Qt::Key_Right);
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QVERIFY(m_window->activeFocusItem()->objectName().startsWith(
+            QStringLiteral("settingsNavOutlineEntry_")));
+        QTest::keyClick(m_window, Qt::Key_Left);
+        QVERIFY(account->hasActiveFocus());
+        screen->setProperty("expandedOutlines", QVariantMap{});
+    }
+
+    void arrowKeysWalkTheThemeCards()
+    {
+        openSection(QStringLiteral("appearance"));
+        auto *settings = m_controller->settings();
+        const auto before = settings->theme();
+        const auto restore = qScopeGuard([&] { settings->setTheme(before); });
+        settings->setTheme(SettingsManager::IndigoNightTheme);
+        QCoreApplication::processEvents();
+        auto *first = item("featuredThemeCard_9");
+        auto *second = item("featuredThemeCard_8");
+        QVERIFY(first && second);
+        QVERIFY(first->property("activeFocusOnTab").toBool());
+        QVERIFY(!second->property("activeFocusOnTab").toBool());
+        first->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(m_window, Qt::Key_Right);
+        QCOMPARE(int(settings->theme()), 8);
+        QTRY_VERIFY(second->hasActiveFocus());
+        QVERIFY(second->property("activeFocusOnTab").toBool());
+        QTest::keyClick(m_window, Qt::Key_Left);
+        QCOMPARE(int(settings->theme()), 9);
+        QTRY_VERIFY(first->hasActiveFocus());
     }
 
     void enterAndSpaceOnABranchRowSelectAndToggleIt()

@@ -36,14 +36,10 @@ ColumnLayout {
     Component.onCompleted: if (visible && available) stickers.refreshIfStale()
 
     RowLayout {
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Emoji and sticker packs")
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             objectName: "stickerPacksInfo"
@@ -61,25 +57,15 @@ ColumnLayout {
                        + "from the room's own info panel.")
         }
     }
-    Label {
+    SettingsHint {
         objectName: "stickerPacksPrivacyNote"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Pack images are regular Matrix media and visible to the "
                    + "server even in encrypted chats.")
     }
 
-    Label {
+    SettingsHint {
         objectName: "stickerPacksUnavailable"
-        Layout.fillWidth: true
         visible: !section.available
-        wrapMode: Text.WordWrap
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("Packs are not available with this connection.")
     }
 
@@ -124,7 +110,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     textFormat: Text.PlainText
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     elide: Label.ElideRight
                     text: {
                         var where = packRow.source !== "room" ? qsTr("Personal")
@@ -167,10 +153,10 @@ ColumnLayout {
                 visible: packRow.source === "room" && section.width >= 460
                 text: qsTr("Use everywhere")
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
 
-            AppButton {
+            SettingsButton {
                 objectName: "stickerPackHideButton"
                 text: packRow.hidden ? qsTr("Show") : qsTr("Hide")
                 kind: "ghost"
@@ -181,7 +167,7 @@ ColumnLayout {
                 onClicked: section.stickers.setPackHidden(packRow.packId,
                                                           !packRow.hidden)
             }
-            AppButton {
+            SettingsButton {
                 id: manageButton
                 objectName: "stickerPackManageButton"
                 text: qsTr("Manage")
@@ -202,14 +188,10 @@ ColumnLayout {
         }
     }
 
-    Label {
+    SettingsHint {
         objectName: "stickerPacksEmpty"
-        Layout.fillWidth: true
         visible: section.available && !!section.stickers
                  && section.stickers.loaded && packList.count === 0
-        wrapMode: Text.WordWrap
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("No packs yet. Import one, or add a sticker from the "
                    + "sticker picker to start your own.")
     }
@@ -224,14 +206,13 @@ ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
-            AppTextField {
+            SettingsTextField {
                 id: personalPackName
                 objectName: "stickerPackPersonalName"
-                Layout.fillWidth: true
                 placeholderText: qsTr("New pack name")
                 Accessible.name: qsTr("New pack name")
             }
-            AppComboBox {
+            SettingsComboBox {
                 id: personalPackUsage
                 objectName: "stickerPackPersonalUsage"
                 implicitWidth: {
@@ -254,7 +235,7 @@ ColumnLayout {
                          { label: qsTr("Stickers only"), value: "sticker" } ]
                 Accessible.name: qsTr("What the pack is for")
             }
-            AppButton {
+            SettingsButton {
                 objectName: "stickerPackPersonalCreateButton"
                 text: qsTr("Create personal pack")
                 kind: "primary"
@@ -269,13 +250,8 @@ ColumnLayout {
                 }
             }
         }
-        Label {
+        SettingsHint {
             objectName: "stickerPackPersonalNote"
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
             text: qsTr("Private to your account and devices; create shared "
                        + "packs from a room's info panel.")
         }
@@ -295,7 +271,7 @@ ColumnLayout {
             nameFilters: [qsTr("Sticker pack (*.zip)")]
             onAccepted: section.stickers.importPack(selectedFile)
         }
-        AppButton {
+        SettingsButton {
             objectName: "stickerPackImportButton"
             text: qsTr("Import a pack…")
             kind: "ghost"
@@ -314,7 +290,7 @@ ColumnLayout {
         Label {
             visible: section.available && section.stickers.transferring
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: section.available
                   ? qsTr("%1 of %2").arg(section.stickers.transferDone)
                         .arg(section.stickers.transferTotal)
@@ -323,15 +299,11 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
     }
 
-    Label {
+    SettingsHint {
         objectName: "stickerPacksNotice"
-        Layout.fillWidth: true
         visible: section.notice.length > 0
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
         text: section.notice
         color: section.noticeIsError ? AppTheme.danger : AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
     }
 
     Connections {

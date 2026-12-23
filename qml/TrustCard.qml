@@ -310,9 +310,8 @@ Item {
                 }
                 onClicked: root.verifyRequested()
             }
-            AppButton {
+            SettingsButton {
                 objectName: "trustCardRecoveryButton"
-                storm: true
                 kind: "ghost"
                 size: "sm"
                 visible: root.showRecoveryOption

@@ -73,16 +73,12 @@ ColumnLayout {
         return ""
     }
 
+    SettingsSeparator { }
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Storage on this device")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("Where Lightning keeps data on this computer, and what "
@@ -90,14 +86,9 @@ ColumnLayout {
                        + "data and your download folder are never touched here.")
         }
     }
-    Pane {
+    SettingsCard {
+        separated: false
         objectName: "storageDashboardPane"
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing10
@@ -105,21 +96,15 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                SettingsHint {
                     text: root.storageController && root.storageController.scanning
                           ? qsTr("Measuring…")
                           : qsTr("Sizes are measured on request; press Scan "
                                  + "again after using media.")
                     Layout.preferredHeight: implicitHeight
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "storageScanButton"
-                    storm: true
                     text: qsTr("Scan")
                     enabled: !!root.storageController && !root.storageController.scanning
                     onClicked: root.storageController.scan()
@@ -152,12 +137,7 @@ ColumnLayout {
                                 text: root.detail(modelData.key)
                             }
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                        SettingsHint {
                             text: root.description(modelData.key)
                         }
                     }
@@ -169,7 +149,7 @@ ColumnLayout {
                         font.pixelSize: AppTheme.textBody
                         horizontalAlignment: Text.AlignRight
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "storageCleanButton_" + modelData.key
                         kind: "ghost"
                         size: "sm"
@@ -182,15 +162,11 @@ ColumnLayout {
                 }
             }
 
-            Label {
+            SettingsHint {
                 objectName: "storageCleanResult"
-                Layout.fillWidth: true
                 visible: root.resultText.length > 0
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
                 color: root.resultIsError ? AppTheme.stormDanger
                                            : AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: root.resultText
             }
         }
@@ -211,13 +187,4 @@ ColumnLayout {
         }
     }
 
-    component Hint: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
 }

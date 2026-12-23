@@ -25,23 +25,6 @@ ColumnLayout {
     // SettingsScreen's SettingsCard and SettingsGroupLabel are inline
     // components there and are not visible from this file; same plane and
     // the same heading ink, as AboutToolsSection does.
-    component SettingsCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-    component SettingsGroupLabel: Label {
-        Layout.topMargin: AppTheme.spacing8
-        color: AppTheme.stormTextMuted
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
-        font.letterSpacing: AppTheme.menuSectionTracking
-    }
-
     function sizeText(bytes) {
         if (bytes < 1024)
             return qsTr("%1 B").arg(bytes)
@@ -82,8 +65,10 @@ ColumnLayout {
 
     RecoveryCard {}
 
-    SettingsGroupLabel {
+    SettingsSeparator { }
+    SettingsHeading {
         objectName: "logExportHeading"
+        Layout.bottomMargin: AppTheme.spacing8
         text: qsTr("Troubleshooting")
     }
 
@@ -103,8 +88,7 @@ ColumnLayout {
                 font.weight: AppTheme.weightStrong
                 text: root.featureTip.title || ""
             }
-            AppButton {
-                storm: true
+            SettingsButton {
                 objectName: "logExportFeatureTipDismiss"
                 text: qsTr("Dismiss")
                 onClicked: {
@@ -114,39 +98,25 @@ ColumnLayout {
                 }
             }
         }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+        SettingsHint {
             text: root.featureTip.body || ""
         }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+        SettingsHint {
             text: root.featureTip.where || ""
         }
     }
 
     SettingsCard {
+        separated: false
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
             RowLayout {
                 spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                SettingsHeading {
+                    level: 3
                     text: qsTr("Export logs")
-                    font.weight: AppTheme.weightStrong
-                    color: AppTheme.stormText
                 }
                 InfoTip {
                     text: qsTr("Save Lightning's recent log, with basic facts about "
@@ -154,65 +124,33 @@ ColumnLayout {
                                + "to a bug report. Nothing is uploaded.")
                 }
             }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing12
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    RowLayout {
-                        spacing: AppTheme.spacing8
-                        Label {
-                            text: qsTr("Keep a diagnostic log")
-                            color: AppTheme.stormText
-                            font.weight: AppTheme.weightStrong
-                        }
-                        InfoTip {
-                            visible: !root.forcedOff
-                            text: qsTr("Keeps up to about 8 MB of recent log on this "
-                                       + "computer, so there is something to export "
-                                       + "after a problem. Nothing is uploaded. "
-                                       + "Not synced to your other devices.")
-                        }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
-                        lineHeightMode: Text.ProportionalHeight
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
-                        visible: root.forcedOff
-                        text: qsTr("Disabled by the LIGHTNING_NO_ROLLING_LOG environment variable.")
-                    }
-                }
-                AppSwitch {
-                    objectName: "logExportKeepLog"
-                    checked: root.keepLog
-                    enabled: !!root.exporter && !root.forcedOff
-                    Accessible.name: qsTr("Keep a diagnostic log")
-                    onToggled: root.exporter.keepLog = !root.keepLog
+            SettingsSwitchRow {
+                switchName: "logExportKeepLog"
+                text: qsTr("Keep a diagnostic log")
+                checked: root.keepLog
+                switchEnabled: !!root.exporter && !root.forcedOff
+                onToggled: root.exporter.keepLog = !root.keepLog
+                InfoTip {
+                    visible: !root.forcedOff
+                    text: qsTr("Keeps up to about 8 MB of recent log on this "
+                               + "computer, so there is something to export "
+                               + "after a problem. Nothing is uploaded. "
+                               + "Not synced to your other devices.")
                 }
             }
-            Label {
+            SettingsHint {
+                underSwitch: true
+                visible: root.forcedOff
+                text: qsTr("Disabled by the LIGHTNING_NO_ROLLING_LOG environment variable.")
+            }
+            SettingsHint {
                 objectName: "logExportPromise"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("This file has no messages, passwords or keys; user "
                            + "and room ids are replaced with codes.")
             }
-            Label {
+            SettingsHint {
                 objectName: "logExportPreviewText"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: {
                     if (!root.ready)
                         return qsTr("Preparing…")
@@ -232,9 +170,8 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     objectName: "logExportSave"
-                    storm: true
                     text: qsTr("Export logs…")
                     enabled: !!root.exporter && !logSaveDialog.busy
                     onClicked: {
@@ -243,9 +180,8 @@ ColumnLayout {
                         logSaveDialog.open()
                     }
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "logExportCopy"
-                    storm: true
                     text: qsTr("Copy last 200 lines")
                     enabled: root.ready && root.preview.available === true
                     onClicked: {
@@ -254,9 +190,8 @@ ColumnLayout {
                             app.noteClipboardCopy()
                     }
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "logExportReviewButton"
-                    storm: true
                     text: qsTr("Review files…")
                     enabled: root.ready && root.preview.available === true
                            && (root.preview.entries || []).length > 0
@@ -266,22 +201,16 @@ ColumnLayout {
                     }
                 }
             }
-            AppButton {
+            SettingsButton {
                 objectName: "logExportDelete"
-                storm: true
                 visible: root.preview.available === true
                 text: qsTr("Delete saved logs")
                 onClicked: logDeleteConfirm.open()
             }
-            Label {
+            SettingsHint {
                 objectName: "logExportStatus"
                 visible: root.statusText !== ""
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: root.statusText
-                textFormat: Text.PlainText
             }
         }
     }
@@ -325,13 +254,8 @@ ColumnLayout {
                            + "Nothing is sent or shared until you choose "
                            + "Export logs… and pick a file.")
             }
-            Label {
+            SettingsHint {
                 objectName: "logExportReviewRedactions"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: {
                     const removed = root.preview.redactions
                         ? root.preview.redactions.removedLines : 0
@@ -355,15 +279,12 @@ ColumnLayout {
                     Layout.fillHeight: true
                     clip: true
                     model: root.preview.entries || []
-                    delegate: Label {
+                    delegate: SettingsHint {
                         required property int index
                         required property var modelData
                         width: ListView.view.width
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
                         color: ListView.isCurrentItem ? AppTheme.stormText
                                                       : AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
                         text: modelData.name + " (" + root.sizeText(modelData.bytes) + ")"
                         TapHandler {
                             onTapped: reviewList.currentIndex = index
@@ -379,7 +300,7 @@ ColumnLayout {
                     wrapMode: TextArea.WrapAnywhere
                     textFormat: TextEdit.PlainText
                     font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: reviewList.currentIndex >= 0
                           && (root.preview.entries || [])[reviewList.currentIndex]
                           ? root.exporter.previewEntry(
@@ -390,9 +311,8 @@ ColumnLayout {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     objectName: "logExportReviewClose"
-                    storm: true
                     text: qsTr("Close")
                     onClicked: reviewDialog.close()
                 }
@@ -441,16 +361,14 @@ ColumnLayout {
                 anchors.rightMargin: AppTheme.spacing20
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     id: logDeleteCancel
                     objectName: "logExportDeleteCancel"
-                    storm: true
                     text: qsTr("Cancel")
                     onClicked: logDeleteConfirm.reject()
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "logExportDeleteConfirmButton"
-                    storm: true
                     kind: "dangerPrimary"
                     text: qsTr("Delete")
                     onClicked: logDeleteConfirm.accept()

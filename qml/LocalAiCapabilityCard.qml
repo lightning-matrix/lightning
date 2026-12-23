@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Rectangle {
+SettingsCard {
     id: root
 
     property string capability: ""
@@ -37,58 +37,35 @@ Rectangle {
         : capability
 
     objectName: "localAiCard_" + capability
-    Layout.fillWidth: true
-    color: AppTheme.stormPanel
-    radius: AppTheme.radiusMd
-    border.color: AppTheme.stormBorder
-    implicitHeight: cardLayout.implicitHeight + AppTheme.spacing16
 
     ColumnLayout {
         id: cardLayout
-        anchors.fill: parent
-        anchors.margins: AppTheme.spacing16
+        width: parent.width
         spacing: AppTheme.spacing8
 
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                Layout.fillWidth: true
-                text: root.title
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
-                wrapMode: Text.WordWrap
-            }
-            SettingsSwitch {
-                objectName: "localAiSwitch_" + root.capability
-                Layout.fillWidth: false
-                text: qsTr("On")
-                checked: root.capabilityOn
-                onToggled: if (root.ai)
-                    root.ai.setCapabilityEnabled(root.capability, checked)
-            }
+        SettingsSwitch {
+            objectName: "localAiSwitch_" + root.capability
+            text: root.title
+            checked: root.capabilityOn
+            onToggled: if (root.ai)
+                root.ai.setCapabilityEnabled(root.capability, checked)
         }
 
-        Label {
+        SettingsHint {
+            underSwitch: true
             objectName: "localAiAvailability_" + root.capability
-            Layout.fillWidth: true
             text: root.availabilityText
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.settingsHintSize
-            wrapMode: Text.WordWrap
         }
 
         RowLayout {
+            Layout.topMargin: AppTheme.spacing8
             Layout.fillWidth: true
             visible: root.engineList.length > 0
-            Label {
+            SettingsLabel {
                 text: qsTr("Engine")
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.settingsOptionSize
             }
-            AppComboBox {
+            SettingsComboBox {
                 id: engineCombo
-                Layout.fillWidth: true
                 visible: root.engineList.length > 1
                 model: {
                     var names = []
@@ -112,13 +89,9 @@ Rectangle {
                 font.pixelSize: AppTheme.settingsOptionSize
             }
         }
-        Label {
-            Layout.fillWidth: true
+        SettingsHint {
             visible: root.engineList.length === 0
             text: qsTr("Not installed in this build. The package lacks the engine for this capability.")
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.settingsHintSize
-            wrapMode: Text.WordWrap
         }
 
         Repeater {
@@ -157,16 +130,12 @@ Rectangle {
                     }
                 }
 
-                Label {
-                    Layout.fillWidth: true
+                SettingsHint {
                     visible: text.length > 0
                     text: qsTr("%1 · %2 · %3")
                           .arg(modelData.publisher || qsTr("Unknown publisher"))
                           .arg(modelData.license || qsTr("Unknown licence"))
                           .arg(root.humanSize(modelData.sizeBytes))
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.settingsHintSize
-                    wrapMode: Text.WordWrap
                 }
 
                 RowLayout {
@@ -178,24 +147,19 @@ Rectangle {
                         color: AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.settingsHintSize
                     }
-                    AppButton {
+                    SettingsButton {
                         visible: modelData.licenseUrl.length > 0
                         kind: "ghost"
                         text: qsTr("Open licence")
                         onClicked: Qt.openUrlExternally(modelData.licenseUrl)
                     }
-                    Label {
-                        Layout.fillWidth: true
+                    SettingsHint {
                         visible: modelData.languages.length > 0
                         text: root.languageText(modelData.languages)
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.settingsHintSize
-                        wrapMode: Text.WordWrap
                     }
                 }
 
-                Label {
-                    Layout.fillWidth: true
+                SettingsHint {
                     visible: modelData.compatibility !== "ok"
                     text: modelData.compatibility === "needs_engine"
                           ? qsTr("Needs an engine that is not installed.")
@@ -204,9 +168,6 @@ Rectangle {
                             : modelData.compatibility === "format_unknown"
                               ? qsTr("The installed engine does not support this format.")
                               : ""
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.settingsHintSize
-                    wrapMode: Text.WordWrap
                 }
 
                 AppProgressBar {
@@ -219,25 +180,25 @@ Rectangle {
                 Flow {
                     Layout.fillWidth: true
                     spacing: AppTheme.spacing8
-                    AppButton {
+                    SettingsButton {
                         objectName: "localAiDownload_" + modelData.id
                         visible: modelData.state === "available"
                         text: qsTr("Download")
                         onClicked: if (root.ai) root.ai.downloadModel(modelData.id)
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "localAiCancel_" + modelData.id
                         visible: modelData.state === "downloading"
                         text: qsTr("Cancel")
                         onClicked: if (root.ai) root.ai.cancelModelDownload(modelData.id)
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "localAiRetry_" + modelData.id
                         visible: modelData.state === "failed"
                         text: qsTr("Retry")
                         onClicked: if (root.ai) root.ai.downloadModel(modelData.id)
                     }
-                    AppButton {
+                    SettingsButton {
                         objectName: "localAiRemove_" + modelData.id
                         visible: modelData.state === "installed"
                         text: qsTr("Remove")
@@ -298,11 +259,11 @@ Rectangle {
                         RowLayout {
                             Layout.fillWidth: true
                             Item { Layout.fillWidth: true }
-                            AppButton {
+                            SettingsButton {
                                 text: qsTr("Cancel")
                                 onClicked: removeDialog.reject()
                             }
-                            AppButton {
+                            SettingsButton {
                                 objectName: "localAiRemoveConfirm_" + modelData.id
                                 text: qsTr("Remove")
                                 onClicked: {
@@ -317,8 +278,7 @@ Rectangle {
             }
         }
 
-        Label {
-            Layout.fillWidth: true
+        SettingsHint {
             objectName: "localAiMaxHint_" + root.capability
             visible: {
                 root.revision
@@ -327,9 +287,6 @@ Rectangle {
             }
             text: qsTr("Up to %1 models run together. Remove one to choose another.")
                       .arg(root.maximumSelected)
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.settingsHintSize
-            wrapMode: Text.WordWrap
         }
 
         Loader {
@@ -368,7 +325,7 @@ Rectangle {
             onAccepted: if (root.ai)
                 root.ai.importModel(selectedFile, root.capability)
         }
-        AppButton {
+        SettingsButton {
             objectName: "localAiImport_" + root.capability
             text: qsTr("Import model file…")
             onClicked: importDialog.open()

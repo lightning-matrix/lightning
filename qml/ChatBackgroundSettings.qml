@@ -13,40 +13,23 @@ ColumnLayout {
     readonly property bool available: typeof app !== "undefined" && app
                                       && !!app.backdrops
 
-    component GroupLabel: Label {
-        Layout.topMargin: AppTheme.spacing8
-        color: AppTheme.stormTextMuted
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
-        font.letterSpacing: AppTheme.menuSectionTracking
-    }
-    component Hint: Label {
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
-
     RowLayout {
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        GroupLabel {
+        SettingsHeading {
             objectName: "chatBackgroundHeading"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Chat background")
         }
         InfoTip {
             objectName: "chatBackgroundPerRoomHint"
-            text: qsTr("A picture behind every conversation. Only you see it.")
-                + "\n\n" + qsTr("For one room only, or a picture everyone in a room or space "
+            text: qsTr("For one room only, or a picture everyone in a room or space "
                            + "sees: choose Chat background… from the room's ⋮ menu or "
                            + "right-click the room in the list.")
         }
+    }
+    SettingsHint {
+        Layout.bottomMargin: AppTheme.spacing8
+        text: qsTr("A picture behind every conversation. Only you see it.")
     }
     ChatBackgroundEditor {
         objectName: "chatBackgroundDefaultEditor"
@@ -55,6 +38,7 @@ ColumnLayout {
         scopeKind: "default"
         showTitle: false
         storm: true
+        pill: true
         visible: section.available
     }
 
@@ -117,7 +101,8 @@ ColumnLayout {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
+            font.pixelSize: AppTheme.settingsOptionSize
+            font.weight: AppTheme.weightMedium
             text: qsTr("Keep my backgrounds on my homeserver")
             TapHandler {
                 // A click on the label must also move keyboard focus to the
@@ -144,7 +129,8 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
     }
-    Hint {
+    SettingsHint {
+        underSwitch: true
         objectName: "backgroundSyncPrivacyHint"
         visible: section.syncAvailable
         text: qsTr("Your homeserver's administrator can read backgrounds you sync.")
@@ -153,14 +139,9 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
         visible: section.syncAvailable && backgroundSyncStatus.text.length > 0
-        Label {
+        SettingsHint {
             id: backgroundSyncStatus
             objectName: "backgroundSyncStatus"
-            Layout.fillWidth: true
-            Layout.leftMargin: AppTheme.spacing4
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            font.pixelSize: AppTheme.textMeta
             color: section.syncState === "failed"
                    || section.syncStatus.removal === "failed"
                    || section.syncStatus.removal === "partial"
@@ -213,20 +194,18 @@ ColumnLayout {
                 }
             }
         }
-        AppButton {
+        SettingsButton {
             objectName: "backgroundSyncRetry"
             visible: section.syncState === "failed"
-            storm: true
             size: "sm"
             text: qsTr("Retry")
             onClicked: app.backdrops.retrySync()
         }
-        AppButton {
+        SettingsButton {
             objectName: "backgroundSyncRetryRemoval"
             visible: section.syncState === "off"
                      && (section.syncStatus.removal === "partial"
                          || section.syncStatus.removal === "failed")
-            storm: true
             size: "sm"
             text: qsTr("Retry removal")
             onClicked: app.backdrops.retryRemoval()
@@ -264,16 +243,14 @@ ColumnLayout {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     objectName: "backgroundSyncOffCancel"
-                    storm: true
                     kind: "secondary"
                     text: qsTr("Cancel")
                     onClicked: syncOffDialog.close()
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "backgroundSyncOffKeep"
-                    storm: true
                     kind: "secondary"
                     text: qsTr("Keep server copies")
                     onClicked: {
@@ -281,9 +258,8 @@ ColumnLayout {
                         syncOffDialog.close()
                     }
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "backgroundSyncOffRemove"
-                    storm: true
                     kind: "dangerPrimary"
                     text: qsTr("Remove server copies")
                     onClicked: {
@@ -295,47 +271,26 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.topMargin: AppTheme.spacing4
-        spacing: AppTheme.spacing12
+    SettingsSwitch {
+        objectName: "showSharedBackgroundsSwitch"
+        Layout.topMargin: AppTheme.spacing8
         visible: section.available
-        AppSwitch {
-            id: showSharedSwitch
-            objectName: "showSharedBackgroundsSwitch"
-            checked: section.available && app.backdrops.showShared
-            onToggled: app.backdrops.showShared = !checked
-            Accessible.name: showSharedLabel.text
-        }
-        Label {
-            id: showSharedLabel
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            text: qsTr("Show backgrounds set by others")
-            TapHandler {
-                onTapped: {
-                    showSharedSwitch.focusFromPointer()
-                    app.backdrops.showShared = !showSharedSwitch.checked
-                }
-            }
-        }
-        InfoTip {
-            text: qsTr("Rooms and spaces can share a picture with everyone in them. "
-                       + "Turn this off to see only your own.")
-        }
-        Item { Layout.fillWidth: true }
+        text: qsTr("Show backgrounds set by others")
+        checked: section.available && app.backdrops.showShared
+        onToggled: app.backdrops.showShared = checked
+    }
+    SettingsHint {
+        underSwitch: true
+        visible: section.available
+        text: qsTr("Rooms and spaces can share a picture with everyone in them. "
+                   + "Turn this off to see only your own.")
     }
 
     RowLayout {
+        Layout.topMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        GroupLabel {
+        SettingsLabel {
             objectName: "surfaceDepthHeading"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Depth")
         }
         InfoTip {
@@ -344,9 +299,8 @@ ColumnLayout {
                        + "harder to read: the shading always moves away from it.")
         }
     }
-    SegmentedControl {
+    SettingsRadioGroup {
         objectName: "surfaceDepthControl"
-        storm: true
         visible: section.available
         model: [
             { label: qsTr("Flat"), value: 0 },
@@ -359,13 +313,11 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing6
         RowLayout {
-            Layout.leftMargin: AppTheme.spacing4
             spacing: AppTheme.spacing8
-            AppButton {
+            SettingsButton {
                 objectName: "surfaceDepthMakeGradientButton"
                 Layout.fillWidth: true
                 Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                storm: true
                 size: "sm"
                 text: qsTr("Make a gradient…")
                 onClicked: section.makeGradientRequested()

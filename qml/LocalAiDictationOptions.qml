@@ -43,10 +43,9 @@ ColumnLayout {
 
     SettingsChoiceRow {
         label: qsTr("Spoken language")
-        AppComboBox {
+        SettingsComboBox {
             id: languageCombo
             objectName: "dictationLanguageCombo"
-            Layout.fillWidth: true
             textRole: "label"
             valueRole: "value"
             model: root.languageRows

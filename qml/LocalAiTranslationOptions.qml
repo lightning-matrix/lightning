@@ -65,10 +65,9 @@ ColumnLayout {
 
     SettingsChoiceRow {
         label: qsTr("Default translation target")
-        AppComboBox {
+        SettingsComboBox {
             id: targetCombo
             objectName: "translationDefaultTargetCombo"
-            Layout.fillWidth: true
             enabled: root.targetRows.length > 1
             textRole: "label"
             valueRole: "value"
@@ -83,23 +82,15 @@ ColumnLayout {
         }
     }
 
-    Label {
+    SettingsHint {
         objectName: "translationNoModelLabel"
-        Layout.fillWidth: true
         visible: root.ai && root.targetRows.length === 1
         text: qsTr("No translation model is installed. Download or import one to translate messages on this device.")
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.settingsHintSize
-        wrapMode: Text.WordWrap
     }
 
-    Label {
+    SettingsHint {
         objectName: "translationTargetHint"
-        Layout.fillWidth: true
         visible: root.targetRows.length > 1
         text: qsTr("New translations use this target unless you choose another for a message.")
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.settingsHintSize
-        wrapMode: Text.WordWrap
     }
 }
