@@ -3911,7 +3911,7 @@ EXIF orientacija: %4</translation>
 <context>
     <name>AudioPlayerCard</name>
     <message>
-        <location filename="../qml/AudioPlayerCard.qml" line="+363"/>
+        <location filename="../qml/AudioPlayerCard.qml" line="+365"/>
         <source>Audio cover artwork</source>
         <translation>Garso viršelio kūrinys</translation>
     </message>
@@ -3951,8 +3951,13 @@ EXIF orientacija: %4</translation>
         <translation>Šio garso negalima leisti</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-16"/>
         <source>The audio could not be downloaded. Check the connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this audio. Try again in a moment.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13906,12 +13911,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+150"/>
-        <location line="+437"/>
+        <location line="+445"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal neveikia, todėl nėra ko prašyti visuotinių sparčiųjų klavišų.</translation>
     </message>
     <message>
-        <location line="-434"/>
+        <location line="-442"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Jūsų darbalaukis nesiūlo visuotinių sparčiųjų klavišų. Reikia KDE Plasma 6, GNOME 48 ar naujesnės versijos arba Hyprland.</translation>
     </message>
@@ -13939,7 +13944,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+251"/>
+        <location line="+259"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Jūsų darbalaukis užbaigė visuotinių sparčiųjų klavišų sesiją. Išjunkite ir vėl įjunkite tai, kad pradėtumėte iš naujo.</translation>
     </message>
@@ -17143,7 +17148,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Atkuriamas seansas…</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+219"/>
         <source>Interface zoom %1% — takes effect after restart</source>
         <translation>Sąsajos mastelio keitimas %1% – įsigalios paleidus iš naujo</translation>
     </message>
@@ -17319,7 +17324,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+820"/>
+        <location filename="../qml/MainScreen.qml" line="+822"/>
         <source>Resize room list</source>
         <translation>Keisti kambarių sąrašo dydį</translation>
     </message>
@@ -17385,8 +17390,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1706"/>
-        <location line="+751"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1711"/>
+        <location line="+752"/>
         <source>The file could not be downloaded.</source>
         <translation>Failo atsisiųsti nepavyko.</translation>
     </message>
@@ -31010,7 +31015,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomTabBar</name>
     <message>
-        <location filename="../qml/RoomTabBar.qml" line="+107"/>
+        <location filename="../qml/RoomTabBar.qml" line="+85"/>
         <source>Room</source>
         <translation type="unfinished">Kambarys</translation>
     </message>
@@ -31021,7 +31026,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+219"/>
-        <location line="+83"/>
+        <location line="+103"/>
         <source>Close tab</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50467,12 +50472,12 @@ Siūloma auditorija
         <translation>Uždaryti</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+190"/>
         <source>Drop files to attach</source>
         <translation>Numeskite failus, kuriuos norite pridėti</translation>
     </message>
     <message>
-        <location line="-6286"/>
+        <location line="-6287"/>
         <source>Join space</source>
         <translation>Prisijungti prie erdvės</translation>
     </message>
@@ -51582,7 +51587,7 @@ Siūloma auditorija
         <translation>Vaizdo grotuvas</translation>
     </message>
     <message>
-        <location line="+523"/>
+        <location line="+524"/>
         <source>Downloading…</source>
         <translation>Atsisiunčiama…</translation>
     </message>
@@ -51605,6 +51610,11 @@ Siūloma auditorija
         <location line="+2"/>
         <source>The video could not be downloaded. Check the connection and try again.</source>
         <translation>Vaizdo įrašo atsisiųsti nepavyko. Patikrinkite ryšį ir bandykite dar kartą.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this video. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>

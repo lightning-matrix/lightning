@@ -3883,7 +3883,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>AudioPlayerCard</name>
     <message>
-        <location filename="../qml/AudioPlayerCard.qml" line="+363"/>
+        <location filename="../qml/AudioPlayerCard.qml" line="+365"/>
         <source>Audio cover artwork</source>
         <translation>音频封面</translation>
     </message>
@@ -3923,8 +3923,13 @@ EXIF 方向：%4</translation>
         <translation>无法播放此音频</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-16"/>
         <source>The audio could not be downloaded. Check the connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this audio. Try again in a moment.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13794,12 +13799,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+150"/>
-        <location line="+437"/>
+        <location line="+445"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal 未运行，因此无处请求全局快捷键。</translation>
     </message>
     <message>
-        <location line="-434"/>
+        <location line="-442"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>你的桌面环境不提供全局快捷键。需要 KDE Plasma 6、GNOME 48 或更高版本，或 Hyprland。</translation>
     </message>
@@ -13827,7 +13832,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+251"/>
+        <location line="+259"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>你的桌面环境结束了全局快捷键会话。关闭后再重新开启即可重新启动。</translation>
     </message>
@@ -17019,7 +17024,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>正在恢复会话…</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+219"/>
         <source>Interface zoom %1% — takes effect after restart</source>
         <translation>界面缩放 %1%，重启后生效</translation>
     </message>
@@ -17195,7 +17200,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+820"/>
+        <location filename="../qml/MainScreen.qml" line="+822"/>
         <source>Resize room list</source>
         <translation>调整房间列表大小</translation>
     </message>
@@ -17261,8 +17266,8 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1706"/>
-        <location line="+751"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1711"/>
+        <location line="+752"/>
         <source>The file could not be downloaded.</source>
         <translation>无法下载该文件。</translation>
     </message>
@@ -30746,7 +30751,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomTabBar</name>
     <message>
-        <location filename="../qml/RoomTabBar.qml" line="+107"/>
+        <location filename="../qml/RoomTabBar.qml" line="+85"/>
         <source>Room</source>
         <translation type="unfinished">房间</translation>
     </message>
@@ -30757,7 +30762,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+219"/>
-        <location line="+83"/>
+        <location line="+103"/>
         <source>Close tab</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49997,12 +50002,12 @@ Proposed audience
         <translation>关闭</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+190"/>
         <source>Drop files to attach</source>
         <translation>拖放文件以添加附件</translation>
     </message>
     <message>
-        <location line="-6286"/>
+        <location line="-6287"/>
         <source>Join space</source>
         <translation>加入空间</translation>
     </message>
@@ -51108,7 +51113,7 @@ Proposed audience
         <translation>视频播放器</translation>
     </message>
     <message>
-        <location line="+523"/>
+        <location line="+524"/>
         <source>Downloading…</source>
         <translation>正在下载…</translation>
     </message>
@@ -51131,6 +51136,11 @@ Proposed audience
         <location line="+2"/>
         <source>The video could not be downloaded. Check the connection and try again.</source>
         <translation>无法下载该视频。请检查网络连接后重试。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this video. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>

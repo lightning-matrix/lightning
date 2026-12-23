@@ -3897,7 +3897,7 @@ Orientación EXIF: %4</translation>
 <context>
     <name>AudioPlayerCard</name>
     <message>
-        <location filename="../qml/AudioPlayerCard.qml" line="+363"/>
+        <location filename="../qml/AudioPlayerCard.qml" line="+365"/>
         <source>Audio cover artwork</source>
         <translation>Carátula del audio</translation>
     </message>
@@ -3937,8 +3937,13 @@ Orientación EXIF: %4</translation>
         <translation>Este audio no se puede reproducir</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-16"/>
         <source>The audio could not be downloaded. Check the connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this audio. Try again in a moment.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13850,12 +13855,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+150"/>
-        <location line="+437"/>
+        <location line="+445"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal no se está ejecutando, así que no hay a quién pedir los atajos globales.</translation>
     </message>
     <message>
-        <location line="-434"/>
+        <location line="-442"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Tu escritorio no ofrece atajos globales. Necesita KDE Plasma 6, GNOME 48 o posterior, o Hyprland.</translation>
     </message>
@@ -13883,7 +13888,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+251"/>
+        <location line="+259"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Tu escritorio ha finalizado la sesión de atajos globales. Desactiva y vuelve a activar esta opción para iniciarla de nuevo.</translation>
     </message>
@@ -17081,7 +17086,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Restaurando tu sesión…</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+219"/>
         <source>Interface zoom %1% — takes effect after restart</source>
         <translation>Zoom de la interfaz %1 %: se aplica al reiniciar</translation>
     </message>
@@ -17257,7 +17262,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+820"/>
+        <location filename="../qml/MainScreen.qml" line="+822"/>
         <source>Resize room list</source>
         <translation>Cambiar el tamaño de la lista de salas</translation>
     </message>
@@ -17323,8 +17328,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1706"/>
-        <location line="+751"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1711"/>
+        <location line="+752"/>
         <source>The file could not be downloaded.</source>
         <translation>No se ha podido descargar el archivo.</translation>
     </message>
@@ -30878,7 +30883,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
 <context>
     <name>RoomTabBar</name>
     <message>
-        <location filename="../qml/RoomTabBar.qml" line="+107"/>
+        <location filename="../qml/RoomTabBar.qml" line="+85"/>
         <source>Room</source>
         <translation type="unfinished">Sala</translation>
     </message>
@@ -30889,7 +30894,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+219"/>
-        <location line="+83"/>
+        <location line="+103"/>
         <source>Close tab</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50232,12 +50237,12 @@ Audiencia propuesta
         <translation>Cerrar</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+190"/>
         <source>Drop files to attach</source>
         <translation>Suelta archivos para adjuntarlos</translation>
     </message>
     <message>
-        <location line="-6286"/>
+        <location line="-6287"/>
         <source>Join space</source>
         <translation>Unirse al espacio</translation>
     </message>
@@ -51345,7 +51350,7 @@ Audiencia propuesta
         <translation>Reproductor de vídeo</translation>
     </message>
     <message>
-        <location line="+523"/>
+        <location line="+524"/>
         <source>Downloading…</source>
         <translation>Descargando…</translation>
     </message>
@@ -51368,6 +51373,11 @@ Audiencia propuesta
         <location line="+2"/>
         <source>The video could not be downloaded. Check the connection and try again.</source>
         <translation>No se pudo descargar el vídeo. Comprueba la conexión e inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this video. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>

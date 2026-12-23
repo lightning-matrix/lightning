@@ -3897,7 +3897,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
 <context>
     <name>AudioPlayerCard</name>
     <message>
-        <location filename="../qml/AudioPlayerCard.qml" line="+363"/>
+        <location filename="../qml/AudioPlayerCard.qml" line="+365"/>
         <source>Audio cover artwork</source>
         <translation>অডিও কভার আর্ট</translation>
     </message>
@@ -3937,8 +3937,13 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>এই অডিও চালানো যাচ্ছে না</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-16"/>
         <source>The audio could not be downloaded. Check the connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this audio. Try again in a moment.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13850,12 +13855,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+150"/>
-        <location line="+437"/>
+        <location line="+445"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal চলছে না, তাই গ্লোবাল শর্টকাট চাওয়ার মতো কেউ নেই।</translation>
     </message>
     <message>
-        <location line="-434"/>
+        <location line="-442"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>আপনার ডেস্কটপ গ্লোবাল শর্টকাট দেয় না। এর জন্য KDE Plasma 6, GNOME 48 বা নতুন সংস্করণ, অথবা Hyprland দরকার।</translation>
     </message>
@@ -13883,7 +13888,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+251"/>
+        <location line="+259"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>আপনার ডেস্কটপ গ্লোবাল শর্টকাট সেশন শেষ করে দিয়েছে। আবার শুরু করতে এটি বন্ধ করে আবার চালু করুন।</translation>
     </message>
@@ -17081,7 +17086,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>আপনার সেশন পুনরুদ্ধার হচ্ছে…</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+219"/>
         <source>Interface zoom %1% — takes effect after restart</source>
         <translation>ইন্টারফেস জুম %1% — পুনরায় চালু করার পর কার্যকর হবে</translation>
     </message>
@@ -17257,7 +17262,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+820"/>
+        <location filename="../qml/MainScreen.qml" line="+822"/>
         <source>Resize room list</source>
         <translation>রুমের তালিকার আকার বদলান</translation>
     </message>
@@ -17323,8 +17328,8 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1706"/>
-        <location line="+751"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1711"/>
+        <location line="+752"/>
         <source>The file could not be downloaded.</source>
         <translation>ফাইলটি ডাউনলোড করা যায়নি।</translation>
     </message>
@@ -30878,7 +30883,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomTabBar</name>
     <message>
-        <location filename="../qml/RoomTabBar.qml" line="+107"/>
+        <location filename="../qml/RoomTabBar.qml" line="+85"/>
         <source>Room</source>
         <translation type="unfinished">রুম</translation>
     </message>
@@ -30889,7 +30894,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+219"/>
-        <location line="+83"/>
+        <location line="+103"/>
         <source>Close tab</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50232,12 +50237,12 @@ Proposed audience
         <translation>বন্ধ করুন</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+190"/>
         <source>Drop files to attach</source>
         <translation>সংযুক্ত করতে ফাইল ছেড়ে দিন</translation>
     </message>
     <message>
-        <location line="-6286"/>
+        <location line="-6287"/>
         <source>Join space</source>
         <translation>স্পেসে যোগ দিন</translation>
     </message>
@@ -51345,7 +51350,7 @@ Proposed audience
         <translation>ভিডিও প্লেয়ার</translation>
     </message>
     <message>
-        <location line="+523"/>
+        <location line="+524"/>
         <source>Downloading…</source>
         <translation>ডাউনলোড হচ্ছে…</translation>
     </message>
@@ -51368,6 +51373,11 @@ Proposed audience
         <location line="+2"/>
         <source>The video could not be downloaded. Check the connection and try again.</source>
         <translation>ভিডিওটি ডাউনলোড করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this video. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>

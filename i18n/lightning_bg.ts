@@ -3901,7 +3901,7 @@ EXIF ориентация: %4</translation>
 <context>
     <name>AudioPlayerCard</name>
     <message>
-        <location filename="../qml/AudioPlayerCard.qml" line="+363"/>
+        <location filename="../qml/AudioPlayerCard.qml" line="+365"/>
         <source>Audio cover artwork</source>
         <translation>Корица на аудио</translation>
     </message>
@@ -3941,9 +3941,14 @@ EXIF ориентация: %4</translation>
         <translation>Това аудио не може да се възпроизвежда</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-16"/>
         <source>The audio could not be downloaded. Check the connection and try again.</source>
         <translation>Аудиото не можа да бъде изтеглено. Проверете връзката и опитайте отново.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this audio. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -13854,12 +13859,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+150"/>
-        <location line="+437"/>
+        <location line="+445"/>
         <source>xdg-desktop-portal is not running, so there is nobody to ask for global shortcuts.</source>
         <translation>xdg-desktop-portal не се изпълнява, така че няма на кого да се поиска глобални клавишни комбинации.</translation>
     </message>
     <message>
-        <location line="-434"/>
+        <location line="-442"/>
         <source>Your desktop does not offer global shortcuts. It needs KDE Plasma 6, GNOME 48 or newer, or Hyprland.</source>
         <translation>Вашият работен плот не предлага глобални клавишни комбинации. Той се нуждае от KDE Plasma 6, GNOME 48 или по-нов, или Hyprland.</translation>
     </message>
@@ -13887,7 +13892,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+251"/>
+        <location line="+259"/>
         <source>Your desktop ended the global shortcuts session. Turn this off and on again to start it again.</source>
         <translation>Вашият работен плот приключи сесията за глобални клавишни комбинации. Изключете и включете това отново, за да я стартирате отново.</translation>
     </message>
@@ -17085,7 +17090,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Възстановяване на вашата сесия…</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+219"/>
         <source>Interface zoom %1% — takes effect after restart</source>
         <translation>Мащаб на интерфейса %1% — влиза в сила след рестартиране</translation>
     </message>
@@ -17261,7 +17266,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+820"/>
+        <location filename="../qml/MainScreen.qml" line="+822"/>
         <source>Resize room list</source>
         <translation>Размер на списъка със стаи</translation>
     </message>
@@ -17327,8 +17332,8 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1706"/>
-        <location line="+751"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1711"/>
+        <location line="+752"/>
         <source>The file could not be downloaded.</source>
         <translation>Файлът не можа да бъде изтеглен.</translation>
     </message>
@@ -30882,7 +30887,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomTabBar</name>
     <message>
-        <location filename="../qml/RoomTabBar.qml" line="+107"/>
+        <location filename="../qml/RoomTabBar.qml" line="+85"/>
         <source>Room</source>
         <translation>Стая</translation>
     </message>
@@ -30893,7 +30898,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+219"/>
-        <location line="+83"/>
+        <location line="+103"/>
         <source>Close tab</source>
         <translation>Затваряне на раздела</translation>
     </message>
@@ -50237,12 +50242,12 @@ Proposed audience
         <translation>Затваряне</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+190"/>
         <source>Drop files to attach</source>
         <translation>Пускане на файлове за прикачване</translation>
     </message>
     <message>
-        <location line="-6286"/>
+        <location line="-6287"/>
         <source>Join space</source>
         <translation>Присъединяване към пространството</translation>
     </message>
@@ -51350,7 +51355,7 @@ Proposed audience
         <translation>Видео плеър</translation>
     </message>
     <message>
-        <location line="+523"/>
+        <location line="+524"/>
         <source>Downloading…</source>
         <translation>Изтегляне…</translation>
     </message>
@@ -51373,6 +51378,11 @@ Proposed audience
         <location line="+2"/>
         <source>The video could not be downloaded. Check the connection and try again.</source>
         <translation>Видеото не може да бъде изтеглено. Проверете връзката и опитайте отново.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not deliver this video. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
