@@ -1,5 +1,6 @@
 #include "app/WindowsHotkeys.h"
 
+#include <QChar>
 #include <QCoreApplication>
 #include <QLoggingCategory>
 
@@ -47,7 +48,9 @@ int virtualKeyFor(int key, bool shift)
     if (key <= 0x20 || key > 0xffff)
         return 0;
     // Punctuation sits on different keys in different layouts.
-    const SHORT scan = VkKeyScanW(static_cast<WCHAR>(key));
+    // Lower case: Qt names the key by its capital, which would need Shift.
+    const SHORT scan =
+        VkKeyScanW(static_cast<WCHAR>(QChar(char16_t(key)).toLower().unicode()));
     if (scan == -1)
         return 0;
     const int needed = (scan >> 8) & 0xff;
