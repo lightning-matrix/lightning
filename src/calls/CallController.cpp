@@ -392,6 +392,9 @@ bool CallController::muteControlAvailable() const
 
 void CallController::setMicrophoneMuted(bool muted)
 {
+    // A mute asked for while deafened must outlast the deafen.
+    if (muted && m_deafened)
+        m_micMutedBeforeDeafen = true;
     if (m_microphoneMuted == muted)
         return;
     m_microphoneMuted = muted;
