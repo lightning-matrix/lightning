@@ -6,6 +6,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QDir>
@@ -127,6 +128,32 @@ void SettingsMediaCardsQmlTest::theLowBandwidthProfileSwitchAppliesAndRestoresTh
     QCOMPARE(settings.autoLoadLinkPreviews(), true);
     QCOMPARE(settings.gifAutoplay(), 1);
     QCOMPARE(settings.videoPrefetchEnabled(), true);
+
+    auto *card = qobject_cast<QQuickItem *>(root);
+    QVERIFY(card);
+    QQuickWindow window;
+    window.resize(520, 200);
+    card->setParentItem(window.contentItem());
+    card->setWidth(500);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QQuickItem *toggle =
+        findVisualItem(card, QStringLiteral("lowBandwidthProfileSwitch"));
+    QVERIFY(toggle);
+    QTRY_VERIFY(toggle->width() > 0 && toggle->height() > 0);
+    const auto clickSwitch = [&] {
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          toggle->mapToScene(QPointF(toggle->width() / 2,
+                                                     toggle->height() / 2))
+                              .toPoint());
+    };
+    clickSwitch();
+    QTRY_COMPARE(settings.lowBandwidthMedia(), true);
+    QCOMPARE(toggle->property("checked").toBool(), true);
+    clickSwitch();
+    QTRY_COMPARE(settings.lowBandwidthMedia(), false);
+    QCOMPARE(toggle->property("checked").toBool(), false);
+    card->setParentItem(nullptr);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

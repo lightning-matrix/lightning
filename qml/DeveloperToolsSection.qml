@@ -46,11 +46,8 @@ ColumnLayout {
             }
             RowLayout {
                 spacing: AppTheme.spacing8
-                SettingsCheckBox {
+                SettingsSwitch {
                     objectName: "developerToolsSwitch"
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                    palette.windowText: AppTheme.stormText
                     text: qsTr("Developer tools")
                     checked: root.enabledTools
                     onToggled: app.settings.developerTools = checked

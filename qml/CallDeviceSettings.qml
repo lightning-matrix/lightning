@@ -157,7 +157,7 @@ ColumnLayout {
         emptyText: qsTr("No microphone was found. You can still join a call " + "and listen.")
     }
 
-    SettingsCheckBox {
+    SettingsSwitch {
         visible: root.activated && (app.callDevices.activeMicrophoneId !== ""
                                     || app.callDevices.preferredMicrophoneMissing)
         text: qsTr("Use only this microphone for this session")
@@ -432,9 +432,8 @@ ColumnLayout {
                         app.audioTester.startMicrophoneTest(micTest.playBack);
                 }
             }
-            SettingsCheckBox {
+            SettingsSwitch {
                 objectName: "microphoneTestPlayBack"
-                palette.windowText: AppTheme.stormText
                 text: qsTr("Hear yourself")
                 checked: micTest.playBack
                 enabled: app.audioTester.available
@@ -753,11 +752,8 @@ ColumnLayout {
     RowLayout {
         visible: root.settingsOnly
         spacing: AppTheme.spacing8
-        SettingsCheckBox {
+        SettingsSwitch {
             objectName: "callPictureInPictureCheck"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            palette.windowText: AppTheme.stormText
             text: qsTr("Float the call when Lightning is minimised")
             checked: app.settings.callPictureInPicture
             onToggled: app.settings.callPictureInPicture = checked

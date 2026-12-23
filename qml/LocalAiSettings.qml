@@ -28,7 +28,7 @@ ColumnLayout {
             text: qsTr("Experimental. Runs only on this device, works offline once a model is installed, and sends nothing anywhere. Results are kept in memory until you close them or Lightning.")
         }
     }
-    SettingsCheckBox {
+    SettingsSwitch {
         objectName: "localAiMasterSwitch"
         text: qsTr("Enable Local AI")
         checked: root.masterOn

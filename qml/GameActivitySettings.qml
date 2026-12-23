@@ -112,24 +112,11 @@ ColumnLayout {
 
     RowLayout {
         spacing: AppTheme.spacing8
-        SettingsCheckBox {
+        SettingsSwitch {
             objectName: "gameActivityCheck"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            palette.windowText: AppTheme.stormText
             text: qsTr("Show the game I'm playing")
             checked: root.featureOn
             onToggled: app.settings.gameActivityEnabled = checked
-            Rectangle {
-                objectName: "activityCheckFocusRing"
-                anchors.fill: parent
-                anchors.margins: -2
-                radius: AppTheme.radiusSm
-                color: "transparent"
-                border.width: 2
-                border.color: AppTheme.storm ? AppTheme.bolt : AppTheme.focusRing
-                visible: parent.visualFocus
-            }
         }
         InfoTip {
             text: qsTr("An experiment. While a game is running, your status "

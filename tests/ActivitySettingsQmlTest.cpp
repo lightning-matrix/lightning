@@ -64,8 +64,7 @@ ApplicationWindow {
             AppTheme.mode = m
             out.push({ mode: m,
                        storm: AppTheme.storm,
-                       ring: "" + AppTheme.bolt,
-                       focusRing: "" + AppTheme.focusRing,
+                       ring: "" + AppTheme.switchOnEdge,
                        page: "" + AppTheme.stormCanvas })
         }
         AppTheme.mode = keep
@@ -304,7 +303,7 @@ private Q_SLOTS:
             QQuickItem *cb = one(box);
             QVERIFY2(cb, box);
             QList<QQuickItem *> rings;
-            collect(cb, QStringLiteral("activityCheckFocusRing"), rings);
+            collect(cb, QStringLiteral("switchFocusRing"), rings);
             QCOMPARE(rings.size(), 1);
             QQuickItem *ring = rings.first();
             elsewhere->forceActiveFocus();
@@ -336,8 +335,6 @@ private Q_SLOTS:
             const QColor ring(m.value("ring").toString());
             const QColor page(m.value("page").toString());
             QVERIFY(ring.isValid() && page.isValid());
-            QCOMPARE(QColor(m.value("focusRing").toString()).name(),
-                     ring.name());
             pages.insert(page.name());
             const double c = contrast(ring, page);
             if (c < worst) {

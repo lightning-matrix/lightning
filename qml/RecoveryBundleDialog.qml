@@ -410,11 +410,13 @@ AppDialog {
                     }
                     contentItem: RowLayout {
                         spacing: AppTheme.spacing8
-                        CheckBox {
+                        SettingsCheckBox {
                             objectName: "recoveryBundleRoomCheck"
                             checked: root.isChosen(roomId)
                             enabled: false
                             opacity: 1
+                            // Display only: the disabled box must not look dimmed.
+                            Component.onCompleted: indicator.opacity = 1
                         }
                         Label {
                             Layout.fillWidth: true
@@ -451,9 +453,8 @@ AppDialog {
                 Accessible.name: text
             }
 
-            SettingsCheckBox {
+            SettingsSwitch {
                 objectName: "recoveryBundleIncludeSettings"
-                Layout.fillWidth: true
                 text: qsTr("Include portable settings (readable without the passphrase)")
                 checked: root.includeSettings
                 enabled: root.bundle !== null && !root.bundle.busy
@@ -694,16 +695,14 @@ AppDialog {
                         Accessible.name: text
                     }
                 }
-                SettingsCheckBox {
+                SettingsSwitch {
                     objectName: "recoveryBundleRestoreKeys"
-                    Layout.fillWidth: true
                     text: qsTr("Restore room keys")
                     checked: root.restoreRoomKeys
                     onToggled: root.restoreRoomKeys = checked
                 }
-                SettingsCheckBox {
+                SettingsSwitch {
                     objectName: "recoveryBundleRestoreSettings"
-                    Layout.fillWidth: true
                     visible: root.restore && root.restore.bundleHasSettings
                     text: qsTr("Restore portable settings")
                     checked: root.restorePortableSettings

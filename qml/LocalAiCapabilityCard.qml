@@ -59,8 +59,9 @@ Rectangle {
                 font.weight: AppTheme.weightBold
                 wrapMode: Text.WordWrap
             }
-            SettingsCheckBox {
+            SettingsSwitch {
                 objectName: "localAiSwitch_" + root.capability
+                Layout.fillWidth: false
                 text: qsTr("On")
                 checked: root.capabilityOn
                 onToggled: if (root.ai)
@@ -242,7 +243,7 @@ Rectangle {
                         text: qsTr("Remove")
                         onClicked: removeDialog.open()
                     }
-                    CheckBox {
+                    SettingsCheckBox {
                         objectName: "localAiUse_" + modelData.id
                         visible: modelData.state === "installed"
                         text: qsTr("Use")
