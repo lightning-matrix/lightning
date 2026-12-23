@@ -11,6 +11,8 @@ struct Room {
     QString name;
     bool isSpace = false;
     QString membership = QStringLiteral("joined");
+    QString directUserId = {};
+    bool isDirect = false;
 };
 
 class RoomSource final : public QAbstractListModel
@@ -21,6 +23,8 @@ public:
         NameRole,
         IsSpaceRole,
         MembershipRole,
+        DirectUserIdRole,
+        IsDirectRole,
     };
 
     QList<Room> rooms;
@@ -44,6 +48,10 @@ public:
             return room.isSpace;
         case MembershipRole:
             return room.membership;
+        case DirectUserIdRole:
+            return room.directUserId;
+        case IsDirectRole:
+            return room.isDirect;
         }
         return {};
     }
@@ -55,6 +63,8 @@ public:
             { NameRole, "name" },
             { IsSpaceRole, "isSpace" },
             { MembershipRole, "membership" },
+            { DirectUserIdRole, "directUserId" },
+            { IsDirectRole, "isDirect" },
         };
     }
 
@@ -142,18 +152,42 @@ private slots:
         QVERIFY(model.roomIdAt(0).isEmpty());
     }
 
-    void queryFallsBackToTheRoomIdWhenTheNameIsEmpty()
+    void onlyAQueryWrittenAsARoomIdMatchesOne()
     {
         RoomSource source;
         source.rooms = {
-            { QStringLiteral("!nameless:x"), QString() },
-            { QStringLiteral("!named:x"), QStringLiteral("Named") },
+            { QStringLiteral("!Nameless:x"), QString() },
+            { QStringLiteral("!named:x"), QStringLiteral("Other") },
+            { QStringLiteral("!b:x"), QStringLiteral("!Name tags") },
         };
         RoomPickerModel model;
         model.setSourceModel(&source);
 
         model.setQuery(QStringLiteral("nameless"));
-        QCOMPARE(ids(model), QStringList { QStringLiteral("!nameless:x") });
+        QCOMPARE(model.rowCount(), 0);
+        model.setQuery(QStringLiteral(" !nameless"));
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!Nameless:x") });
+        model.setQuery(QStringLiteral("!name"));
+        QCOMPARE(model.rowCount(), 3);
+        model.setQuery(QStringLiteral("!"));
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!b:x") });
+    }
+
+    void aDirectChatIsFoundByThePersonItShows()
+    {
+        RoomSource source;
+        source.rooms = {
+            { QStringLiteral("!a:x"), QStringLiteral("Bob"), false,
+              QStringLiteral("joined"), QStringLiteral("@robert:example"), true },
+            { QStringLiteral("!b:x"), QStringLiteral("Team"), false,
+              QStringLiteral("joined"), QStringLiteral("@robert:example"), false },
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+        model.setQuery(QStringLiteral("@robert"));
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!a:x") });
+        model.setQuery(QStringLiteral("bob robert"));
+        QCOMPARE(ids(model), QStringList { QStringLiteral("!a:x") });
     }
 
     void changedRowsAreRemovedAndReinserted()

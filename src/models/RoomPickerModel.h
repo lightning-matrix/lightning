@@ -50,11 +50,14 @@ private:
     void noteRoomsChanged();
     QString m_query;
     QStringList m_queryTokens;
+    QString m_roomIdQuery;
     int m_nameRole = -1;
     int m_aliasRole = -1;
     int m_roomIdRole = -1;
     int m_isSpaceRole = -1;
     int m_membershipRole = -1;
+    int m_isDirectRole = -1;
+    int m_directUserIdRole = -1;
     QList<QMetaObject::Connection> m_sourceConnections;
     int m_revision = 0;
     bool m_revisionPending = false;
