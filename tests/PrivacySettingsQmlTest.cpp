@@ -119,17 +119,10 @@ private:
         return n;
     }
 
-    static QColor cardColorOf(QQuickItem *inner)
+    QColor pageColor() const
     {
-        for (QQuickItem *p = inner ? inner->parentItem() : nullptr; p;
-             p = p->parentItem()) {
-            const auto kids = p->childItems();
-            for (QQuickItem *k : kids) {
-                if (k->objectName() == QLatin1String("settingsCardSurface"))
-                    return k->property("color").value<QColor>();
-            }
-        }
-        return QColor();
+        auto *ground = item("settingsPageGround");
+        return ground ? ground->property("color").value<QColor>() : QColor();
     }
 
     void activateWindow() const
@@ -334,7 +327,7 @@ private slots:
             for (const char *name : names) {
                 QQuickItem *ring = ringOf(item(name));
                 QVERIFY(ring);
-                const QColor fill = cardColorOf(item(name));
+                const QColor fill = pageColor();
                 QVERIFY2(fill.isValid(), name);
                 const QColor ink =
                     QQmlProperty(ring, QStringLiteral("border.color"))

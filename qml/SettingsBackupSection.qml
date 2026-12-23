@@ -7,7 +7,7 @@ ColumnLayout {
     id: backup
     objectName: "settingsBackupSection"
     Layout.fillWidth: true
-    spacing: AppTheme.spacing12
+    spacing: AppTheme.spacing8
 
     readonly property var sync: (typeof app !== "undefined" && app)
                                 ? app.settingsSync : null
@@ -53,37 +53,15 @@ ColumnLayout {
         return parts.length > 0 ? " · " + parts.join(" · ") : ""
     }
 
-    component CardTitle: Label {
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
-    }
-    component Hint: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
-    component Card: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-
-    Card {
+    SettingsCard {
         objectName: "settingsFileCard"
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
             RowLayout {
+                Layout.bottomMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                CardTitle {
+                SettingsHeading {
                     Layout.fillWidth: true
                     Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Settings file")
@@ -98,34 +76,27 @@ ColumnLayout {
             }
             RowLayout {
                 spacing: AppTheme.spacing8
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "exportSettingsButton"
                     text: qsTr("Export settings…")
                     enabled: !!backup.sync
                     onClicked: exportDialog.open()
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "importSettingsButton"
                     text: qsTr("Import settings…")
                     enabled: !!backup.sync
                     onClicked: importFileDialog.open()
                 }
             }
-            Label {
+            SettingsHint {
                 objectName: "settingsFileNotice"
-                Layout.fillWidth: true
                 visible: backup.notice.length > 0
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                font.pixelSize: AppTheme.textMeta
                 color: backup.noticeIsError ? AppTheme.stormDanger
                                              : AppTheme.stormTextMuted
                 text: backup.notice
             }
-            AppButton {
-                storm: true
+            SettingsButton {
                 objectName: "undoImportButton"
                 size: "sm"
                 visible: !!backup.sync && backup.sync.canUndoImport
@@ -144,15 +115,16 @@ ColumnLayout {
         }
     }
 
-    Card {
+    SettingsCard {
         objectName: "deviceProfilesCard"
         visible: !!backup.sync
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
             RowLayout {
+                Layout.bottomMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                CardTitle {
+                SettingsHeading {
                     Layout.fillWidth: true
                     Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Device profiles")
@@ -167,15 +139,13 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                TextField {
+                SettingsTextField {
                     id: profileNameField
                     objectName: "deviceProfileName"
-                    Layout.fillWidth: true
                     placeholderText: qsTr("Profile name")
                     Accessible.name: placeholderText
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "deviceProfileSave"
                     text: qsTr("Save this device as…")
                     enabled: !!backup.sync && profileNameField.text.trim().length > 0
@@ -194,15 +164,13 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                ComboBox {
+                SettingsComboBox {
                     id: profileCombo
                     objectName: "deviceProfileCombo"
-                    Layout.fillWidth: true
                     model: backup.sync ? backup.sync.deviceProfiles : []
                     Accessible.name: qsTr("Device profile")
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "deviceProfilePreviewButton"
                     text: qsTr("Preview…")
                     enabled: !!backup.sync && profileCombo.count > 0
@@ -219,8 +187,7 @@ ColumnLayout {
                         profilePreviewDialog.open()
                     }
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     kind: "danger"
                     objectName: "deviceProfileDeleteButton"
                     text: qsTr("Delete")
@@ -237,12 +204,8 @@ ColumnLayout {
                     }
                 }
             }
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: backup.notice.length > 0
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                font.pixelSize: AppTheme.textMeta
                 color: backup.noticeIsError ? AppTheme.stormDanger
                                              : AppTheme.stormTextMuted
                 text: backup.notice
@@ -250,15 +213,16 @@ ColumnLayout {
         }
     }
 
-    Card {
+    SettingsCard {
         objectName: "settingsSyncCard"
         visible: backup.syncAvailable
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
             RowLayout {
+                Layout.bottomMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                CardTitle {
+                SettingsHeading {
                     Layout.fillWidth: true
                     Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                     text: qsTr("Sync across your devices")
@@ -303,16 +267,12 @@ ColumnLayout {
                     }
                 }
             }
-            Hint {
+            SettingsHint {
                 objectName: "settingsSyncHint"
                 text: qsTr("Your homeserver's administrator can read synced preferences; no keys or passwords.")
             }
-            Label {
+            SettingsHint {
                 objectName: "settingsSyncStatus"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                font.pixelSize: AppTheme.textMeta
                 color: backup.sync && backup.sync.state === "error"
                        ? AppTheme.stormDanger : AppTheme.stormTextMuted
                 visible: text.length > 0
@@ -362,15 +322,13 @@ ColumnLayout {
                 }
                 RowLayout {
                     spacing: AppTheme.spacing8
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         kind: "primary"
                         objectName: "settingsSyncAdoptButton"
                         text: qsTr("Use my account's settings")
                         onClicked: backup.sync.chooseAdoptServer()
                     }
-                    AppButton {
-                        storm: true
+                    SettingsButton {
                         objectName: "settingsSyncUploadButton"
                         text: qsTr("Upload this device's settings")
                         onClicked: backup.sync.chooseUploadMine()
@@ -386,12 +344,8 @@ ColumnLayout {
                 visible: !!backup.sync
                          && (backup.sync.conflicts.length > 0 || details.length > 0)
                 spacing: AppTheme.spacing4
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText
+                SettingsHint {
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
                     text: backup.sync && backup.sync.conflicts.length > 0
                           ? qsTr("Changed on another device since you edited them here, "
                                  + "so the newer value was kept: %1.")
@@ -404,13 +358,9 @@ ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
                         spacing: 2
-                        Label {
+                        SettingsHint {
                             objectName: "settingsSyncConflictRow"
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
                             color: AppTheme.stormText
-                            font.pixelSize: AppTheme.textMeta
                             text: qsTr("%1 — this device: %2; account: %3; account value saved %4")
                                   .arg(modelData.label)
                                   .arg(modelData.localText)
@@ -419,9 +369,8 @@ ColumnLayout {
                                        .toLocaleString(Qt.locale(AppLocale.name),
                                                        Locale.ShortFormat))
                         }
-                        AppButton {
+                        SettingsButton {
                             objectName: "settingsSyncRestoreConflict"
-                            storm: true
                             kind: "secondary"
                             size: "sm"
                             text: qsTr("Use this device's value")
@@ -429,8 +378,7 @@ ColumnLayout {
                         }
                     }
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "settingsSyncConflictsOk"
                     text: qsTr("OK")
                     onClicked: backup.sync.acknowledgeConflicts()
@@ -442,12 +390,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
                 visible: !!backup.sync && backup.sync.recovering
-                Label {
+                SettingsHint {
                     objectName: "settingsSyncRecoveryStatus"
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText
-                    font.pixelSize: AppTheme.textMeta
                     color: backup.sync && backup.sync.state === "recoveryError"
                            ? AppTheme.stormDanger : AppTheme.stormTextMuted
                     text: {
@@ -460,8 +404,7 @@ ColumnLayout {
                                    + "another device turned sync off…")
                     }
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     kind: "secondary"
                     size: "sm"
                     objectName: "settingsSyncRecoveryRetry"
@@ -471,12 +414,8 @@ ColumnLayout {
                 }
             }
 
-            Label {
+            SettingsHint {
                 objectName: "settingsSyncRemovalStatus"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                font.pixelSize: AppTheme.textMeta
                 color: backup.sync && backup.sync.removal === "failed"
                        ? AppTheme.stormDanger : AppTheme.stormTextMuted
                 visible: text.length > 0
@@ -496,8 +435,7 @@ ColumnLayout {
                 }
             }
 
-            AppButton {
-                storm: true
+            SettingsButton {
                 kind: "danger"
                 objectName: "settingsSyncRemoveButton"
                 visible: !!backup.sync
@@ -574,24 +512,14 @@ ColumnLayout {
                     return qsTr("Importing will change %n setting(s).", "", n)
                 }
             }
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: !!backup.preview.newerVersion
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("This file was made by a newer Lightning. The settings "
                            + "this version knows are read; the rest are ignored.")
             }
-            Label {
+            SettingsHint {
                 objectName: "importPreviewActiveThemeDropped"
-                Layout.fillWidth: true
                 visible: backup.previewActiveThemeDropped
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("The active custom theme in this file could not be "
                            + "imported, so your current custom theme stays selected.")
             }
@@ -608,15 +536,12 @@ ColumnLayout {
                     topPadding: AppTheme.spacing8
                     text: backup.groupLabel(section)
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     font.weight: AppTheme.weightStrong
                 }
-                delegate: Label {
+                delegate: SettingsHint {
                     width: ListView.view.width
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
                     text: qsTr("%1: %2 → %3").arg(modelData.label)
                           .arg(modelData.fromText ? modelData.fromText
                                                   : backup.valueText(modelData.from))
@@ -625,13 +550,9 @@ ColumnLayout {
                           + backup.scopeText(modelData)
                 }
             }
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: backup.previewHasExtras
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
                 color: AppTheme.stormText
-                font.pixelSize: AppTheme.textMeta
                 text: {
                     var parts = []
                     if ((backup.preview.shortcutChanges || 0) > 0)
@@ -641,14 +562,10 @@ ColumnLayout {
                     return parts.join(", ")
                 }
             }
-            Label {
+            SettingsHint {
                 objectName: "importPreviewRejected"
-                Layout.fillWidth: true
                 visible: !!backup.preview.rejected && backup.preview.rejected.length > 0
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
                 text: {
                     var r = backup.preview.rejected || []
                     var items = []
@@ -658,15 +575,11 @@ ColumnLayout {
                            .arg(items.join(", "))
                 }
             }
-            Label {
+            SettingsHint {
                 objectName: "importPreviewShortcutConflicts"
-                Layout.fillWidth: true
                 visible: !!backup.preview.shortcutConflicts
                          && backup.preview.shortcutConflicts.length > 0
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
                 text: {
                     var rows = backup.preview.shortcutConflicts || []
                     var items = []
@@ -677,27 +590,20 @@ ColumnLayout {
                            .arg(items.join(", "))
                 }
             }
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: (backup.preview.unknownCount || 0) > 0
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("%n entry(ies) this version does not know were ignored.",
                            "", backup.preview.unknownCount || 0)
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: AppTheme.spacing8
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "importCancelButton"
                     text: qsTr("Cancel")
                     onClicked: importPreview.close()
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     kind: "primary"
                     objectName: "importApplyButton"
                     enabled: backup.previewHasChanges
@@ -750,12 +656,9 @@ ColumnLayout {
                 Layout.preferredHeight: Math.min(contentHeight, 260)
                 clip: true
                 model: backup.profilePreview.changes || []
-                delegate: Label {
+                delegate: SettingsHint {
                     width: ListView.view.width
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText
                     color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
                     text: qsTr("%1: %2 → %3").arg(modelData.label)
                           .arg(modelData.fromText ? modelData.fromText
                                                   : backup.valueText(modelData.from))
@@ -765,14 +668,9 @@ ColumnLayout {
                              ? qsTr(" · takes effect after restart") : "")
                 }
             }
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: !!backup.profilePreview.unsupported
                          && backup.profilePreview.unsupported.length > 0
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("%n entry(ies) were left out: they are not a "
                            + "device setting or would loosen privacy.",
                            "", (backup.profilePreview.unsupported || []).length)
@@ -780,14 +678,12 @@ ColumnLayout {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: AppTheme.spacing8
-                AppButton {
-                    storm: true
+                SettingsButton {
                     objectName: "deviceProfileCancelButton"
                     text: qsTr("Cancel")
                     onClicked: profilePreviewDialog.close()
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     kind: "primary"
                     objectName: "deviceProfileApplyButton"
                     text: qsTr("Apply profile")
@@ -832,13 +728,11 @@ ColumnLayout {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: AppTheme.spacing8
-                AppButton {
-                    storm: true
+                SettingsButton {
                     text: qsTr("Cancel")
                     onClicked: removeConfirm.close()
                 }
-                AppButton {
-                    storm: true
+                SettingsButton {
                     kind: "dangerPrimary"
                     objectName: "settingsSyncRemoveConfirmButton"
                     text: qsTr("Turn off and remove")

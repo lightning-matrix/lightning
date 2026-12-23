@@ -1459,7 +1459,7 @@ Item {
                     Rectangle {
                         width: parent.width - 45
                         height: parent.height
-                        color: root.c("settingsPage", "background")
+                        color: root.c("settingsPage", "surface")
                         GradientLayer { role: "settingsPage" }
                         Region { role: "settingsPage" }
                         Text {

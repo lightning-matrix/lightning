@@ -1454,7 +1454,7 @@ private Q_SLOTS:
             { QStringLiteral("buttonGhostHover"), QStringLiteral("hover") },
             { QStringLiteral("timestampInk"), QStringLiteral("textMuted") },
             { QStringLiteral("placeholderInk"), QStringLiteral("stormTextMuted") },
-            { QStringLiteral("settingsPage"), QStringLiteral("stormDeep") },
+            { QStringLiteral("settingsPage"), QStringLiteral("stormPanel") },
             { QStringLiteral("settingsNav"), QStringLiteral("stormCanvas") },
         };
         const QStringList roles = CustomThemeStore::editableRoles();

@@ -68,15 +68,6 @@ ColumnLayout {
 
     // SettingsScreen's SettingsCard is an inline component there and is not
     // visible from this file.
-    component SettingsCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-
     signal navigateRequested(string section, string anchor)
 
     function refresh() {
@@ -190,18 +181,11 @@ ColumnLayout {
                     implicitHeight: Math.max(headingLabel.implicitHeight,
                                              headingTip.visible
                                              ? headingTip.y + headingTip.height : 0)
-                    Label {
+                    SettingsHeading {
                         id: headingLabel
                         objectName: "recoveryCenterHeading"
-                        width: Math.min(implicitWidth,
-                                        Math.max(0, headingRow.width - headingRow.tipWidth))
-                        wrapMode: Text.WordWrap
+                        Layout.bottomMargin: AppTheme.spacing8
                         text: qsTr("Recovery center")
-                        color: AppTheme.stormTextSecondary
-                        font.pixelSize: AppTheme.settingsOptionSize
-                        font.weight: AppTheme.weightStrong
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: text
                     }
                     InfoTip {
                         id: headingTip
@@ -217,7 +201,7 @@ ColumnLayout {
                         font: headingLabel.font
                     }
                 }
-                AppButton {
+                SettingsButton {
                     id: refreshButton
                     objectName: "recoveryCenterRefresh"
                     Layout.minimumWidth: Math.min(
@@ -225,7 +209,6 @@ ColumnLayout {
                         parent ? parent.width : 1e9)
                     Layout.maximumWidth: parent ? parent.width : 1e9
                     Layout.alignment: Qt.AlignRight
-                    storm: true
                     size: "sm"
                     visible: root.recoverySupported
                     enabled: root.recoverySupported
@@ -294,17 +277,10 @@ ColumnLayout {
                             tone: root.severityTone(issueRow.severity)
                         }
                     }
-                    Label {
+                    SettingsHint {
                         objectName: "recoveryCenterExplanation_" + issueRow.issueId
-                        Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
-                        lineHeightMode: Text.ProportionalHeight
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.settingsHintSize
                         text: issueRow.explanation
-                        textFormat: Text.PlainText
                         Accessible.role: Accessible.StaticText
                         Accessible.name: text
                     }
@@ -315,20 +291,16 @@ ColumnLayout {
                                   + root.minLabelColumn + AppTheme.spacing8 ? 2 : 1
                         columnSpacing: AppTheme.spacing8
                         rowSpacing: AppTheme.spacing4
-                        Label {
+                        SettingsHint {
                             objectName: "recoveryCenterChecked_" + issueRow.issueId
                             visible: text.length > 0
                                      && issueRow.knowledge !== "checking"
                                      && issueRow.issueId !== "checkFailed"
-                            Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: 0
-                            wrapMode: Text.WordWrap
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
                             text: root.checkedText(issueRow.observedAt)
                         }
-                        AppButton {
+                        SettingsButton {
                             id: actionButton
                             objectName: "recoveryCenterAction_" + issueRow.issueId
                             Layout.minimumWidth: Math.min(
@@ -336,7 +308,6 @@ ColumnLayout {
                                 parent ? parent.width : 1e9)
                             Layout.maximumWidth: parent ? parent.width : 1e9
                             Layout.alignment: Qt.AlignRight
-                            storm: true
                             size: "sm"
                             visible: issueRow.actionId.length > 0
                                      && root.actionAvailable(issueRow.actionId)
@@ -357,15 +328,10 @@ ColumnLayout {
                 Layout.minimumWidth: 0
                 spacing: AppTheme.spacing8
 
-                Label {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
+                SettingsHeading {
+                    level: 3
+                    Layout.topMargin: AppTheme.spacing16
                     text: qsTr("Readiness")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.settingsOptionSize
-                    font.weight: AppTheme.weightStrong
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
                 }
 
                 Repeater {
@@ -392,15 +358,11 @@ ColumnLayout {
                             columns: root.width < 480 ? 1 : 2
                             columnSpacing: AppTheme.spacing8
                             rowSpacing: AppTheme.spacing4
-                            Label {
-                                Layout.fillWidth: true
+                            SettingsHint {
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: 0
-                                wrapMode: Text.WordWrap
                                 color: AppTheme.stormText
-                                font.pixelSize: AppTheme.settingsHintSize
                                 text: readinessRow.row.label
-                                textFormat: Text.PlainText
                                 Accessible.role: Accessible.StaticText
                                 Accessible.name: text
                             }
@@ -422,44 +384,33 @@ ColumnLayout {
                                 Accessible.name: text
                             }
                         }
-                        Label {
+                        SettingsHint {
                             objectName: "recoveryReadinessObserved_"
                                         + readinessRow.row.key
-                            Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: 0
-                            wrapMode: Text.WordWrap
-                            color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
                             visible: text.length > 0
                             text: readinessRow.entry
                                   ? root.checkedText(readinessRow.entry.observedAt)
                                   : ""
-                            textFormat: Text.PlainText
                         }
                     }
                 }
 
-                Label {
+                SettingsHint {
                     objectName: "recoveryReadinessReminder"
-                    Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 0
-                    wrapMode: Text.WordWrap
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("Keep your recovery key somewhere you can reach "
                                + "it if this device is lost.")
-                    textFormat: Text.PlainText
                 }
 
-                AppButton {
+                SettingsButton {
                     objectName: "recoveryReadinessGuide"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 0
                     Layout.maximumWidth: parent ? parent.width : 1e9
-                    storm: true
                     size: "sm"
                     text: guideMetrics.text
                     Accessible.name: text
@@ -467,24 +418,18 @@ ColumnLayout {
                     TextMetrics {
                         id: guideMetrics
                         font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         font.weight: AppTheme.weightStrong
                         text: root.guideOpen ? qsTr("Hide how to test recovery")
                                              : qsTr("How to test recovery")
                     }
                 }
 
-                Label {
+                SettingsHint {
                     objectName: "recoveryReadinessGuideText"
                     visible: root.guideOpen
-                    Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 0
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                    color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.settingsHintSize
                     text: qsTr("Lightning has not tested a restore. This page "
                                + "only shows what this installation observes. "
                                + "To test recovery yourself, use a separate "
@@ -492,7 +437,6 @@ ColumnLayout {
                                + "recovery key in the normal recovery flow, "
                                + "check that an old encrypted message decrypts, "
                                + "then sign that test session out.")
-                    textFormat: Text.PlainText
                 }
             }
         }

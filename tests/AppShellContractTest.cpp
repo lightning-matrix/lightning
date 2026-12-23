@@ -105,7 +105,7 @@ private slots:
         QVERIFY(readQml("MainScreen.qml").contains(QStringLiteral("RoomTabBar {")));
         const QString settings = readQml("SettingsScreen.qml");
         QVERIFY2(settings.contains(
-                     QStringLiteral("objectName: \"roomTabsLabSwitch\"")),
+                     QStringLiteral("switchName: \"roomTabsLabSwitch\"")),
                  "the Labs switch for room tabs is missing");
         QVERIFY(settings.contains(
             QStringLiteral("app.settings.roomTabsEnabled =")));

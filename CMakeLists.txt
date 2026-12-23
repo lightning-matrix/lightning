@@ -1495,7 +1495,20 @@ set(APP_QML_FILES
     qml/UserClientsInfo.qml
     qml/SettingsPercentBox.qml
     qml/SettingsNeedsBadge.qml
+    qml/SettingsButton.qml
+    qml/SettingsCard.qml
+    qml/SettingsComboBox.qml
+    qml/SettingsConfirmDialog.qml
+    qml/SettingsEditField.qml
+    qml/SettingsFocusRing.qml
+    qml/SettingsHeading.qml
     qml/SettingsHint.qml
+    qml/SettingsLabel.qml
+    qml/SettingsRadioGroup.qml
+    qml/SettingsSeparator.qml
+    qml/SettingsSlider.qml
+    qml/SettingsSwitchRow.qml
+    qml/SettingsTextField.qml
     qml/InfoTip.qml
     qml/SettingsChoiceRow.qml
     qml/SettingsCheckBox.qml
@@ -10317,6 +10330,18 @@ if(BUILD_TESTING)
     target_link_libraries(base-controls-keyboard-qml-test PRIVATE Qt6::Test)
     add_test(NAME base-controls-keyboard-qml COMMAND base-controls-keyboard-qml-test)
     set_tests_properties(base-controls-keyboard-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The settings page's radio group, edit-in-place field, buttons, section
+    # card and confirm dialog.
+    qt_add_executable(settings-controls-qml-test
+        tests/SettingsControlsQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(settings-controls-qml-test)
+    target_link_libraries(settings-controls-qml-test PRIVATE Qt6::Test)
+    add_test(NAME settings-controls-qml COMMAND settings-controls-qml-test)
+    set_tests_properties(settings-controls-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Mouse wheel over the account tile cycles the accounts (GitHub #54).

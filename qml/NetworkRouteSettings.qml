@@ -73,14 +73,10 @@ ColumnLayout {
     }
 
     RowLayout {
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Network")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textTitle
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             objectName: "networkRouteInfo"
@@ -108,18 +104,13 @@ ColumnLayout {
                          + "system's network settings. Kept on this device only.")
         }
     }
-    Label {
+    SettingsLabel {
         text: section.pendingMode ? qsTr("Connection for this sign-in")
                                   : qsTr("Connection for this account")
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.settingsOptionSize
-        font.weight: AppTheme.weightStrong
     }
-    AppComboBox {
+    SettingsComboBox {
         id: kindCombo
         objectName: "networkRouteKindCombo"
-        storm: true
-        Layout.fillWidth: true
         enabled: section.editable
         textRole: "label"
         valueRole: "value"
@@ -135,20 +126,18 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: section.proxyChosen
         spacing: AppTheme.spacing8
-        AppTextField {
+        SettingsTextField {
             id: hostField
             objectName: "networkRouteHostField"
-            storm: true
-            Layout.fillWidth: true
             placeholderText: qsTr("Proxy host")
             Accessible.name: qsTr("Proxy host")
             inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
             onTextEdited: { section.result = ""; section.saved = false }
         }
-        AppTextField {
+        SettingsTextField {
             id: portField
             objectName: "networkRoutePortField"
-            storm: true
+            Layout.fillWidth: false
             Layout.preferredWidth: 96
             placeholderText: qsTr("Port")
             Accessible.name: qsTr("Proxy port")
@@ -161,21 +150,17 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: section.proxyChosen
         spacing: AppTheme.spacing8
-        AppTextField {
+        SettingsTextField {
             id: userField
             objectName: "networkRouteUserField"
-            storm: true
-            Layout.fillWidth: true
             placeholderText: qsTr("User name (optional)")
             Accessible.name: qsTr("Proxy user name")
             inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
             onTextEdited: { section.result = ""; section.saved = false }
         }
-        AppTextField {
+        SettingsTextField {
             id: passwordField
             objectName: "networkRoutePasswordField"
-            storm: true
-            Layout.fillWidth: true
             enabled: userField.text.trim().length > 0
             echoMode: TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
@@ -191,10 +176,11 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
-        AppButton {
+        SettingsButton {
             id: saveButton
+            // The sign-in screen has square buttons.
+            pill: !section.pendingMode
             objectName: "networkRouteSaveButton"
-            storm: true
             kind: "primary"
             text: qsTr("Save")
             enabled: section.editable
@@ -202,13 +188,9 @@ ColumnLayout {
                          || (hostField.text.trim().length > 0 && portField.acceptableInput))
             onClicked: section.save()
         }
-        Label {
+        SettingsHint {
             objectName: "networkRouteResult"
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
             color: section.result === "" ? AppTheme.stormTextSecondary : AppTheme.danger
-            font.pixelSize: AppTheme.textMeta
             text: section.result !== "" ? section.errorText(section.result)
                   : section.saved ? (section.pendingMode
                                      ? qsTr("Saved. The next sign-in attempt uses it.")
@@ -216,15 +198,8 @@ ColumnLayout {
                   : ""
         }
     }
-    Label {
+    SettingsHint {
         objectName: "networkRouteHint"
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textMeta
         text: section.pendingMode
               ? qsTr("With a proxy, sign-in never connects directly; a browser sign-in page does not use it.")
               : qsTr("With a proxy, this account never connects directly, and calls are unavailable.")

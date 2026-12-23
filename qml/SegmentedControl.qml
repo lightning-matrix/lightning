@@ -13,10 +13,11 @@ RowLayout {
     property bool fitWidth: false
     // With fitWidth: a segment too narrow for its label wraps it.
     property bool wrap: false
-    readonly property real segmentSpacing: 2
+    readonly property real segmentSpacing: pill ? AppTheme.spacing8 : 2
     readonly property bool overflowing:
         fitWidth && width > 0 && implicitWidth > width
     property bool storm: false
+    property bool pill: false
     signal activated(var value)
 
     spacing: root.segmentSpacing
@@ -105,7 +106,7 @@ RowLayout {
                 wrapMode: root.wrap ? Text.WordWrap : Text.NoWrap
             }
             background: Rectangle {
-                radius: AppTheme.buttonRadius
+                radius: root.pill ? height / 2 : AppTheme.buttonRadius
                 color: {
                     if (!segment.enabled)
                         return Qt.alpha(AppTheme.borderStrong,
@@ -121,12 +122,13 @@ RowLayout {
                          : segment.hovered ? AppTheme.buttonGhostHover
                          : "transparent"
                 }
-                border.width: root.storm && segment.selected ? 1 : 0
-                border.color: AppTheme.stormBorderStrong
+                border.width: root.storm && (segment.selected || root.pill) ? 1 : 0
+                border.color: segment.selected && root.pill ? AppTheme.switchOnEdge
+                                                            : AppTheme.stormBorderStrong
             }
             Rectangle {
                 anchors.fill: parent
-                radius: AppTheme.buttonRadius
+                radius: root.pill ? height / 2 : AppTheme.buttonRadius
                 color: "transparent"
                 border.color: {
                     if (segment.selected && AppTheme.storm && !root.storm)

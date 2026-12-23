@@ -1093,8 +1093,8 @@ private Q_SLOTS:
             "contrastRatio(bolt, settingsNavSelected) >= 3.0 ? bolt : stormText")));
         const QString screen = readAll(QStringLiteral(SETTINGS_QML_PATH));
         QVERIFY(!screen.isEmpty());
-        QVERIFY2(screen.count(QStringLiteral("AppTheme.settingsNavSelectedMark")) >= 2,
-                 "the selected row's icon and caret do not both take the mark token");
+        QVERIFY2(screen.contains(QStringLiteral("AppTheme.settingsNavSelectedMark")),
+                 "the selected row's icon does not take the mark token");
         int checked = 0;
         bool nordFellBack = false;
         for (auto it = m_colors.cbegin(); it != m_colors.cend(); ++it) {
@@ -1272,50 +1272,40 @@ private Q_SLOTS:
                                            "measured").arg(checked)));
     }
 
-    void everySettingsCardSurfaceNamesTheSameRaisedPlane()
+    // Settings sections are split by one line, not by boxes. A file that
+    // paints its own panel, or keeps its own copy of the card, is half
+    // converted.
+    void settingsSectionsShareOneCardAndPaintNoPanel()
     {
-        struct Probe {
-            const char *path;
-            const char *what;
-            const char *pattern;
-        };
-        const Probe probes[] = {
-            { QML_DIR "/SettingsScreen.qml", "SettingsCard",
-              "component\\s+SettingsCard\\s*:\\s*Pane\\s*\\{"
-              ".*?(?<![.\\w])color:\\s*AppTheme\\.(\\w+)" },
-            { QML_DIR "/SettingsScreen.qml", "the danger-zone card",
-              "(?<![.\\w])color:\\s*AppTheme\\.(\\w+)\\s*"
-              "border\\.color:\\s*dangerZone\\.expanded" },
-            { QML_DIR "/UpdatesSettingsSection.qml", "UpdateCard",
-              "component\\s+UpdateCard\\s*:\\s*Pane\\s*\\{"
-              ".*?(?<![.\\w])color:\\s*AppTheme\\.(\\w+)" },
-            { QML_DIR "/TrustCard.qml", "the trust card",
-              "objectName:\\s*\"trustCardSurface\""
-              ".*?(?<![.\\w])color:\\s*AppTheme\\.(\\w+)" },
+        const QString card = stripComments(
+            readAll(QStringLiteral(QML_DIR "/SettingsCard.qml")));
+        QVERIFY2(!card.isEmpty(), "SettingsCard.qml not readable");
+        QVERIFY(card.contains(QStringLiteral("color: AppTheme.settingsDivider")));
+        QVERIFY(!card.contains(QStringLiteral("radius")));
+        QVERIFY(m_theme.contains(QRegularExpression(QStringLiteral(
+            "\\? _p\\.settingsPage : stormPanel"))));
+
+        const char *const files[] = {
+            "SettingsScreen.qml", "SettingsBackupSection.qml",
+            "SettingsRecoveryBundleCard.qml", "RecoveryCard.qml",
+            "RecoveryCenterSection.qml", "LabsConcurrentAccountsCard.qml",
+            "LabsMessageExpiryCard.qml", "StorageDashboardCard.qml",
+            "DeveloperToolsSection.qml", "UpdatesSettingsSection.qml",
+            "NotificationRulesSettings.qml", "MediaPreviewSettings.qml",
+            "LowBandwidthProfileCard.qml", "LocalAiCapabilityCard.qml",
+            "AppLockSettings.qml", "CrossSigningSetupCard.qml",
         };
         int checked = 0;
-        for (const Probe &probe : probes) {
-            const QString src =
-                stripComments(readAll(QString::fromLatin1(probe.path)));
-            QVERIFY2(!src.isEmpty(),
-                     qPrintable(QStringLiteral("%1 not readable")
-                                    .arg(QLatin1String(probe.path))));
-            const QRegularExpression re(
-                QString::fromLatin1(probe.pattern),
-                QRegularExpression::DotMatchesEverythingOption);
-            QVERIFY2(re.isValid(), probe.pattern);
-            const auto m = re.match(src);
-            QVERIFY2(m.hasMatch(),
-                     qPrintable(QStringLiteral(
-                         "could not find the fill of %1 in %2 — the probe is "
-                         "broken, which is not the same as the code being "
-                         "right")
-                             .arg(QLatin1String(probe.what),
-                                  QLatin1String(probe.path))));
-            QCOMPARE(m.captured(1), QStringLiteral("stormPanel"));
+        for (const char *name : files) {
+            const QString src = stripComments(readAll(
+                QStringLiteral(QML_DIR "/") + QLatin1String(name)));
+            QVERIFY2(!src.isEmpty(), name);
+            QVERIFY2(!src.contains(QStringLiteral("component SettingsCard")), name);
+            QVERIFY2(!src.contains(QRegularExpression(QStringLiteral(
+                         "\\bcolor:\\s*AppTheme\\.stormPanel"))), name);
             ++checked;
         }
-        QCOMPARE(checked, 4);
+        QCOMPARE(checked, int(std::size(files)));
     }
 
     void yellowSignalsStayClearOfTheBrandAccent()
@@ -1529,8 +1519,7 @@ private Q_SLOTS:
             QStringLiteral("#23232d"), QStringLiteral("#7c7ff2"),
             QStringLiteral("#0e1416"), QStringLiteral("#182428"),
             QStringLiteral("#1d2b30"), QStringLiteral("#152023"),
-            QStringLiteral("#27c2ad"), QStringLiteral("#FFFFFF"),
-            QStringLiteral("#40000000"),
+            QStringLiteral("#27c2ad"),
             QStringLiteral("#f1f9f3"), QStringLiteral("#e7efe8"),
             QStringLiteral("#d6dfd8"), QStringLiteral("#e1ebe3"),
             QStringLiteral("#031919"), QStringLiteral("#091f20"),

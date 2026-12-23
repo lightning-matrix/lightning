@@ -12,6 +12,7 @@ ColumnLayout {
     property string audience: ""
     property bool showTitle: true
     property bool storm: false
+    property bool pill: false
     readonly property color mutedInk: storm ? AppTheme.stormTextMuted
                                             : AppTheme.textMuted
     readonly property color secondaryInk: storm ? AppTheme.stormTextSecondary
@@ -623,6 +624,7 @@ ColumnLayout {
             text: qsTr("Apply")
             kind: "primary"
             storm: editor.storm
+            pill: editor.pill
             size: "sm"
             visible: editor.pending
             enabled: editor.editable && !editor.readOnlyShared
@@ -641,6 +643,7 @@ ColumnLayout {
             text: qsTr("Cancel")
             kind: "ghost"
             storm: editor.storm
+            pill: editor.pill
             size: "sm"
             visible: editor.hasPrepared || editor.dirty
             onClicked: {
@@ -654,6 +657,7 @@ ColumnLayout {
                   ? qsTr("Change picture…") : qsTr("Choose picture…")
             kind: editor.hasCurrent || editor.hasPrepared ? "secondary" : "primary"
             storm: editor.storm
+            pill: editor.pill
             iconName: "image"
             size: "sm"
             enabled: editor.editable
@@ -664,6 +668,7 @@ ColumnLayout {
             text: qsTr("Remove")
             kind: "danger"
             storm: editor.storm
+            pill: editor.pill
             size: "sm"
             visible: editor.hasCurrent && !editor.hasPrepared && !editor.dirty
             enabled: editor.editable && !editor.readOnlyShared

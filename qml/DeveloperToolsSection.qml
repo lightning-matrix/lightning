@@ -8,20 +8,11 @@ ColumnLayout {
     objectName: "developerToolsSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing12
+    spacing: AppTheme.spacing8
 
     readonly property var about: (typeof app !== "undefined" && app) ? app.about : null
     readonly property bool enabledTools:
         (typeof app !== "undefined" && app) ? app.settings.developerTools : false
-
-    component DevCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
 
     onEnabledToolsChanged: {
         if (!root.about) return
@@ -34,15 +25,13 @@ ColumnLayout {
         }
     }
 
-    DevCard {
+    SettingsCard {
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
+            SettingsHeading {
+                Layout.bottomMargin: AppTheme.spacing8
                 text: qsTr("Developer")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
             }
             RowLayout {
                 spacing: AppTheme.spacing8
@@ -62,20 +51,17 @@ ColumnLayout {
         }
     }
 
-    DevCard {
+    SettingsCard {
         visible: root.enabledTools
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing4
             RowLayout {
+                Layout.topMargin: AppTheme.spacing16
                 spacing: AppTheme.spacing8
-                Label {
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+                SettingsHeading {
+                    level: 3
                     text: qsTr("This session")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightStrong
                 }
                 InfoTip {
                     text: qsTr("Room ID, room version and each event's source are on the "
@@ -90,7 +76,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
                 font.family: AppTheme.monoFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: qsTr("Device ID: %1").arg(
                     (typeof app !== "undefined" && app && app.cryptoHealth.currentDeviceId)
                     ? app.cryptoHealth.currentDeviceId : qsTr("unknown"))
@@ -102,7 +88,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
                 font.family: AppTheme.monoFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: root.about && root.about.gstreamerVersion.length > 0
                       ? qsTr("Call media: %1").arg(root.about.gstreamerVersion)
                       : qsTr("Call media: not built into this package")
@@ -110,23 +96,18 @@ ColumnLayout {
         }
     }
 
-    DevCard {
+    SettingsCard {
         visible: root.enabledTools
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
-            Label {
+            SettingsHeading {
+                level: 3
+                Layout.topMargin: AppTheme.spacing16
                 text: qsTr("Homeserver features")
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightStrong
             }
-            Label {
+            SettingsHint {
                 objectName: "developerHomeserverStatus"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 visible: text !== ""
                 text: {
                     const s = root.about ? root.about.homeserverState : "idle"
@@ -144,7 +125,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 color: AppTheme.stormText
                 font.family: AppTheme.monoFont
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 visible: root.about && root.about.homeserverState === "ready"
                 text: qsTr("Spec versions: %1")
                       .arg(((root.about ? root.about.homeserver.versions : []) || []).join(", "))
@@ -163,7 +144,7 @@ ColumnLayout {
                         color: parent.modelData.enabled
                                ? AppTheme.stormText : AppTheme.stormTextMuted
                         font.family: AppTheme.monoFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
                     Label {
                         Layout.fillWidth: true
@@ -173,12 +154,11 @@ ColumnLayout {
                         color: parent.modelData.enabled
                                ? AppTheme.stormText : AppTheme.stormTextMuted
                         font.family: AppTheme.monoFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                     }
                 }
             }
-            AppButton {
-                storm: true
+            SettingsButton {
                 text: qsTr("Refresh")
                 enabled: root.about && root.about.homeserverState !== "loading"
                 onClicked: root.about.refreshHomeserver()
@@ -186,40 +166,32 @@ ColumnLayout {
         }
     }
 
-    DevCard {
+    SettingsCard {
         visible: root.enabledTools
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
             RowLayout {
+                Layout.topMargin: AppTheme.spacing16
                 spacing: AppTheme.spacing8
-                Label {
+                SettingsHeading {
+                    level: 3
                     text: qsTr("Account data")
-                    color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightStrong
                 }
                 InfoTip {
                     objectName: "accountDataInfo"
                     text: qsTr("Read only. Leave the room ID empty for your account's own data, or enter a room ID such as !abc:example.org. Keys and secrets are never shown: those entries appear as their type name only.")
                 }
             }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+            SettingsHint {
                 text: qsTr("Read only; leave the room ID empty for your account's data. Secrets are not shown.")
             }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing8
-                TextField {
+                SettingsTextField {
                     id: roomField
                     objectName: "developerAccountDataRoom"
-                    Layout.fillWidth: true
                     placeholderText: qsTr("Room ID (empty for account-wide)")
                     selectByMouse: true
                     onAccepted: loadButton.clicked()
@@ -239,20 +211,16 @@ ColumnLayout {
                         }
                     }
                 }
-                AppButton {
+                SettingsButton {
                     id: loadButton
-                    storm: true
                     objectName: "developerAccountDataLoad"
                     text: qsTr("Load")
                     enabled: root.about && root.about.accountDataState !== "loading"
                     onClicked: root.about.loadAccountData(roomField.text.trim())
                 }
             }
-            Label {
+            SettingsHint {
                 objectName: "developerAccountDataStatus"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                font.pixelSize: AppTheme.textMeta
                 visible: text !== ""
                 color: root.about && root.about.accountDataState === "failed"
                        ? AppTheme.danger : AppTheme.stormTextMuted
@@ -302,13 +270,13 @@ ColumnLayout {
                                 text: entry.modelData.type
                                 color: AppTheme.stormText
                                 font.family: AppTheme.monoFont
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                             Label {
                                 visible: entry.modelData.redacted
                                 text: qsTr("hidden")
                                 color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
+                                font.pixelSize: AppTheme.settingsHintSize
                             }
                         }
                         background: Rectangle {
@@ -329,7 +297,7 @@ ColumnLayout {
                               + (entry.modelData.cut ? "\n" + qsTr("... cut") : "")
                         color: AppTheme.stormText
                         font.family: AppTheme.monoFont
-                        font.pixelSize: AppTheme.textMeta
+                        font.pixelSize: AppTheme.settingsHintSize
                         Keys.onPressed: (event) => {
                             if (!event.matches(StandardKey.Copy))
                                 return

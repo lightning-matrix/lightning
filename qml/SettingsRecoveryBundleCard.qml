@@ -3,35 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 
-Pane {
+SettingsCard {
     objectName: "recoveryBundleCard"
-    Layout.fillWidth: true
-    background: Rectangle {
-        color: AppTheme.stormPanel
-        border.color: AppTheme.stormBorder
-        radius: AppTheme.radiusMd
-    }
 
-    component CardTitle: Label {
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
-    }
-    component Hint: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
     ColumnLayout {
         width: parent.width
         spacing: AppTheme.spacing8
         RowLayout {
+            Layout.bottomMargin: AppTheme.spacing8
             spacing: AppTheme.spacing8
-            CardTitle {
+            SettingsHeading {
                 Layout.fillWidth: true
                 Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 text: qsTr("Recovery bundle")
@@ -47,22 +28,20 @@ Pane {
                            + "are readable without the passphrase.")
             }
         }
-        Hint {
+        SettingsHint {
             objectName: "recoveryBundleHint"
             text: qsTr("Only the room keys are encrypted; settings are readable. No messages or media.")
         }
         RowLayout {
             spacing: AppTheme.spacing8
-            AppButton {
-                storm: true
+            SettingsButton {
                 kind: "primary"
                 objectName: "recoveryBundleBackupButton"
                 text: qsTr("Back up this account…")
                 enabled: (typeof app !== "undefined" && app) ? app.loggedIn : false
                 onClicked: recoveryDialog.openExport()
             }
-            AppButton {
-                storm: true
+            SettingsButton {
                 objectName: "recoveryBundleRestoreButton"
                 text: qsTr("Restore recovery bundle…")
                 enabled: (typeof app !== "undefined" && app) ? app.loggedIn : false

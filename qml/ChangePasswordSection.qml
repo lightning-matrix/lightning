@@ -79,11 +79,9 @@ ColumnLayout {
         }
     }
 
-    Label {
+    SettingsHeading {
+        Layout.bottomMargin: AppTheme.spacing8
         text: qsTr("Change password")
-        color: AppTheme.stormTextSecondary
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
     }
 
     ColumnLayout {
@@ -92,11 +90,9 @@ ColumnLayout {
         visible: root.mode === "form"
         spacing: AppTheme.spacing8
 
-        AppTextField {
+        SettingsTextField {
             id: currentField
             objectName: "currentPasswordField"
-            storm: true
-            Layout.fillWidth: true
             echoMode: TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             placeholderText: qsTr("Current password")
@@ -105,11 +101,9 @@ ColumnLayout {
             onTextEdited: if (root.ctl) root.ctl.clearResult()
             onAccepted: newField.forceActiveFocus()
         }
-        AppTextField {
+        SettingsTextField {
             id: newField
             objectName: "newPasswordField"
-            storm: true
-            Layout.fillWidth: true
             echoMode: TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             placeholderText: qsTr("New password")
@@ -149,7 +143,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: {
                     var level = strengthRow.level
                     if (level === 1)
@@ -163,11 +157,9 @@ ColumnLayout {
                 }
             }
         }
-        AppTextField {
+        SettingsTextField {
             id: confirmField
             objectName: "confirmPasswordField"
-            storm: true
-            Layout.fillWidth: true
             echoMode: TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             placeholderText: qsTr("Confirm new password")
@@ -177,14 +169,11 @@ ColumnLayout {
             onTextEdited: if (root.ctl) root.ctl.clearResult()
             onAccepted: root.submit()
         }
-        Label {
+        SettingsHint {
             objectName: "passwordMismatchLabel"
-            Layout.fillWidth: true
             visible: confirmField.text.length > 0
                      && confirmField.text !== newField.text
-            wrapMode: Text.WordWrap
             color: AppTheme.stormDanger
-            font.pixelSize: AppTheme.textMeta
             text: qsTr("Passwords don't match")
             Accessible.name: text
         }
@@ -203,21 +192,15 @@ ColumnLayout {
                            + "want to keep your encrypted history.")
             }
         }
-        Label {
-            Layout.fillWidth: true
+        SettingsHint {
+            underSwitch: true
             visible: signOutOthers.checked
-            wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
             text: qsTr("Signed-out devices lose their encryption keys; set up "
                        + "a recovery key first.")
         }
-        AppButton {
+        SettingsButton {
             id: sendButton
             objectName: "changePasswordButton"
-            storm: true
             kind: "primary"
             Layout.alignment: Qt.AlignLeft
             text: root.busy ? qsTr("Changing…") : qsTr("Change password")
@@ -249,11 +232,10 @@ ColumnLayout {
                         + "provider. Change it on its account page.")
         }
     }
-    AppButton {
+    SettingsButton {
         objectName: "manageAccountButton"
         visible: root.mode === "external" && root.ctl !== null
                  && root.ctl.managementUrl.length > 0
-        storm: true
         Layout.alignment: Qt.AlignLeft
         text: qsTr("Manage account")
         onClicked: app.media.openWebUrl(root.ctl.managementUrl)

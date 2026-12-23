@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import MatrixClient
 
-AppTextField {
+SettingsTextField {
     id: box
 
     property Slider slider: null
@@ -26,9 +27,9 @@ AppTextField {
     readonly property real shownValue: slider ? slider.value * valueScale : 0
     readonly property string shownText: Math.round(shownValue).toString()
 
-    storm: true
-    implicitWidth: 68
-    implicitHeight: 30
+    Layout.fillWidth: false
+    implicitWidth: AppTheme.scaled(68)
+    implicitHeight: AppTheme.settingsControlMinHeight
     leftPadding: AppTheme.spacing8
     rightPadding: AppTheme.spacing8 + suffixLabel.implicitWidth
     horizontalAlignment: TextInput.AlignRight

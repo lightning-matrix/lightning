@@ -91,7 +91,7 @@ private Q_SLOTS:
         QCOMPARE(src.count(card), 1);
         const int at = src.indexOf(card);
         const int title = src.indexOf(QRegularExpression(QStringLiteral(
-            "MenuSectionLabel\\s*\\{[^{}]*\\btext: qsTr\\(\"Recovery key\"\\)\\s*\\}")), at);
+            "SettingsHeading\\s*\\{[^{}]*\\btext: qsTr\\(\"Recovery key\"\\)\\s*\\}")), at);
         const int entry = src.indexOf(QStringLiteral("id: recoveryEntry"), at);
         QVERIFY(title > at && title < entry);
     }

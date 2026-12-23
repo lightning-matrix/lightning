@@ -9,11 +9,20 @@ Item {
     property var entries: []
     property int activeIndex: -1
     property bool shown: false
+    // Under the label of the row above: its padding, icon and gap.
+    readonly property int textInset: AppTheme.spacing12 + 20 + AppTheme.spacing12
 
     function focusEntry(index) {
         var entry = outlineRepeater.itemAt(index)
         if (entry)
             entry.forceActiveFocus(Qt.ShortcutFocusReason)
+    }
+
+    function entryItems() {
+        var items = []
+        for (var i = 0; i < outlineRepeater.count; ++i)
+            items.push(outlineRepeater.itemAt(i))
+        return items
     }
 
     signal entryActivated(int index)
@@ -23,19 +32,10 @@ Item {
     objectName: "settingsNavOutline"
     visible: shown && entries.length > 0
     Layout.fillWidth: true
-    Layout.leftMargin: AppTheme.spacing12
     implicitHeight: visible ? column.implicitHeight + AppTheme.spacing4 : 0
 
     Accessible.role: Accessible.List
     Accessible.name: qsTr("On this page")
-
-    Rectangle {
-        x: AppTheme.spacing12
-        y: heading.height
-        width: 1
-        height: Math.max(0, column.implicitHeight - heading.height)
-        color: AppTheme.stormBorder
-    }
 
     Column {
         id: column
@@ -45,7 +45,7 @@ Item {
         Label {
             id: heading
             width: parent.width
-            leftPadding: AppTheme.spacing12 + AppTheme.spacing8
+            leftPadding: outline.textInset
             topPadding: AppTheme.spacing4
             bottomPadding: AppTheme.spacing4
             text: qsTr("On this page")
@@ -68,12 +68,12 @@ Item {
                 readonly property bool current: outline.activeIndex === index
                 objectName: "settingsNavOutlineEntry_" + index
                 width: column.width
-                implicitHeight: Math.max(28, entryLabel.implicitHeight + AppTheme.spacing8)
+                implicitHeight: Math.max(AppTheme.scaled(32), entryLabel.implicitHeight + AppTheme.spacing8)
                 hoverEnabled: true
-                focusPolicy: Qt.TabFocus
-                // Paddings and the bar are physical, so under RTL they swap:
-                // the active bar belongs at the START edge of the row.
-                readonly property real startInset: AppTheme.spacing12 + AppTheme.spacing8
+                // Reached with the arrow keys: the sidebar is one Tab stop.
+                focusPolicy: Qt.NoFocus
+                // Paddings are physical, so under RTL they swap.
+                readonly property real startInset: outline.textInset
                 leftPadding: entryRow.mirrored ? AppTheme.spacing8 : entryRow.startInset
                 rightPadding: entryRow.mirrored ? entryRow.startInset : AppTheme.spacing8
                 Accessible.role: Accessible.Button
@@ -90,29 +90,12 @@ Item {
                 }
                 onActiveFocusChanged: if (activeFocus) outline.entryFocused(entryRow)
 
-                background: Item {
-                    Rectangle {
-                        x: entryRow.mirrored
-                           ? parent.width - width - (AppTheme.spacing12 - 1)
-                           : AppTheme.spacing12 - 1
-                        width: 3
-                        height: parent.height - 6
-                        y: 3
-                        radius: 1
-                        visible: entryRow.current
-                        color: AppTheme.bolt
-                    }
-                    Rectangle {
-                        x: entryRow.mirrored ? 0 : AppTheme.spacing12 + AppTheme.spacing4
-                        width: parent.width - (AppTheme.spacing12 + AppTheme.spacing4)
-                        height: parent.height
-                        radius: AppTheme.radiusSm
-                        color: entryRow.hovered
-                               ? Qt.alpha(AppTheme.selectedHover, 0.55)
-                               : "transparent"
-                        border.width: entryRow.visualFocus ? 2 : 0
-                        border.color: AppTheme.bolt
-                    }
+                background: Rectangle {
+                    radius: height / 2
+                    color: entryRow.hovered ? Qt.alpha(AppTheme.settingsNavSelected, 0.55)
+                                            : "transparent"
+                    border.width: entryRow.visualFocus ? AppTheme.focusRingWidth : 0
+                    border.color: AppTheme.switchOnEdge
                 }
                 contentItem: ControlLabel {
                     id: entryLabel

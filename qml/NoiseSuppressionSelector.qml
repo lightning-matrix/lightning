@@ -106,20 +106,15 @@ ColumnLayout {
 
             background: Rectangle {
                 radius: AppTheme.radiusMd
-                color: option.current ? AppTheme.stormSelection
-                       : (option.enabled && (option.hovered || option.activeFocus)
-                          ? AppTheme.hover : AppTheme.stormInset)
-                border.width: option.current ? 2 : 0
-                border.color: AppTheme.bolt
+                color: option.enabled && option.hovered
+                       ? Qt.alpha(AppTheme.stormSelection, 0.55) : "transparent"
+                border.width: option.current ? 2 : 1
+                border.color: option.current ? AppTheme.switchOnEdge
+                                             : AppTheme.settingsControlEdge
 
-                Rectangle {
+                SettingsFocusRing {
                     objectName: "noiseSuppressionFocusRing"
-                    anchors.fill: parent
-                    anchors.margins: -3
-                    radius: AppTheme.radiusMd + 3
-                    color: "transparent"
-                    border.width: 2
-                    border.color: AppTheme.focusRing
+                    cornerRadius: parent.radius
                     visible: option.visualFocus
                 }
             }
@@ -130,16 +125,13 @@ ColumnLayout {
 
                 Rectangle {
                     Layout.alignment: Qt.AlignTop
-                    Layout.topMargin: AppTheme.spacing4
-                    implicitWidth: 16
-                    implicitHeight: 16
-                    radius: 8
-                    color: "transparent"
-                    border.width: 2
-                    // stormTextMuted: the ink a radio ring needs to clear on
-                    // every theme (see the theme cards).
-                    border.color: option.current ? AppTheme.bolt
-                                                 : AppTheme.stormTextMuted
+                    implicitWidth: AppTheme.scaled(20)
+                    implicitHeight: implicitWidth
+                    radius: width / 2
+                    color: option.current ? AppTheme.bolt : "transparent"
+                    border.width: 1
+                    border.color: option.current ? AppTheme.switchOnEdge
+                                                 : AppTheme.settingsControlEdge
                     opacity: option.enabled ? 1 : 0.55
                     Rectangle {
                         anchors.centerIn: parent
@@ -147,7 +139,7 @@ ColumnLayout {
                         height: 8
                         radius: 4
                         visible: option.current
-                        color: AppTheme.bolt
+                        color: AppTheme.switchOnInk
                     }
                 }
 
@@ -161,7 +153,7 @@ ColumnLayout {
                         color: option.enabled ? AppTheme.stormText
                                               : AppTheme.stormTextSecondary
                         font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightStrong
+                        font.weight: AppTheme.weightMedium
                         elide: Text.ElideRight
                     }
                     Label {
@@ -169,8 +161,8 @@ ColumnLayout {
                         text: root.descriptionFor(option.modelData.key)
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                        color: AppTheme.settingsText
+                        font.pixelSize: AppTheme.settingsHintSize
                         lineHeight: AppTheme.lineHeightBody
                         lineHeightMode: Text.ProportionalHeight
                     }
@@ -181,8 +173,8 @@ ColumnLayout {
                         text: root.reasonText(option.modelData.reason)
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.textMeta
+                        color: AppTheme.settingsText
+                        font.pixelSize: AppTheme.settingsHintSize
                         font.italic: true
                     }
                 }
@@ -203,6 +195,6 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: AppTheme.stormDanger
-        font.pixelSize: AppTheme.textMeta
+        font.pixelSize: AppTheme.settingsHintSize
     }
 }

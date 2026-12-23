@@ -211,7 +211,7 @@ ComboBox {
         text: root.displayText
         font: root.font
         color: root.storm
-               ? (root.enabled ? AppTheme.stormText : AppTheme.stormTextFaint)
+               ? (root.enabled ? AppTheme.stormText : AppTheme.stormTextMuted)
                : (root.enabled ? AppTheme.textPrimary : AppTheme.textDisabled)
         verticalAlignment: Text.AlignVCenter
         elide: Label.ElideRight

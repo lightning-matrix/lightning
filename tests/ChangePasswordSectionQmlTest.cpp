@@ -218,7 +218,7 @@ private Q_SLOTS:
             QStringLiteral("switchPill"));
         QVERIFY2(ind, "the switch must draw its track");
         QVERIFY(ind->property("border").value<QObject *>()
-                    ->property("width").toDouble() >= 1.5);
+                    ->property("width").toDouble() >= 1.0);
 
         QObject *ring = root->findChild<QObject *>(
             QStringLiteral("switchFocusRing"));

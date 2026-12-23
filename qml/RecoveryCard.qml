@@ -16,23 +16,6 @@ ColumnLayout {
 
     // SettingsScreen's SettingsCard and SettingsGroupLabel are inline
     // components there and are not visible from this file.
-    component SettingsCard: Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
-    }
-    component SettingsGroupLabel: Label {
-        Layout.topMargin: AppTheme.spacing8
-        color: AppTheme.stormTextMuted
-        font.family: AppTheme.menuSectionFont
-        font.pixelSize: AppTheme.menuSectionSize
-        font.weight: AppTheme.menuSectionWeight
-        font.letterSpacing: AppTheme.menuSectionTracking
-    }
-
     function refresh() {
         if (root.center)
             root.center.refresh()
@@ -57,23 +40,22 @@ ColumnLayout {
         onTriggered: root.refresh()
     }
 
-    SettingsGroupLabel {
+    SettingsSeparator { }
+    SettingsHeading {
         objectName: "recoveryHeading"
+        Layout.bottomMargin: AppTheme.spacing8
         text: qsTr("Recovery")
     }
 
     SettingsCard {
+        separated: false
         ColumnLayout {
             objectName: "recoveryList"
             width: parent.width
             spacing: AppTheme.spacing12
 
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: root.rows.length === 0
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Checking sync, encryption recovery and notifications…")
             }
 
@@ -105,16 +87,10 @@ ColumnLayout {
                         Label {
                             text: recoveryRow.modelData.scope
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        lineHeight: AppTheme.lineHeightBody
-                        lineHeightMode: Text.ProportionalHeight
-                        color: AppTheme.stormTextSecondary
-                        font.pixelSize: AppTheme.textMeta
+                    SettingsHint {
                         text: recoveryRow.modelData.detail
                     }
                     RowLayout {
@@ -127,19 +103,18 @@ ColumnLayout {
                                           recoveryRow.modelData.lastSuccess,
                                           Qt.DefaultLocaleShortDate))
                             color: AppTheme.stormTextMuted
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                         }
                         Label {
                             visible: recoveryRow.modelData.resolved === true
                             text: qsTr("Recovered")
                             color: AppTheme.stormSuccess
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             font.weight: AppTheme.weightStrong
                         }
                         Item { Layout.fillWidth: true }
-                        AppButton {
+                        SettingsButton {
                             objectName: "recoveryAction"
-                            storm: true
                             visible: recoveryRow.modelData.actionId !== ""
                                      && recoveryRow.modelData.actionId !== undefined
                             text: recoveryRow.modelData.actionLabel
@@ -151,13 +126,9 @@ ColumnLayout {
                 }
             }
 
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 visible: root.rows.length > 0 && root.center
                          && root.center.allHealthy === true
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Everything Lightning can check is working.")
             }
         }

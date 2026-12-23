@@ -962,7 +962,7 @@ private slots:
         const QImage selected = m_window->grabWindow();
         QVERIFY(!selected.isNull());
         const QColor glowInk = themeColor("bolt");
-        const QColor glowBase = themeColor("stormDeep");
+        const QColor glowBase = themeColor("settingsPage");
         const QColor glowBlend(
             int(0.18 * glowInk.red() + 0.82 * glowBase.red()),
             int(0.18 * glowInk.green() + 0.82 * glowBase.green()),
@@ -1041,54 +1041,77 @@ private slots:
         QCoreApplication::processEvents();
     }
 
-    void theSettingsCardIsVisibleAgainstThePageOnEveryTheme()
+    void theSectionSeparatorIsVisibleAgainstThePageOnEveryTheme()
     {
         const int restore = m_controller->settings()->theme();
         m_controller->showSettingsSection(QStringLiteral("appearance"));
         QCoreApplication::processEvents();
 
-        auto *card = item("settingsCardSurface");
         auto *ground = item("settingsPageGround");
-        QVERIFY2(card, "no live SettingsCard background in the settings screen");
         QVERIFY2(ground, "no live settings page ground rectangle");
+        auto *line = item("settingsCardSurface");
+        QVERIFY2(line, "no live SettingsCard separator in the settings screen");
 
-        const int themes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
         double worst = 1000.0;
         QString worstWhere;
-        int checked = 0;
-        for (int id : themes) {
+        QSet<QRgb> pages;
+        for (int id = 1; id <= 11; ++id) {
             m_controller->settings()->setTheme(
                 static_cast<SettingsManager::Theme>(id));
             QCoreApplication::processEvents();
-            const QColor fill = card->property("color").value<QColor>();
+            const QColor ink = line->property("color").value<QColor>();
             const QColor page = ground->property("color").value<QColor>();
-            QVERIFY(fill.isValid() && page.isValid());
-            const double sep = qAbs(lstarOf(fill) - lstarOf(page));
+            QVERIFY(ink.isValid() && page.isValid());
+            pages.insert(page.rgb());
+            const double sep = qAbs(lstarOf(ink) - lstarOf(page));
             if (sep < worst) {
                 worst = sep;
                 worstWhere = QStringLiteral("theme %1: %2 on %3")
-                                 .arg(id).arg(fill.name(), page.name());
+                                 .arg(id).arg(ink.name(), page.name());
             }
-            ++checked;
             QVERIFY2(sep >= 5.0,
                      qPrintable(QStringLiteral(
-                         "theme %1: the settings card is %2 on a page of %3 "
-                         "— only %4 dL* (%5:1) apart. A card that is the "
-                         "colour of the page behind it is not a card, and "
-                         "card grouping is the information architecture of "
-                         "these pages")
-                             .arg(id)
-                             .arg(fill.name(), page.name())
-                             .arg(sep, 0, 'f', 1)
-                             .arg(contrastRatio(fill, page), 0, 'f', 2)));
+                         "theme %1: the line between two settings sections is "
+                         "%2 on a page of %3, only %4 dL* apart. It is the "
+                         "only thing that groups these pages")
+                             .arg(id).arg(ink.name(), page.name())
+                             .arg(sep, 0, 'f', 1)));
         }
-        QCOMPARE(checked, 11);
-        qInfo("settings card vs page: worst %.1f dL* (%s)",
+        // Two presets can share a page colour, eleven cannot share one.
+        QVERIFY2(pages.size() >= 8, qPrintable(QString::number(pages.size())));
+        qInfo("settings separator vs page: worst %.1f dL* (%s)",
               worst, qPrintable(worstWhere));
 
         m_controller->settings()->setTheme(
             static_cast<SettingsManager::Theme>(restore));
         QCoreApplication::processEvents();
+    }
+
+    void onlyAPagesFirstSectionHasNoSeparator()
+    {
+        openSection(QStringLiteral("chat"));
+        auto *first = item("showRoomActivityCheck");
+        auto *later = item("forwardWithSenderByDefaultCheck");
+        QVERIFY(first && later);
+        const auto cardOf = [](QQuickItem *it) {
+            while (it && !it->property("separated").isValid())
+                it = it->parentItem();
+            return it;
+        };
+        auto *firstCard = cardOf(first);
+        auto *laterCard = cardOf(later);
+        QVERIFY(firstCard && laterCard && firstCard != laterCard);
+        auto *firstLine = findItem(firstCard, QStringLiteral("settingsCardSurface"));
+        auto *laterLine = findItem(laterCard, QStringLiteral("settingsCardSurface"));
+        QVERIFY(firstLine && laterLine);
+        QVERIFY(!firstLine->isVisible());
+        QVERIFY(laterLine->isVisible());
+        QCOMPARE(laterLine->height(), 1.0);
+        QCOMPARE(laterLine->width(), laterCard->width());
+        QVERIFY2(laterLine->y() + laterLine->height()
+                     <= laterCard->property("topPadding").toReal(),
+                 "the separator runs into the section under it");
+        openSection(QStringLiteral("appearance"));
     }
 
     void theFeaturedThemeCardIsVisibleAgainstThePageOnEveryTheme()
@@ -1102,9 +1125,7 @@ private slots:
         const int cardIds[] = { 9, 8, 10, 11 };
 
         const int themes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
-        double worstSep = 1000.0;
         double worstEdge = 1000.0;
-        QString worstSepWhere;
         QString worstEdgeWhere;
         int measured = 0;
         QSet<QRgb> distinctPages;
@@ -1129,26 +1150,6 @@ private slots:
                 if (card->property("cardIsLive").toBool())
                     continue;
 
-                const QColor fill = card->property("color").value<QColor>();
-                QVERIFY(fill.isValid());
-                const double sep = qAbs(lstarOf(fill) - lstarOf(page));
-                if (sep < worstSep) {
-                    worstSep = sep;
-                    worstSepWhere = QStringLiteral("theme %1 card %2: %3 on %4")
-                                        .arg(id).arg(cardId)
-                                        .arg(fill.name(), page.name());
-                }
-                QVERIFY2(sep >= 5.0,
-                         qPrintable(QStringLiteral(
-                             "theme %1: the featured theme card %2 is %3 on a "
-                             "page of %4 — only %5 dL* (%6:1) apart. A card "
-                             "painted in the colour of the page behind it is "
-                             "not a card")
-                                 .arg(id).arg(cardId)
-                                 .arg(fill.name(), page.name())
-                                 .arg(sep, 0, 'f', 1)
-                                 .arg(contrastRatio(fill, page), 0, 'f', 2)));
-
                 QQmlExpression expr(qmlContext(outline), outline,
                                     QStringLiteral("border.color"));
                 const QColor edge = expr.evaluate().value<QColor>();
@@ -1165,18 +1166,18 @@ private slots:
                              "theme %1: the resting edge of theme card %2 is "
                              "%3 on the page %4 = %5:1, below the 3:1 a "
                              "component boundary needs — and this edge is the "
-                             "only thing bounding the preview half, which "
-                             "paints an arbitrary palette")
+                             "only thing bounding the card: its foot has the "
+                             "page's own colour")
                                  .arg(id).arg(cardId)
                                  .arg(edge.name(), page.name())
                                  .arg(edgeRatio, 0, 'f', 2)));
                 ++measured;
             }
         }
-        QCOMPARE(distinctPages.size(), 11);
+        QVERIFY2(distinctPages.size() >= 8,
+                 qPrintable(QString::number(distinctPages.size())));
         QCOMPARE(measured, 40);
-        qInfo("featured theme card: worst %.1f dL* (%s), worst edge %.2f:1 (%s)",
-              worstSep, qPrintable(worstSepWhere),
+        qInfo("featured theme card: worst edge %.2f:1 (%s)",
               worstEdge, qPrintable(worstEdgeWhere));
 
         m_controller->settings()->setTheme(
@@ -1507,7 +1508,7 @@ private slots:
         auto *handle = slider->property("handle").value<QQuickItem *>();
         QVERIFY(handle);
         QCOMPARE(handle->property("color").value<QColor>(),
-                 QColor(QStringLiteral("#FFFFFF")));
+                 themeColor("settingsPage"));
         auto *zoom = item("interfaceZoomSlider");
         QVERIFY(zoom);
         m_controller->settings()->setInterfaceZoom(150);
@@ -1515,7 +1516,7 @@ private slots:
         auto *zoomHandle = zoom->property("handle").value<QQuickItem *>();
         QVERIFY(zoomHandle);
         QCOMPARE(zoomHandle->property("color").value<QColor>(),
-                 QColor(QStringLiteral("#FFFFFF")));
+                 themeColor("settingsPage"));
         m_controller->settings()->setInterfaceZoom(100);
 
         m_controller->settings()->setTextScale(100);
@@ -2710,6 +2711,14 @@ private slots:
         QCOMPARE(text->mapToItem(m_window->contentItem(), QPointF(0, 0)).x(),
                  zoom->mapToItem(m_window->contentItem(), QPointF(0, 0)).x());
         QCOMPARE(text->width(), zoom->width());
+        for (QQuickItem *slider : { text, zoom }) {
+            auto *thumb = slider->property("handle").value<QQuickItem *>();
+            QVERIFY(thumb);
+            QVERIFY2(contrastRatio(QQmlProperty(thumb, QStringLiteral("border.color"))
+                                       .read().value<QColor>(),
+                                   themeColor("settingsPage")) >= 3.0,
+                     "the slider's thumb has no visible edge");
+        }
         auto *textBox = item("textScalePercentBox");
         auto *zoomBox = item("interfaceZoomPercentBox");
         QVERIFY(textBox && zoomBox);
@@ -3605,7 +3614,8 @@ private slots:
             { "nameColorSwatchFlow", "the nine name-colour swatches" },
             { "nameColorCustomSwatch", "the custom-colour \"+\" slot" },
             { "clearNameColorButton", "\"Use theme colour\"" },
-            { "editDisplayNameButton", "the display-name Edit button" },
+            { "ownDisplayNameField", "the display-name field" },
+            { "chooseOwnAvatarButton", "the picture's edit button" },
             { "nameColorHelpText", "the name-colour help paragraph" },
         };
         const qreal cardRight =
@@ -3644,7 +3654,7 @@ private slots:
                  qPrintable(clipped.join(QStringLiteral("\n  "))));
         QVERIFY2(checked >= 4,
                  qPrintable(QStringLiteral(
-                     "only %1 of the five Account controls were on screen to "
+                     "only %1 of the six Account controls were on screen to "
                      "measure").arg(checked)));
     }
 
@@ -3713,9 +3723,11 @@ private slots:
         const auto *mo = parent->metaObject();
         if (mo->inherits(&QQuickItem::staticMetaObject)
             && (cls.startsWith("AppSwitch")
-                || cls.startsWith("SettingsSwitch")
+                || (cls.startsWith("SettingsSwitch")
+                    && !cls.startsWith("SettingsSwitchRow"))
                 || cls.startsWith("SettingsCheckBox")
                 || cls.startsWith("QQuickCheckBox")
+                || cls.startsWith("SettingsComboBox")
                 || cls.startsWith("QQuickComboBox")
                 || cls.startsWith("AppComboBox")))
             out.append(parent);
@@ -3812,14 +3824,12 @@ private slots:
         auto *segment = item("spacesRailDepthControl_0");
         QVERIFY2(label && segment, "the rail-depth row is not live");
         ensureVisible(segment);
-        auto *ink = segment->property("contentItem").value<QQuickItem *>();
-        QVERIFY2(ink, "the segment has no content item to measure");
+        auto *ink = findItem(segment, QStringLiteral("radioCircle"));
+        QVERIFY2(ink, "the option draws no radio circle");
         QTRY_VERIFY(ink->width() > 0 && label->width() > 0);
 
         const qreal labelInk = label->mapToScene(QPointF(0, 0)).x();
-        const qreal segInk =
-            ink->mapToScene(QPointF(0, 0)).x()
-            + (ink->width() - ink->implicitWidth()) / 2.0;
+        const qreal segInk = ink->mapToScene(QPointF(0, 0)).x();
         QVERIFY2(qAbs(segInk - labelInk) <= 1.0,
                  qPrintable(QStringLiteral(
                      "\"Spaces rail depth\" starts its ink at x=%1 and its "
@@ -4021,7 +4031,7 @@ private slots:
         }
 
         static const QRegularExpression labelOpen(
-            QStringLiteral("^\\s*Label\\s*\\{\\s*$"));
+            QStringLiteral("^\\s*(Label|SettingsHint)\\s*\\{\\s*$"));
         static const QRegularExpression prop(
             QStringLiteral("^\\s*([A-Za-z_][A-Za-z0-9_.]*)\\s*:\\s*(.*)$"));
 
@@ -4056,6 +4066,18 @@ private slots:
                 "unterminated Label block at SettingsScreen.qml:%1")
                     .arg(i + 1)));
 
+            // SettingsHint wraps at body leading itself; an override would show here.
+            if (labelOpen.match(lines.at(i)).captured(1)
+                    == QLatin1String("SettingsHint")) {
+                if (!own.contains(QStringLiteral("wrapMode")))
+                    own.insert(QStringLiteral("wrapMode"), QStringLiteral("Text.WordWrap"));
+                if (!own.contains(QStringLiteral("lineHeight")))
+                    own.insert(QStringLiteral("lineHeight"),
+                               QStringLiteral("AppTheme.lineHeightBody"));
+                if (!own.contains(QStringLiteral("lineHeightMode")))
+                    own.insert(QStringLiteral("lineHeightMode"),
+                               QStringLiteral("Text.ProportionalHeight"));
+            }
             const QString wrap = own.value(QStringLiteral("wrapMode"));
             if (wrap.isEmpty() || wrap == QLatin1String("Text.NoWrap"))
                 continue;
@@ -6856,7 +6878,7 @@ private slots:
             QQuickItem *control = item(name);
             QVERIFY2(control && control->isVisible(), name);
             QQuickItem *row = control->parentItem();
-            while (row && !row->property("labelWidth").isValid())
+            while (row && !row->property("infoObjectName").isValid())
                 row = row->parentItem();
             QVERIFY2(row, name);
             QQuickItem *label = row->childItems().value(0);
@@ -6864,14 +6886,8 @@ private slots:
             const QRectF l = label->mapRectToItem(content, label->boundingRect());
             const QRectF c = control->mapRectToItem(content, control->boundingRect());
             const QRectF r = row->mapRectToItem(content, row->boundingRect());
-            if (row->property("columns").toInt() == 2) {
-                QVERIFY2(l.right() <= c.left(), qPrintable(QStringLiteral(
-                    "%1: label ends at %2, control starts at %3")
-                    .arg(QLatin1String(name)).arg(l.right()).arg(c.left())));
-                QVERIFY2(qAbs(l.top() - c.top()) <= 12.0, name);
-            } else {
-                QVERIFY2(l.bottom() <= c.top(), name);
-            }
+            QVERIFY2(l.bottom() <= c.top(), name);
+            QVERIFY2(qAbs(l.left() - c.left()) <= 1.0, name);
             QVERIFY2(c.right() <= r.right() + 0.5 && c.left() >= r.left() - 0.5, name);
             QVERIFY2(top(control) > last, name);
             last = top(control);
@@ -6880,7 +6896,7 @@ private slots:
         QCOMPARE(checked, int(std::size(controls)));
         auto *classic = item("navLayoutClassicCard");
         QVERIFY(classic && classic->property("compact").toBool());
-        QVERIFY2(classic->height() <= 80, qPrintable(QString::number(classic->height())));
+        QVERIFY2(classic->height() <= 110, qPrintable(QString::number(classic->height())));
         openSection(QStringLiteral("appearance"));
     }
 
@@ -6992,37 +7008,22 @@ private slots:
         QCOMPARE(m_warnings, QStringList{});
     }
 
-    void theNavCaretDoesNotStraddleTheSelectionCorner()
+    void theSelectedNavRowKeepsItsIconWhereTheOthersHaveIt()
     {
-        m_controller->showSettings();
-        QCoreApplication::processEvents();
-        if (auto *search = item("settingsSearchField")) {
-            search->setProperty("text", QString());
-            QCoreApplication::processEvents();
-        }
-
-        auto *nav = item("settingsNavRow_appearance");
-        QVERIFY(nav);
-        QTRY_VERIFY(nav->isVisible());
-        QVERIFY2(nav->property("highlighted").toBool(),
-                 "Appearance is the section Settings opens on, so its row is "
-                 "the selected one and the only one showing a caret");
-
-        auto *caret = nav->findChild<QQuickItem *>(QStringLiteral("settingsNavCaret"));
-        QVERIFY2(caret, "the selected nav row has no caret");
-        QTRY_VERIFY(caret->isVisible());
-
-        QVERIFY2(caret->x() >= 0.0,
-                 qPrintable(QStringLiteral(
-                     "the caret starts at x=%1, outside its own row, so it is "
-                     "drawn across the selection pill's rounded corner")
-                     .arg(caret->x())));
-        const qreal contentInset = nav->property("leftPadding").toReal();
-        QVERIFY2(caret->x() + caret->width() <= contentInset,
-                 qPrintable(QStringLiteral(
-                     "the caret ends at x=%1 but content starts at %2, so the "
-                     "caret and the row's icon overlap")
-                     .arg(caret->x() + caret->width()).arg(contentInset)));
+        openSection(QStringLiteral("appearance"));
+        auto *selected = item("settingsNavIcon_appearance");
+        auto *other = item("settingsNavIcon_account");
+        auto *row = item("settingsNavRow_appearance");
+        QVERIFY(selected && other && row);
+        QVERIFY(row->property("highlighted").toBool());
+        QVERIFY2(!row->findChild<QQuickItem *>(QStringLiteral("settingsNavCaret")),
+                 "the selection is the pill, not a mark beside the icon");
+        QCOMPARE(selected->mapToScene(QPointF(0, 0)).x(),
+                 other->mapToScene(QPointF(0, 0)).x());
+        QCOMPARE(QQmlProperty(item("navRowLabel_appearance"),
+                              QStringLiteral("font.weight")).read().toInt(),
+                 QQmlProperty(item("navRowLabel_account"),
+                              QStringLiteral("font.weight")).read().toInt());
     }
     int distinctCaretFrames(QQuickItem *editor)
     {

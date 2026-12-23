@@ -64,17 +64,13 @@ ColumnLayout {
         property bool missing: false
 
         Layout.fillWidth: true
-        spacing: 4
+        Layout.topMargin: AppTheme.spacing8
+        spacing: AppTheme.spacing8
 
         RowLayout {
             spacing: AppTheme.spacing8
-            Label {
-                // Remote or externally chosen text: never markup.
-                textFormat: Text.PlainText
+            SettingsLabel {
                 text: picker.label
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightMedium
             }
             InfoTip {
                 visible: picker.info.length > 0
@@ -82,9 +78,8 @@ ColumnLayout {
             }
         }
 
-        AppComboBox {
+        SettingsComboBox {
             objectName: "callDevice_" + picker.kind
-            Layout.fillWidth: true
             restoreAfterModelReset: false
             enabled: picker.entries.length > 0
             displayText: picker.missing ? (picker.kind === "camera"
@@ -131,7 +126,7 @@ ColumnLayout {
             sourceComponent: Label {
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
                 text: picker.emptyText
             }
         }
@@ -172,7 +167,7 @@ ColumnLayout {
         sourceComponent: Label {
             wrapMode: Text.WordWrap
             color: AppTheme.warning
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: app.callDevices.microphonePinned
                   ? qsTr("Waiting for your chosen microphone. Choose another input to speak.")
                   : qsTr("Your chosen microphone isn't connected. Calls use the " + "system default until it's back.")
@@ -189,7 +184,7 @@ ColumnLayout {
         sourceComponent: Label {
             wrapMode: Text.WordWrap
             color: AppTheme.warning
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: app.callDevices.microphonePinned
                   ? qsTr("Your chosen microphone could not be opened. Choose another input to speak.")
                   : qsTr("Your chosen microphone couldn't be opened, so the " + "system default was used. Choose it again or reconnect it.")
@@ -202,6 +197,7 @@ ColumnLayout {
         spacing: 4
 
         RowLayout {
+            Layout.topMargin: AppTheme.spacing8
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
 
@@ -210,12 +206,8 @@ ColumnLayout {
                 size: 18
                 color: micGainSlider.value > 100 ? AppTheme.accent : AppTheme.stormTextSecondary
             }
-            Label {
-                Layout.fillWidth: true
+            SettingsLabel {
                 text: qsTr("Microphone volume")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightMedium
             }
             Label {
                 objectName: "microphoneGainReadout"
@@ -226,14 +218,24 @@ ColumnLayout {
             }
         }
 
-        Slider {
+        SettingsSlider {
             id: micGainSlider
+            fillName: "microphoneGainFill"
+            Rectangle {
+                objectName: "microphoneGainNeutralMark"
+                parent: micGainSlider.background
+                x: Math.round(parent.width / 2) - 1
+                y: -3
+                width: 2
+                height: parent.height + 6
+                radius: 1
+                color: AppTheme.stormTextMuted
+            }
             objectName: "microphoneGainSlider"
             Layout.fillWidth: true
             from: 0
             to: 200
             stepSize: 1
-            snapMode: Slider.SnapAlways
             // A plain binding, so changes from elsewhere show here; the first
             // user drag breaks it, as intended.
             value: app.settings.microphoneGain
@@ -262,68 +264,22 @@ ColumnLayout {
                 app.settings.microphoneGain = Math.max(from, Math.min(to, target))
                 event.accepted = true
             }
-
-            background: Rectangle {
-                x: micGainSlider.leftPadding
-                y: micGainSlider.topPadding + micGainSlider.availableHeight / 2 - 2
-                width: micGainSlider.availableWidth
-                height: 4
-                radius: AppTheme.radiusPill
-                color: AppTheme.stormInset
-
-                Rectangle {
-                    objectName: "microphoneGainFill"
-                    x: micGainSlider.mirrored ? parent.width - width : 0
-                    width: (micGainSlider.mirrored
-                            ? 1 - micGainSlider.visualPosition
-                            : micGainSlider.visualPosition) * parent.width
-                    height: parent.height
-                    radius: AppTheme.radiusPill
-                    color: AppTheme.bolt
-                }
-
-                Rectangle {
-                    objectName: "microphoneGainNeutralMark"
-                    x: Math.round(parent.width / 2) - 1
-                    y: -3
-                    width: 2
-                    height: parent.height + 6
-                    radius: 1
-                    color: AppTheme.stormTextMuted
-                }
-            }
-            handle: Rectangle {
-                x: micGainSlider.leftPadding + micGainSlider.visualPosition * (micGainSlider.availableWidth - width)
-                y: micGainSlider.topPadding + micGainSlider.availableHeight / 2 - height / 2
-                width: 16
-                height: 16
-                radius: 8
-                color: "#FFFFFF"
-                border.width: micGainSlider.visualFocus ? 2 : 1
-                border.color: micGainSlider.visualFocus ? AppTheme.bolt
-                                                        : AppTheme.stormBorderStrong
-            }
         }
 
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
 
-            Label {
-                Layout.fillWidth: true
+            SettingsHint {
                 Layout.preferredWidth: 1
-                wrapMode: Text.WordWrap
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Above 100% amplifies and can clip. 200% applies the maximum the audio stage can reach.")
             }
 
             Loader {
                 active: Math.round(micGainSlider.value) !== 100
                 visible: active
-                sourceComponent: AppButton {
+                sourceComponent: SettingsButton {
                     objectName: "microphoneGainReset"
-                    storm: true
                     kind: "ghost"
                     text: qsTr("Reset")
                     onClicked: app.settings.microphoneGain = 100
@@ -377,14 +333,10 @@ ColumnLayout {
         }
 
         RowLayout {
+            Layout.topMargin: AppTheme.spacing8
             spacing: AppTheme.spacing8
-            Label {
-                Layout.fillWidth: true
-                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+            SettingsLabel {
                 text: qsTr("Microphone test")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightMedium
             }
             InfoTip {
                 objectName: "microphoneTestInfo"
@@ -394,12 +346,8 @@ ColumnLayout {
                            + "hears the playback and echoes.")
             }
         }
-        Label {
-            Layout.fillWidth: true
+        SettingsHint {
             Layout.preferredWidth: 1
-            wrapMode: Text.WordWrap
-            color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
             text: micTest.playBack
                   ? qsTr("Speak to see your level and hear playback below; "
                          + "use headphones to avoid echo.")
@@ -409,7 +357,8 @@ ColumnLayout {
         AudioLevelBar {
             objectName: "microphoneTestLevel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 10
+            Layout.maximumWidth: 480
+            Layout.preferredHeight: 8
             active: micTest.running
             level: micTest.running ? app.audioTester.level : 0
         }
@@ -418,9 +367,8 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
 
-            AppButton {
+            SettingsButton {
                 objectName: "microphoneTestButton"
-                storm: true
                 kind: micTest.running ? "secondary" : "primary"
                 enabled: micTest.usable
                 text: micTest.running ? qsTr("Stop testing")
@@ -447,18 +395,15 @@ ColumnLayout {
                 visible: micTest.running && app.audioTester.secondsLeft > 0
                 text: qsTr("Stops in %1 s").arg(app.audioTester.secondsLeft)
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
+                font.pixelSize: AppTheme.settingsHintSize
             }
         }
 
-        Label {
+        SettingsHint {
             objectName: "microphoneTestNotice"
-            Layout.fillWidth: true
             Layout.preferredWidth: 1
             visible: text.length > 0
-            wrapMode: Text.WordWrap
             color: AppTheme.warning
-            font.pixelSize: AppTheme.textMeta
             text: micTest.notice
         }
     }
@@ -497,9 +442,8 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
 
-        AppButton {
+        SettingsButton {
             objectName: "outputTestButton"
-            storm: true
             kind: "secondary"
             iconName: "volume_up"
             text: app.audioTester.toneRunning ? qsTr("Playing…")
@@ -542,7 +486,7 @@ ColumnLayout {
         sourceComponent: Label {
             wrapMode: Text.WordWrap
             color: AppTheme.warning
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("Your chosen camera isn't connected, so calls turn on "
                        + "no camera until it's back or you choose another.")
         }
@@ -558,7 +502,7 @@ ColumnLayout {
             objectName: "callDeviceCameraAppliedText"
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: qsTr("In use now: %1")
                   .arg(root.cameraLabel(app.callDevices.appliedCameraId))
         }
@@ -574,7 +518,7 @@ ColumnLayout {
             objectName: "callDeviceCameraSwitchingText"
             wrapMode: Text.WordWrap
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.textMeta
+            font.pixelSize: AppTheme.settingsHintSize
             text: app.callDevices.camerasChosenByDesktop
                   ? qsTr("Switching camera… Your desktop picks which camera.")
                   : qsTr("Switching camera…")
@@ -590,21 +534,17 @@ ColumnLayout {
         sourceComponent: ColumnLayout {
             spacing: 4
 
-            Label {
+            SettingsHint {
                 objectName: "callDeviceCameraFailedText"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
                 color: AppTheme.warning
-                font.pixelSize: AppTheme.textMeta
                 text: {
                     var _phase = app.callDevices.cameraSwitchPhase
                     var _failure = app.callDevices.cameraSwitchFailure
                     return app.callDevices.cameraSwitchFailureText()
                 }
             }
-            AppButton {
+            SettingsButton {
                 objectName: "callDeviceCameraRetry"
-                storm: true
                 kind: "secondary"
                 text: qsTr("Try again")
                 onClicked: app.callDevices.retryCameraSwitch()
@@ -663,27 +603,21 @@ ColumnLayout {
             return "";
         }
 
-        RowLayout {
-            spacing: AppTheme.spacing8
-            Label {
-                Layout.fillWidth: true
-                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                text: qsTr("Camera preview")
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.textBody
-                font.weight: AppTheme.weightMedium
-            }
-            InfoTip {
-                text: qsTr("Check what others will see. Nothing is sent before "
-                           + "you join a call.")
-            }
+        SettingsLabel {
+            Layout.topMargin: AppTheme.spacing8
+            text: qsTr("Camera preview")
+        }
+        SettingsHint {
+            text: qsTr("Check what others will see. Nothing is sent before "
+                       + "you join a call.")
         }
 
         Rectangle {
             objectName: "cameraPreviewFrame"
             Layout.fillWidth: true
+            Layout.maximumWidth: 480
             Layout.preferredHeight: Math.round(width * 9 / 16)
-            radius: AppTheme.radiusSm
+            radius: AppTheme.radiusMd
             color: AppTheme.stormInset
             border.width: 1
             border.color: AppTheme.stormBorder
@@ -698,16 +632,12 @@ ColumnLayout {
                 Component.onCompleted: app.audioTester.attachCameraSink(videoSink)
                 Component.onDestruction: app.audioTester.detachCameraSink(videoSink)
             }
-            Label {
+            SettingsHint {
                 objectName: "cameraPreviewPlaceholder"
-                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 width: parent.width - AppTheme.spacing16 * 2
                 horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
                 visible: !cameraPreview.running
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
                 text: cameraPreview.pending ? qsTr("Waiting for the camera…")
                                             : qsTr("Camera preview is off.")
             }
@@ -717,9 +647,8 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
 
-            AppButton {
+            SettingsButton {
                 objectName: "cameraPreviewButton"
-                storm: true
                 kind: cameraPreview.running ? "secondary" : "primary"
                 enabled: cameraPreview.usable
                 text: cameraPreview.running ? qsTr("Stop preview")
@@ -736,15 +665,11 @@ ColumnLayout {
             }
         }
 
-        Label {
+        SettingsHint {
             objectName: "cameraPreviewNotice"
-            textFormat: Text.PlainText
-            Layout.fillWidth: true
             Layout.preferredWidth: 1
             visible: text.length > 0
-            wrapMode: Text.WordWrap
             color: AppTheme.warning
-            font.pixelSize: AppTheme.textMeta
             text: cameraPreview.notice
         }
     }

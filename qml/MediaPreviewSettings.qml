@@ -11,30 +11,22 @@ ColumnLayout {
     readonly property var prefs: typeof app !== "undefined" && app
                                  ? app.accountPrefs : null
 
-    Label {
+    SettingsSeparator { }
+    SettingsHeading {
+        Layout.bottomMargin: AppTheme.spacing8
         text: qsTr("Media previews")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textTitle
-        font.weight: AppTheme.weightStrong
-        Layout.topMargin: AppTheme.spacing8
     }
-    Pane {
-        Layout.fillWidth: true
-        background: Rectangle {
-            color: AppTheme.stormPanel
-            border.color: AppTheme.stormBorder
-            radius: AppTheme.radiusMd
-        }
+    SettingsCard {
+        separated: false
         ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing8
 
             RowLayout {
+                Layout.topMargin: AppTheme.spacing8
                 spacing: AppTheme.spacing8
-                Label {
+                SettingsLabel {
                     text: qsTr("Load media automatically")
-                    color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textBody
                 }
                 InfoTip {
                     objectName: "mediaPreviewHint"
@@ -47,11 +39,9 @@ ColumnLayout {
                                + "follow it.")
                 }
             }
-            AppComboBox {
+            SettingsComboBox {
                 id: modeCombo
                 objectName: "mediaPreviewModeCombo"
-                storm: true
-                Layout.fillWidth: true
                 enabled: !!section.prefs && section.prefs.mediaPreviewKnown
                 textRole: "label"
                 valueRole: "value"
@@ -75,17 +65,11 @@ ColumnLayout {
             // An account that chose "Private rooms only" when it meant
             // "encrypted rooms and direct messages" keeps that narrower set
             // until the choice is made again (AccountPrefs::collapsesMedia).
-            Label {
+            SettingsHint {
                 objectName: "mediaPreviewPrivateMigration"
-                Layout.fillWidth: true
-                Layout.leftMargin: AppTheme.spacing4
                 visible: !!section.prefs && section.prefs.mediaPreviewKnown
                          && section.prefs.mediaPreviews === "private"
                          && !section.prefs.privateMeansNonPublic
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Still applies only to encrypted rooms and DMs "
                            + "until you choose Private rooms only again.")
             }
@@ -132,18 +116,12 @@ ColumnLayout {
                                + "notifications or ignore a person.")
                 }
             }
-            Label {
+            SettingsHint {
                 id: allowInvitesHint
+                underSwitch: true
                 objectName: "allowInvitesHint"
-                Layout.fillWidth: true
-                Layout.leftMargin: AppTheme.spacing4
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                lineHeight: AppTheme.lineHeightBody
-                lineHeightMode: Text.ProportionalHeight
                 color: !!section.prefs && section.prefs.invitePolicyWriteFailed
                        ? AppTheme.stormDanger : AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
                 text: {
                     var st = allowInvitesCheck.policyState
                     if (st === "unsupported")
@@ -166,15 +144,10 @@ ColumnLayout {
                                   + "invitations on all your apps.")
                 }
             }
-            Label {
+            SettingsHint {
                 objectName: "mediaPreviewWriteFailed"
-                Layout.fillWidth: true
-                Layout.leftMargin: AppTheme.spacing4
                 visible: !!section.prefs && section.prefs.writeFailed
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
                 color: AppTheme.stormDanger
-                font.pixelSize: AppTheme.textMeta
                 text: qsTr("Could not save this to your account. It still "
                            + "shows what your account holds.")
             }

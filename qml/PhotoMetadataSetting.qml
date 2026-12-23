@@ -11,11 +11,9 @@ ColumnLayout {
     readonly property bool available: typeof app !== "undefined" && app
                                       && !!app.settings
 
-    AppComboBox {
+    SettingsComboBox {
         id: combo
         objectName: "imageMetadataCombo"
-        storm: true
-        Layout.fillWidth: true
         Layout.minimumWidth: 0
         textRole: "label"
         valueRole: "value"
@@ -37,16 +35,8 @@ ColumnLayout {
         onActivated: if (section.available)
                          app.settings.imageMetadataMode = currentValue
     }
-    Label {
+    SettingsHint {
         objectName: "imageMetadataHint"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
         text: {
             var mode = section.available ? app.settings.imageMetadataMode
                                          : "location"
@@ -63,18 +53,11 @@ ColumnLayout {
     // The one consequence a reader must not miss gets its own line and ink
     // (C42-D07): files that cannot be cleaned are refused, not sent as-is.
     // Shown whenever cleaning is on; "keep everything" sends them untouched.
-    Label {
+    SettingsHint {
         objectName: "imageMetadataRefusal"
         visible: section.available
                  && app.settings.imageMetadataMode !== "keep"
-        Layout.fillWidth: true
-        Layout.leftMargin: AppTheme.spacing4
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
         color: AppTheme.warning
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("TIFF, raw and JPEG XL files cannot be cleaned and are "
                    + "not sent.")
     }

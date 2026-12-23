@@ -43,6 +43,19 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   an opt-in collapsed-group setting that retains the current, calling,
   hovered and unread rooms, deduplicating a room shown under multiple parents
   and keeping the hidden unread count for rows actually hidden.
+- **Look of the Settings pages.** One column, 660 px at most, on the page
+  colour; sections are split by the line `SettingsCard` draws above itself
+  (`separated: false` on a page's first section), never by boxes. Every
+  control there is a `Settings*` type: pill `SettingsButton` (ghost is a
+  link), `SettingsComboBox` and fields with their label above,
+  `SettingsRadioGroup` for a few choices (one Tab stop, arrows select), and
+  `SettingsEditField` for a value sent to the server: the check and cross
+  appear while it is focused or changed, Enter saves, Escape restores, and
+  leaving the field does neither. A switch another object owns uses
+  `SettingsSwitchRow`, so a refused write never looks saved. The sidebar is
+  one Tab stop walked with the arrow keys. Deactivating the account opens a
+  dialog built on demand; it keeps the typed word, the erase choice and the
+  password step.
 - **Activity and message rows.** The Activity Center Threads area and the
   saved-message hub are specified below. Reply quotes label a redacted or
   otherwise removed original as removed. Grouped room activity still surfaces

@@ -8,7 +8,7 @@ ColumnLayout {
 
     spacing: AppTheme.spacing8
 
-    component QualityRow: RowLayout {
+    component QualityRow: ColumnLayout {
         id: row
         property string title: ""
         property string setting: ""
@@ -18,19 +18,11 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
 
-        Label {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
+        SettingsLabel {
             text: row.title
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightMedium
-            elide: Text.ElideRight
         }
-        AppComboBox {
+        SettingsComboBox {
             id: combo
-            storm: true
-            implicitWidth: 150
             textRole: "label"
             valueRole: "value"
             model: row.choices
@@ -50,24 +42,11 @@ ColumnLayout {
         }
     }
 
-    component Hint: Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
-        lineHeightMode: Text.ProportionalHeight
-        color: AppTheme.stormTextMuted
-        font.pixelSize: AppTheme.textMeta
-    }
-
     RowLayout {
+        Layout.bottomMargin: AppTheme.spacing8
         spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+        SettingsHeading {
             text: qsTr("Quality")
-            color: AppTheme.stormText
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
         }
         InfoTip {
             text: qsTr("Auto is 720p for the camera and 1080p at 30 fps for a "
@@ -126,36 +105,29 @@ ColumnLayout {
             { label: qsTr("4.5 Mbps"), value: 4500 }
         ]
     }
-    Label {
+    SettingsHint {
         objectName: "settingsShareQualityWarning"
-        Layout.fillWidth: true
         visible: app.settings.shareQualityDemanding
-        wrapMode: Text.WordWrap
         color: AppTheme.warning
-        font.pixelSize: AppTheme.textMeta
         text: qsTr("This resolution and frame rate ask a lot of your "
                    + "computer and may stutter.")
     }
 
-    Label {
-        Layout.topMargin: AppTheme.spacing8
+    SettingsSeparator { }
+    SettingsHeading {
+        Layout.bottomMargin: AppTheme.spacing8
         text: qsTr("Microphone processing")
-        color: AppTheme.stormText
-        font.pixelSize: AppTheme.textBody
-        font.weight: AppTheme.weightStrong
     }
-    RowLayout {
-        spacing: AppTheme.spacing8
-        SettingsSwitch {
-            objectName: "autoGainControlCheck"
-            text: qsTr("Automatic gain control")
-            checked: app.settings.autoGainControl
-            onToggled: app.settings.autoGainControl = checked
-        }
-        InfoTip {
-            text: qsTr("Lifts a quiet microphone and evens out loud and soft "
-                       + "speech. Turn it off if you set your level by hand.")
-        }
+    SettingsSwitch {
+        objectName: "autoGainControlCheck"
+        text: qsTr("Automatic gain control")
+        checked: app.settings.autoGainControl
+        onToggled: app.settings.autoGainControl = checked
+    }
+    SettingsHint {
+        underSwitch: true
+        text: qsTr("Lifts a quiet microphone and evens out loud and soft "
+                   + "speech. Turn it off if you set your level by hand.")
     }
     RowLayout {
         spacing: AppTheme.spacing8

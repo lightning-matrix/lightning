@@ -56,20 +56,13 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
-        spacing: AppTheme.spacing8
-        Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            text: qsTr("Email addresses")
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textBody
-            font.weight: AppTheme.weightStrong
-        }
-        InfoTip {
-            text: qsTr("To change your email address, add the new one "
-                       + "here, then remove the old one.")
-        }
+    SettingsHeading {
+        text: qsTr("Email addresses")
+    }
+    SettingsHint {
+        Layout.bottomMargin: AppTheme.spacing8
+        text: qsTr("To change your email address, add the new one "
+                   + "here, then remove the old one.")
     }
 
     ColumnLayout {
@@ -95,13 +88,14 @@ ColumnLayout {
                 }
                 Label {
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
+                    font.pixelSize: AppTheme.settingsHintSize
                     text: modelData.validated ? qsTr("Verified")
                                                : qsTr("Not verified")
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "removeEmailButton"
-                    storm: true
+                    kind: "ghost"
+                    size: "sm"
                     text: qsTr("Remove")
                     enabled: !root.busy && !root.awaiting
                     onClicked: if (root.ctl) root.ctl.removeEmail(modelData.address)
@@ -122,21 +116,18 @@ ColumnLayout {
             Layout.fillWidth: true
             visible: !root.awaiting
             spacing: AppTheme.spacing8
-            AppTextField {
+            SettingsTextField {
                 id: emailField
                 objectName: "emailAddressField"
-                storm: true
-                Layout.fillWidth: true
                 placeholderText: qsTr("Email address")
                 Accessible.name: qsTr("Email address")
                 enabled: !root.busy
                 onTextEdited: if (root.ctl) root.ctl.clearResults()
                 onAccepted: root.submitRequest()
             }
-            AppButton {
+            SettingsButton {
                 id: addButton
                 objectName: "addEmailButton"
-                storm: true
                 kind: "primary"
                 Layout.alignment: Qt.AlignLeft
                 text: root.busy ? qsTr("Sending…") : qsTr("Add email address")
@@ -164,17 +155,15 @@ ColumnLayout {
             }
             RowLayout {
                 spacing: AppTheme.spacing8
-                AppButton {
+                SettingsButton {
                     objectName: "emailVerifiedButton"
-                    storm: true
                     kind: "primary"
                     text: root.busy ? qsTr("Adding…") : qsTr("I've verified")
                     enabled: !root.busy && root.ctl !== null
                     onClicked: root.submitVerified()
                 }
-                AppButton {
+                SettingsButton {
                     objectName: "cancelAddEmailButton"
-                    storm: true
                     text: qsTr("Cancel")
                     enabled: !root.busy
                     onClicked: {
@@ -207,11 +196,10 @@ ColumnLayout {
                         + "provider. Change them on its account page.")
         }
     }
-    AppButton {
+    SettingsButton {
         objectName: "emailManageAccountButton"
         visible: root.mode === "external" && root.ctl !== null
                  && root.ctl.managementUrl.length > 0
-        storm: true
         Layout.alignment: Qt.AlignLeft
         text: qsTr("Manage account")
         onClicked: app.media.openWebUrl(root.ctl.managementUrl)
