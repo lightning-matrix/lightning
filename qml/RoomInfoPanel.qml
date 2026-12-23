@@ -450,101 +450,7 @@ Rectangle {
             ColumnLayout {
                 id: overviewColumn
                 width: parent.width
-                spacing: AppTheme.spacing12
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: AppTheme.spacing12
-                    Layout.rightMargin: AppTheme.spacing12
-                    Layout.topMargin: AppTheme.spacing12
-                    spacing: 4
-                    Label {
-                        text: app.serverRoomNotificationModes
-                              ? qsTr("Notifications")
-                              : qsTr("Notifications (this device)")
-                        color: AppTheme.textSecondary
-                        font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightStrong
-                    }
-                    AppComboBox {
-                        id: notificationModeCombo
-                        objectName: "roomNotificationModeCombo"
-                        Layout.fillWidth: true
-                        model: app.serverRoomNotificationModes
-                            ? [
-                                qsTr("All messages"),
-                                qsTr("Mentions & keywords"),
-                                qsTr("Mute"),
-                                qsTr("Follow account default")
-                              ]
-                            : [
-                                qsTr("All messages"),
-                                qsTr("Mentions & keywords"),
-                                qsTr("Mute")
-                              ]
-                        property int displayedMode: 0
-                        property bool syncFailed: false
-                        function refreshMode() {
-                            displayedMode = app.roomInfo.roomId !== ""
-                                ? app.settings.roomNotificationMode(
-                                      app.roomInfo.roomId)
-                                : 0
-                            syncFailed = app.roomInfo.roomId !== ""
-                                && app.roomNotificationModeSyncFailed(
-                                       app.roomInfo.roomId)
-                        }
-                        Component.onCompleted: refreshMode()
-                        currentIndex: (displayedMode >= 0
-                                       && displayedMode < count)
-                                      ? displayedMode : 0
-                        Connections {
-                            target: app.settings
-                            function onRoomNotificationModeChanged(roomId) {
-                                if (roomId === app.roomInfo.roomId)
-                                    notificationModeCombo.refreshMode()
-                            }
-                        }
-                        Connections {
-                            target: app
-                            function onRoomNotificationModeSyncStateChanged(roomId) {
-                                if (roomId === app.roomInfo.roomId)
-                                    notificationModeCombo.refreshMode()
-                            }
-                        }
-                        Connections {
-                            target: app.roomInfo
-                            function onRoomIdChanged() {
-                                notificationModeCombo.refreshMode()
-                            }
-                        }
-                        onActivated: (index) => {
-                            if (app.roomInfo.roomId !== "")
-                                app.setRoomNotificationMode(
-                                    app.roomInfo.roomId, index)
-                        }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        lineHeight: AppTheme.lineHeightBody
-                        lineHeightMode: Text.ProportionalHeight
-                        wrapMode: Text.WordWrap
-                        color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.textMeta
-                        text: app.serverRoomNotificationModes
-                              ? (notificationModeCombo.syncFailed
-                                 ? qsTr("Couldn't save to the server — "
-                                        + "kept on this device. "
-                                        + "Retried when you reconnect.")
-                                 : (notificationModeCombo.displayedMode === 3
-                                    ? qsTr("This room has no override — your "
-                                           + "account's notification settings "
-                                           + "apply.")
-                                    : qsTr("Saved to your account's notification "
-                                           + "settings (server push rules).")))
-                              : qsTr("Local setting: it does not change this "
-                                     + "room's server push rules.")
-                    }
-                }
+                spacing: 0
 
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -724,46 +630,50 @@ Rectangle {
                         }
                     }
 
-                    AppButton {
-                        objectName: "roomInfoPolicyButton"
-                        visible: app.policy && app.policy.available
-                        text: qsTr("Moderation rules…")
-                        onClicked: policyListDialog.openFor(
-                            app.roomInfo.roomId, root.roomData.name || "")
-                        ToolTip.text: qsTr("Ban lists this room publishes")
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
-                    }
-                    AppButton {
-                        objectName: "roomInfoModerationQueueButton"
-                        visible: app.policy && app.policy.available
-                        text: qsTr("Moderation queue…")
-                        onClicked: moderationQueueDialog.openFor(
-                            app.roomInfo.roomId, root.roomData.name || "")
-                        ToolTip.text: qsTr("Members covered by moderation lists you follow")
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
-                    }
-                    AppButton {
-                        objectName: "roomInfoExportButton"
-                        text: qsTr("Export room…")
-                        onClicked: root.exportRoomRequested()
-                        ToolTip.text: qsTr("Save this room's loaded messages "
-                                           + "to a file")
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
-                    }
-                    AppButton {
-                        text: qsTr("Copy room ID")
-                        onClicked: {
-                            copyHelper.text = app.roomInfo.roomId
-                            copyHelper.selectAll()
-                            copyHelper.copy()
-                            if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: AppTheme.spacing8
+                        AppButton {
+                            objectName: "roomInfoPolicyButton"
+                            visible: app.policy && app.policy.available
+                            text: qsTr("Moderation rules…")
+                            onClicked: policyListDialog.openFor(
+                                app.roomInfo.roomId, root.roomData.name || "")
+                            ToolTip.text: qsTr("Ban lists this room publishes")
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
                         }
-                        ToolTip.text: app.roomInfo.roomId
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
+                        AppButton {
+                            objectName: "roomInfoModerationQueueButton"
+                            visible: app.policy && app.policy.available
+                            text: qsTr("Moderation queue…")
+                            onClicked: moderationQueueDialog.openFor(
+                                app.roomInfo.roomId, root.roomData.name || "")
+                            ToolTip.text: qsTr("Members covered by moderation lists you follow")
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                        }
+                        AppButton {
+                            objectName: "roomInfoExportButton"
+                            text: qsTr("Export room…")
+                            onClicked: root.exportRoomRequested()
+                            ToolTip.text: qsTr("Save this room's loaded messages "
+                                               + "to a file")
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                        }
+                        AppButton {
+                            text: qsTr("Copy room ID")
+                            onClicked: {
+                                copyHelper.text = app.roomInfo.roomId
+                                copyHelper.selectAll()
+                                copyHelper.copy()
+                                if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
+                            }
+                            ToolTip.text: app.roomInfo.roomId
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                        }
                     }
                     TextEdit {
                         id: copyHelper
@@ -772,7 +682,100 @@ Rectangle {
                     }
                 }
 
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.border }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.settingsDivider }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: AppTheme.spacing12
+                    spacing: AppTheme.spacing4
+                    SettingsHeading {
+                        level: 3
+                        text: app.serverRoomNotificationModes
+                              ? qsTr("Notifications")
+                              : qsTr("Notifications (this device)")
+                    }
+                    AppComboBox {
+                        id: notificationModeCombo
+                        storm: true
+                        objectName: "roomNotificationModeCombo"
+                        Layout.fillWidth: true
+                        model: app.serverRoomNotificationModes
+                            ? [
+                                qsTr("All messages"),
+                                qsTr("Mentions & keywords"),
+                                qsTr("Mute"),
+                                qsTr("Follow account default")
+                              ]
+                            : [
+                                qsTr("All messages"),
+                                qsTr("Mentions & keywords"),
+                                qsTr("Mute")
+                              ]
+                        property int displayedMode: 0
+                        property bool syncFailed: false
+                        function refreshMode() {
+                            displayedMode = app.roomInfo.roomId !== ""
+                                ? app.settings.roomNotificationMode(
+                                      app.roomInfo.roomId)
+                                : 0
+                            syncFailed = app.roomInfo.roomId !== ""
+                                && app.roomNotificationModeSyncFailed(
+                                       app.roomInfo.roomId)
+                        }
+                        Component.onCompleted: refreshMode()
+                        currentIndex: (displayedMode >= 0
+                                       && displayedMode < count)
+                                      ? displayedMode : 0
+                        Connections {
+                            target: app.settings
+                            function onRoomNotificationModeChanged(roomId) {
+                                if (roomId === app.roomInfo.roomId)
+                                    notificationModeCombo.refreshMode()
+                            }
+                        }
+                        Connections {
+                            target: app
+                            function onRoomNotificationModeSyncStateChanged(roomId) {
+                                if (roomId === app.roomInfo.roomId)
+                                    notificationModeCombo.refreshMode()
+                            }
+                        }
+                        Connections {
+                            target: app.roomInfo
+                            function onRoomIdChanged() {
+                                notificationModeCombo.refreshMode()
+                            }
+                        }
+                        onActivated: (index) => {
+                            if (app.roomInfo.roomId !== "")
+                                app.setRoomNotificationMode(
+                                    app.roomInfo.roomId, index)
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        lineHeight: AppTheme.lineHeightCompact
+                        lineHeightMode: Text.ProportionalHeight
+                        wrapMode: Text.WordWrap
+                        color: AppTheme.textMuted
+                        font.pixelSize: AppTheme.textMeta
+                        text: app.serverRoomNotificationModes
+                              ? (notificationModeCombo.syncFailed
+                                 ? qsTr("Couldn't save to the server — "
+                                        + "kept on this device. "
+                                        + "Retried when you reconnect.")
+                                 : (notificationModeCombo.displayedMode === 3
+                                    ? qsTr("This room has no override — your "
+                                           + "account's notification settings "
+                                           + "apply.")
+                                    : qsTr("Saved to your account's notification "
+                                           + "settings (server push rules).")))
+                              : qsTr("Local setting: it does not change this "
+                                     + "room's server push rules.")
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.settingsDivider }
 
                 ColumnLayout {
                     id: chatBackgroundSection
@@ -782,26 +785,40 @@ Rectangle {
                     spacing: AppTheme.spacing8
                     visible: !!app.backdrops && app.currentRoomId !== ""
 
+                    property bool opened: false
+                    // Another room starts folded again.
+                    readonly property string shownRoom: app.currentRoomId
+                    onShownRoomChanged: opened = false
+
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: AppTheme.spacing6
-                        Icon {
-                            name: "image"
-                            size: 16
-                            color: AppTheme.textSecondary
+                        spacing: AppTheme.spacing8
+                        SettingsHeading {
+                            objectName: "roomChatBackgroundTitle"
+                            level: 3
+                            text: qsTr("Chat background")
                         }
                         Label {
-                            objectName: "roomChatBackgroundTitle"
                             Layout.fillWidth: true
-                            text: qsTr("Chat background")
-                            color: AppTheme.textSecondary
-                            font.pixelSize: AppTheme.textBody
-                            font.weight: AppTheme.weightStrong
+                            text: roomChatBackground.hasCurrent ? "" : qsTr("None")
+                            color: AppTheme.settingsText
+                            font.pixelSize: AppTheme.settingsHintSize
                             elide: Label.ElideRight
+                        }
+                        AppButton {
+                            objectName: "roomChatBackgroundOpen"
+                            visible: !roomChatBackground.visible
+                            size: "sm"
+                            text: qsTr("Choose…")
+                            Accessible.name: qsTr("Choose a background picture")
+                            onClicked: chatBackgroundSection.opened = true
                         }
                     }
                     ChatBackgroundEditor {
+                        id: roomChatBackground
                         objectName: "roomChatBackgroundEditor"
+                        visible: chatBackgroundSection.opened || hasCurrent
+                                 || hasPrepared
                         Layout.fillWidth: true
                         showTitle: false
                         scopeKind: "room"
@@ -818,7 +835,7 @@ Rectangle {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 1
-                    color: AppTheme.border
+                    color: AppTheme.settingsDivider
                     visible: chatBackgroundSection.visible
                              && editRoomGroup.visible
                 }
@@ -832,12 +849,7 @@ Rectangle {
                     visible: app.roomInfo.canEditName || app.roomInfo.canEditTopic
                              || app.roomInfo.canEditAvatar
 
-                    Label {
-                        text: qsTr("Edit room")
-                        color: AppTheme.textSecondary
-                        font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightStrong
-                    }
+                    SettingsHeading { level: 3; text: qsTr("Edit room") }
                     Flow {
                         visible: app.roomInfo.canEditAvatar
                         Layout.fillWidth: true
@@ -862,6 +874,7 @@ Rectangle {
                         spacing: AppTheme.spacing8
                         AppTextField {
                             id: editName
+                            storm: true
                             Layout.minimumWidth: 60
                             Layout.fillWidth: true
                             placeholderText: qsTr("Room name")
@@ -884,6 +897,7 @@ Rectangle {
                         spacing: AppTheme.spacing8
                         AppTextField {
                             id: editTopic
+                            storm: true
                             Layout.minimumWidth: 60
                             Layout.fillWidth: true
                             placeholderText: qsTr("Topic")
@@ -919,14 +933,7 @@ Rectangle {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 1
-                    color: AppTheme.border
-                    visible: roomAdminBlock.visible
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: AppTheme.border
+                    color: AppTheme.settingsDivider
                     visible: app.roomInfo.roomProfilesSupported
                 }
                 ColumnLayout {
@@ -936,27 +943,18 @@ Rectangle {
                     spacing: AppTheme.spacing8
                     visible: app.roomInfo.roomProfilesSupported
 
-                    Label {
-                        text: qsTr("Your profile in this room")
-                        color: AppTheme.textSecondary
-                        font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightStrong
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
+                    SettingsHeading { level: 3; text: qsTr("Your profile in this room") }
+                    SettingsHint {
                         text: qsTr("Only affects this room. Everyone here sees "
                                    + "it; other rooms keep your usual name and "
                                    + "picture.")
-                        color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.textMeta
                     }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing8
                         AppTextField {
                             id: myRoomNameField
+                            storm: true
                             objectName: "roomProfileNameField"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -1007,6 +1005,12 @@ Rectangle {
                     }
                 }
 
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: AppTheme.settingsDivider
+                    visible: roomAdminBlock.visible
+                }
                 ColumnLayout {
                     id: roomAdminBlock
                     objectName: "roomAdminBlock"
@@ -1026,12 +1030,7 @@ Rectangle {
                         }
                     }
 
-                    Label {
-                        text: qsTr("Access")
-                        color: AppTheme.textSecondary
-                        font.pixelSize: AppTheme.textBody
-                        font.weight: AppTheme.weightStrong
-                    }
+                    SettingsHeading { level: 3; text: qsTr("Access") }
 
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -1040,13 +1039,10 @@ Rectangle {
                         readonly property bool restricted:
                             app.roomInfo.joinRule === "restricted"
                             || app.roomInfo.joinRule === "knock_restricted"
-                        Label {
-                            text: qsTr("Who can join")
-                            color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.textMeta
-                        }
+                        SettingsLabel { text: qsTr("Who can join") }
                         AppComboBox {
                             id: joinRuleCombo
+                            storm: true
                             objectName: "roomJoinRuleCombo"
                             Layout.fillWidth: true
                             visible: !parent.restricted
@@ -1118,11 +1114,7 @@ Rectangle {
                                     return
                                 app.roomInfo.setRestrictedJoinRule(kind, ids)
                             }
-                            Label {
-                                text: qsTr("Spaces whose members may join")
-                                color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.textMeta
-                            }
+                            SettingsLabel { text: qsTr("Spaces whose members may join") }
                             Repeater {
                                 id: spaceRepeater
                                 model: app.roomInfo.joinedSpaces
@@ -1152,21 +1144,13 @@ Rectangle {
                                     }
                                 }
                             }
-                            Label {
-                                Layout.fillWidth: true
+                            SettingsHint {
                                 visible: app.roomInfo.joinedSpaces.length === 0
-                                wrapMode: Text.WordWrap
-                                color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.textMeta
                                 text: qsTr("Join a space first; only spaces "
                                            + "you are in can be chosen.")
                             }
-                            Label {
-                                Layout.fillWidth: true
+                            SettingsHint {
                                 visible: app.roomInfo.restrictedHasUnknownRules
-                                wrapMode: Text.WordWrap
-                                color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.textMeta
                                 text: qsTr("This room also allows joins by a "
                                            + "rule Lightning can't show. It "
                                            + "is kept when you save.")
@@ -1197,13 +1181,10 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: 4
                         visible: app.roomInfo.canChangeHistoryVisibility
-                        Label {
-                            text: qsTr("Who can read history")
-                            color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.textMeta
-                        }
+                        SettingsLabel { text: qsTr("Who can read history") }
                         AppComboBox {
                             id: historyCombo
+                            storm: true
                             objectName: "roomHistoryVisibilityCombo"
                             Layout.fillWidth: true
                             model: [
@@ -1287,11 +1268,8 @@ Rectangle {
                         Layout.fillWidth: true
                         visible: app.roomInfo.roomVersion.length > 0
                         spacing: AppTheme.spacing8
-                        Label {
-                            Layout.fillWidth: true
+                        SettingsHint {
                             text: qsTr("Room version %1").arg(app.roomInfo.roomVersion)
-                            color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.textMeta
                         }
                         AppButton {
                             objectName: "roomUpgradeButton"
@@ -1312,16 +1290,13 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: 4
                         visible: app.roomInfo.canChangeAlias
-                        Label {
-                            text: qsTr("Published address")
-                            color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.textMeta
-                        }
+                        SettingsLabel { text: qsTr("Published address") }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing8
                             AppTextField {
                                 id: editAlias
+                                storm: true
                                 Layout.minimumWidth: 60
                                 objectName: "roomAliasField"
                                 Layout.fillWidth: true
@@ -1382,11 +1357,9 @@ Rectangle {
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.WordWrap
                         }
-                        Label {
+                        SettingsLabel {
                             Layout.topMargin: AppTheme.spacing4
                             text: qsTr("Alternative addresses")
-                            color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.textMeta
                         }
                         Repeater {
                             model: app.roomInfo.altAliases
@@ -1422,6 +1395,7 @@ Rectangle {
                             spacing: AppTheme.spacing8
                             AppTextField {
                                 id: newAltAlias
+                                storm: true
                                 objectName: "roomAltAliasField"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 60
@@ -1473,56 +1447,60 @@ Rectangle {
                     }
                 }
 
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.border }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.settingsDivider }
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.margins: AppTheme.spacing12
                     spacing: AppTheme.spacing8
 
-                    AppButton {
-                        objectName: "roomInfoReportRoomButton"
-                        visible: app.moderation.roomReportSupported
-                        kind: "danger"
-                        text: qsTr("Report room…")
-                        onClicked: app.moderation.beginRoomReport(
-                                       app.roomInfo.roomId)
-                    }
-                    AppButton {
-                        objectName: "roomInfoLeaveButton"
-                        kind: "danger"
-                        text: qsTr("Leave room")
-                        enabled: !app.roomInfo.leavePending
-                        onClicked: leaveConfirm.openFor(
-                                       app.roomInfo.roomId,
-                                       root.roomData.name || "",
-                                       app.roomInfo.joinedCount,
-                                       app.roomInfo.joinRule,
-                                       app.roomInfo.invitedCount,
-                                       leaveConfirm.soleAdminOf(app.roomInfo,
-                                                                  app.roomInfo.roomId))
-                    }
-                    AppButton {
-                        objectName: "roomCloseButton"
-                        visible: app.roomInfo.canChangeJoinRule
-                                 && !!app.roomClosure
-                        kind: "danger"
-                        text: qsTr("Close room…")
-                        onClicked: roomCloseDialog.openFor(
-                                       app.roomInfo.roomId,
-                                       root.roomData.name || "",
-                                       root.roomData.isSpace === true, "close")
-                    }
-                    AppButton {
-                        objectName: "roomDeleteButton"
-                        visible: !!app.roomClosure
-                                 && app.roomClosure.serverAdmin === "yes"
-                        kind: "danger"
-                        text: qsTr("Delete from server…")
-                        onClicked: roomCloseDialog.openFor(
-                                       app.roomInfo.roomId,
-                                       root.roomData.name || "",
-                                       root.roomData.isSpace === true, "delete")
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: AppTheme.spacing8
+                        AppButton {
+                            objectName: "roomInfoReportRoomButton"
+                            visible: app.moderation.roomReportSupported
+                            kind: "danger"
+                            text: qsTr("Report room…")
+                            onClicked: app.moderation.beginRoomReport(
+                                           app.roomInfo.roomId)
+                        }
+                        AppButton {
+                            objectName: "roomInfoLeaveButton"
+                            kind: "danger"
+                            text: qsTr("Leave room")
+                            enabled: !app.roomInfo.leavePending
+                            onClicked: leaveConfirm.openFor(
+                                           app.roomInfo.roomId,
+                                           root.roomData.name || "",
+                                           app.roomInfo.joinedCount,
+                                           app.roomInfo.joinRule,
+                                           app.roomInfo.invitedCount,
+                                           leaveConfirm.soleAdminOf(app.roomInfo,
+                                                                      app.roomInfo.roomId))
+                        }
+                        AppButton {
+                            objectName: "roomCloseButton"
+                            visible: app.roomInfo.canChangeJoinRule
+                                     && !!app.roomClosure
+                            kind: "danger"
+                            text: qsTr("Close room…")
+                            onClicked: roomCloseDialog.openFor(
+                                           app.roomInfo.roomId,
+                                           root.roomData.name || "",
+                                           root.roomData.isSpace === true, "close")
+                        }
+                        AppButton {
+                            objectName: "roomDeleteButton"
+                            visible: !!app.roomClosure
+                                     && app.roomClosure.serverAdmin === "yes"
+                            kind: "danger"
+                            text: qsTr("Delete from server…")
+                            onClicked: roomCloseDialog.openFor(
+                                           app.roomInfo.roomId,
+                                           root.roomData.name || "",
+                                           root.roomData.isSpace === true, "delete")
+                        }
                     }
                     RoomCloseDialog { id: roomCloseDialog }
                     Label {
@@ -2072,6 +2050,7 @@ Rectangle {
 
                 AppTextField {
                     id: memberSearch
+                    storm: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 40
                     implicitHeight: Math.max(30, AppTheme.textBody + 16)
