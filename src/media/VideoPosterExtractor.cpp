@@ -1,9 +1,11 @@
 #include "media/VideoPosterExtractor.h"
+#include "media/EmbeddedCoverArt.h"
 #include "media/ShutdownThreadJoin.h"
 
 #include <QBuffer>
 #include <QImage>
 #include <QLoggingCategory>
+#include <QMediaMetaData>
 #include <QMediaPlayer>
 #include <QThread>
 #include <QTimer>
@@ -18,9 +20,44 @@ Q_LOGGING_CATEGORY(lcPoster, "lightning.media.poster")
 
 namespace {
 constexpr int kExtractTimeoutMs = 6000;
+constexpr int kEmbeddedMetaWaitMs = 500;
 
 constexpr int kBlackMaxLuma = 24;
 constexpr int kMaxSkippedFrames = 90;
+
+QSize videoResolutionFromPlayer(const QMediaPlayer *player,
+                                bool *hasRealVideoTrack = nullptr)
+{
+    if (hasRealVideoTrack)
+        *hasRealVideoTrack = false;
+    if (!player)
+        return {};
+    const QList<QMediaMetaData> tracks = player->videoTracks();
+    const bool hasAudio = !player->audioTracks().isEmpty();
+    QSize fallback;
+    for (const QMediaMetaData &track : tracks) {
+        const QSize res = track.value(QMediaMetaData::Resolution).toSize();
+        const double fps = track.value(QMediaMetaData::VideoFrameRate).toDouble();
+        if (fps > 0.0) {
+            if (hasRealVideoTrack)
+                *hasRealVideoTrack = true;
+            if (res.isValid() && !res.isEmpty())
+                return res;
+        } else if (res.isValid() && !res.isEmpty() && !fallback.isValid()) {
+            fallback = res;
+        }
+    }
+    if (!tracks.isEmpty() && !hasAudio) {
+        if (hasRealVideoTrack)
+            *hasRealVideoTrack = true;
+        if (fallback.isValid())
+            return fallback;
+        const QSize top = player->metaData().value(QMediaMetaData::Resolution).toSize();
+        if (top.isValid() && !top.isEmpty())
+            return top;
+    }
+    return {};
+}
 
 bool frameLooksBlack(const QImage &image)
 {
@@ -160,11 +197,17 @@ void VideoPosterExtractor::warmUp()
 VideoPosterWorker::VideoPosterWorker(QObject *parent)
     : QObject(parent)
     , m_timeout(new QTimer(this))
+    , m_embeddedWait(new QTimer(this))
 {
     m_timeout->setSingleShot(true);
     m_timeout->setInterval(kExtractTimeoutMs);
     connect(m_timeout, &QTimer::timeout, this, [this] {
         qCDebug(lcPoster, "poster extraction timed out");
+        finishWithBestAvailable();
+    });
+    m_embeddedWait->setSingleShot(true);
+    m_embeddedWait->setInterval(kEmbeddedMetaWaitMs);
+    connect(m_embeddedWait, &QTimer::timeout, this, [this] {
         finishWithBestAvailable();
     });
 }
@@ -197,8 +240,12 @@ void VideoPosterWorker::cancel(const QString &tag)
     if (!m_active || m_activeTag != tag)
         return;
     m_timeout->stop();
+    m_embeddedWait->stop();
     m_active = false;
     m_activeTag.clear();
+    m_embeddedPoster.clear();
+    m_embeddedPosterSize = {};
+    m_metaSourceSize = {};
     m_durationMs = 0;
     teardownPlayer();
     m_activePermit.reset();
@@ -233,7 +280,21 @@ void VideoPosterWorker::startNext()
     m_skippedFrames = 0;
     m_fallbackFrame = QImage();
     m_bestFrame = QImage();
+    m_embeddedPoster.clear();
+    m_embeddedPosterSize = {};
+    m_metaSourceSize = {};
     m_durationMs = 0;
+    m_embeddedWait->stop();
+
+    const lightning::coverart::ExtractedPoster cover =
+        lightning::coverart::extractPosterFromFile(
+            job.path, VideoPosterExtractor::kMaxEdge,
+            VideoPosterExtractor::kJpegQuality);
+    if (cover.valid()) {
+        m_embeddedPoster = cover.jpeg;
+        m_embeddedPosterSize = cover.size;
+    }
+
     connect(m_player.get(), &QMediaPlayer::durationChanged, this,
             [this, jobTag](qint64 durationMs) {
                 if (m_active && m_activeTag == jobTag && durationMs > 0)
@@ -244,6 +305,30 @@ void VideoPosterWorker::startNext()
                 if (!m_active || m_activeTag != jobTag || m_frameSeen
                     || !frame.isValid())
                     return;
+                if (!m_embeddedPoster.isEmpty()) {
+                    const QSize frameSize = frame.size();
+                    if (!frameSize.isValid() || frameSize.isEmpty())
+                        return;
+                    if (!m_metaSourceSize.isValid())
+                        m_metaSourceSize = frameSize;
+                    if (!m_embeddedWait->isActive())
+                        return;
+                    m_frameSeen = true;
+                    const QByteArray jpeg = m_embeddedPoster;
+                    const QSize posterSize = m_embeddedPosterSize;
+                    const QSize sourceSize = m_metaSourceSize;
+                    const qint64 duration = std::max(
+                        m_durationMs, m_player ? m_player->duration() : qint64(0));
+                    QMetaObject::invokeMethod(
+                        this,
+                        [this, jobTag, jpeg, posterSize, sourceSize, duration] {
+                            if (m_active && m_activeTag == jobTag)
+                                finishActive(jpeg, posterSize, sourceSize,
+                                             duration);
+                        },
+                        Qt::QueuedConnection);
+                    return;
+                }
                 const QImage image = frame.toImage();
                 if (image.isNull())
                     return;
@@ -283,6 +368,38 @@ void VideoPosterWorker::startNext()
             });
     connect(m_player.get(), &QMediaPlayer::mediaStatusChanged, this,
             [this, jobTag](QMediaPlayer::MediaStatus status) {
+                if (status == QMediaPlayer::LoadedMedia
+                    && !m_embeddedPoster.isEmpty() && !m_frameSeen) {
+                    const qint64 dur = m_player ? m_player->duration() : 0;
+                    if (dur > 0)
+                        m_durationMs = dur;
+                    bool hasRealVideo = false;
+                    const QSize res = videoResolutionFromPlayer(
+                        m_player.get(), &hasRealVideo);
+                    if (res.isValid() && !res.isEmpty())
+                        m_metaSourceSize = res;
+                    else if (!hasRealVideo)
+                        m_metaSourceSize = {};
+                    if (!hasRealVideo || m_metaSourceSize.isValid()) {
+                        m_frameSeen = true;
+                        const QByteArray jpeg = m_embeddedPoster;
+                        const QSize posterSize = m_embeddedPosterSize;
+                        const QSize sourceSize = m_metaSourceSize;
+                        const qint64 duration = m_durationMs;
+                        QMetaObject::invokeMethod(
+                            this,
+                            [this, jobTag, jpeg, posterSize, sourceSize,
+                             duration] {
+                                if (m_active && m_activeTag == jobTag)
+                                    finishActive(jpeg, posterSize, sourceSize,
+                                                 duration);
+                            },
+                            Qt::QueuedConnection);
+                    } else if (!m_embeddedWait->isActive()) {
+                        m_embeddedWait->start();
+                    }
+                    return;
+                }
                 if (status != QMediaPlayer::EndOfMedia)
                     return;
                 QMetaObject::invokeMethod(
@@ -299,8 +416,14 @@ void VideoPosterWorker::startNext()
                 QMetaObject::invokeMethod(
                     this,
                     [this, jobTag] {
-                        if (m_active && m_activeTag == jobTag)
-                            finishActive({}, {}, {}, 0);
+                        if (m_active && m_activeTag == jobTag) {
+                            if (!m_embeddedPoster.isEmpty())
+                                finishActive(m_embeddedPoster,
+                                             m_embeddedPosterSize,
+                                             m_metaSourceSize, m_durationMs);
+                            else
+                                finishActive({}, {}, {}, 0);
+                        }
                     },
                     Qt::QueuedConnection);
             });
@@ -312,6 +435,14 @@ void VideoPosterWorker::startNext()
 
 void VideoPosterWorker::finishWithBestAvailable()
 {
+    if (!m_embeddedPoster.isEmpty()) {
+        const qint64 dur = m_player ? m_player->duration() : 0;
+        if (dur > 0)
+            m_durationMs = dur;
+        finishActive(m_embeddedPoster, m_embeddedPosterSize, m_metaSourceSize,
+                     m_durationMs);
+        return;
+    }
     const QImage &frame = !m_bestFrame.isNull() ? m_bestFrame : m_fallbackFrame;
     if (frame.isNull()) {
         finishActive({}, {}, {}, m_durationMs);
@@ -332,9 +463,13 @@ void VideoPosterWorker::finishActive(const QByteArray &jpeg,
     if (!m_active)
         return;
     m_timeout->stop();
+    m_embeddedWait->stop();
     const QString tag = m_activeTag;
     m_active = false;
     m_activeTag.clear();
+    m_embeddedPoster.clear();
+    m_embeddedPosterSize = {};
+    m_metaSourceSize = {};
     m_durationMs = 0;
     teardownPlayer();
     m_activePermit.reset();
