@@ -2734,7 +2734,7 @@ private Q_SLOTS:
         QCOMPARE(bridge.queuedCountForTest(), 2);
         QCOMPARE(client.fetches.size(), 8);
         QCOMPARE(client.fetches.last().key, QStringLiteral("$song"));
-        QCOMPARE(client.fetches.last().timeoutClass, 1);
+        QCOMPARE(client.fetches.last().timeoutClass, 3);
     }
 
     void heavySlotsLeaveHeadroomForInteractive()
@@ -3081,7 +3081,7 @@ private Q_SLOTS:
         bridge.playableSource(QStringLiteral("$video"));
         QCOMPARE(client.fetches.size(), 2);
         QCOMPARE(client.fetches.last().key, QStringLiteral("$video"));
-        QCOMPARE(client.fetches.last().timeoutClass, 1);
+        QCOMPARE(client.fetches.last().timeoutClass, 3);
         QCOMPARE(bridge.queuedCountForTest(), 0);
     }
 
@@ -4600,7 +4600,7 @@ private Q_SLOTS:
         QVERIFY(bridge.failureCategory(QStringLiteral("full:$video")).isEmpty());
         bridge.playableSource(QStringLiteral("$video"));
         QCOMPARE(client.fetches.size(), 2);
-        QCOMPARE(client.fetches.last().timeoutClass, 1);
+        QCOMPARE(client.fetches.last().timeoutClass, 3);
     }
 
     void lateCompletionAfterCancelIsDropped()

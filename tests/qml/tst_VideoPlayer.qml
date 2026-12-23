@@ -933,7 +933,7 @@ TestCase {
         var card = createTemporaryObject(cardComponent, test,
                                          { width: 480, height: 270, y: 300 })
         bridge.mediaFetchFailed("full:$video", "timeout")
-        verify(failureText(card).indexOf("could not be downloaded") >= 0,
+        verify(failureText(card).indexOf("server did not deliver") >= 0,
                failureText(card))
         verify(findChild(card, "videoRetryButton").visible)
         verify(!findChild(card, "videoFailedDownloadButton").visible)

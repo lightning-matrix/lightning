@@ -215,11 +215,14 @@ private Q_SLOTS:
 
     void theWindowFindsThePaneThatShowsThePlayer()
     {
+        const QString before = m_controller->currentRoomId();
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         settle();
         QTRY_VERIFY(item("timelinePane"));
         QTRY_COMPARE(m_window->property("voicePane").value<QQuickItem *>(),
                      item("timelinePane"));
+        m_controller->setCurrentRoomId(before);
+        settle();
     }
 
     void lockedContentIsInvisibleWithoutUnloadingTheRoom()
