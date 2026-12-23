@@ -214,9 +214,11 @@ ColumnLayout {
                         }
                         Label {
                             textFormat: Text.PlainText
-                            visible: row.modelData.overrideCount > 0
-                            text: qsTr("%n changed", "custom theme, edited colours",
-                                       row.modelData.overrideCount)
+                            readonly property int gradientCount:
+                                row.modelData.gradientCount || 0
+                            visible: row.modelData.overrideCount + gradientCount > 0
+                            text: AppTheme.customChangeText(
+                                      row.modelData.overrideCount, gradientCount)
                             color: AppTheme.editorTextMuted
                             font.family: AppTheme.uiFont
                             font.pixelSize: AppTheme.menuSectionSize

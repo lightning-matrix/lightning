@@ -47,8 +47,7 @@ Popup {
             root.createdBase = root.store.baseTheme
         }
         if (!root.levelChosen)
-            root.level = root.store.overrideCount > 0 || root.gradientCount > 0
-                         ? 2 : 0
+            root.level = root.hasChanges ? 2 : 0
         if (root.initialRole.length > 0) {
             root.beginEdit(root.initialRole, root.labelForRole(root.initialRole))
             // The row's own reveal ran before the list was laid out and
@@ -64,7 +63,7 @@ Popup {
         root.confirmingReset || root.confirmingDelete
         || root.editingRole.length > 0
         || root.reportOpen || root.menuOpen || root.shareOpen
-        || root.pendingBase >= 0 || root.selectingRoles
+        || root.pendingBase >= 0 || root.selectingRoles || root.basesExpanded
 
     function peelEscape() {
         if (root.hasTransientState) {
@@ -87,6 +86,8 @@ Popup {
             root.menuOpen = false
         else if (root.pendingBase >= 0)
             root.pendingBase = -1
+        else if (root.basesExpanded)
+            root.basesExpanded = false
         else if (root.confirmingReset)
             root.confirmingReset = false
         else if (root.confirmingDelete)
@@ -190,6 +191,8 @@ Popup {
     readonly property var storeGradients: root.store.gradients
     readonly property int gradientCount:
         root.storeGradients ? Object.keys(root.storeGradients).length : 0
+    readonly property bool hasChanges:
+        root.store.overrideCount > 0 || root.gradientCount > 0
     property string hoverRole: ""
 
     property bool selectingRoles: false
@@ -307,7 +310,7 @@ Popup {
     function requestBase(id) {
         if (id === root.store.baseTheme)
             return
-        if (root.store.overrideCount > 0 || root.gradientCount > 0)
+        if (root.hasChanges)
             root.pendingBase = id
         else
             root.store.baseTheme = id
@@ -1348,48 +1351,22 @@ Popup {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: 0
-                    Label {
-                        objectName: "themeEditorTitle"
-                        Layout.fillWidth: true
-                        text: qsTr("Custom theme")
-                        color: AppTheme.editorText
-                        font.family: AppTheme.menuFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
-                        elide: Label.ElideRight
-                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         spacing: AppTheme.spacing8
                         Label {
-                            objectName: "themeEditorSubtitle"
-                            textFormat: Text.PlainText
+                            objectName: "themeEditorTitle"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            readonly property bool previewOnly:
-                                app.settings.theme !== 12
-                                && (root.store.overrideCount > 0
-                                    || root.gradientCount > 0)
-                            text: previewOnly
-                                  ? qsTr("Preview only: choose Use this theme to see it everywhere.")
-                                  : root.store.overrideCount === 0
-                                    ? qsTr("Click any part of the sample window, or a role on the left.")
-                                    : qsTr("%n colour(s) changed.",
-                                           "custom theme, count of edited roles",
-                                           root.store.overrideCount)
-                            color: previewOnly ? AppTheme.editorText
-                                               : AppTheme.editorTextMuted
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            Layout.maximumWidth: Math.ceil(implicitWidth)
+                            text: qsTr("Custom theme")
+                            color: AppTheme.editorText
+                            font.family: AppTheme.menuFont
+                            font.pixelSize: AppTheme.textTitle
+                            font.weight: AppTheme.weightBold
                             elide: Label.ElideRight
-                            Accessible.name: text
-                            HoverHandler { id: subtitleHover }
-                            ToolTip.visible: subtitleHover.hovered && truncated
-                            ToolTip.delay: 400
-                            ToolTip.text: text
                         }
-
                         Rectangle {
                             id: readabilityBadge
                             objectName: "themeReadabilityBadge"
@@ -1434,8 +1411,7 @@ Popup {
                                              "custom theme readability",
                                              root.readabilityProblems)
                                       : root.readabilityUnchecked > 0
-                                        && (root.store.overrideCount > 0
-                                            || root.gradientCount > 0)
+                                        && root.hasChanges
                                         ? qsTr("Readable, %n not checked",
                                                "custom theme readability",
                                                root.readabilityUnchecked)
@@ -1469,7 +1445,8 @@ Popup {
                     objectName: "themeHeaderActions"
                     Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                     Layout.columnSpan: root.narrowHeader ? 3 : 1
-                    Layout.minimumWidth: Math.min(headerActionRow.implicitWidth, 200)
+                    Layout.minimumWidth: Math.min(headerActionRow.implicitWidth,
+                                                  headerGrid.width)
                     Layout.preferredWidth: headerActionRow.implicitWidth
                     implicitHeight: headerActionRow.implicitHeight
                     contentWidth: headerActionRow.implicitWidth
@@ -1564,7 +1541,7 @@ Popup {
                         EditorButton {
                             objectName: "themeResetAllButton"
                             visible: !root.confirmingReset
-                            enabled: root.store.overrideCount > 0
+                            enabled: root.hasChanges
                             text: qsTr("Reset to default")
                             onClicked: root.confirmingReset = true
                         }
@@ -2666,11 +2643,23 @@ Popup {
                     }
 
                     Label {
+                        objectName: "themeEditorSubtitle"
+                        readonly property bool previewOnly:
+                            app.settings.theme !== 12 && root.hasChanges
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
-                        text: qsTr("A sample window, not one of your rooms. Click a part of it to recolour it.")
-                        color: AppTheme.editorTextMuted
+                        textFormat: Text.PlainText
+                        text: previewOnly
+                              ? qsTr("Preview only: choose Use this theme to see it everywhere.")
+                              : root.hasChanges
+                                ? qsTr("Changed: %1")
+                                  .arg(AppTheme.customChangeText(
+                                      root.store.overrideCount,
+                                      root.gradientCount))
+                                : qsTr("A sample window, not one of your rooms. Click a part of it to recolour it.")
+                        color: previewOnly ? AppTheme.editorText
+                                           : AppTheme.editorTextMuted
                         font.family: AppTheme.uiFont
                         font.pixelSize: AppTheme.textMeta
                     }
@@ -2684,7 +2673,8 @@ Popup {
                     z: 5
                     visible: root.pendingBase >= 0
                     presetName: root.presetName(root.pendingBase)
-                    changes: root.store.overrideCount + root.gradientCount
+                    changes: root.store.overrideCount
+                    gradientChanges: root.gradientCount
                     onKeepRequested: root.resolvePendingBase(false)
                     onReplaceRequested: root.resolvePendingBase(true)
                     onCancelRequested: root.pendingBase = -1
@@ -2806,7 +2796,7 @@ Popup {
             report: root.readabilityReport
             gradedPalette: root.auditPalette
             problems: root.readabilityProblems
-            edited: root.store.overrideCount > 0 || root.gradientCount > 0
+            edited: root.hasChanges
             translucent: root.readabilityTranslucent
             missing: root.readabilityMissing
             onFindingRequested: (role) =>

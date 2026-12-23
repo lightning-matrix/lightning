@@ -8,6 +8,7 @@ Rectangle {
 
     property string presetName: ""
     property int changes: 0
+    property int gradientChanges: 0
 
     signal keepRequested()
     signal replaceRequested()
@@ -135,8 +136,9 @@ Rectangle {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            text: qsTr("This theme has %n colour(s) of its own.",
-                       "custom theme, count of edited roles", root.changes)
+            text: qsTr("This theme has its own changes: %1.")
+                  .arg(AppTheme.customChangeText(root.changes,
+                                                 root.gradientChanges))
             color: AppTheme.editorTextSecondary
             font.family: AppTheme.uiFont
             font.pixelSize: AppTheme.textMeta

@@ -36,10 +36,10 @@ constexpr Role kRoles[] = {
       QT_TRANSLATE_NOOP("CustomThemeStore", "The room list, the room header and the side panel take this until they have their own") },
     { "background",    QT_TRANSLATE_NOOP("CustomThemeStore", "Shell"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Backgrounds"),
-      QT_TRANSLATE_NOOP("CustomThemeStore", "The conversation and Settings take this until they have their own") },
+      QT_TRANSLATE_NOOP("CustomThemeStore", "The conversation and the Settings navigation take this until they have their own. Calls always use it") },
     { "surface",       QT_TRANSLATE_NOOP("CustomThemeStore", "Shell"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Panels and cards"),
-      QT_TRANSLATE_NOOP("CustomThemeStore", "The search field, the message box, menus and dialogs") },
+      QT_TRANSLATE_NOOP("CustomThemeStore", "The search field, the message box, menus, dialogs and the Settings page") },
 
     { "roomList", QT_TRANSLATE_NOOP("CustomThemeStore", "Shell"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Room list"),
@@ -235,7 +235,7 @@ constexpr Role kRoles[] = {
       QT_TRANSLATE_NOOP("CustomThemeStore", "The edge of an open folder in the Channels layout") },
     { "settingsDivider", QT_TRANSLATE_NOOP("CustomThemeStore", "Lines"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Settings divider"),
-      QT_TRANSLATE_NOOP("CustomThemeStore", "The lines between Settings' navigation, header and page") },
+      QT_TRANSLATE_NOOP("CustomThemeStore", "The lines around Settings' navigation and between its sections") },
     { "buttonDisabledBorder", QT_TRANSLATE_NOOP("CustomThemeStore", "Lines"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Disabled button outline"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "The edge of a button that cannot be used right now") },
@@ -251,7 +251,7 @@ constexpr Role kRoles[] = {
       QT_TRANSLATE_NOOP("CustomThemeStore", "Home, People and folder tiles on the Spaces rail") },
     { "embedSurface", QT_TRANSLATE_NOOP("CustomThemeStore", "States"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Link previews"),
-      QT_TRANSLATE_NOOP("CustomThemeStore", "Link previews, files and other cards inside messages") },
+      QT_TRANSLATE_NOOP("CustomThemeStore", "Link previews, files, audio and other cards inside messages") },
     { "roomSelectedHover", QT_TRANSLATE_NOOP("CustomThemeStore", "States"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Open room row, hovered"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "The room you are in, with the pointer on it") },
@@ -341,7 +341,7 @@ constexpr Role kRoles[] = {
       QT_TRANSLATE_NOOP("CustomThemeStore", "The words on the strip above a conversation with a call on") },
     { "settingsHeading", QT_TRANSLATE_NOOP("CustomThemeStore", "Text"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Settings headings"),
-      QT_TRANSLATE_NOOP("CustomThemeStore", "The title of Settings and of each of its pages") },
+      QT_TRANSLATE_NOOP("CustomThemeStore", "The title of each Settings page and of the sections on it") },
     { "roomName", QT_TRANSLATE_NOOP("CustomThemeStore", "Text"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Room names"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "The name of a room with nothing new in it") },
@@ -377,7 +377,7 @@ constexpr Role kRoles[] = {
       QT_TRANSLATE_NOOP("CustomThemeStore", "The arrow that opens a folder in the Channels layout") },
     { "settingsText", QT_TRANSLATE_NOOP("CustomThemeStore", "Text"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Settings descriptions"),
-      QT_TRANSLATE_NOOP("CustomThemeStore", "The explanation under each Settings page's title") },
+      QT_TRANSLATE_NOOP("CustomThemeStore", "The explanations under titles and options in Settings") },
     { "roomSelectedName", QT_TRANSLATE_NOOP("CustomThemeStore", "Text"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Open room's name"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "The name in the open room's row") },
@@ -1447,6 +1447,7 @@ QVariantList CustomThemeStore::themes() const
         entry.insert(QStringLiteral("name"), theme.name);
         entry.insert(QStringLiteral("baseTheme"), theme.baseTheme);
         entry.insert(QStringLiteral("overrideCount"), int(theme.colors.size()));
+        entry.insert(QStringLiteral("gradientCount"), int(theme.gradients.size()));
         out.append(entry);
     }
     return out;

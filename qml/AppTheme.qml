@@ -1595,6 +1595,12 @@ QtObject {
         return IdentityPalette.legibleChoice(_asColor(base), [ground])
     }
 
+    function customChangeText(colours, gradients) {
+        var c = qsTr("%n colour(s)", "custom theme, edited colours", colours)
+        var g = qsTr("%n gradient(s)", "custom theme, gradients", gradients)
+        return gradients === 0 ? c : colours === 0 ? g : qsTr("%1, %2").arg(c).arg(g)
+    }
+
     readonly property int editorChromeTheme: {
         if (effectiveTheme === 12)
             return (customBase >= 1 && customBase <= 11) ? customBase : 11
