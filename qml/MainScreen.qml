@@ -991,6 +991,14 @@ Item {
                 color: AppTheme.textPrimary
                 font.pixelSize: AppTheme.textBody
             }
+            AppButton {
+                objectName: "accountSwitchCancelButton"
+                anchors.verticalCenter: parent.verticalCenter
+                kind: "ghost"
+                size: "sm"
+                text: qsTr("Cancel")
+                onClicked: app.cancelAccountSwitch()
+            }
         }
     }
 

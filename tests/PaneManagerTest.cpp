@@ -2091,16 +2091,8 @@ private Q_SLOTS:
         QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
     }
 
-    void aNotificationReplyDuringPreparationIsSentByItsAccount_data()
-    {
-        QTest::addColumn<bool>("returnsAtOnce");
-        QTest::newRow("stays") << false;
-        QTest::newRow("returns") << true;
-    }
-
     void aNotificationReplyDuringPreparationIsSentByItsAccount()
     {
-        QFETCH(bool, returnsAtOnce);
         AppController app(AppController::MockBackend, false, inMemoryKeyring());
         saveAccounts(app);
         QVERIFY(signIn(app, kAlice));
@@ -2114,17 +2106,130 @@ private Q_SLOTS:
                                                           QString(), reply);
         QVERIFY(app.accountSwitchWaiting());
         QVERIFY(sendersOf(mock, reply).isEmpty());
-        if (returnsAtOnce)
-            app.switchToAccount(kAlice);
         finishPreparing(app);
         QTRY_COMPARE_WITH_TIMEOUT(sendersOf(mock, reply), QStringList{ kBob },
                                   8000);
-        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
-        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(),
-                                  returnsAtOnce ? kAlice : kBob, 8000);
+        QCOMPARE(app.auth()->currentUserId(), kBob);
         QTest::qWait(200);
         QCOMPARE(sendersOf(mock, reply).size(), 1);
-        QCOMPARE(sendersOf(mock, name).size(), 1);
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+    }
+
+    void aQueuedSwitchWaitsForTheReplyOfTheAccountBeforeIt_data()
+    {
+        QTest::addColumn<bool>("roomsArrive");
+        QTest::newRow("rooms arrive") << true;
+        QTest::newRow("rooms never arrive") << false;
+    }
+
+    void aQueuedSwitchWaitsForTheReplyOfTheAccountBeforeIt()
+    {
+        QFETCH(bool, roomsArrive);
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.settings()->setNotificationsEnabled(true);
+        app.setParkedOpenTimeoutMsForTest(roomsArrive ? 30000 : 3000);
+        auto *notices = app.notificationsForTest();
+        const int before = notices->genericNoticeCountForTest();
+        const QString name = QStringLiteral("queued.mp4");
+        const QString reply = QStringLiteral("reply before the queued switch");
+        QVERIFY(sendVideoStillPreparing(app, name));
+
+        Q_EMIT notices->replyRequested(kBob, kRoomB, QString(), reply);
+        QVERIFY(app.accountSwitchWaiting());
+        app.switchToAccount(kCarol);
+        QCOMPARE(app.accountSwitchTarget(), kCarol);
+        mock->removeRoomForTest(kRoomB);
+        finishPreparing(app);
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kBob, 2500);
+        QTRY_VERIFY(!app.accountSwitching());
+        QTest::qWait(200);
+        QVERIFY2(app.auth()->currentUserId() == kBob,
+                 "the queued switch left before the reply could be sent");
+        QVERIFY(app.accountSwitchWaiting());
+        QCOMPARE(app.accountSwitchTarget(), kCarol);
+        QVERIFY(sendersOf(mock, reply).isEmpty());
+
+        if (roomsArrive)
+            mock->addRoomForTest(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kCarol, 8000);
+        QVERIFY(!app.accountSwitchWaiting());
+        QCOMPARE(sendersOf(mock, reply),
+                 roomsArrive ? QStringList{ kBob } : QStringList{});
+        QCOMPARE(notices->genericNoticeCountForTest(),
+                 before + (roomsArrive ? 0 : 1));
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+    }
+
+    void choosingTheAccountInFrontEndsTheWait()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.settings()->setNotificationsEnabled(true);
+        auto *notices = app.notificationsForTest();
+        const int before = notices->genericNoticeCountForTest();
+        const QString name = QStringLiteral("stay.mp4");
+        const QString reply = QStringLiteral("reply taken back");
+        QVERIFY(sendVideoStillPreparing(app, name));
+
+        Q_EMIT notices->replyRequested(kBob, kRoomB, QString(), reply);
+        QVERIFY(app.accountSwitchWaiting());
+        app.switchToAccount(kAlice);
+        QVERIFY(!app.accountSwitchWaiting());
+        QCOMPARE(notices->genericNoticeCountForTest(), before + 1);
+        finishPreparing(app);
+        QTest::qWait(300);
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        QCOMPARE(sendersOf(mock, name), QStringList{ kAlice });
+        QVERIFY(sendersOf(mock, reply).isEmpty());
+    }
+
+    void leavingOneMessageBehindDoesNotCoverALaterOne()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString first = QStringLiteral("first.mp4");
+        const QString second = QStringLiteral("second.mp4");
+        QVERIFY(sendVideoStillPreparing(app, first));
+        app.setSwitchWaitMsForTest(50);
+        app.switchToAccount(kBob);
+        QTRY_VERIFY(!app.accountSwitchWaiting());
+        QCOMPARE(app.auth()->currentUserId(), kAlice);
+        finishPreparing(app);
+        QTRY_VERIFY(!app.primaryPane()->composer()->hasUnstoredSends());
+
+        QVERIFY(sendVideoStillPreparing(app, second));
+        app.setSwitchWaitMsForTest(5000);
+        app.switchToAccount(kBob);
+        QVERIFY2(app.accountSwitchWaiting(),
+                 "the warning about one file covered another");
+        finishPreparing(app);
+        QTRY_COMPARE_WITH_TIMEOUT(app.auth()->currentUserId(), kBob, 5000);
+        QCOMPARE(sendersOf(mock, first), QStringList{ kAlice });
+        QCOMPARE(sendersOf(mock, second), QStringList{ kAlice });
+    }
+
+    void startingASignInEndsTheWait()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        saveAccounts(app);
+        QVERIFY(signIn(app, kAlice));
+        QVERIFY(sendVideoStillPreparing(app, QStringLiteral("signin.mp4")));
+        app.switchToAccount(kBob);
+        QVERIFY(app.accountSwitchWaiting());
+        app.auth()->login(QStringLiteral("https://mock.local"),
+                          QStringLiteral("dave"), QStringLiteral("unused"));
+        QVERIFY(app.auth()->isLoggingIn());
+        QVERIFY(!app.accountSwitchWaiting());
     }
 
     void aSwitchIsRefusedWhilePreparationTakesTooLong()

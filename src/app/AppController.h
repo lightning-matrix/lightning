@@ -261,6 +261,9 @@ class AppController : public QObject
     // sent are stored. The account in front stays fully usable meanwhile.
     Q_PROPERTY(bool accountSwitchWaiting READ accountSwitchWaiting
                NOTIFY accountSwitchWaitingChanged)
+    // The account that is in front once the waiting switch is done.
+    Q_PROPERTY(QString accountSwitchTarget READ accountSwitchTarget
+               NOTIFY accountSwitchWaitingChanged)
     // A saved account's sign-in cannot be read because the secret store says
     // it cannot answer (no Secret Service on the bus, a store that failed to
     // open, a lookup that errors): the login screen says so instead of
@@ -695,7 +698,16 @@ public:
     { return m_localSessionFailureHomeserver; }
     QStringList accountRemovalLeftovers() const { return m_removalLeftovers; }
     bool accountSwitching() const { return m_accountSwitching; }
-    bool accountSwitchWaiting() const { return !m_switchWaitTarget.isEmpty(); }
+    bool accountSwitchWaiting() const
+    { return !m_switchWaitTarget.isEmpty() || m_queuedSwitchHeld; }
+    QString accountSwitchTarget() const
+    {
+        if (!accountSwitchWaiting())
+            return {};
+        return m_queuedSwitchTarget.isEmpty() ? m_switchWaitTarget
+                                              : m_queuedSwitchTarget;
+    }
+    Q_INVOKABLE void cancelAccountSwitch();
     bool keyringUnavailable() const { return m_keyringUnavailable; }
     QString mediaKeepState() const;
     QString storeProtectionState() const { return m_storeProtectionState; }
@@ -860,13 +872,18 @@ private:
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
     struct ParkedOpen;
-    // Only a User request may leave messages behind that the user was told
-    // are not sent yet; Resumed continues a switch that has waited for them.
+    // Only a User request may leave messages behind, and only the ones the
+    // user was told about; Resumed continues a switch that waited for them.
     enum class SwitchRequest { User, Automatic, Resumed };
     void switchToAccountImpl(const QString &userId, const ParkedOpen *action,
                              SwitchRequest request);
-    void beginSwitchWait(const QString &target, const ParkedOpen *action);
-    bool joinSwitchWait(const QString &target, const ParkedOpen *action);
+    void beginSwitchWait(const QString &target, const ParkedOpen *action,
+                         SwitchRequest request);
+    bool joinSwitchWait(const QString &target, const ParkedOpen *action,
+                        SwitchRequest request);
+    void queueAccountSwitch(const QString &target, const ParkedOpen *action,
+                            SwitchRequest request);
+    void setQueuedSwitchHeld(bool held);
     void checkSwitchWait();
     void endSwitchWait();
     void settleAfterSwitchWait();
@@ -1605,7 +1622,10 @@ private:
     void stopLiveAccounts();
     void feedLiveAccountsForeground();
     void refreshLiveAccountCount();
-    bool beginLiveAccountSwitch(const QString &target, quint64 actionRequest);
+    bool beginLiveAccountSwitch(const QString &target, quint64 actionRequest,
+                                SwitchRequest request);
+    SignInState switchSignInState(const QString &userId) const;
+    bool refuseUnusableSignIn(SignInState state, const QString &userId);
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     void configureDictation();
     QString dictationOwnerInvalidReason(const QString &accountId,
@@ -1720,7 +1740,7 @@ public:
     Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
     bool sendHeldMessages();
-    bool sendsInPreparation() const;
+    QSet<quint64> sendsInPreparation() const;
     void finishPreparingSends();
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
@@ -1770,6 +1790,10 @@ private:
     bool m_resetResultPending = false;
     bool m_accountSwitching = false;
     QString m_queuedSwitchTarget;
+    SwitchRequest m_queuedSwitchRequest = SwitchRequest::Automatic;
+    // The queued switch waits for a notification action of the account now in
+    // front, whose rooms may still be loading.
+    bool m_queuedSwitchHeld = false;
     QString m_adoptTarget;
     quint64 m_queuedSwitchEpoch = 0;
     quint64 m_paneLifecycleGeneration = 0;
@@ -1865,6 +1889,7 @@ private:
     quint64 m_liveSwitchTicket = 0;
     quint64 m_liveSwitchActionRequest = 0;
     QString m_liveSwitchTarget;
+    SwitchRequest m_liveSwitchRequest = SwitchRequest::Automatic;
     QString m_liveSwitchReleased;
     quint64 m_liveFallbackTicket = 0;
     QString m_liveFallbackTarget;
@@ -1880,10 +1905,13 @@ private:
     std::optional<ParkedOpen> m_queuedAccountAction;
     QString m_switchWaitTarget;
     std::optional<ParkedOpen> m_switchWaitAction;
+    SwitchRequest m_switchWaitRequest = SwitchRequest::Automatic;
     QDeadlineTimer m_switchWaitDeadline;
     QTimer m_switchWaitTimer;
     int m_switchWaitMs = 5000;
-    // Until then a second switch by the user leaves unsent messages behind.
+    // The sends the user was told about; until then a second switch by the
+    // user leaves these, and no others, behind.
+    QSet<quint64> m_leaveUnsent;
     QDeadlineTimer m_leaveUnsentUntil;
     quint64 m_accountActionSerial = 0;
     quint64 m_accountActionRequest = 0;

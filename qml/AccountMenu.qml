@@ -460,7 +460,8 @@ Popup {
                         return
                     }
                     if (card.modelData
-                            === (app.accounts ? app.accounts.activeUserId : ""))
+                            === (app.accounts ? app.accounts.activeUserId : "")
+                            && app.accountSwitchWaiting !== true)
                         return
                     root.close()
                     app.switchToAccount(card.modelData)

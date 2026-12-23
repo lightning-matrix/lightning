@@ -1583,7 +1583,8 @@ Rectangle {
             AccountWheelSwitch {
                 objectName: "railAccountWheel"
                 accounts: app.accounts ? app.accounts.accounts : []
-                activeUserId: app.accounts ? (app.accounts.activeUserId || "") : ""
+                activeUserId: app.accountSwitchTarget
+                    || (app.accounts ? (app.accounts.activeUserId || "") : "")
                 busy: app.accountSwitching
                       || !!(app.auth && app.auth.logoutPending)
                 onSwitchRequested: (userId) => app.switchToAccount(userId)
