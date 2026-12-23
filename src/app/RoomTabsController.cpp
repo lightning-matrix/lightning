@@ -18,6 +18,7 @@ void RoomTabsController::setEnabled(bool on)
 {
     if (m_enabled == on)
         return;
+    setNewTabPending(false);
     if (!on) {
         m_saveTimer.stop();
         m_dirty = false;
@@ -69,6 +70,7 @@ QVariantList RoomTabsController::tabs() const
 void RoomTabsController::startAccount(const QString &userId,
                                        const QString &lastOpenedRoom)
 {
+    setNewTabPending(false);
     m_saveTimer.stop();
     m_dirty = false;
     m_account = userId;
@@ -90,6 +92,7 @@ void RoomTabsController::startAccount(const QString &userId,
 
 void RoomTabsController::endAccount()
 {
+    setNewTabPending(false);
     saveNow();
     m_saveTimer.stop();
     m_dirty = false;
@@ -228,10 +231,47 @@ void RoomTabsController::pruneUnjoined(
     }
 }
 
+void RoomTabsController::setNewTabPending(bool pending)
+{
+    if (m_newTabPending == pending)
+        return;
+    m_newTabPending = pending;
+    Q_EMIT newTabPendingChanged();
+}
+
+bool RoomTabsController::takeNewTabPending()
+{
+    const bool pending = m_newTabPending;
+    setNewTabPending(false);
+    return pending;
+}
+
+void RoomTabsController::openEmptyTab()
+{
+    if (!m_enabled || m_newTabPending)
+        return;
+    if (m_state.count() >= lightning::WorkspaceState::kMaxTabs) {
+        Q_EMIT tabLimitReached();
+        return;
+    }
+    Q_EMIT emptyTabRequested();
+    setNewTabPending(true);
+}
+
+void RoomTabsController::closeEmptyTab()
+{
+    if (!m_newTabPending)
+        return;
+    setNewTabPending(false);
+    if (m_state.activeIndex() >= 0)
+        emitActivation(m_state.activeIndex());
+}
+
 void RoomTabsController::activateTab(int index)
 {
     if (!m_enabled || index < 0 || index >= m_state.count())
         return;
+    setNewTabPending(false);
     m_writeAllowed = true;
     m_state.select(index);
     scheduleSave();
@@ -252,7 +292,7 @@ void RoomTabsController::closeTab(int index)
 {
     if (!m_enabled || index < 0 || index >= m_state.count())
         return;
-    const bool wasActive = index == m_state.activeIndex();
+    const bool wasActive = index == m_state.activeIndex() && !m_newTabPending;
     m_writeAllowed = true;
     m_state.close(index);
     scheduleSave();
@@ -278,6 +318,10 @@ void RoomTabsController::activatePrevious()
 
 void RoomTabsController::closeActiveTab()
 {
+    if (m_newTabPending) {
+        closeEmptyTab();
+        return;
+    }
     if (m_enabled && m_state.activeIndex() >= 0)
         closeTab(m_state.activeIndex());
 }

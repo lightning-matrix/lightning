@@ -11,6 +11,9 @@ Rectangle {
     property int dragTarget: -1
     property bool committingDrag: false
 
+    readonly property bool emptyTab: !!app.roomTabs
+                                     && app.roomTabs.newTabPending === true
+
     property var tabWidths: []
 
     function noteTabWidth(index, width) {
@@ -40,10 +43,33 @@ Rectangle {
         }
     }
 
-    visible: app.settings.roomTabsEnabled && tabs.length > 0
+    visible: app.settings.roomTabsEnabled
+             && tabs.length + (emptyTab ? 1 : 0) > 1
              && app.currentScreen === 1
     implicitHeight: visible ? AppTheme.scaled(36) : 0
     color: AppTheme.timelineBackground
+
+    TapHandler {
+        objectName: "roomTabBarBackground"
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        // Decided on the press: the click may close the tab it landed on.
+        property bool blankPress: false
+        onPressedChanged: {
+            if (!pressed)
+                return
+            var p = root.mapToItem(tabList.contentItem, point.position.x,
+                                   point.position.y)
+            blankPress = p.x >= tabList.contentWidth
+        }
+        onTapped: (eventPoint, button) => {
+            if (button === Qt.MiddleButton && blankPress)
+                app.roomTabs.openEmptyTab()
+        }
+        onDoubleTapped: (eventPoint, button) => {
+            if (button === Qt.LeftButton && blankPress)
+                app.roomTabs.openEmptyTab()
+        }
+    }
 
     Rectangle {
         anchors.left: parent.left
@@ -62,6 +88,8 @@ Rectangle {
         clip: true
         interactive: root.dragFrom < 0
         model: root.tabs
+        footer: root.emptyTab ? emptyTabComponent : null
+        onFooterItemChanged: if (footerItem) Qt.callLater(positionViewAtEnd)
         onCountChanged: {
             if (root.dragFrom >= 0) {
                 root.dragFrom = -1
@@ -75,6 +103,7 @@ Rectangle {
             required property var modelData
 
             readonly property bool current: modelData.active === true
+                                            && !root.emptyTab
             readonly property string roomTitle: modelData.name || qsTr("Room")
             readonly property string label: modelData.threadPanel
                 ? roomTitle + " · " + qsTr("Thread")
@@ -313,6 +342,55 @@ Rectangle {
                 width: AppTheme.scaled(3)
                 color: AppTheme.accent
                 z: 3
+            }
+        }
+    }
+
+    Component {
+        id: emptyTabComponent
+        Item {
+            objectName: "roomEmptyTab"
+            width: AppTheme.scaled(150)
+            height: tabList.height
+            Accessible.role: Accessible.PageTab
+            Accessible.name: qsTr("New tab")
+            Accessible.selected: true
+            Rectangle {
+                anchors.fill: parent
+                anchors.topMargin: AppTheme.spacing4
+                anchors.bottomMargin: AppTheme.spacing4
+                radius: AppTheme.radiusMd
+                color: AppTheme.surface
+            }
+            TapHandler {
+                acceptedButtons: Qt.MiddleButton
+                onTapped: app.roomTabs.closeEmptyTab()
+            }
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: AppTheme.spacing12
+                anchors.right: emptyClose.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("New tab")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: AppTheme.textPrimary
+                font.pixelSize: AppTheme.textMeta
+                font.weight: AppTheme.weightStrong
+            }
+            IconButton {
+                id: emptyClose
+                objectName: "roomEmptyTabClose"
+                anchors.right: parent.right
+                anchors.rightMargin: AppTheme.spacing4
+                anchors.verticalCenter: parent.verticalCenter
+                size: "sm"
+                iconName: "close"
+                iconSize: 12
+                Accessible.name: qsTr("Close tab")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered
+                onClicked: app.roomTabs.closeEmptyTab()
             }
         }
     }

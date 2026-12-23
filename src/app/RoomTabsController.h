@@ -20,6 +20,7 @@ class RoomTabsController : public QObject
     Q_PROPERTY(QVariantList tabs READ tabs NOTIFY tabsChanged)
     Q_PROPERTY(int activeIndex READ activeIndex NOTIFY tabsChanged)
     Q_PROPERTY(int count READ count NOTIFY tabsChanged)
+    Q_PROPERTY(bool newTabPending READ newTabPending NOTIFY newTabPendingChanged)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(int anchorRestoresForTest READ anchorRestoresForTest
                    NOTIFY tabsChanged)
@@ -58,11 +59,16 @@ public:
     bool noteRoomOpened(const QString &roomId, bool newTab,
                         bool userAction = true);
     bool canOpenInNewTab(const QString &roomId) const;
+    // An empty tab: no room yet, and the next room opened takes it.
+    bool newTabPending() const { return m_newTabPending; }
+    bool takeNewTabPending();
     bool setThread(const QString &roomId, const QString &thread,
                    bool threadPanel);
     void captureAnchor(const QString &roomId);
     void pruneUnjoined(const std::function<bool(const QString &roomId)> &joined);
 
+    Q_INVOKABLE void openEmptyTab();
+    Q_INVOKABLE void closeEmptyTab();
     Q_INVOKABLE void activateTab(int index);
     Q_INVOKABLE void moveTab(int from, int to);
     Q_INVOKABLE void closeTab(int index);
@@ -84,11 +90,14 @@ Q_SIGNALS:
                              const QString &thread, const QString &anchor,
                              bool threadPanel);
     void tabLimitReached();
+    void newTabPendingChanged();
+    void emptyTabRequested();
 
 private:
     void scheduleSave();
     void emitActivation(int index);
     void emitTabsChanged();
+    void setNewTabPending(bool pending);
 
     SettingsManager *m_settings = nullptr;
     std::function<QVariantMap(const QString &roomId)> m_summary;
@@ -97,6 +106,7 @@ private:
     QString m_anchorCandidate;
     QString m_anchorCandidateRoom;
     bool m_enabled = false;
+    bool m_newTabPending = false;
     bool m_writeAllowed = false;
     bool m_dirty = false;
     QVariantList m_emittedTabs;

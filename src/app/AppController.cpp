@@ -497,6 +497,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                    const QString &anchor, bool threadPanel) {
                 activateRoomTab(-1, room, thread, anchor, threadPanel);
             });
+    connect(m_roomTabs.get(), &RoomTabsController::emptyTabRequested, this,
+            &AppController::openLobby);
     connect(m_roomTabs.get(), &RoomTabsController::tabLimitReached, this,
             [this] {
                 Q_EMIT errorReported(
@@ -9185,7 +9187,8 @@ void AppController::applyRoomGlobals(const QString &roomId)
         m_roomHistory.visit(roomId);
     if (!roomId.isEmpty() && !m_accountSwitching) {
         m_roomTabs->captureAnchor(previousRoom);
-        const bool newTab = std::exchange(m_roomTabsOpenInNewTab, false);
+        const bool emptyTab = m_roomTabs->takeNewTabPending();
+        const bool newTab = std::exchange(m_roomTabsOpenInNewTab, false) || emptyTab;
         if (m_roomTabs->noteRoomOpened(roomId, newTab,
                                         !m_workspaceRestoringRoom))
             scheduleRoomTabsRestore(roomId);

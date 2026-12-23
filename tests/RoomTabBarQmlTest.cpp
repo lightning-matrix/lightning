@@ -396,6 +396,73 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kRoom, 5000);
     }
 
+    void aSingleTabHidesTheStrip()
+    {
+        QTRY_VERIFY(m_bar->isVisible());
+        tabs()->closeTab(1);
+        QTRY_COMPARE(tabs()->count(), 1);
+        QTRY_VERIFY(!m_bar->isVisible());
+        QVERIFY(m_controller->openRoomInNewTab(kDevs));
+        QTRY_VERIFY(m_bar->isVisible());
+    }
+
+    void blankSpaceOpensAnEmptyTabThatTheNextRoomTakes_data()
+    {
+        QTest::addColumn<bool>("middle");
+        QTest::newRow("double click") << false;
+        QTest::newRow("middle click") << true;
+    }
+    void blankSpaceOpensAnEmptyTabThatTheNextRoomTakes()
+    {
+        QFETCH(bool, middle);
+        const auto blankClick = [&] {
+            const QPoint at(800, 18);
+            if (middle)
+                QTest::mouseClick(m_quick, Qt::MiddleButton, Qt::NoModifier, at);
+            else
+                QTest::mouseDClick(m_quick, Qt::LeftButton, Qt::NoModifier, at);
+        };
+        const auto emptyTab = [&] {
+            return findItem(m_quick->contentItem(), QStringLiteral("roomEmptyTab"));
+        };
+        blankClick();
+        QTRY_VERIFY(tabs()->newTabPending());
+        QTRY_VERIFY(emptyTab() != nullptr);
+        QCOMPARE(m_controller->currentRoomId(), QString());
+        QCOMPARE(tabs()->count(), 2);
+
+        tabs()->closeEmptyTab();
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kDevs, 5000);
+        QCOMPARE(tabs()->count(), 2);
+
+        blankClick();
+        QTRY_VERIFY(tabs()->newTabPending());
+        m_controller->openRoom(kBob);
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kBob, 5000);
+        QCOMPARE(tabs()->count(), 3);
+        QCOMPARE(tabs()->tabAt(2).room, kBob);
+        QVERIFY(!tabs()->newTabPending());
+
+        blankClick();
+        QTRY_VERIFY(tabs()->newTabPending());
+        tabs()->activateTab(0);
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kRoom, 5000);
+        QVERIFY(!tabs()->newTabPending());
+        QCOMPARE(tabs()->count(), 3);
+    }
+
+    void middleClickingTheLastTabOnlyClosesIt()
+    {
+        QQuickItem *last = tab(1);
+        QVERIFY(last);
+        QTest::mouseClick(m_quick, Qt::MiddleButton, Qt::NoModifier,
+                          last->mapToScene(QPointF(last->width() / 2,
+                                                   last->height() / 2)).toPoint());
+        QTRY_COMPARE(tabs()->count(), 1);
+        settle();
+        QVERIFY(!tabs()->newTabPending());
+    }
+
     void tabsExposePageTabSemantics()
     {
         QQuickItem *active = tab(1);

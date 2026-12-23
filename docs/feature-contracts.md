@@ -692,6 +692,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
 
 ### Room tabs (opt-in workspace)
 
+- The strip shows from two tabs up. A double or middle click on its blank part
+  opens an empty tab (`RoomTabsController::newTabPending`): the lobby shows and
+  the next room opened takes the tab. It is never stored.
+
 - **One tab per room.** Opening a room from the list or switcher navigates the
   active tab and replaces its room when the room is not already open in another
   tab; only "Open in new tab" (room menu, Ctrl+Enter in the switcher) appends.
