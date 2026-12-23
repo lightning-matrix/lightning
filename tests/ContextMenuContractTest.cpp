@@ -20,7 +20,7 @@ class ContextMenuContractTest : public QObject
         const int start = delegate.indexOf(QStringLiteral("id: moreMenu"));
         if (start < 0) return {};
         const int end = delegate.indexOf(
-            QStringLiteral("onTriggered: root.deleteThisMessage()"),
+            QStringLiteral("property var editHistoryDialogItem"),
             start);
         if (end < start) return {};
         return delegate.mid(start, end - start);
@@ -42,8 +42,8 @@ private Q_SLOTS:
         const QString block = moreMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         QVERIFY(block.contains(QStringLiteral(
             "menuWidth: AppTheme.menuWidthMessage")));
@@ -55,8 +55,8 @@ private Q_SLOTS:
         const QString block = moreMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
 
         QVERIFY(block.contains(QStringLiteral("QuickReactionStrip {")));
@@ -97,8 +97,8 @@ private Q_SLOTS:
         const QString block = moreMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         const QStringList items = {
             QStringLiteral("reply"), QStringLiteral("replyInThread"),
@@ -135,8 +135,8 @@ private Q_SLOTS:
         const QString block = moreMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         QVERIFY(!block.contains(QStringLiteral("starGifMenuItem")));
         QVERIFY(!block.contains(QStringLiteral("qsTr(\"Star GIF\")")));
@@ -168,8 +168,8 @@ private Q_SLOTS:
         const QString block = roomMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         QVERIFY(block.contains(QStringLiteral(
             "menuWidth: AppTheme.menuWidthRoom")));
@@ -181,8 +181,8 @@ private Q_SLOTS:
         const QString block = roomMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         QVERIFY(block.contains(QStringLiteral("objectName: \"roomFavouriteItem\"")));
         QVERIFY(block.contains(QStringLiteral(
@@ -200,8 +200,8 @@ private Q_SLOTS:
         const QString block = roomMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         QVERIFY(block.contains(QStringLiteral(
             "menuWidth: AppTheme.menuWidthFlyout")));
@@ -273,8 +273,8 @@ private Q_SLOTS:
         const QString block = roomMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         const QString savedFragment1 =
             QStringLiteral("Saved to your account's notification");
@@ -333,8 +333,8 @@ private Q_SLOTS:
         const QString block = roomMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         QVERIFY(!block.contains(QStringLiteral("push_pin")));
         QVERIFY(!block.contains(QStringLiteral("Pin to favourites")));
@@ -369,8 +369,8 @@ private Q_SLOTS:
         const QString block = roomMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         QVERIFY(block.contains(QStringLiteral("iconName: \"link\"")));
         QVERIFY(block.contains(QStringLiteral(
@@ -485,8 +485,8 @@ private Q_SLOTS:
         const QString block = moreMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         const int item = block.indexOf(
             QStringLiteral("objectName: \"copyTextMenuItem\""));
@@ -532,8 +532,8 @@ private Q_SLOTS:
         const QString block = moreMenuBlock(delegate);
         QVERIFY2(!block.isEmpty(),
                  "the more-menu block could not be extracted: one of its "
-                 "markers (id: moreMenu, or the Delete item's redactEvent "
-                 "call) has moved, so every assertion below is testing an "
+                 "markers (id: moreMenu, or the property after the menu) "
+                 "has moved, so every assertion below is testing an "
                  "empty string");
         const QString grantCall = QStringLiteral(
             "canRedactEvent(\n                             root.menuEventId, "
