@@ -12537,7 +12537,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+4226"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+4257"/>
         <source>Voice message</source>
         <translation>رسالة صوتية</translation>
     </message>
@@ -13229,7 +13229,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>ForwardController</name>
     <message>
-        <location filename="../src/app/ForwardController.cpp" line="+207"/>
+        <location filename="../src/app/ForwardController.cpp" line="+250"/>
         <source>Photo</source>
         <translation>صورة</translation>
     </message>
@@ -13269,7 +13269,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-194"/>
+        <location line="+204"/>
         <location line="+8"/>
         <location line="+12"/>
         <location line="+4"/>
@@ -13277,21 +13278,52 @@ Signing out and signing in again is the only fix.</source>
         <translation>لا يمكن إعادة توجيه هذه الرسالة.</translation>
     </message>
     <message>
-        <location line="-11"/>
-        <location line="+94"/>
+        <location line="-240"/>
+        <source>This message was deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message couldn&apos;t be decrypted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message hasn&apos;t been sent yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Polls can&apos;t be forwarded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+221"/>
+        <location line="+87"/>
         <source>Locations can&apos;t be forwarded yet.</source>
         <translation>لا يمكن إعادة توجيه المواقع بعد.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+190"/>
-        <location line="+47"/>
+        <location line="-306"/>
+        <source>Albums can&apos;t be forwarded yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>This attachment isn&apos;t available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+300"/>
+        <location line="+345"/>
         <source>Spoilers can&apos;t be forwarded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+32"/>
+        <location line="-341"/>
+        <location line="+26"/>
         <source>You can forward up to %1 messages at once.</source>
         <translation>يمكنك إعادة توجيه حتى %1 من الرسائل دفعة واحدة.</translation>
     </message>
@@ -13301,7 +13333,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>لم يُحدَّد شيء لإعادة توجيهه.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+30"/>
         <source>in %1</source>
         <translation>في %1</translation>
     </message>
@@ -13311,33 +13343,37 @@ Signing out and signing in again is the only fix.</source>
         <translation>معاد توجيهها من %1</translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+67"/>
+        <source>Not sent: forwarding was stopped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <location line="+70"/>
         <source>Not signed in.</source>
         <translation>لم تسجّل الدخول.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Attachments can only be forwarded one at a time — use Forward on the message itself.</source>
-        <translation>لا يمكن إعادة توجيه المرفقات إلا واحدًا تلو الآخر — استخدم «إعادة توجيه» على الرسالة نفسها.</translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="-537"/>
         <source>Nothing to send.</source>
         <translation>لا شيء لإرساله.</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+214"/>
+        <location line="+594"/>
+        <location line="+21"/>
+        <location line="+231"/>
+        <location line="+36"/>
         <source>Couldn&apos;t send to this room.</source>
         <translation>تعذّر الإرسال إلى هذه الغرفة.</translation>
     </message>
     <message>
-        <location line="-157"/>
+        <location line="-305"/>
+        <location line="+94"/>
         <source>Media isn&apos;t available right now.</source>
         <translation>الوسائط غير متاحة الآن.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+65"/>
         <source>This media is no longer available.</source>
         <translation>لم تعد هذه الوسائط متاحة.</translation>
     </message>
@@ -13347,28 +13383,33 @@ Signing out and signing in again is the only fix.</source>
         <translation>تعذّر تنزيل هذه الوسائط.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>This media can&apos;t be forwarded.</source>
         <translation>لا يمكن إعادة توجيه هذه الوسائط.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+16"/>
         <source>This spoiler can&apos;t be forwarded with its cover.</source>
         <translation>لا يمكن إعادة توجيه هذا الحرق مع غطائه.</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+5"/>
+        <source>This attachment can&apos;t be forwarded with its text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+98"/>
         <source>You can&apos;t send messages in that room.</source>
         <translation>لا يمكنك إرسال الرسائل في تلك الغرفة.</translation>
     </message>
     <message>
-        <location line="-172"/>
-        <location line="+104"/>
+        <location line="-226"/>
+        <location line="+63"/>
         <source>Couldn&apos;t forward this message.</source>
         <translation>تعذّرت إعادة توجيه هذه الرسالة.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+140"/>
         <source>That message could not be forwarded.</source>
         <translation>تعذّرت إعادة توجيه تلك الرسالة.</translation>
     </message>
@@ -14854,7 +14895,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7504"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7513"/>
         <source>Image %1 of %2</source>
         <translation>الصورة %1 من %2</translation>
     </message>
@@ -19640,7 +19681,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>الرد في خيط</translation>
     </message>
     <message>
-        <location line="-5799"/>
+        <location line="-5808"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19721,7 +19762,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+430"/>
+        <location line="+439"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48910,7 +48951,7 @@ Proposed audience
         <translation>تعليم هذا الخيط كمقروء</translation>
     </message>
     <message>
-        <location line="+1778"/>
+        <location line="+1782"/>
         <source>Jump to the newest reply</source>
         <translation>الانتقال إلى أحدث رد</translation>
     </message>
@@ -48927,7 +48968,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2441"/>
+        <location line="-2445"/>
         <source>This room has been replaced.</source>
         <translation>تم استبدال هذه الغرفة.</translation>
     </message>
@@ -49234,7 +49275,7 @@ Proposed audience
         <translation>لا ردود بعد. ابدأ المحادثة أدناه.</translation>
     </message>
     <message>
-        <location line="+746"/>
+        <location line="+750"/>
         <source>Loading older replies…</source>
         <translation>جارٍ تحميل ردود أقدم…</translation>
     </message>
@@ -49702,7 +49743,7 @@ Proposed audience
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2472"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2503"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>غيّر %1 اسمه الظاهر من «%2» إلى «%3» وغيّر صورته الرمزية.</translation>
     </message>
@@ -49772,7 +49813,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+283"/>
+        <location line="+314"/>
         <source>%1, linked to the message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49859,12 +49900,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6417"/>
+        <location line="+6421"/>
         <source>Space</source>
         <translation>فضاء</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7404"/>
+        <location filename="../qml/TimelinePane.qml" line="-7408"/>
         <location line="+988"/>
         <source>Home</source>
         <translation>الرئيسية</translation>
@@ -49977,12 +50018,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4659"/>
+        <location line="+4663"/>
         <source>Room information</source>
         <translation>معلومات الغرفة</translation>
     </message>
     <message>
-        <location line="-4648"/>
+        <location line="-4652"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>المزيد من إجراءات الغرفة</translation>
@@ -50279,7 +50320,7 @@ Proposed audience
         <translation>تعذّر إتمام البحث.</translation>
     </message>
     <message>
-        <location line="+3275"/>
+        <location line="+3279"/>
         <location line="+27"/>
         <location line="+477"/>
         <source>Loading older messages…</source>
@@ -50709,9 +50750,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7902"/>
+        <location filename="../qml/TimelinePane.qml" line="-7906"/>
         <location line="+5"/>
-        <location line="+8074"/>
+        <location line="+8078"/>
         <source>Room</source>
         <translation>غرفة</translation>
     </message>
@@ -50790,13 +50831,13 @@ Proposed audience
         <translation>إلغاء</translation>
     </message>
     <message>
-        <location line="-7018"/>
+        <location line="-7022"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>عرض الملف الشخصي</translation>
     </message>
     <message>
-        <location line="+6236"/>
+        <location line="+6240"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>الصور (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50873,7 +50914,7 @@ Proposed audience
         <translation>أفلت الملفات لإرفاقها</translation>
     </message>
     <message>
-        <location line="-6167"/>
+        <location line="-6171"/>
         <source>Join space</source>
         <translation>انضم إلى المساحة</translation>
     </message>
@@ -51163,7 +51204,7 @@ Proposed audience
 <context>
     <name>UpdateAvailableDialog</name>
     <message>
-        <location filename="../qml/UpdateAvailableDialog.qml" line="+78"/>
+        <location filename="../qml/UpdateAvailableDialog.qml" line="+80"/>
         <source>Update available</source>
         <translation>يتوفر تحديث</translation>
     </message>
@@ -51183,7 +51224,7 @@ Proposed audience
         <translation>طريقة التحديث: %1</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+18"/>
         <source>What&apos;s new</source>
         <translation>ما الجديد</translation>
     </message>
@@ -51233,7 +51274,12 @@ Proposed audience
         <translation>الحصول على تعليمات التحديث</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
+        <source>Open release page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Update now</source>
         <translation>التحديث الآن</translation>
     </message>
@@ -51264,7 +51310,7 @@ Proposed audience
 <context>
     <name>UpdatesSettingsSection</name>
     <message>
-        <location filename="../qml/UpdatesSettingsSection.qml" line="+80"/>
+        <location filename="../qml/UpdatesSettingsSection.qml" line="+82"/>
         <source>Updates</source>
         <translation>التحديثات</translation>
     </message>
@@ -51341,13 +51387,13 @@ Proposed audience
     </message>
     <message>
         <location line="+38"/>
-        <location line="+342"/>
+        <location line="+352"/>
         <location line="+54"/>
         <source>Dismiss</source>
         <translation>تجاهل</translation>
     </message>
     <message>
-        <location line="-379"/>
+        <location line="-389"/>
         <source>No check has run since Lightning started.</source>
         <extracomment>Shown under Status when no update check has run since the application started, but one has run before -- the date is on the &quot;Last checked&quot; row above.</extracomment>
         <translation>لم يجرِ أي فحص منذ بدء Lightning.</translation>
@@ -51418,9 +51464,14 @@ Proposed audience
         <translation>نسخ</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Update now</source>
         <translation>التحديث الآن</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Open release page</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
@@ -52731,7 +52782,12 @@ Proposed audience
 <context>
     <name>lightning::update::UpdateManager</name>
     <message>
-        <location filename="../src/update/UpdateManager.cpp" line="+1058"/>
+        <location filename="../src/update/UpdateManager.cpp" line="+540"/>
+        <source>Version %1 is available, but it has no matching package for this installation (%2). Get it from the release page and install it manually.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+520"/>
         <source>Lightning is installed for all users of this computer, so installing an update needs administrator approval, and Windows did not get it. Nothing was changed. Approve the prompt next time, or ask an administrator to install the update.</source>
         <translation>‏Lightning مثبّت لجميع مستخدمي هذا الحاسوب، لذا يتطلب تثبيت التحديث موافقة مسؤول، ولم ينلها Windows. لم يتغيّر شيء. وافق على المطالبة في المرة القادمة، أو اطلب من مسؤول تثبيت التحديث.</translation>
     </message>
@@ -52814,7 +52870,7 @@ Proposed audience
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="+2662"/>
+        <location filename="../src/main.cpp" line="+2663"/>
         <source>Native Qt/QML Matrix client. Backend: --backend={mock,http,rust}. Default: rust (http in builds without the Rust SDK).</source>
         <translation>عميل Matrix أصلي بـ Qt/QML. الخلفية: --backend={mock,http,rust}. الافتراضي: rust (http في النسخ الخالية من Rust SDK).</translation>
     </message>

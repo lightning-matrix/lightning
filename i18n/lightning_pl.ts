@@ -12376,7 +12376,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+4226"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+4257"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -13086,7 +13086,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>ForwardController</name>
     <message>
-        <location filename="../src/app/ForwardController.cpp" line="+207"/>
+        <location filename="../src/app/ForwardController.cpp" line="+250"/>
         <source>Photo</source>
         <translation>Zdjęcie</translation>
     </message>
@@ -13126,7 +13126,8 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-194"/>
+        <location line="+204"/>
         <location line="+8"/>
         <location line="+12"/>
         <location line="+4"/>
@@ -13134,21 +13135,52 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Tej wiadomości nie można przekazać.</translation>
     </message>
     <message>
-        <location line="-11"/>
-        <location line="+94"/>
+        <location line="-240"/>
+        <source>This message was deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message couldn&apos;t be decrypted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message hasn&apos;t been sent yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Polls can&apos;t be forwarded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+221"/>
+        <location line="+87"/>
         <source>Locations can&apos;t be forwarded yet.</source>
         <translation>Lokalizacji nie można jeszcze przekazywać.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+190"/>
-        <location line="+47"/>
+        <location line="-306"/>
+        <source>Albums can&apos;t be forwarded yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>This attachment isn&apos;t available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+300"/>
+        <location line="+345"/>
         <source>Spoilers can&apos;t be forwarded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+32"/>
+        <location line="-341"/>
+        <location line="+26"/>
         <source>You can forward up to %1 messages at once.</source>
         <translation>Naraz możesz przekazać najwyżej %1 wiadomości.</translation>
     </message>
@@ -13158,7 +13190,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Nie wybrano niczego do przekazania.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+30"/>
         <source>in %1</source>
         <translation>w %1</translation>
     </message>
@@ -13168,39 +13200,43 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Przekazano od %1</translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+67"/>
+        <source>Not sent: forwarding was stopped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <location line="+70"/>
         <source>Not signed in.</source>
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Attachments can only be forwarded one at a time — use Forward on the message itself.</source>
-        <translation>Załączniki można przekazywać tylko pojedynczo — użyj opcji Przekaż na samej wiadomości.</translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="-537"/>
         <source>Nothing to send.</source>
         <translation>Nie ma czego wysłać.</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+214"/>
+        <location line="+594"/>
+        <location line="+21"/>
+        <location line="+231"/>
+        <location line="+36"/>
         <source>Couldn&apos;t send to this room.</source>
         <translation>Nie udało się wysłać do tego pokoju.</translation>
     </message>
     <message>
-        <location line="-173"/>
-        <location line="+104"/>
+        <location line="-227"/>
+        <location line="+63"/>
         <source>Couldn&apos;t forward this message.</source>
         <translation>Nie udało się przekazać tej wiadomości.</translation>
     </message>
     <message>
-        <location line="-88"/>
+        <location line="-141"/>
+        <location line="+94"/>
         <source>Media isn&apos;t available right now.</source>
         <translation>Multimedia nie są teraz dostępne.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+65"/>
         <source>This media is no longer available.</source>
         <translation>Te multimedia nie są już dostępne.</translation>
     </message>
@@ -13210,22 +13246,27 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Nie udało się pobrać tych multimediów.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>This media can&apos;t be forwarded.</source>
         <translation>Tych multimediów nie można przekazać.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+16"/>
         <source>This spoiler can&apos;t be forwarded with its cover.</source>
         <translation>Tego spoilera nie można przekazać razem z zasłoną.</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+5"/>
+        <source>This attachment can&apos;t be forwarded with its text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+75"/>
         <source>That message could not be forwarded.</source>
         <translation>Nie udało się przekazać tej wiadomości.</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+23"/>
         <source>You can&apos;t send messages in that room.</source>
         <translation>Nie możesz wysyłać wiadomości w tym pokoju.</translation>
     </message>
@@ -14696,7 +14737,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7504"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7513"/>
         <source>Image %1 of %2</source>
         <translation>Obraz %1 z %2</translation>
     </message>
@@ -19347,7 +19388,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Przejdź do wiadomości od %1</translation>
     </message>
     <message>
-        <location line="-2679"/>
+        <location line="-2688"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19428,7 +19469,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+558"/>
+        <location line="+567"/>
         <location line="+30"/>
         <location line="+3012"/>
         <source>Review identity</source>
@@ -48558,7 +48599,7 @@ Proponowani odbiorcy
         <translation>Brak odpowiedzi. Zacznij rozmowę poniżej.</translation>
     </message>
     <message>
-        <location line="+746"/>
+        <location line="+750"/>
         <source>Loading older replies…</source>
         <translation>Wczytywanie starszych odpowiedzi…</translation>
     </message>
@@ -49034,7 +49075,7 @@ Proponowani odbiorcy
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2472"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2503"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 zmienił(a) nazwę wyświetlaną z „%2” na „%3” i zmienił(a) awatar.</translation>
     </message>
@@ -49104,7 +49145,7 @@ Proponowani odbiorcy
         <translation>ukryty spoiler</translation>
     </message>
     <message>
-        <location line="+283"/>
+        <location line="+314"/>
         <source>%1, linked to the message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49182,7 +49223,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8499"/>
+        <location filename="../qml/TimelinePane.qml" line="+8503"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -49226,8 +49267,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6912"/>
-        <location line="+6417"/>
+        <location filename="../qml/TimelinePane.qml" line="-6916"/>
+        <location line="+6421"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -49243,9 +49284,9 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+141"/>
-        <location filename="../qml/TimelinePane.qml" line="-7407"/>
+        <location filename="../qml/TimelinePane.qml" line="-7411"/>
         <location line="+5"/>
-        <location line="+8074"/>
+        <location line="+8078"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -49302,7 +49343,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7604"/>
+        <location filename="../qml/TimelinePane.qml" line="-7608"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -49430,12 +49471,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4659"/>
+        <location line="+4663"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4648"/>
+        <location line="-4652"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -49758,7 +49799,7 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+3275"/>
+        <location line="+3279"/>
         <location line="+27"/>
         <location line="+477"/>
         <source>Loading older messages…</source>
@@ -50465,7 +50506,7 @@ Proponowani odbiorcy
 <context>
     <name>UpdateAvailableDialog</name>
     <message>
-        <location filename="../qml/UpdateAvailableDialog.qml" line="+78"/>
+        <location filename="../qml/UpdateAvailableDialog.qml" line="+80"/>
         <source>Update available</source>
         <translation>Dostępna aktualizacja</translation>
     </message>
@@ -50485,7 +50526,7 @@ Proponowani odbiorcy
         <translation>Metoda aktualizacji: %1</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+18"/>
         <source>What&apos;s new</source>
         <translation>Co nowego</translation>
     </message>
@@ -50535,7 +50576,12 @@ Proponowani odbiorcy
         <translation>Pokaż instrukcje aktualizacji</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
+        <source>Open release page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Update now</source>
         <translation>Aktualizuj teraz</translation>
     </message>
@@ -50566,7 +50612,7 @@ Proponowani odbiorcy
 <context>
     <name>UpdatesSettingsSection</name>
     <message>
-        <location filename="../qml/UpdatesSettingsSection.qml" line="+80"/>
+        <location filename="../qml/UpdatesSettingsSection.qml" line="+82"/>
         <source>Updates</source>
         <translation>Aktualizacje</translation>
     </message>
@@ -50643,13 +50689,13 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+38"/>
-        <location line="+342"/>
+        <location line="+352"/>
         <location line="+54"/>
         <source>Dismiss</source>
         <translation>Odrzuć</translation>
     </message>
     <message>
-        <location line="-379"/>
+        <location line="-389"/>
         <source>No check has run since Lightning started.</source>
         <extracomment>Shown under Status when no update check has run since the application started, but one has run before -- the date is on the &quot;Last checked&quot; row above.</extracomment>
         <translation>Od uruchomienia aplikacji Lightning nie przeprowadzono sprawdzenia.</translation>
@@ -50720,9 +50766,14 @@ Proponowani odbiorcy
         <translation>Kopiuj</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Update now</source>
         <translation>Aktualizuj teraz</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Open release page</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
@@ -52030,7 +52081,12 @@ Proponowani odbiorcy
 <context>
     <name>lightning::update::UpdateManager</name>
     <message>
-        <location filename="../src/update/UpdateManager.cpp" line="+1058"/>
+        <location filename="../src/update/UpdateManager.cpp" line="+540"/>
+        <source>Version %1 is available, but it has no matching package for this installation (%2). Get it from the release page and install it manually.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+520"/>
         <source>Lightning is installed for all users of this computer, so installing an update needs administrator approval, and Windows did not get it. Nothing was changed. Approve the prompt next time, or ask an administrator to install the update.</source>
         <translation>Lightning jest zainstalowany dla wszystkich użytkowników tego komputera, więc instalacja aktualizacji wymaga zgody administratora, a Windows jej nie otrzymał. Nic nie zostało zmienione. Następnym razem zatwierdź monit lub poproś administratora o instalację aktualizacji.</translation>
     </message>
@@ -52113,7 +52169,7 @@ Proponowani odbiorcy
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="+2662"/>
+        <location filename="../src/main.cpp" line="+2663"/>
         <source>Native Qt/QML Matrix client. Backend: --backend={mock,http,rust}. Default: rust (http in builds without the Rust SDK).</source>
         <translation>Natywny klient Matrix w Qt/QML. Backend: --backend={mock,http,rust}. Domyślnie: rust (http w kompilacjach bez Rust SDK).</translation>
     </message>

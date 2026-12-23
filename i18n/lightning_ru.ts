@@ -12390,7 +12390,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+4226"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+4257"/>
         <source>Voice message</source>
         <translation>Голосовое сообщение</translation>
     </message>
@@ -13082,7 +13082,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>ForwardController</name>
     <message>
-        <location filename="../src/app/ForwardController.cpp" line="+207"/>
+        <location filename="../src/app/ForwardController.cpp" line="+250"/>
         <source>Photo</source>
         <translation>Фото</translation>
     </message>
@@ -13122,7 +13122,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-194"/>
+        <location line="+204"/>
         <location line="+8"/>
         <location line="+12"/>
         <location line="+4"/>
@@ -13130,21 +13131,52 @@ Signing out and signing in again is the only fix.</source>
         <translation>Это сообщение нельзя переслать.</translation>
     </message>
     <message>
-        <location line="-11"/>
-        <location line="+94"/>
+        <location line="-240"/>
+        <source>This message was deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message couldn&apos;t be decrypted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message hasn&apos;t been sent yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Polls can&apos;t be forwarded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+221"/>
+        <location line="+87"/>
         <source>Locations can&apos;t be forwarded yet.</source>
         <translation>Местоположения пока нельзя пересылать.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+190"/>
-        <location line="+47"/>
+        <location line="-306"/>
+        <source>Albums can&apos;t be forwarded yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>This attachment isn&apos;t available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+300"/>
+        <location line="+345"/>
         <source>Spoilers can&apos;t be forwarded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+32"/>
+        <location line="-341"/>
+        <location line="+26"/>
         <source>You can forward up to %1 messages at once.</source>
         <translation>Можно переслать не более %1 сообщений за раз.</translation>
     </message>
@@ -13154,7 +13186,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Для пересылки ничего не выбрано.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+30"/>
         <source>in %1</source>
         <translation>в %1</translation>
     </message>
@@ -13164,33 +13196,37 @@ Signing out and signing in again is the only fix.</source>
         <translation>Переслано из %1</translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+67"/>
+        <source>Not sent: forwarding was stopped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <location line="+70"/>
         <source>Not signed in.</source>
         <translation>Вы не вошли в систему.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Attachments can only be forwarded one at a time — use Forward on the message itself.</source>
-        <translation>Вложения можно пересылать только по одному — используйте «Переслать» у самого сообщения.</translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="-537"/>
         <source>Nothing to send.</source>
         <translation>Нечего отправлять.</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+214"/>
+        <location line="+594"/>
+        <location line="+21"/>
+        <location line="+231"/>
+        <location line="+36"/>
         <source>Couldn&apos;t send to this room.</source>
         <translation>Не удалось отправить в эту комнату.</translation>
     </message>
     <message>
-        <location line="-157"/>
+        <location line="-305"/>
+        <location line="+94"/>
         <source>Media isn&apos;t available right now.</source>
         <translation>Вложение сейчас недоступно.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+65"/>
         <source>This media is no longer available.</source>
         <translation>Это вложение больше недоступно.</translation>
     </message>
@@ -13200,28 +13236,33 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не удалось скачать это вложение.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>This media can&apos;t be forwarded.</source>
         <translation>Это вложение нельзя переслать.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+16"/>
         <source>This spoiler can&apos;t be forwarded with its cover.</source>
         <translation>Этот спойлер нельзя переслать вместе с его обложкой.</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+5"/>
+        <source>This attachment can&apos;t be forwarded with its text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+98"/>
         <source>You can&apos;t send messages in that room.</source>
         <translation>Вы не можете отправлять сообщения в эту комнату.</translation>
     </message>
     <message>
-        <location line="-172"/>
-        <location line="+104"/>
+        <location line="-226"/>
+        <location line="+63"/>
         <source>Couldn&apos;t forward this message.</source>
         <translation>Не удалось переслать это сообщение.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+140"/>
         <source>That message could not be forwarded.</source>
         <translation>Это сообщение переслать не удалось.</translation>
     </message>
@@ -14692,7 +14733,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7504"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7513"/>
         <source>Image %1 of %2</source>
         <translation>Изображение %1 из %2</translation>
     </message>
@@ -19427,7 +19468,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Ответить в обсуждении</translation>
     </message>
     <message>
-        <location line="-5799"/>
+        <location line="-5808"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19508,7 +19549,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+430"/>
+        <location line="+439"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48253,7 +48294,7 @@ Proposed audience
         <translation>Отметить это обсуждение прочитанным</translation>
     </message>
     <message>
-        <location line="+1778"/>
+        <location line="+1782"/>
         <source>Jump to the newest reply</source>
         <translation>Перейти к последнему ответу</translation>
     </message>
@@ -48267,7 +48308,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2441"/>
+        <location line="-2445"/>
         <source>This room has been replaced.</source>
         <translation>Эта комната заменена.</translation>
     </message>
@@ -48568,7 +48609,7 @@ Proposed audience
         <translation>Ответов пока нет. Начните разговор ниже.</translation>
     </message>
     <message>
-        <location line="+746"/>
+        <location line="+750"/>
         <source>Loading older replies…</source>
         <translation>Загрузка более старых ответов…</translation>
     </message>
@@ -49030,7 +49071,7 @@ Proposed audience
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2472"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2503"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 сменил(а) отображаемое имя с «%2» на «%3» и сменил(а) аватар.</translation>
     </message>
@@ -49100,7 +49141,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+283"/>
+        <location line="+314"/>
         <source>%1, linked to the message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49184,12 +49225,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6417"/>
+        <location line="+6421"/>
         <source>Space</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7404"/>
+        <location filename="../qml/TimelinePane.qml" line="-7408"/>
         <location line="+988"/>
         <source>Home</source>
         <translation>Главная</translation>
@@ -49302,12 +49343,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4659"/>
+        <location line="+4663"/>
         <source>Room information</source>
         <translation>Сведения о комнате</translation>
     </message>
     <message>
-        <location line="-4648"/>
+        <location line="-4652"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Другие действия с комнатой</translation>
@@ -49604,7 +49645,7 @@ Proposed audience
         <translation>Не удалось выполнить поиск.</translation>
     </message>
     <message>
-        <location line="+3275"/>
+        <location line="+3279"/>
         <location line="+27"/>
         <location line="+477"/>
         <source>Loading older messages…</source>
@@ -50019,9 +50060,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7902"/>
+        <location filename="../qml/TimelinePane.qml" line="-7906"/>
         <location line="+5"/>
-        <location line="+8074"/>
+        <location line="+8078"/>
         <source>Room</source>
         <translation>Комната</translation>
     </message>
@@ -50091,13 +50132,13 @@ Proposed audience
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-7018"/>
+        <location line="-7022"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>Посмотреть профиль</translation>
     </message>
     <message>
-        <location line="+6236"/>
+        <location line="+6240"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Изображения (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50174,7 +50215,7 @@ Proposed audience
         <translation>Перетащите файлы, чтобы прикрепить</translation>
     </message>
     <message>
-        <location line="-6167"/>
+        <location line="-6171"/>
         <source>Join space</source>
         <translation>Присоединиться к пространству</translation>
     </message>
@@ -50461,7 +50502,7 @@ Proposed audience
 <context>
     <name>UpdateAvailableDialog</name>
     <message>
-        <location filename="../qml/UpdateAvailableDialog.qml" line="+78"/>
+        <location filename="../qml/UpdateAvailableDialog.qml" line="+80"/>
         <source>Update available</source>
         <translation>Доступно обновление</translation>
     </message>
@@ -50481,7 +50522,7 @@ Proposed audience
         <translation>Способ обновления: %1</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+18"/>
         <source>What&apos;s new</source>
         <translation>Что нового</translation>
     </message>
@@ -50531,7 +50572,12 @@ Proposed audience
         <translation>Получить инструкции по обновлению</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
+        <source>Open release page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Update now</source>
         <translation>Обновить сейчас</translation>
     </message>
@@ -50562,7 +50608,7 @@ Proposed audience
 <context>
     <name>UpdatesSettingsSection</name>
     <message>
-        <location filename="../qml/UpdatesSettingsSection.qml" line="+80"/>
+        <location filename="../qml/UpdatesSettingsSection.qml" line="+82"/>
         <source>Updates</source>
         <translation>Обновления</translation>
     </message>
@@ -50639,13 +50685,13 @@ Proposed audience
     </message>
     <message>
         <location line="+38"/>
-        <location line="+342"/>
+        <location line="+352"/>
         <location line="+54"/>
         <source>Dismiss</source>
         <translation>Скрыть</translation>
     </message>
     <message>
-        <location line="-379"/>
+        <location line="-389"/>
         <source>No check has run since Lightning started.</source>
         <extracomment>Shown under Status when no update check has run since the application started, but one has run before -- the date is on the &quot;Last checked&quot; row above.</extracomment>
         <translation>Проверка не выполнялась с момента запуска Lightning.</translation>
@@ -50716,9 +50762,14 @@ Proposed audience
         <translation>Копировать</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Update now</source>
         <translation>Обновить сейчас</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Open release page</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
@@ -52026,7 +52077,12 @@ Proposed audience
 <context>
     <name>lightning::update::UpdateManager</name>
     <message>
-        <location filename="../src/update/UpdateManager.cpp" line="+1058"/>
+        <location filename="../src/update/UpdateManager.cpp" line="+540"/>
+        <source>Version %1 is available, but it has no matching package for this installation (%2). Get it from the release page and install it manually.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+520"/>
         <source>Lightning is installed for all users of this computer, so installing an update needs administrator approval, and Windows did not get it. Nothing was changed. Approve the prompt next time, or ask an administrator to install the update.</source>
         <translation>Lightning установлен для всех пользователей этого компьютера, поэтому установка обновления требует разрешения администратора, и Windows его не получил. Ничего не изменено. Подтвердите запрос в следующий раз или попросите администратора установить обновление.</translation>
     </message>
@@ -52109,7 +52165,7 @@ Proposed audience
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="+2662"/>
+        <location filename="../src/main.cpp" line="+2663"/>
         <source>Native Qt/QML Matrix client. Backend: --backend={mock,http,rust}. Default: rust (http in builds without the Rust SDK).</source>
         <translation>Нативный клиент Matrix на Qt/QML. Бэкенд: --backend={mock,http,rust}. По умолчанию: rust (http в сборках без Rust SDK).</translation>
     </message>
