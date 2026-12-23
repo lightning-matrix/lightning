@@ -109,6 +109,7 @@ private:
     PortalKeyPresses::Kind kindOf(const QString &actionId) const;
     PortalKeyPresses m_presses;
     QString m_monitorHandle;
+    bool m_sessionLocked = false;
     QTimer m_pressTimer;
     QElapsedTimer m_clock;
     /// Owner changes of the portal's bus name: a restarted portal sends no

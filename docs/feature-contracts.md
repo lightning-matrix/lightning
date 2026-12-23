@@ -3671,9 +3671,10 @@ Repeats are one press; once seen, 300 ms without one is the release. On GNOME, o
 anywhere repeats were seen, a push-to-talk hold with no first repeat after a
 second is muted, since its release was lost; a desktop that never repeats (KDE)
 is not cut off. GNOME repeats only the last key pressed, so typing during a hold
-looks the same and also mutes it. A key without modifiers always gets its
-release, so none of this applies there: push to talk may ask the portal for a
-plain key, and its row recommends one. Repeats once seen are always expected;
+looks the same and also mutes it. A key without modifiers loses its release only
+if a modifier is down when it goes up (hold V, press Shift, let go of V), so
+there the limit is 12 seconds without a signal: push to talk may ask the portal
+for a plain key, and its row recommends one. Repeats once seen are always expected;
 only the guess made from the desktop's name is dropped, after one long hold
 without them. While push to talk is global, a session monitor from the Inhibit
 portal ends a hold when the session locks; it needs no Flatpak permission. A

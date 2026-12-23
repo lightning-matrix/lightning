@@ -1154,12 +1154,17 @@ void GlobalShortcutsPortalTest::lockingTheSessionEndsAHold()
         QCOMPARE(deactivated.count(), 0);
         m_fake->emitSessionState({ { active, true } });
         QTRY_COMPARE_WITH_TIMEOUT(deactivated.count(), 1, 5000);
+        m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle, talk);
+        QTest::qWait(300);
+        QCOMPARE(activated.count(), 1);
 
         m_fake->emitSessionState(
             { { active, false },
               { QStringLiteral("session-state"), QVariant::fromValue<uint>(2) } });
         QTRY_COMPARE_WITH_TIMEOUT(
             m_fake->count(QStringLiteral("QueryEndResponse")), 1, 5000);
+        m_fake->emitKey(QStringLiteral("Activated"), kSessionHandle, talk);
+        QTRY_COMPARE_WITH_TIMEOUT(activated.count(), 2, 5000);
     }
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->count(QStringLiteral("Close")), 2, 5000);
 

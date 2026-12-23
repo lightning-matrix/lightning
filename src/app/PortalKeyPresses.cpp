@@ -34,9 +34,10 @@ void PortalKeyPresses::startPress(Press &press, Kind kind,
     press.kind = kind;
     press.downAt = at;
     press.lastAt = at;
-    if (kind == Kind::Hold
+    if (kind != Kind::Toggle
         && (m_repeats == Repeats::Assumed || m_repeats == Repeats::Observed))
-        press.deadlineMs = at.localMs + m_firstRepeatMs;
+        press.deadlineMs = at.localMs
+            + (kind == Kind::PlainHold ? kPlainSilenceMs : m_firstRepeatMs);
 }
 
 void PortalKeyPresses::activated(const QString &actionId, Kind kind, Moment at)
@@ -73,8 +74,8 @@ void PortalKeyPresses::activated(const QString &actionId, Kind kind, Moment at)
         }
         it->lastAt = at;
         it->drained = false;
-        it->deadlineMs = it->kind == Kind::PlainHold
-            ? -1 : at.localMs + kHeartbeatMs;
+        it->deadlineMs = at.localMs
+            + (it->kind == Kind::PlainHold ? kPlainSilenceMs : kHeartbeatMs);
         report = it->kind != Kind::Toggle && !it->open;
         it->open = true;
     }

@@ -9,10 +9,12 @@
 /// Turns the portal's Activated and Deactivated signals into physical presses.
 ///
 /// KDE sends one of each per press. GNOME sends Activated again every 30 ms or
-/// so once the key has been held for about 500 ms. It drops Deactivated when a
-/// modifier goes up first or the session locks: the repeats just stop. They
-/// also stop for good when any other key is pressed, because mutter repeats
-/// only the last one. Nothing marks a repeat, so timing is all there is.
+/// so once the key has been held for about 500 ms. It drops Deactivated when the
+/// modifiers down at the release are not the shortcut's own (one lifted first,
+/// or Shift pressed during a plain key), and when the session locks: the
+/// repeats just stop. They also stop for good when any other key is pressed,
+/// because mutter repeats only the last one. Nothing marks a repeat, so timing
+/// is all there is.
 class PortalKeyPresses
 {
 public:
@@ -23,8 +25,8 @@ public:
         Toggle,
         /// Lasts as long as the key is down.
         Hold,
-        /// The same, on a key without modifiers. Its release always arrives,
-        /// so silence only means that another key was pressed.
+        /// The same, on a key without modifiers. Its release is rarely lost,
+        /// so silence mostly means that another key was pressed.
         PlainHold,
     };
 
@@ -47,6 +49,9 @@ public:
     /// Added once to the heartbeat, so signals queued behind a busy event loop
     /// are read before their absence counts.
     static constexpr qint64 kDrainMs = 50;
+    /// How long a PlainHold may stay silent where keys repeat: longer than a
+    /// spoken sentence, far shorter than the caller's own limit.
+    static constexpr qint64 kPlainSilenceMs = 12000;
     /// How long a held action may wait for the first repeat, until this
     /// desktop's own delay has been seen.
     static constexpr qint64 kFirstRepeatMs = 1000;
