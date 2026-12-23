@@ -15490,6 +15490,47 @@ pub unsafe extern "C" fn mx_rust_send_spoiler_media(
     })
 }
 
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mx_rust_send_audio_with_cover(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    root_event_id: *const c_char,
+    local_path: *const c_char,
+    filename: *const c_char,
+    mime: *const c_char,
+    caption: *const c_char,
+    duration_ms: u64,
+    thumb_data: *const u8,
+    thumb_len: usize,
+    thumb_width: u64,
+    thumb_height: u64,
+    in_reply_to: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let (request, upload_bytes) = unsafe {
+            media_send_args(
+                root_event_id, local_path, std::ptr::null(), 0, filename, mime, caption, 0,
+                0, duration_ms, 0, thumb_data, thumb_len, thumb_width, thumb_height,
+                in_reply_to, false,
+            )
+        }?;
+        if spoiler::spoiler_msgtype(&request.spec.mimetype) != Some("m.audio") {
+            return Err("Audio cover send requires an audio MIME type.".to_owned());
+        }
+        let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
+            return Err("Rust SDK session is not logged in.".to_owned());
+        };
+        bridge
+            .timelines
+            .send_spoiler_media(&bridge.runtime, client, room_id, request, upload_bytes, op_id)
+            .map(|_| String::new())
+    })
+}
+
 /// Uploads now and answers `scheduled_media_prepared` with the event content;
 /// nothing is sent.
 #[no_mangle]

@@ -24,6 +24,11 @@ use std::{collections::VecDeque, sync::Mutex};
 const LOCAL_SPOILERS_KEPT: usize = 256;
 static LOCAL_SPOILERS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 
+const LOCAL_AUDIO_THUMBS_KEPT: usize = 256;
+static LOCAL_AUDIO_THUMBS: Mutex<
+    VecDeque<(String, matrix_sdk::ruma::events::room::MediaSource)>,
+> = Mutex::new(VecDeque::new());
+
 fn content_source_uri(content: &Value) -> Option<&str> {
     content
         .get("file")
@@ -48,6 +53,35 @@ pub(crate) fn remember_local_spoiler(content: &Value) {
 /// The reason (possibly empty) remembered for a local echo's source.
 pub(crate) fn local_spoiler(uri: &str) -> Option<String> {
     LOCAL_SPOILERS.lock().ok()?.iter().find(|(k, _)| k == uri).map(|(_, r)| r.clone())
+}
+
+/// ruma's AudioInfo drops thumbnail fields on local echoes too; remember the
+/// uploaded cover keyed by source URI until the remote echo arrives.
+pub(crate) fn remember_local_audio_thumbnail(content: &Value) {
+    if content.get("msgtype").and_then(Value::as_str) != Some("m.audio") {
+        return;
+    }
+    let Some(thumb) = crate::timeline::audio_thumbnail_from_content(content) else {
+        return;
+    };
+    if let (Some(uri), Ok(mut kept)) = (content_source_uri(content), LOCAL_AUDIO_THUMBS.lock()) {
+        if kept.len() >= LOCAL_AUDIO_THUMBS_KEPT {
+            kept.pop_front();
+        }
+        kept.push_back((uri.to_owned(), thumb));
+    }
+}
+
+pub(crate) fn local_audio_thumbnail(
+    uri: &str,
+) -> Option<matrix_sdk::ruma::events::room::MediaSource> {
+    LOCAL_AUDIO_THUMBS
+        .lock()
+        .ok()?
+        .iter()
+        .rev()
+        .find(|(k, _)| k == uri)
+        .map(|(_, thumb)| thumb.clone())
 }
 
 const REPLIED_SPOILERS_KEPT: usize = 512;
@@ -335,6 +369,8 @@ pub(crate) fn spoiler_media_content(
         if msgtype == "m.image" {
             info.insert("is_animated".into(), spec.animated.into());
         }
+    }
+    if matches!(msgtype, "m.image" | "m.video" | "m.audio") {
         if let Some(thumb) = thumbnail {
             let thumb_key = if thumb.source.key == "file" {
                 "thumbnail_file"
@@ -395,6 +431,41 @@ pub(crate) fn spoiler_reply(
 pub(crate) fn with_marker(mut content: Value) -> Value {
     if let Some(object) = content.as_object_mut() {
         object.insert(UNSTABLE_SPOILER.into(), true.into());
+    }
+    content
+}
+
+/// Captures `info` thumbnail fields on an `m.audio` event before a typed reply
+/// round trip, since ruma's `AudioInfo` drops them.
+pub(crate) fn extract_audio_thumbnail_fields(content: &Value) -> Map<String, Value> {
+    let mut saved = Map::new();
+    if content.get("msgtype").and_then(Value::as_str) != Some("m.audio") {
+        return saved;
+    }
+    let Some(info) = content.get("info").and_then(Value::as_object) else {
+        return saved;
+    };
+    for key in ["thumbnail_file", "thumbnail_url", "thumbnail_info"] {
+        if let Some(value) = info.get(key) {
+            saved.insert(key.to_owned(), value.clone());
+        }
+    }
+    saved
+}
+
+/// Re-applies `info` thumbnail fields on an `m.audio` event after the typed
+/// reply round trip dropped them.
+pub(crate) fn with_audio_thumbnail(
+    mut content: Value,
+    saved: &Map<String, Value>,
+) -> Value {
+    if saved.is_empty() {
+        return content;
+    }
+    if let Some(info) = content.get_mut("info").and_then(Value::as_object_mut) {
+        for (key, value) in saved {
+            info.entry(key.clone()).or_insert_with(|| value.clone());
+        }
     }
     content
 }
@@ -519,6 +590,7 @@ async fn upload_spoiler(
     }
     match spoiler_reply(thread_root, in_reply_to) {
         Some(reply) => {
+            let saved_audio_thumb = extract_audio_thumbnail_fields(&content);
             let typed: RoomMessageEventContentWithoutRelation =
                 serde_json::from_value(content)
                     .map_err(|_| "The spoiler event could not be built.".to_owned())?;
@@ -528,6 +600,7 @@ async fn upload_spoiler(
                 .map_err(|_| "The replied-to message could not be loaded.".to_owned())?;
             let replied = serde_json::to_value(&replied)
                 .map_err(|_| "The spoiler event could not be built.".to_owned())?;
+            let replied = with_audio_thumbnail(replied, &saved_audio_thumb);
             Ok(if spoiler { with_marker(replied) } else { replied })
         }
         None => Ok(content),
@@ -539,6 +612,7 @@ pub(crate) async fn queue_spoiler(
     content: Value,
 ) -> Result<Option<matrix_sdk::ruma::OwnedTransactionId>, String> {
     remember_local_spoiler(&content);
+    remember_local_audio_thumbnail(&content);
     let raw = serde_json::value::to_raw_value(&content)
         .map_err(|_| "The spoiler event could not be built.".to_owned())?;
     let queue = room.send_queue();

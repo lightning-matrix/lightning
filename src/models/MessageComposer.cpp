@@ -1109,6 +1109,11 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
                 entry.mime, caption, entry.width, entry.height,
                 entry.durationMs, entry.poster, entry.posterWidth,
                 entry.posterHeight, entry.replyToEventId);
+        else if (entry.isAudio && !entry.poster.isEmpty())
+            opId = m_client->sendThreadAudio(
+                roomId, root, sendPath, AttachmentQueueModel::outgoingName(entry, sendPath),
+                entry.mime, caption, entry.durationMs, entry.poster,
+                entry.posterWidth, entry.posterHeight, entry.replyToEventId);
         else
             opId = m_client->sendThreadAttachment(
                 roomId, root, sendPath, AttachmentQueueModel::outgoingName(entry, sendPath),
@@ -1133,6 +1138,12 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
                                    AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
                                    caption, entry.width, entry.height,
                                    entry.durationMs, entry.poster,
+                                   entry.posterWidth, entry.posterHeight,
+                                   entry.replyToEventId);
+    } else if (entry.isAudio && !entry.poster.isEmpty()) {
+        opId = m_client->sendAudio(roomId, sendPath,
+                                   AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
+                                   caption, entry.durationMs, entry.poster,
                                    entry.posterWidth, entry.posterHeight,
                                    entry.replyToEventId);
     } else if (entry.isSvg) {
