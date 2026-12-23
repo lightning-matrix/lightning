@@ -15304,45 +15304,36 @@ mod thread_utd_tests {
             if let Some(relation) = relation {
                 content["m.relates_to"] = relation;
             }
-            Raw::from_json_string(
-                json!({
-                    "event_id": id,
-                    "origin_server_ts": 1698579035927u64,
-                    "sender": "@example2:morpheus.localhost",
-                    "type": "m.room.message",
-                    "content": content,
-                })
-                .to_string(),
-            )
-            .unwrap()
+            json!({
+                "event_id": id,
+                "origin_server_ts": 1698579035927u64,
+                "sender": "@example2:morpheus.localhost",
+                "type": "m.room.message",
+                "content": content,
+            })
         };
-        let mut entry = v5::response::Room::default();
-        entry.timeline = vec![
-            message(ROOT, None),
-            message(REPLY, Some(thread_relation(ROOT))),
-        ];
-        let mut response = v5::Response::new("pos-1".to_owned());
-        response.rooms.insert(room.to_owned(), entry);
-        response.extensions.receipts.rooms.insert(
-            room.to_owned(),
-            Raw::from_json_string(
-                json!({
-                    "type": "m.receipt",
-                    "content": { REPLY: { "m.read": {
-                        "@inthread:morpheus.localhost":
-                            { "ts": 1698579036000u64, "thread_id": ROOT },
-                        "@inroom:morpheus.localhost":
-                            { "ts": 1698579036000u64, "thread_id": "main" },
-                    } } },
-                })
-                .to_string(),
-            )
-            .unwrap(),
-        );
-        client
-            .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
-            .await
-            .expect("sync processed");
+        // The sliding sync test helper drops the receipts extension.
+        let sync = json!({ "next_batch": "s1", "rooms": { "join": { room.as_str(): {
+            "timeline": {
+                "limited": false,
+                "events": [message(ROOT, None), message(REPLY, Some(thread_relation(ROOT)))],
+            },
+            "ephemeral": { "events": [{
+                "type": "m.receipt",
+                "content": { REPLY: { "m.read": {
+                    "@inthread:morpheus.localhost":
+                        { "ts": 1698579036000u64, "thread_id": ROOT },
+                    "@inroom:morpheus.localhost":
+                        { "ts": 1698579036000u64, "thread_id": "main" },
+                } } },
+            }] },
+        } } } });
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path_regex("^/_matrix/client/v3/sync"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(sync))
+            .mount(server.server())
+            .await;
+        client.sync_once(Default::default()).await.expect("sync processed");
 
         let room = client.get_room(room).expect("room known");
         let root = matrix_sdk::ruma::EventId::parse(ROOT).unwrap();

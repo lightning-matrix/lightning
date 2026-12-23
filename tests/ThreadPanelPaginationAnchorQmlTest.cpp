@@ -2107,7 +2107,10 @@ private Q_SLOTS:
                         "interface scale the bounds are computed at");
         const qreal scale = theme->property("textScale").toReal()
                             * theme->property("uiFontOptical").toReal();
-        const qreal replyBound = qMax(qreal(60) * scale, qreal(700) - 260 * scale);
+        // Header, message box (two lines in a narrow panel) and some replies.
+        const qreal replyBound = root->property("rootBodyReplyBound").toReal();
+        QVERIFY(replyBound <= 700 - 260 * scale + 0.5);
+        QVERIFY(replyBound >= 700 - 320 * scale);
         const qreal panelHeight = root->height();
         const auto storedShare = [&] {
             return controller.settings()->property("threadRootBodyHeight").toInt();
@@ -2272,7 +2275,10 @@ private Q_SLOTS:
         const qreal scale = theme->property("textScale").toReal()
                             * theme->property("uiFontOptical").toReal();
         const qreal step = qRound(24 * scale);
-        const qreal replyBound = qMax(qreal(60) * scale, qreal(700) - 260 * scale);
+        // Header, message box (two lines in a narrow panel) and some replies.
+        const qreal replyBound = root->property("rootBodyReplyBound").toReal();
+        QVERIFY(replyBound <= 700 - 260 * scale + 0.5);
+        QVERIFY(replyBound >= 700 - 320 * scale);
         const qreal panelHeight = root->height();
         const auto storedShare = [&] {
             return controller.settings()->property("threadRootBodyHeight").toInt();
@@ -2515,7 +2521,10 @@ private Q_SLOTS:
                         "interface scale the bounds are computed at");
         const qreal scale = theme->property("textScale").toReal()
                             * theme->property("uiFontOptical").toReal();
-        const qreal replyBound = qMax(qreal(60) * scale, qreal(700) - 260 * scale);
+        // Header, message box (two lines in a narrow panel) and some replies.
+        const qreal replyBound = root->property("rootBodyReplyBound").toReal();
+        QVERIFY(replyBound <= 700 - 260 * scale + 0.5);
+        QVERIFY(replyBound >= 700 - 320 * scale);
         QTRY_VERIFY2(qAbs(scroll->height() - replyBound) <= 1.5,
                      qPrintable(QStringLiteral("the body is drawn at %1 px, not the "
                                                "%2 px reply bound")
