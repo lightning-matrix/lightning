@@ -397,6 +397,14 @@ void ThreadController::setClient(MatrixClient *client)
                             if (entry.state == QLatin1String("queued"))
                                 m_attachments->dropSendTurn(entry);
                         }
+                        for (PendingPastes::Paste &paste : m_pastes.all()) {
+                            if (paste.trayKey != this->timelineId())
+                                continue;
+                            paste.sendTurn = 0;
+                            if (const quint64 place =
+                                    std::exchange(paste.sendPlace, 0))
+                                m_client->endSendPlace(place);
+                        }
                         setState(Failed, category);
                     }
                     else if (m_state != Closed)
@@ -1162,6 +1170,10 @@ bool ThreadController::pasteFromClipboard()
 
 bool ThreadController::requestPendingPastes()
 {
+    // As in dispatchAttachments: nothing leaves the tray until the thread is
+    // open, so later messages must not wait behind it.
+    if (m_state != Ready)
+        return false;
     bool any = false;
     for (PendingPastes::Paste &paste : m_pastes.all()) {
         if (paste.sendRequested || paste.trayKey != timelineId())

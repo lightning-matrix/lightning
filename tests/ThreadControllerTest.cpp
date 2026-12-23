@@ -3862,6 +3862,39 @@ private Q_SLOTS:
         }
         QCOMPARE(client.openPlaces(), 0);
     }
+
+    void aFailedThreadNeverHoldsItsSendsBehindAPendingPaste()
+    {
+        PlacedThreadClient client;
+        QVERIFY(login(client));
+        const QString root = firstThreadRootId(client, kGeneral);
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.openThread(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        QImage image(2000, 1500, QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        QGuiApplication::clipboard()->setImage(image);
+
+        // Encoding is delivered through the event loop, so it is still pending.
+        QVERIFY(controller.pasteFromClipboard());
+        controller.sendText(QString{});
+        QCOMPARE(client.openPlaces(), 1);
+        Q_EMIT client.threadTimelineFailed(kGeneral, root,
+                                           QStringLiteral("network"));
+        QCOMPARE(controller.state(), ThreadController::Failed);
+        QCOMPARE(client.openPlaces(), 0);
+
+        QVERIFY(controller.pasteFromClipboard());
+        controller.sendText(QStringLiteral("after"));
+        QCOMPARE(client.openPlaces(), 0);
+        QCOMPARE(client.wire(), QStringList{QStringLiteral("after")});
+
+        QTRY_COMPARE_WITH_TIMEOUT(controller.attachments()->rowCount(), 2,
+                                  kSignalTimeoutMs);
+        QCOMPARE(client.openPlaces(), 0);
+    }
 };
 
 QTEST_MAIN(ThreadControllerTest)
