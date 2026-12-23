@@ -140,8 +140,7 @@ public:
 
     static QString invitesGroupId() { return QStringLiteral("@invites"); }
     static QString directsGroupId() { return QStringLiteral("@directs"); }
-    static QString roomsGroupId() { return QStringLiteral("@rooms"); }
-    static QString homeDirectsGroupId() { return QStringLiteral("@home-directs"); }
+    static QString homeChatsGroupId() { return QStringLiteral("@home-chats"); }
     static QString spacePeopleGroupId()
     { return QStringLiteral("@space-people"); }
 
@@ -222,7 +221,8 @@ private:
     bool spaceColourTargetIsCurrent(const QString &accountId,
                                     const QString &spaceId) const;
     bool matchesQuery(const QString &name) const;
-    int appendGroup(QVector<Row> &rows, Row header, QVector<Row> rooms);
+    int appendGroup(QVector<Row> &rows, Row header, QVector<Row> rooms,
+                    bool showHeader = true);
     QStringList listedSpaceIds(const QHash<QString, RoomInfo> &byId) const;
     QStringList childSpacesOf(const QString &spaceId,
                               const QHash<QString, RoomInfo> &byId) const;

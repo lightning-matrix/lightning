@@ -31,7 +31,6 @@ constexpr auto kIconMessageSearch = "manage_search";
 constexpr auto kIconLobby = "flag";
 constexpr auto kIconPeople = "group";
 constexpr auto kIconChats = "chat_bubble";
-constexpr auto kIconRooms = "tag";
 constexpr auto kIconInvites = "person_add";
 }
 
@@ -791,10 +790,10 @@ int SpaceChannelModel::rowForRoom(const QString &roomId) const
 }
 
 int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
-                                   QVector<Row> rooms)
+                                   QVector<Row> rooms, bool showHeader)
 {
     const bool searching = !m_searchQuery.trimmed().isEmpty();
-    const bool collapsed = !searching && isCollapsed(header.id);
+    const bool collapsed = showHeader && !searching && isCollapsed(header.id);
     const bool keepImportant = collapsed && keepImportantRoomsVisible();
 
     QVector<Row> kept;
@@ -850,7 +849,8 @@ int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
             hiddenUnread > 0 ? hiddenUnread : (anyHiddenUnread ? 1 : 0);
         header.hiddenHighlight = hiddenHighlight;
     }
-    rows.append(header);
+    if (showHeader)
+        rows.append(header);
     rows.append(collapsed ? visible : kept);
     return kept.size();
 }
@@ -923,8 +923,7 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
     }
 
     QVector<Row> invites;
-    QVector<Row> unparented;
-    QVector<Row> directs;
+    QVector<Row> chats;
     for (const RoomInfo &info : allRooms) {
         if (info.isSpace)
             continue;
@@ -935,17 +934,12 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
         }
         if (info.membership != RoomInfo::Joined)
             continue;
-        if (info.isDirect) {
-            directs.append(roomRow(info));
+        if (!info.isDirect && m_spaces && m_spaces->roomInAnySpace(info.id))
             continue;
-        }
-        if (m_spaces && m_spaces->roomInAnySpace(info.id))
-            continue;
-        unparented.append(roomRow(info));
+        chats.append(roomRow(info));
     }
     sortGroup(invites, false);
-    sortGroup(unparented, true);
-    sortGroup(directs, true);
+    sortGroup(chats, true);
 
     int shown = 0;
     if (!invites.isEmpty()) {
@@ -956,21 +950,14 @@ int SpaceChannelModel::buildHome(QVector<Row> &rows,
         header.name = tr("Invites");
         shown += appendGroup(rows, header, invites);
     }
-    if (!unparented.isEmpty()) {
+    if (!chats.isEmpty()) {
         Row header;
-        header.id = roomsGroupId();
-        header.iconName = QLatin1String(kIconRooms);
-        header.kind = GroupKind;
-        header.name = tr("Rooms");
-        shown += appendGroup(rows, header, unparented);
-    }
-    if (!directs.isEmpty()) {
-        Row header;
-        header.id = homeDirectsGroupId();
+        header.id = homeChatsGroupId();
         header.iconName = QLatin1String(kIconChats);
         header.kind = GroupKind;
-        header.name = tr("Direct Messages");
-        shown += appendGroup(rows, header, directs);
+        header.name = tr("Chats");
+        // The narrow list shows nothing else, so its header would be a bare icon.
+        shown += appendGroup(rows, header, chats, !m_commandRowsMerged);
     }
     return shown;
 }
