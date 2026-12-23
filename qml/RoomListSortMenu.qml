@@ -45,6 +45,8 @@ AppMenu {
         objectName: "roomOrderExplanation"
         width: root.menuWidth - 24
         padding: 8
+        leftPadding: AppTheme.menuItemPadding + 6
+        topPadding: 2
         wrapMode: Text.WordWrap
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textMeta
@@ -54,6 +56,8 @@ AppMenu {
         objectName: "roomSortExplanation"
         width: root.menuWidth - 24
         padding: 8
+        leftPadding: AppTheme.menuItemPadding + 6
+        topPadding: 2
         wrapMode: Text.WordWrap
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textMeta
