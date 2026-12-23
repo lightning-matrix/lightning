@@ -3535,6 +3535,8 @@ typed in a destination while a forward runs can land between the copies.
 
 Deleted, undecryptable, poll, location, album, call and text-spoiler messages
 are reported with their reason and not offered for retry; the rest still goes.
+The dialog names them before sending, and Send stays off when nothing is left.
+Stop ends a run: copies already handed over settle, the rest can be retried.
 Sign-out or an account switch drops what was not handed over yet.
 
 Live validation: **PASS** (2026-09-05, 2 messages × 2 rooms = "Sent 4

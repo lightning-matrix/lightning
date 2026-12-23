@@ -173,11 +173,13 @@ class StubForward final : public QObject
     Q_PROPERTY(QString previewText READ previewText CONSTANT)
     Q_PROPERTY(int progressDone READ progressDone NOTIFY changed)
     Q_PROPERTY(int progressTotal READ progressTotal NOTIFY changed)
-    Q_PROPERTY(int selectedCount READ selectedCount CONSTANT)
+    Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
     Q_PROPERTY(QString forwardMode READ forwardMode NOTIFY changed)
     Q_PROPERTY(int failureCount READ failureCount NOTIFY changed)
     Q_PROPERTY(int unconfirmedCount READ unconfirmedCount NOTIFY changed)
-    Q_PROPERTY(QVariantList failures READ failures CONSTANT)
+    Q_PROPERTY(int retryableCount READ retryableCount NOTIFY changed)
+    Q_PROPERTY(QVariantList failures READ failures NOTIFY changed)
+    Q_PROPERTY(QVariantList blockedMessages READ blockedMessages NOTIFY changed)
 
 public:
     bool active() const { return m_active; }
@@ -195,11 +197,13 @@ public:
     QString previewText() const { return QStringLiteral("hello"); }
     int progressDone() const { return m_done; }
     int progressTotal() const { return m_total; }
-    int selectedCount() const { return 1; }
+    int selectedCount() const { return selected; }
     QString forwardMode() const { return m_mode; }
     int failureCount() const { return m_failures; }
     int unconfirmedCount() const { return m_unconfirmed; }
-    QVariantList failures() const { return {}; }
+    int retryableCount() const { return retryable; }
+    QVariantList failures() const { return failureList; }
+    QVariantList blockedMessages() const { return blocked; }
 
     Q_INVOKABLE void cancel() { setActive(false); }
     Q_INVOKABLE void forwardTo(const QString &roomId)
@@ -215,6 +219,7 @@ public:
     }
     Q_INVOKABLE void cancelSelecting() { ++selectionCancellations; }
     Q_INVOKABLE void retryFailures() {}
+    Q_INVOKABLE void cancelSending() { ++stops; }
     Q_INVOKABLE void sendSelection(const QVariantList &destinations)
     {
         batchSends.append(destinations);
@@ -234,6 +239,11 @@ public:
     QStringList singleSends;
     QList<QVariantList> batchSends;
     int selectionCancellations = 0;
+    int stops = 0;
+    int selected = 1;
+    int retryable = 0;
+    QVariantList failureList;
+    QVariantList blocked;
 
 Q_SIGNALS:
     void activeChanged();
@@ -538,6 +548,12 @@ private:
         f.forward->setActive(true);
         QTRY_VERIFY(dialog->property("opened").toBool());
         settle();
+    }
+
+    static void clickItem(QQuickWindow *window, QQuickItem *item)
+    {
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(item->boundingRect().center()).toPoint());
     }
 
 private Q_SLOTS:
@@ -1473,6 +1489,125 @@ private Q_SLOTS:
             if (row.roomId == QStringLiteral("!r0:x"))
                 QCOMPARE(row.item->property("detail").toString(), QStringLiteral("Work"));
         }
+    }
+
+    void stopReplacesCancelWhileSending()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *stop = f.listOf(dialog, QStringLiteral("forwardStopButton"));
+        QVERIFY(stop && !stop->isVisible());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), 1);
+        settle();
+        QVERIFY(stop->isVisible() && stop->isEnabled());
+        QCOMPARE(f.forward->stops, 0);
+        clickItem(window, stop);
+        clickItem(window, stop);
+        QCOMPARE(f.forward->stops, 1);
+        QVERIFY(!stop->isEnabled());
+        QVERIFY(dialog->property("opened").toBool());
+        f.forward->settleBatch(1);
+        settle();
+        QVERIFY(!stop->isVisible());
+        QVERIFY(!dialog->property("stopping").toBool());
+    }
+
+    void failuresNameTheMessageAndRetryFollowsWhatCanBeRetried()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        const QString preview = QStringLiteral("Alice — <b>Photo</b> (a.png)");
+        f.forward->failureList = { QVariantMap{
+            { QStringLiteral("roomId"), QStringLiteral("!r5:x") },
+            { QStringLiteral("eventId"), QStringLiteral("$e") },
+            { QStringLiteral("message"), QStringLiteral("Polls can't be forwarded.") },
+            { QStringLiteral("preview"), preview },
+            { QStringLiteral("retryable"), false },
+        } };
+        f.forward->settleBatch(1);
+        settle();
+        auto *retry = f.listOf(dialog, QStringLiteral("forwardRetryButton"));
+        auto *list = f.listOf(dialog, QStringLiteral("forwardFailureList"));
+        QVERIFY(retry && list);
+        QVERIFY(list->isVisible());
+        QVERIFY(!retry->isVisible());
+        auto *room = childNamed(list, QStringLiteral("forwardProblemRoom"));
+        auto *message = childNamed(list, QStringLiteral("forwardProblemPreview"));
+        QVERIFY(room && room->isVisible() && message && message->isVisible());
+        QCOMPARE(room->property("text").toString(), QStringLiteral("Room number 5"));
+        QCOMPARE(message->property("text").toString(), preview);
+        QCOMPARE(message->property("textFormat").toInt(), int(Qt::PlainText));
+
+        f.forward->retryable = 1;
+        f.forward->settleBatch(1);
+        QTRY_VERIFY(retry->isVisible());
+    }
+
+    void blockedMessagesAreExplainedBeforeSending_data()
+    {
+        QTest::addColumn<int>("selected");
+        QTest::addColumn<bool>("canSend");
+        QTest::newRow("some") << 3 << true;
+        QTest::newRow("all") << 1 << false;
+    }
+
+    void blockedMessagesAreExplainedBeforeSending()
+    {
+        QFETCH(int, selected);
+        QFETCH(bool, canSend);
+        Fixture f;
+        f.forward->selected = selected;
+        f.forward->blocked = { QVariantMap{
+            { QStringLiteral("eventId"), QStringLiteral("$e") },
+            { QStringLiteral("preview"), QStringLiteral("Alice — Poll: Lunch?") },
+            { QStringLiteral("message"), QStringLiteral("Polls can't be forwarded.") },
+        } };
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        settle();
+        auto *label = f.listOf(dialog, QStringLiteral("forwardBlockedLabel"));
+        auto *toggle = f.listOf(dialog, QStringLiteral("forwardBlockedToggle"));
+        auto *list = f.listOf(dialog, QStringLiteral("forwardBlockedList"));
+        auto *send = f.listOf(dialog, QStringLiteral("forwardSendButton"));
+        QVERIFY(label && toggle && list && send);
+        QVERIFY(label->isVisible());
+        QCOMPARE(list->isVisible(), !canSend);
+        if (canSend)
+            clickItem(window, toggle);
+        settle();
+        QVERIFY(list->isVisible());
+        QStringList texts;
+        collectTexts(list, texts);
+        QVERIFY(texts.contains(QStringLiteral("Alice — Poll: Lunch?")));
+        QVERIFY(texts.contains(QStringLiteral("Polls can't be forwarded.")));
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "toggleTarget",
+                                          Q_ARG(QVariant, QStringLiteral("!r0:x"))));
+        QCOMPARE(send->isEnabled(), canSend);
+        auto *search = f.listOf(dialog, QStringLiteral("forwardDestinationSearchField"));
+        QVERIFY(search);
+        search->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), canSend ? 1 : 0);
     }
 
     void aChipRemovesItsDestination()
