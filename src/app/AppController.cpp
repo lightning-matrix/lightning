@@ -138,6 +138,7 @@ void connectSummaryResults(lightning::ai::AiController *ai,
 #include <QDate>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -5784,6 +5785,38 @@ bool AppController::sendHeldMessages()
     return any;
 }
 
+// A picture, file or recording already sent reaches the stored queue only once
+// it is prepared; quitting before that would drop it.
+void AppController::finishPreparingSends()
+{
+    if (!m_client || !m_client->isLoggedIn())
+        return;
+    const auto pending = [this] {
+        const auto panes = findChildren<ConversationPane *>();
+        const auto waits = [](ConversationPane *pane) {
+            return pane && ((pane->composer() && pane->composer()->hasUnstoredSends())
+                            || (pane->thread() && pane->thread()->hasUnstoredSends()));
+        };
+        return waits(primaryPane())
+            || std::any_of(panes.cbegin(), panes.cend(), waits);
+    };
+    if (!pending())
+        return;
+    constexpr int kQuitPreparationMs = 5000;
+    QElapsedTimer waited;
+    waited.start();
+    QEventLoop loop;
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, &loop, [&] {
+        if (!pending() || waited.hasExpired(kQuitPreparationMs))
+            loop.quit();
+    });
+    poll.start(20);
+    loop.exec(QEventLoop::ExcludeUserInputEvents);
+    qCInfo(lcApp) << "quit: waited for sends in preparation ms=" << waited.elapsed()
+                  << "left=" << pending();
+}
+
 void AppController::prepareForShutdown()
 {
     if (m_shuttingDown)
@@ -5811,6 +5844,7 @@ void AppController::prepareForShutdown()
     qCInfo(lcApp) << "quit: prepareForShutdown begin";
     if (QQuickWindow *window = mainWindow())
         window->hide();
+    finishPreparingSends();
 
     if (m_sessionPool) {
         m_liveAccountsQuitBegun = true;
