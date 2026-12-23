@@ -13157,15 +13157,15 @@ Signing out and signing in again is the only fix.</source>
     <message numerus="yes">
         <location line="+38"/>
         <source>%n message(s) could not be forwarded.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n message could not be forwarded.</numerusform>
+            <numerusform>%n messages could not be forwarded.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location line="+2"/>
         <source>%n copy(ies) not confirmed — check the room before sending again.</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n copy not confirmed — check the room before sending again.</numerusform>
             <numerusform>%n copies not confirmed — check the room before sending again.</numerusform>
         </translation>
@@ -13334,9 +13334,9 @@ Signing out and signing in again is the only fix.</source>
     <message numerus="yes">
         <location line="+1"/>
         <source>%n message(s) can&apos;t be forwarded</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n message can&apos;t be forwarded</numerusform>
+            <numerusform>%n messages can&apos;t be forwarded</numerusform>
         </translation>
     </message>
     <message>

@@ -772,6 +772,8 @@ Rectangle {
                             SettingsCheckBox {
                                 required property string modelData
                                 palette.windowText: AppTheme.textPrimary
+                                font.pixelSize: AppTheme.textMeta
+                                implicitHeight: Math.max(32, implicitContentHeight)
                                 text: root.typeLabel(modelData)
                                 enabled: !root.filterUnsupported(modelData)
                                 checked: root.contains(root.draftTypes, modelData)
