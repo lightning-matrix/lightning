@@ -149,6 +149,9 @@ ThreadController::~ThreadController()
     const quint64 voicePlace = std::exchange(m_reservedVoice, {}).sendPlace;
     if (m_client && voicePlace != 0)
         m_client->endSendPlace(voicePlace);
+    for (const VoiceOp &op : std::as_const(m_voiceOps))
+        QFile::remove(op.localPath);
+    m_voiceOps.clear();
     for (PendingPastes::Paste &paste : m_pastes.all()) {
         const quint64 place = std::exchange(paste.sendPlace, 0);
         if (m_client && place != 0)
@@ -1291,7 +1294,7 @@ bool ThreadController::hasUnfinishedSends() const
                                    && entry.state == QLatin1String("queued");
                            });
     };
-    return voicePlaceReserved() || m_pastes.anySent()
+    return voicePlaceReserved() || !m_voiceOps.isEmpty() || m_pastes.anySent()
         || unfinished(m_attachments->entries())
         || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
                        unfinished);
@@ -1603,6 +1606,9 @@ void ThreadController::discardAllAttachments()
     ++m_dropGeneration;
     discardPendingPastes();
     releaseVoicePlace();
+    for (const VoiceOp &op : std::as_const(m_voiceOps))
+        QFile::remove(op.localPath);
+    m_voiceOps.clear();
     m_attachments->clearAll();
     for (const auto &entries : std::as_const(m_parkedAttachments))
         m_attachments->discardEntries(entries);

@@ -55,6 +55,33 @@ public:
     }
 };
 
+class SlowThreadVoiceClient final : public MockMatrixClient
+{
+public:
+    quint64 lastVoiceOp = 0;
+    quint64 sendVoiceMessage(const QString &roomId, const QString &localPath,
+                             const QString &mime, qint64 durationMs,
+                             const QList<int> &waveform,
+                             const QString &replyToEventId) override
+    {
+        Q_UNUSED(roomId); Q_UNUSED(localPath); Q_UNUSED(mime);
+        Q_UNUSED(durationMs); Q_UNUSED(waveform); Q_UNUSED(replyToEventId);
+        return ++lastVoiceOp;
+    }
+    quint64 sendThreadVoiceMessage(const QString &roomId,
+                                   const QString &rootEventId,
+                                   const QString &localPath,
+                                   const QString &mime, qint64 durationMs,
+                                   const QList<int> &waveform,
+                                   const QString &replyToEventId) override
+    {
+        Q_UNUSED(roomId); Q_UNUSED(rootEventId); Q_UNUSED(localPath);
+        Q_UNUSED(mime); Q_UNUSED(durationMs); Q_UNUSED(waveform);
+        Q_UNUSED(replyToEventId);
+        return ++lastVoiceOp;
+    }
+};
+
 const QString kRoomA = QStringLiteral("!general:mock.local");
 const QString kRoomB = QStringLiteral("!devs:mock.local");
 const QString kRoomC = QStringLiteral("!dm-bob:mock.local");
@@ -2168,6 +2195,144 @@ private Q_SLOTS:
         QCOMPARE(typingClient.typingCalls.size(), 2);
         retired->composer()->releaseVoicePlace();
         QTRY_VERIFY_WITH_TIMEOUT(!retired, 3000);
+    }
+
+    void retiredPanesCleanVoiceFilesAndDetachOnClientChange()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto writeTake = [&dir](const QString &name) {
+            const QString path = dir.filePath(name);
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write(QByteArrayLiteral("OggS"));
+                file.close();
+            }
+            return path;
+        };
+
+        SlowThreadVoiceClient client;
+        client.login(kHsOne, QStringLiteral("alice"), QStringLiteral("pw"));
+        QTRY_VERIFY_WITH_TIMEOUT(client.isLoggedIn(), 3000);
+        const QString rootA = firstThreadRoot(&client, kRoomA);
+        const QString rootB = firstThreadRoot(&client, kRoomB);
+        QVERIFY(!rootA.isEmpty() && !rootB.isEmpty());
+
+        // 1. Destroying a ThreadController or MessageComposer removes any
+        //    unresolved voice temp files in m_voiceOps.
+        const QString threadDestroyClip =
+            writeTake(QStringLiteral("thread-destroy.ogg"));
+        const QString roomDestroyClip =
+            writeTake(QStringLiteral("room-destroy.ogg"));
+        QVERIFY(QFile::exists(threadDestroyClip));
+        QVERIFY(QFile::exists(roomDestroyClip));
+        {
+            ThreadController thread;
+            thread.setClient(&client);
+            thread.openThread(kRoomA, rootA);
+            QTRY_COMPARE_WITH_TIMEOUT(thread.state(), ThreadController::Ready,
+                                      3000);
+            thread.sendVoiceMessage(threadDestroyClip,
+                                    QStringLiteral("audio/ogg"), 1200, {});
+            QVERIFY(thread.hasUnfinishedSends());
+        }
+        client.closeThreadView(kRoomA, rootA);
+        QVERIFY(!QFile::exists(threadDestroyClip));
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.setRoomId(kRoomB);
+            composer.sendVoiceMessage(roomDestroyClip,
+                                      QStringLiteral("audio/ogg"), 1200, {});
+            QVERIFY(composer.hasUnfinishedSends());
+        }
+        QVERIFY(!QFile::exists(roomDestroyClip));
+
+        // 2. A retired pane with an in-flight thread voice op stays alive past
+        //    the 500 ms sweep until settled, and setClient(nullptr) sweeps it,
+        //    detaches the client immediately, and removes the temp file.
+        ConversationPane primary;
+        primary.timeline()->setClient(&client);
+        primary.composer()->setClient(&client);
+        primary.thread()->setClient(&client);
+        PaneManager panes;
+        panes.setPrimaryPane(&primary);
+        panes.setClient(&client);
+        panes.setPaneFactory([&client](const QString &id) {
+            auto *extra = new ConversationPane();
+            extra->setPaneId(id);
+            extra->timeline()->setClient(&client);
+            extra->composer()->setClient(&client);
+            extra->thread()->setClient(&client);
+            return extra;
+        });
+
+        WorkspaceSet::PaneRecord r1;
+        r1.id = QStringLiteral("p1");
+        r1.room = kRoomA;
+        r1.size = 0.5;
+        WorkspaceSet::PaneRecord r2;
+        r2.id = QStringLiteral("p2");
+        r2.room = kRoomB;
+        r2.size = 0.5;
+        WorkspaceSet::Workspace two;
+        two.focus = QStringLiteral("p2");
+        two.panes = {r1, r2};
+        WorkspaceSet::Workspace one;
+        one.focus = QStringLiteral("p1");
+        one.panes = {r1};
+
+        panes.applyWorkspace(two);
+        QPointer<ConversationPane> retired =
+            panes.paneForId(QStringLiteral("p2"));
+        QVERIFY(retired);
+        retired->thread()->openThread(kRoomB, rootB);
+        QTRY_COMPARE_WITH_TIMEOUT(retired->thread()->state(),
+                                  ThreadController::Ready, 3000);
+        retired->thread()->reserveVoicePlace();
+        panes.applyWorkspace(one);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(retired);
+
+        const QString retiredThreadClip =
+            writeTake(QStringLiteral("retired-thread.ogg"));
+        QVERIFY(QFile::exists(retiredThreadClip));
+        retired->thread()->sendVoiceMessage(retiredThreadClip,
+                                            QStringLiteral("audio/ogg"), 1200,
+                                            {});
+        QVERIFY(retired->thread()->hasUnfinishedSends());
+        QTest::qWait(700);
+        QVERIFY(retired);
+
+        panes.setClient(nullptr);
+        QVERIFY(!retired->composer()->attachmentsSupported());
+        QVERIFY(!retired->thread()->supported());
+        QVERIFY(!QFile::exists(retiredThreadClip));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!retired);
+
+        // 3. clearForAccountSwitch() also detaches already-retired panes and
+        //    removes their voice temp files before deferred deletion.
+        panes.setClient(&client);
+        panes.applyWorkspace(two);
+        retired = panes.paneForId(QStringLiteral("p2"));
+        QVERIFY(retired);
+        const QString retiredRoomClip =
+            writeTake(QStringLiteral("retired-room.ogg"));
+        QVERIFY(QFile::exists(retiredRoomClip));
+        retired->composer()->sendVoiceMessage(retiredRoomClip,
+                                              QStringLiteral("audio/ogg"),
+                                              1200, {});
+        panes.applyWorkspace(one);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(retired);
+
+        panes.clearForAccountSwitch();
+        QVERIFY(!retired->composer()->attachmentsSupported());
+        QVERIFY(!retired->thread()->supported());
+        QVERIFY(!QFile::exists(retiredRoomClip));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!retired);
     }
 
 private:
