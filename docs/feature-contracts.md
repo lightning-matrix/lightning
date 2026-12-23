@@ -3523,9 +3523,19 @@ content shifts right so the circle has a column of its own. Only messages
 select: a call card or a state row has an event id but is not forwardable.
 A selection ends when the reader leaves the room it was started in.
 
-Attachments in a bulk selection are REPORTED as needing the single-message
-path rather than silently skipped: unbounded parallel uploads are forbidden
-by design.
+Attachments go with the rest. The selection is dispatched strictly in order, so
+in each destination a text after a picture waits for that picture. Each
+attachment is downloaded once, re-uploaded per destination through the normal
+send path (encrypted there when the room is), and at most 64 MiB is handed over
+at a time unless one file alone is larger. An attachment counts as SENT when the
+destination's send queue has taken the file; an upload that fails later shows as
+a failed message in that room. "With original sender" puts the line at the start
+of the attachment's caption. Voice messages arrive as audio files. Messages
+typed in a destination while a forward runs can land between the copies.
+
+Deleted, undecryptable, poll, location, album, call and text-spoiler messages
+are reported with their reason and not offered for retry; the rest still goes.
+Sign-out or an account switch drops what was not handed over yet.
 
 Live validation: **PASS** (2026-09-05, 2 messages × 2 rooms = "Sent 4
 copies", both rooms verified server-side).

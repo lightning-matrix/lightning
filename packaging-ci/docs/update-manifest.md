@@ -155,6 +155,7 @@ from it, and it deliberately describes fewer things.
                           "url": "https://gitlab.smetonis.net/api/v4/projects/6/packages/generic/lightning/0.8.0/…",
                           "mirror_url": "https://github.com/lightning-matrix/lightning/releases/download/v0.8.0/…" },
     "linux-deb":        { … },
+    "linux-deb-ubuntu2604": { … },
     "linux-rpm":        { … },
     "windows-msi":      { … },
     "windows-portable": { … },
@@ -171,7 +172,7 @@ from it, and it deliberately describes fewer things.
 
 ### `artifacts` — direct downloads only
 
-Exactly six install-type keys, and only ever those that a user can actually
+Exactly seven install-type keys, and only ever those that a user can actually
 update by downloading a file. Every value is **copied** from the entry in
 `dist/manifest.json` that `verify-published-packages` already re-downloaded and
 hash-checked. Nothing is re-hashed from a local file here: re-hashing could
@@ -181,6 +182,19 @@ the failure the client's hash check exists to catch.
 An install type that is not in the publication manifest is **omitted**, never
 invented. Absence means "no direct download for this install type", which the
 client treats as "check manually".
+
+There are two debs, and each depends on the exact library versions of the
+distribution it was built on, so each has its own key. `linux-deb` is the
+Debian package and must stay so: it is the only deb key that clients before
+0.11.1 know, and they ignore `linux-deb-ubuntu2604` as they ignore any unknown
+key. The package build stamps the matching install type into the binary
+(`build-deb.sh`, from `DEB_SUFFIX`); nothing reads `/etc/os-release`, so an
+Ubuntu derivative that runs the Ubuntu deb keeps getting the Ubuntu deb. An
+Ubuntu deb older than 0.11.1 reports `linux-deb`, is offered the Debian file and
+is refused by apt: that installation needs one manual update.
+
+The keys carry no architecture and every file is x86_64. An arm64 build ignores
+them all and points to the release page.
 
 `url` is the **canonical** GitLab download and is always required.
 `mirror_url` is optional and is present only when the GitHub bandwidth mirror is

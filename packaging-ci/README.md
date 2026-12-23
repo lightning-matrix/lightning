@@ -555,9 +555,9 @@ ${CI_API_V4_URL}/projects/6/packages/generic/lightning-update/<version>/update-m
 - Every filename, size, SHA-256, and URL is **copied** from `dist/manifest.json`
   after `verify-published-packages` has already re-downloaded and hash-checked
   those exact bytes. Nothing is re-hashed locally.
-- It advertises only the six **directly downloadable** install types
+- It advertises only the seven **directly downloadable** install types
   (`windows-msi`, `windows-setup`, `windows-portable`, `linux-appimage`,
-  `linux-deb`, `linux-rpm`). The Flatpak and Snap bundles are published as
+  `linux-deb`, `linux-deb-ubuntu2604`, `linux-rpm`). The Flatpak and Snap bundles are published as
   release files but appear in a `channels` block as `available: false` — a
   Flatpak or Snap install is updated by its own ecosystem, and offering those
   users a download would be telling them an action is available that they must

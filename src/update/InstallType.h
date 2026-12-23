@@ -30,6 +30,7 @@ enum class InstallType {
     WindowsPortable,
     LinuxAppImage,
     LinuxDeb,
+    LinuxDebUbuntu2604,
     LinuxRpm,
     LinuxFlatpak,
     LinuxSnap,
@@ -72,6 +73,7 @@ struct InstallEnvironment {
     QString applicationDir;
     std::function<bool(const QString &)> looksLikeAppImage;
     std::function<bool()> portableMarkerPresent;
+    QString cpuArchitecture;
 
     bool windowsPlatform = false;
 };
@@ -90,6 +92,9 @@ struct InstallDetection {
     bool diagnosticOverride = false;
     bool automaticInstallAllowed = false;
     bool developmentCheckAllowed = false;
+    // The signed manifest names x86_64 files only, and its keys carry no
+    // architecture, so any other build must not take one of them.
+    bool manifestCoversArchitecture = true;
     InstallScope scope = InstallScope::User;
 };
 

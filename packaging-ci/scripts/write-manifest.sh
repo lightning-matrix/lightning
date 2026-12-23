@@ -29,9 +29,6 @@ declare -A file_of arch_of name_of
 file_of[deb]="$ROOT/dist/lightning_${PACKAGE_VERSION}_amd64.deb"
 arch_of[deb]="amd64"
 name_of[deb]="Lightning ${PACKAGE_VERSION} — Debian amd64"
-# The Ubuntu deb is published but must not enter the signed update manifest:
-# it reports the same `linux-deb` install type as the Debian deb, so a client
-# could not choose between them.
 file_of[deb-ubuntu]="$ROOT/dist/lightning_${PACKAGE_VERSION}_ubuntu2604_amd64.deb"
 arch_of[deb-ubuntu]="amd64"
 name_of[deb-ubuntu]="Lightning ${PACKAGE_VERSION} — Ubuntu 26.04 amd64"

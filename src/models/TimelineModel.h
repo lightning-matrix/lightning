@@ -286,6 +286,9 @@ public:
     // spoiler replaced by a spoken placeholder rather than block glyphs.
     Q_INVOKABLE QString accessibleTextForEvent(const QString &eventId) const;
     Q_INVOKABLE QVariantMap forwardSnapshotForEvent(const QString &eventId) const;
+    // Every message row, unlike messageIdsBetween(), which lists text to copy.
+    Q_INVOKABLE QStringList forwardIdsBetween(const QString &firstId,
+                                              const QString &secondId) const;
     Q_INVOKABLE QStringList messageIdsBetween(const QString &firstId,
                                               const QString &secondId) const;
     Q_INVOKABLE QStringList messageIdsInRows(int from, int to) const;

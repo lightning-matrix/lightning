@@ -65,9 +65,6 @@ IS_EXACT_TAG=true
 PUBLISHING=true
 EOF
     printf 'deb-bytes-%s\n' "$RANDOM" >"$TR/dist/lightning_${ver}_amd64.deb"
-    # The Ubuntu deb: required by write-manifest.sh, but absent from the
-    # signed update manifest because it reports the same `linux-deb` install
-    # type as the Debian one and the updater could not choose between them.
     printf 'deb-ubuntu-bytes-%s\n' "$RANDOM" \
         >"$TR/dist/lightning_${ver}_ubuntu2604_amd64.deb"
     printf 'rpm-bytes-%s\n' "$RANDOM" >"$TR/dist/lightning-${ver}-1.x86_64.rpm"
@@ -171,9 +168,9 @@ run "$ROOT/scripts/generate-update-manifest.sh" || bad "regenerate with the defa
 [[ "$($JQ -r 'has("release_notes_url")' "$UPD")" == false ]] \
     && note "release_notes_url is omitted (optional in every shipped client)" || bad "release_notes_url present"
 
-expected_keys='["linux-appimage","linux-deb","linux-rpm","windows-msi","windows-portable","windows-setup"]'
+expected_keys='["linux-appimage","linux-deb","linux-deb-ubuntu2604","linux-rpm","windows-msi","windows-portable","windows-setup"]'
 actual_keys="$($JQ -c '.artifacts | keys' "$UPD")"
-[[ "$actual_keys" == "$expected_keys" ]] && note "exactly the six directly-updatable install types" \
+[[ "$actual_keys" == "$expected_keys" ]] && note "exactly the seven directly-updatable install types" \
     || bad "artifact keys are $actual_keys, expected $expected_keys"
 
 # sha256 / size / filename must be copied from the verified publication
@@ -197,6 +194,10 @@ check_passthrough() { # install-key publication-format
         && note "$key url is the canonical https registry URL" || bad "$key url is $u"
 }
 check_passthrough linux-deb deb
+check_passthrough linux-deb-ubuntu2604 deb-ubuntu
+[[ "$($JQ -r '.artifacts["linux-deb"].filename' "$UPD")" == "lightning_${VER}_amd64.deb" ]] \
+    && note "linux-deb, the only deb key older clients know, stays the Debian package" \
+    || bad "linux-deb no longer names the Debian package"
 check_passthrough linux-rpm rpm
 check_passthrough linux-appimage appimage
 check_passthrough windows-msi windows-msi
@@ -737,7 +738,7 @@ grep -q 'github.com' "$MLOG" && bad "the disabled mirror job still contacted Git
 printf '== mirror enabled: deterministic, version-specific mirror_url ==\n'
 export GITHUB_MIRROR_REPO="$MIRROR_REPO"
 run "$ROOT/scripts/generate-update-manifest.sh" || bad "generation failed with mirroring on"
-mirror_keys=(linux-appimage linux-deb linux-rpm windows-msi windows-portable windows-setup)
+mirror_keys=(linux-appimage linux-deb linux-deb-ubuntu2604 linux-rpm windows-msi windows-portable windows-setup)
 for k in "${mirror_keys[@]}"; do
     fn="$($JQ -r --arg k "$k" '.artifacts[$k].filename' "$UPD")"
     mu="$($JQ -r --arg k "$k" '.artifacts[$k].mirror_url' "$UPD")"

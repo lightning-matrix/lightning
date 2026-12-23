@@ -4078,9 +4078,13 @@ Rectangle {
                     case "timeline.copyMessages":
                     case "timeline.quoteMessage":
                     case "timeline.viewMessageSource":
-                        if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
-                            root.forwardKeyboardRange(pane.timeline, messageRangeIds)
-                            break
+                        if (action === "timeline.forwardMessage") {
+                            const ids = pane.timeline.forwardIdsBetween(
+                                root.rangeAnchorEventId, root.keyboardSelectedEventId)
+                            if (ids.length > 1) {
+                                root.forwardKeyboardRange(pane.timeline, ids)
+                                break
+                            }
                         }
                         return runSelectedMessageAction(action)
                     default: return false

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 #include <QImageReader>
 #include <QSize>
 
@@ -21,6 +22,8 @@
 
 namespace {
 constexpr int kMaxSelected = 50;
+// Attachment bytes handed to the backend and not yet taken by a send queue.
+constexpr qint64 kMaxInFlightBytes = 64 * 1024 * 1024;
 }
 
 ForwardController::ForwardController(QObject *parent)
@@ -35,25 +38,12 @@ void ForwardController::setClient(MatrixClient *client)
     if (m_client)
         m_client->disconnect(this);
     m_client = client;
-    m_queue.clear();
-    settleInFlightAsUnconfirmed();
-    m_dispatchedSends.clear();
-    resetToIdle();
-    cancelSelecting();
+    onSessionGone();
     if (m_client) {
-        connect(m_client, &MatrixClient::loggedOut, this, [this] {
-            m_queue.clear();
-            settleInFlightAsUnconfirmed();
-            m_dispatchedSends.clear();
-            resetToIdle();
-            cancelSelecting();
-            Q_EMIT changed();
-        });
-        connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
-            settleInFlightAsUnconfirmed();
-            m_dispatchedSends.clear();
-            Q_EMIT changed();
-        });
+        connect(m_client, &MatrixClient::loggedOut, this,
+                &ForwardController::onSessionGone);
+        connect(m_client, &MatrixClient::sendsAbandoned, this,
+                &ForwardController::onSessionGone);
         connect(m_client, &MatrixClient::attachmentQueueFinished, this,
                 &ForwardController::onAttachmentQueueFinished);
         connect(m_client, &MatrixClient::roomSendFinished, this,
@@ -81,6 +71,56 @@ bool ForwardController::snapshotIsMedia(const QVariantMap &snapshot)
         || snapshot.value(QStringLiteral("isAudio")).toBool()
         || snapshot.value(QStringLiteral("isSticker")).toBool()
         || snapshot.value(QStringLiteral("isFile")).toBool();
+}
+
+QString ForwardController::refusalFor(const QVariantMap &snapshot)
+{
+    const auto flag = [&snapshot](const char *name) {
+        return snapshot.value(QLatin1String(name)).toBool();
+    };
+    if (flag("redacted"))
+        return tr("This message was deleted.");
+    if (flag("undecryptable"))
+        return tr("This message couldn't be decrypted.");
+    if (flag("isLocalEcho"))
+        return tr("This message hasn't been sent yet.");
+    if (flag("isPoll"))
+        return tr("Polls can't be forwarded.");
+    if (flag("isLocation"))
+        return tr("Locations can't be forwarded yet.");
+    if (flag("isGallery"))
+        return tr("Albums can't be forwarded yet.");
+    if (flag("isVirtual") || flag("isCallEvent"))
+        return tr("This message can't be forwarded.");
+    if (snapshotIsMedia(snapshot)) {
+        const QString available = QStringLiteral("mediaSourceAvailable");
+        if (snapshot.value(QStringLiteral("mediaKey")).toString().isEmpty()
+            || (snapshot.contains(available) && !snapshot.value(available).toBool()))
+            return tr("This attachment isn't available.");
+        return {};
+    }
+    if (snapshotHasTextSpoiler(snapshot))
+        return tr("Spoilers can't be forwarded.");
+    if (snapshot.value(QStringLiteral("body")).toString().trimmed().isEmpty())
+        return tr("Nothing to send.");
+    return {};
+}
+
+QVariantList ForwardController::blockedMessages() const
+{
+    QVariantList blocked;
+    for (const QVariant &value : m_selectionSnapshots) {
+        const QVariantMap snapshot = value.toMap();
+        const QString reason = refusalFor(snapshot);
+        if (reason.isEmpty())
+            continue;
+        blocked.append(QVariantMap{
+            { QStringLiteral("eventId"), snapshot.value(QStringLiteral("eventId")) },
+            { QStringLiteral("preview"), buildPreview(snapshot) },
+            { QStringLiteral("message"), reason },
+        });
+    }
+    return blocked;
 }
 
 // The model's sanitized formattedBody drops data-mx-spoiler and marks a
@@ -122,9 +162,12 @@ QString ForwardController::mediaFileName(const QVariantMap &snapshot)
 }
 
 // The body is a caption when there is no file name or it differs from it;
-// a legacy reply fallback is not part of the caption.
+// a legacy reply fallback is not part of the caption. A sticker's body only
+// describes the picture.
 QString ForwardController::mediaCaption(const QVariantMap &snapshot)
 {
+    if (snapshot.value(QStringLiteral("isSticker")).toBool())
+        return {};
     const QString body = matrix::preview::stripReplyFallback(
         snapshot.value(QStringLiteral("body")).toString()).trimmed();
     const QString name = mediaFileName(snapshot);
@@ -299,19 +342,12 @@ void ForwardController::beginSelecting(const QString &sourceRoomId)
 {
     m_selecting = true;
     m_sourceRoomId = sourceRoomId;
-    if (!m_queue.isEmpty() || !m_inFlight.isEmpty()) {
-        m_queue.clear();
-        m_inFlight.clear();
+    if (batchRunning())
         m_busy = false;
-    }
-    m_unconfirmed = 0;
+    dropBatch();
     m_selectedIds.clear();
     m_selectionSnapshots.clear();
     m_selectionActive = false;
-    m_failures.clear();
-    m_failedPairs.clear();
-    m_progressDone = 0;
-    m_progressTotal = 0;
     m_error.clear();
     Q_EMIT changed();
 }
@@ -386,14 +422,8 @@ void ForwardController::beginSelection(const QString &sourceRoomId,
                                        const QVariantList &snapshots)
 {
     resetToIdle();
-    m_failures.clear();
-    m_failedPairs.clear();
-    m_queue.clear();
-    m_inFlight.clear();
+    dropBatch();
     m_busy = false;
-    m_unconfirmed = 0;
-    m_progressDone = 0;
-    m_progressTotal = 0;
     m_sourceRoomId = sourceRoomId;
     m_selecting = false;
     m_selectedIds.clear();
@@ -421,10 +451,14 @@ void ForwardController::setForwardMode(const QString &mode)
 
 QString ForwardController::contextPrefixFor(const QVariantMap &snapshot) const
 {
-    const QString sender =
-        snapshot.value(QStringLiteral("senderName")).toString();
-    const QString room = snapshot.value(QStringLiteral("sourceRoomName"))
-                             .toString();
+    // A name containing "@room" must not notify the target room, which a typed
+    // "@room" in a caption does.
+    const auto name = [&snapshot](const QString &key) {
+        return snapshot.value(key).toString().replace(
+            QLatin1String("@room"), QStringLiteral("@\u2060room"));
+    };
+    const QString sender = name(QStringLiteral("senderName"));
+    const QString room = name(QStringLiteral("sourceRoomName"));
     const qint64 ts = snapshot.value(QStringLiteral("timestampMs")).toLongLong();
     QStringList bits;
     if (!sender.isEmpty())
@@ -447,12 +481,8 @@ void ForwardController::sendSelection(const QVariantList &targets)
     if (!m_selectionActive || !m_client || m_busy || m_progressTotal > 0
         || targets.isEmpty())
         return;
-    m_queue.clear();
-    m_inFlight.clear();
-    m_failures.clear();
-    m_failedPairs.clear();
-    m_unconfirmed = 0;
-    m_progressDone = 0;
+    dropBatch();
+    const bool attributed = m_mode == QLatin1String("context");
     QVariantList ordered = m_selectionSnapshots;
     // Only pointer selections arrive in click order; keyboard ranges already
     // follow the timeline, which need not agree with event timestamps.
@@ -466,6 +496,8 @@ void ForwardController::sendSelection(const QVariantList &targets)
     }
     for (const QVariant &snapValue : ordered) {
         const QVariantMap snapshot = snapValue.toMap();
+        const QString attribution =
+            attributed ? contextPrefixFor(snapshot) : QString();
         for (const QVariant &targetValue : targets) {
             const QVariantMap target = targetValue.toMap();
             const QString roomId =
@@ -477,6 +509,9 @@ void ForwardController::sendSelection(const QVariantList &targets)
                 snapshot.value(QStringLiteral("eventId")).toString(),
                 roomId,
                 target.value(QStringLiteral("threadRootId")).toString(),
+                attribution,
+                int(m_queue.size()),
+                0,
             });
         }
     }
@@ -488,30 +523,83 @@ void ForwardController::sendSelection(const QVariantList &targets)
 
 void ForwardController::retryFailures()
 {
-    if (m_failedPairs.isEmpty() || !m_client)
+    if (m_failedPairs.isEmpty() || !m_client || m_busy)
         return;
-    m_queue = m_failedPairs;
-    m_inFlight.clear();
-    m_failedPairs.clear();
-    m_failures.clear();
-    m_unconfirmed = 0;
-    m_progressDone = 0;
+    QList<Pending> again = std::exchange(m_failedPairs, {});
+    std::sort(again.begin(), again.end(), [](const Pending &a, const Pending &b) {
+        return a.index < b.index;
+    });
+    dropBatch();
+    m_queue = again;
     m_progressTotal = int(m_queue.size());
     m_busy = true;
     Q_EMIT changed();
     pumpQueue();
 }
 
+void ForwardController::cancelSending()
+{
+    abandonQueue(tr("Not sent: forwarding was stopped."));
+}
+
+void ForwardController::dropBatch()
+{
+    m_queue.clear();
+    m_inFlight.clear();
+    m_inFlightBytes = 0;
+    m_barrierOp = 0;
+    m_batchFetchKey.clear();
+    m_batchMedia = {};
+    m_failures.clear();
+    m_failedPairs.clear();
+    m_unconfirmed = 0;
+    m_progressDone = 0;
+    m_progressTotal = 0;
+}
+
+void ForwardController::abandonQueue(const QString &message)
+{
+    m_batchFetchKey.clear();
+    m_batchMedia = {};
+    const QList<Pending> unsent = std::exchange(m_queue, {});
+    for (const Pending &pair : unsent)
+        notePairResult(pair, false, message);
+}
+
+// Nothing kept here may be sent from whichever account signs in next.
+void ForwardController::onSessionGone()
+{
+    abandonQueue(tr("Not signed in."));
+    m_failedPairs.clear();
+    settleInFlightAsUnconfirmed();
+    m_dispatchedSends.clear();
+    resetToIdle();
+    cancelSelecting();
+    Q_EMIT changed();
+}
+
+ForwardController::Pending ForwardController::takeInFlight(quint64 opId)
+{
+    const Pending pair = m_inFlight.take(opId);
+    m_inFlightBytes -= pair.bytes;
+    if (m_barrierOp == opId)
+        m_barrierOp = 0;
+    return pair;
+}
+
 void ForwardController::notePairResult(const Pending &pair, bool ok,
-                                       const QString &message)
+                                       const QString &message, bool retryable)
 {
     ++m_progressDone;
     if (!ok) {
-        m_failedPairs.append(pair);
+        if (retryable)
+            m_failedPairs.append(pair);
         m_failures.append(QVariantMap{
             { QStringLiteral("roomId"), pair.targetRoomId },
             { QStringLiteral("eventId"), pair.eventId },
             { QStringLiteral("message"), message },
+            { QStringLiteral("preview"), buildPreview(pair.snapshot) },
+            { QStringLiteral("retryable"), retryable },
         });
     }
     if (m_progressDone >= m_progressTotal)
@@ -534,59 +622,115 @@ void ForwardController::settleInFlightAsUnconfirmed()
         return;
     const int pairs = int(m_inFlight.size());
     m_inFlight.clear();
+    m_inFlightBytes = 0;
+    m_barrierOp = 0;
     noteUnconfirmed(pairs);
 }
 
 void ForwardController::pumpQueue()
 {
+    // Sends and downloads can answer synchronously; the running loop picks
+    // the change up.
     if (m_pumpBusy)
         return;
-    while (!m_queue.isEmpty()) {
-        const Pending pair = m_queue.takeFirst();
-        if (!m_client) {
-            notePairResult(pair, false, tr("Not signed in."));
-            continue;
+    m_pumpBusy = true;
+    while (!m_queue.isEmpty() && m_barrierOp == 0) {
+        const QString refusal = refusalFor(m_queue.constFirst().snapshot);
+        if (!refusal.isEmpty()) {
+            notePairResult(m_queue.takeFirst(), false, refusal, false);
+        } else if (!m_client) {
+            notePairResult(m_queue.takeFirst(), false, tr("Not signed in."));
+        } else if (!snapshotIsMedia(m_queue.constFirst().snapshot)) {
+            sendTextPair(m_queue.takeFirst());
+        } else if (!pumpMedia()) {
+            break;
         }
-        if (snapshotIsMedia(pair.snapshot)) {
-            notePairResult(pair, false,
-                           tr("Attachments can only be forwarded one at a "
-                              "time — use Forward on the message itself."));
-            continue;
-        }
-        if (snapshotHasTextSpoiler(pair.snapshot)) {
-            notePairResult(pair, false, tr("Spoilers can't be forwarded."));
-            continue;
-        }
-        QString body = bodyWithLinks(pair.snapshot);
-        if (body.isEmpty()) {
-            notePairResult(pair, false, tr("Nothing to send."));
-            continue;
-        }
-        if (m_mode == QLatin1String("context"))
-            body = contextPrefixFor(pair.snapshot) + body;
-
-        if (m_client->supportsAcknowledgedTextSend()) {
-            // A thread target stays on the thread-focused path (§8).
-            const quint64 op = pair.threadRootId.isEmpty()
-                ? m_client->sendRoomTextAcked(pair.targetRoomId, body)
-                : m_client->sendThreadTextAcked(pair.targetRoomId,
-                                                pair.threadRootId, body);
-            if (op == 0)
-                notePairResult(pair, false, tr("Couldn't send to this room."));
-            else
-                m_inFlight.insert(op, pair);
-            continue;
-        }
-        // shortcut: the mock and HTTP backends report no send result, so a
-        // copy counts at dispatch there.
-        if (!pair.threadRootId.isEmpty()) {
-            m_client->sendThreadReplyTo(pair.targetRoomId, pair.threadRootId,
-                                        QString(), body);
-        } else {
-            m_client->sendTextMessage(pair.targetRoomId, body);
-        }
-        notePairResult(pair, true, QString());
     }
+    if (m_queue.isEmpty())
+        m_batchMedia = {};
+    m_pumpBusy = false;
+}
+
+// Handles the attachment at the head of the queue. False: wait for a download
+// or for earlier attachments to be taken.
+bool ForwardController::pumpMedia()
+{
+    const Pending head = m_queue.constFirst();
+    QString caption = mediaCaption(head.snapshot);
+    if (!head.attribution.isEmpty())
+        caption = (head.attribution + caption).trimmed();
+    const QString refusal =
+        mediaSendRefusal(head.snapshot, head.threadRootId, caption);
+    if (!refusal.isEmpty()) {
+        m_queue.removeFirst();
+        notePairResult(head, false, refusal, false);
+        return true;
+    }
+
+    const QString key = head.snapshot.value(QStringLiteral("mediaKey")).toString();
+    if (m_batchMedia.key != key) {
+        if (m_batchFetchKey == key)
+            return false;
+        m_batchMedia = {};
+        if (m_inFlightBytes > kMaxInFlightBytes)
+            return false;
+        if (m_mediaBridge) {
+            m_batchFetchKey = key;
+            m_mediaBridge->fetchFullForStar(key);
+        } else {
+            m_batchMedia.key = key;
+            m_batchMedia.error = tr("Media isn't available right now.");
+        }
+        return true;
+    }
+
+    const qint64 size = m_batchMedia.bytes.size();
+    if (m_inFlightBytes > 0 && m_inFlightBytes + size > kMaxInFlightBytes)
+        return false;
+
+    Pending pair = m_queue.takeFirst();
+    if (!m_batchMedia.error.isEmpty()) {
+        notePairResult(pair, false, m_batchMedia.error);
+        return true;
+    }
+    const quint64 op = sendMedia(pair.snapshot, m_batchMedia, pair.targetRoomId,
+                                 pair.threadRootId, caption);
+    if (op == 0) {
+        notePairResult(pair, false, tr("Couldn't send to this room."));
+        return true;
+    }
+    pair.bytes = size;
+    m_inFlightBytes += size;
+    m_inFlight.insert(op, pair);
+    if (pair.snapshot.value(QStringLiteral("mediaSpoiler")).toBool())
+        m_barrierOp = op;
+    return true;
+}
+
+void ForwardController::sendTextPair(const Pending &pair)
+{
+    const QString body = pair.attribution + bodyWithLinks(pair.snapshot);
+    if (m_client->supportsAcknowledgedTextSend()) {
+        // A thread target stays on the thread-focused path (§8).
+        const quint64 op = pair.threadRootId.isEmpty()
+            ? m_client->sendRoomTextAcked(pair.targetRoomId, body)
+            : m_client->sendThreadTextAcked(pair.targetRoomId,
+                                            pair.threadRootId, body);
+        if (op == 0)
+            notePairResult(pair, false, tr("Couldn't send to this room."));
+        else
+            m_inFlight.insert(op, pair);
+        return;
+    }
+    // shortcut: the mock and HTTP backends report no send result, so a
+    // copy counts at dispatch there.
+    if (!pair.threadRootId.isEmpty()) {
+        m_client->sendThreadReplyTo(pair.targetRoomId, pair.threadRootId,
+                                    QString(), body);
+    } else {
+        m_client->sendTextMessage(pair.targetRoomId, body);
+    }
+    notePairResult(pair, true, QString());
 }
 
 void ForwardController::forwardTo(const QString &targetRoomId)
@@ -643,6 +787,15 @@ void ForwardController::onMediaBytesForStar(const QString &mediaKey, bool ok,
                                             const QByteArray &bytes,
                                             const QString &category)
 {
+    if (!m_batchFetchKey.isEmpty() && mediaKey == m_batchFetchKey) {
+        m_batchFetchKey.clear();
+        if (!m_queue.isEmpty()) {
+            m_batchMedia =
+                prepareMedia(m_queue.constFirst().snapshot, ok, bytes, category);
+        }
+        pumpQueue();
+    }
+
     if (m_pendingMediaKey.isEmpty() || mediaKey != m_pendingMediaKey)
         return;
 
@@ -654,67 +807,17 @@ void ForwardController::onMediaBytesForStar(const QString &mediaKey, bool ok,
     if (generation != m_generation)
         return;
 
-    if (!ok || bytes.isEmpty()) {
-        m_busy = false;
-        setError(category == QLatin1String("unavailable")
-                     ? tr("This media is no longer available.")
-                     : tr("Couldn't download this media."));
-        return;
-    }
-
-    QString filename = sanitizedForwardFilename(mediaFileName(m_snapshot));
-    QString mime = m_snapshot.value(QStringLiteral("mediaMimetype")).toString();
-    int width = m_snapshot.value(QStringLiteral("mediaWidth")).toInt();
-    int height = m_snapshot.value(QStringLiteral("mediaHeight")).toInt();
-
-    const QString identified = lightning::imagefmt::sniffRasterMime(bytes);
-
-    if (!identified.isEmpty()) {
-        mime = identified;
-        QByteArray probe = bytes;
-        QBuffer buffer(&probe);
-        buffer.open(QIODevice::ReadOnly);
-        QImageReader reader(&buffer);
-        const QSize size = imagemeta::displayedSize(reader);
-        if (size.isValid() && size.width() > 0 && size.height() > 0) {
-            width = size.width();
-            height = size.height();
-        }
-    }
-
-    // Claims to be an image but is not a known raster format (SVG included,
-    // which must never enter a media path): refuse.
-    if (identified.isEmpty()
-        && mime.startsWith(QLatin1String("image/"))) {
-        m_busy = false;
-        setError(tr("This media can't be forwarded."));
-        return;
-    }
-
+    const PreparedMedia media = prepareMedia(m_snapshot, ok, bytes, category);
     const QString caption = mediaCaption(m_snapshot);
-    const bool spoiler = m_snapshot.value(QStringLiteral("mediaSpoiler")).toBool();
-    if (spoiler && !m_client->supportsSpoilerMedia()) {
+    const QString refusal = media.error.isEmpty()
+        ? mediaSendRefusal(m_snapshot, QString(), caption) : media.error;
+    if (!refusal.isEmpty()) {
         m_busy = false;
-        setError(tr("This spoiler can't be forwarded with its cover."));
+        setError(refusal);
         return;
     }
-    const quint64 opId = spoiler
-        ? m_client->sendSpoilerMedia(
-              targetRoomId, QString(), QString(), bytes,
-              filename.isEmpty() ? QStringLiteral("forwarded") : filename,
-              mime, caption, width, height, 0,
-              mime == QLatin1String("image/gif"), QByteArray(), 0, 0, QString())
-        : m_client->supportsRoomScopedAttachmentSend()
-        ? m_client->sendAttachmentBytesToRoom(
-              targetRoomId, bytes,
-              filename.isEmpty() ? QStringLiteral("forwarded") : filename,
-              mime, caption, width, height)
-        // Fallback for backends without a room-scoped send (mock): no caption
-        // parameter exists on this path.
-        : m_client->sendAttachmentBytes(
-              targetRoomId, bytes,
-              filename.isEmpty() ? QStringLiteral("forwarded") : filename,
-              mime, width, height, QString());
+    const quint64 opId =
+        sendMedia(m_snapshot, media, targetRoomId, QString(), caption);
     if (opId == 0) {
         m_busy = false;
         setError(tr("Couldn't forward this message."));
@@ -725,6 +828,96 @@ void ForwardController::onMediaBytesForStar(const QString &mediaKey, bool ok,
     resetToIdle();
     Q_EMIT changed();
     Q_EMIT forwarded(targetRoomId);
+}
+
+ForwardController::PreparedMedia ForwardController::prepareMedia(
+    const QVariantMap &snapshot, bool ok, const QByteArray &bytes,
+    const QString &category)
+{
+    PreparedMedia media;
+    media.key = snapshot.value(QStringLiteral("mediaKey")).toString();
+    if (!ok || bytes.isEmpty()) {
+        media.error = category == QLatin1String("unavailable")
+            ? tr("This media is no longer available.")
+            : tr("Couldn't download this media.");
+        return media;
+    }
+    media.filename = sanitizedForwardFilename(mediaFileName(snapshot));
+    if (media.filename.isEmpty())
+        media.filename = QStringLiteral("forwarded");
+    media.mime = snapshot.value(QStringLiteral("mediaMimetype")).toString();
+    media.width = snapshot.value(QStringLiteral("mediaWidth")).toInt();
+    media.height = snapshot.value(QStringLiteral("mediaHeight")).toInt();
+
+    const QString identified = lightning::imagefmt::sniffRasterMime(bytes);
+    if (!identified.isEmpty()) {
+        media.mime = identified;
+        QByteArray probe = bytes;
+        QBuffer buffer(&probe);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer);
+        const QSize size = imagemeta::displayedSize(reader);
+        if (size.isValid() && size.width() > 0 && size.height() > 0) {
+            media.width = size.width();
+            media.height = size.height();
+        }
+    } else if (media.mime.startsWith(QLatin1String("image/"))) {
+        // Claims to be an image but is not a known raster format (SVG
+        // included, which must never enter a media path): refuse.
+        media.error = tr("This media can't be forwarded.");
+        return media;
+    }
+    if (media.mime.isEmpty())
+        media.mime = QStringLiteral("application/octet-stream");
+    media.bytes = bytes;
+    return media;
+}
+
+// A cover or a caption the backend cannot carry is refused, never dropped.
+QString ForwardController::mediaSendRefusal(const QVariantMap &snapshot,
+                                            const QString &threadRootId,
+                                            const QString &caption) const
+{
+    if (snapshot.value(QStringLiteral("mediaSpoiler")).toBool()) {
+        return m_client->supportsSpoilerMedia()
+            ? QString() : tr("This spoiler can't be forwarded with its cover.");
+    }
+    const bool carriesCaption = m_client->supportsCaptionedAttachmentBytes()
+        || (threadRootId.isEmpty() && m_client->supportsRoomScopedAttachmentSend());
+    return caption.isEmpty() || carriesCaption
+        ? QString() : tr("This attachment can't be forwarded with its text.");
+}
+
+quint64 ForwardController::sendMedia(const QVariantMap &snapshot,
+                                     const PreparedMedia &media,
+                                     const QString &roomId,
+                                     const QString &threadRootId,
+                                     const QString &caption)
+{
+    if (snapshot.value(QStringLiteral("mediaSpoiler")).toBool()) {
+        return m_client->sendSpoilerMedia(
+            roomId, threadRootId, QString(), media.bytes, media.filename,
+            media.mime, caption, media.width, media.height, 0,
+            media.mime == QLatin1String("image/gif"), QByteArray(), 0, 0,
+            QString());
+    }
+    if (threadRootId.isEmpty() && m_client->supportsRoomScopedAttachmentSend()) {
+        return m_client->sendAttachmentBytesToRoom(
+            roomId, media.bytes, media.filename, media.mime, caption,
+            media.width, media.height);
+    }
+    if (!caption.isEmpty()) {
+        return m_client->sendCaptionedAttachmentBytes(
+            roomId, threadRootId, media.bytes, media.filename, media.mime,
+            caption, media.width, media.height, QString());
+    }
+    return threadRootId.isEmpty()
+        ? m_client->sendAttachmentBytes(roomId, media.bytes, media.filename,
+                                        media.mime, media.width, media.height,
+                                        QString())
+        : m_client->sendThreadAttachmentBytes(
+              roomId, threadRootId, media.bytes, media.filename, media.mime,
+              media.width, media.height, QString());
 }
 
 // Keeps the leaf name only and strips leading dots, so a forward cannot carry
@@ -751,6 +944,14 @@ void ForwardController::onAttachmentQueueFinished(quint64 opId,
                                                  bool ok,
                                                  const QString &category)
 {
+    Q_UNUSED(category);
+    if (m_inFlight.contains(opId)) {
+        const Pending pair = takeInFlight(opId);
+        notePairResult(pair, ok,
+                       ok ? QString() : tr("Couldn't send to this room."));
+        pumpQueue();
+        return;
+    }
     const auto entry = m_dispatchedSends.constFind(opId);
     if (entry == m_dispatchedSends.constEnd())
         return;
@@ -758,7 +959,6 @@ void ForwardController::onAttachmentQueueFinished(quint64 opId,
     m_dispatchedSends.erase(entry);
     if (ok)
         return;
-    Q_UNUSED(category);
     Q_EMIT forwardFailed(roomId.isEmpty() ? target : roomId,
                          tr("That message could not be forwarded."));
 }
@@ -768,16 +968,14 @@ void ForwardController::onRoomSendFinished(quint64 opId,
                                            const QString &category)
 {
     const bool unconfirmed = !ok && category == QLatin1String("pending");
-    const auto pending = m_inFlight.constFind(opId);
-    if (pending == m_inFlight.constEnd()) {
+    if (!m_inFlight.contains(opId)) {
         if (unconfirmed)
             m_dispatchedSends.remove(opId);
         else
             onAttachmentQueueFinished(opId, roomId, ok, category);
         return;
     }
-    const Pending pair = pending.value();
-    m_inFlight.erase(pending);
+    const Pending pair = takeInFlight(opId);
     if (unconfirmed) {
         noteUnconfirmed(1);
         return;
@@ -796,7 +994,7 @@ void ForwardController::resetToIdle()
     m_pendingMediaKey.clear();
     m_pendingTargetRoomId.clear();
     m_active = false;
-    m_busy = !m_inFlight.isEmpty();
+    m_busy = batchRunning();
     m_error.clear();
     m_sourceRoomId.clear();
     m_sourceEventId.clear();
