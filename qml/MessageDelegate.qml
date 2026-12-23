@@ -503,7 +503,7 @@ Item {
         else if (model.isImage === true || model.isSticker === true
                  || model.isFile === true || model.isVideo === true
                  || model.isAudio === true) {
-            var detail = root.mediaEmbedDetail()
+            var detail = root.mediaEmbedDetail(true)
             content = root.mediaEmbedKind()
                       + (detail.length > 0 ? " " + detail : "")
         } else if (model.formattedBody !== undefined) {
@@ -1003,7 +1003,7 @@ Item {
     function mediaEmbedDetail(spoken) {
         if (root.isGallery) return ""
         var parts = []
-        var name = (model.mediaFilename || "").trim()
+        var name = root.attachedFileName || root.imageFileName
         if ((model.isImage === true || model.isSticker === true)
             && !root.showImageFileNames && spoken !== true)
             name = ""
