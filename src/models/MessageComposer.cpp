@@ -344,6 +344,8 @@ void MessageComposer::setClient(MatrixClient *client)
             for (auto it = votes.cbegin(); it != votes.cend(); ++it)
                 Q_EMIT pollVoteFinished(it.key(), it.value(), false,
                                         QStringLiteral("abandoned"));
+            for (VoiceOp &op : m_voiceOps)
+                op.serial = 0;
             // UI detach only: the retired backend may still read the artifact.
             const quint64 generation = m_client->sessionGeneration();
             int held = m_attachments->detachInFlight(generation);
@@ -1283,8 +1285,10 @@ QSet<quint64> MessageComposer::unstoredSends() const
     QSet<quint64> serials;
     if (voicePlaceReserved())
         serials.insert(m_reservedVoice.serial);
-    for (const VoiceOp &op : m_voiceOps)
-        serials.insert(op.serial);
+    for (const VoiceOp &op : m_voiceOps) {
+        if (op.serial != 0)
+            serials.insert(op.serial);
+    }
     m_pastes.addUnstored(serials);
     AttachmentQueueModel::addUnstored(m_attachments->entries(), serials);
     for (const auto &entries : m_parkedAttachments)

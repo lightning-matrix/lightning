@@ -24,6 +24,9 @@ void GifSendController::setClient(MatrixClient *client)
                 &GifSendController::onGifDownloadFinished);
         connect(m_client, &MatrixClient::loggedOut, this,
                 &GifSendController::cancelAll);
+        // Signing in over a running session emits only this one.
+        connect(m_client, &MatrixClient::sendsAbandoned, this,
+                &GifSendController::cancelAll);
         connect(m_client, &MatrixClient::attachmentQueueFinished, this,
                 [this](quint64 opId) { m_sending.remove(opId); });
     }

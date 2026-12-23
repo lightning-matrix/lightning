@@ -125,7 +125,8 @@ An account switch does not start while something already sent is still being
 prepared (`AppController::sendsInPreparation`). The account in front stays live
 for up to five seconds and the switch then runs; a switch asked for meanwhile is
 queued behind it, and held back until the account reached first has run its
-notification actions or they expire. The user can cancel the wait. If the
+notification actions or they expire (not when that account must first be
+released from the background: the action is then dropped with its notice). The user can cancel the wait. If the
 preparation takes longer the switch is refused with a message, and only a second
 switch by the user leaves behind the sends that message was about, never later
 ones: each send has a serial (`src/models/SendSerial.h`). Code that looks at the

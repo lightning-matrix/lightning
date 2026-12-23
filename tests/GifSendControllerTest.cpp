@@ -373,6 +373,14 @@ void GifSendControllerTest::aGifIsUnstoredUntilTheBackendAnswers()
     QCOMPARE(send->unstoredSends().size(), 1);
     client->logout();
     QVERIFY(send->unstoredSends().isEmpty());
+
+    send->sendToRoom(QStringLiteral("!room:hs"),
+                     gifMap("giphy", "x", "media.giphy.com"));
+    client->finishDownload(client->dlOp, true, realGif(),
+                           QStringLiteral("image/gif"), 200, 150, QString());
+    QCOMPARE(send->unstoredSends().size(), 1);
+    Q_EMIT client->sendsAbandoned();
+    QVERIFY(send->unstoredSends().isEmpty());
 }
 
 void GifSendControllerTest::theReservedPlaceEndsBeforeAnySignal()

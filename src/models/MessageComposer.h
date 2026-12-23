@@ -493,6 +493,7 @@ private:
     struct VoiceOp {
         QString localPath;
         QString roomId;
+        // 0 once its session is gone: no answer will come.
         quint64 serial = 0;
     };
     QHash<quint64, VoiceOp> m_voiceOps;
