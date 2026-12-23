@@ -89,10 +89,9 @@ ColumnLayout {
                 text: qsTr("Still applies only to encrypted rooms and DMs "
                            + "until you choose Private rooms only again.")
             }
-            SettingsCheckBox {
+            SettingsSwitch {
                 id: inviteCheck
                 objectName: "inviteAvatarsCheck"
-                palette.windowText: AppTheme.stormText
                 enabled: !!section.prefs && section.prefs.mediaPreviewKnown
                 text: qsTr("Show avatars in room invitations")
                 checked: section.prefs ? section.prefs.inviteAvatars : true
@@ -107,12 +106,9 @@ ColumnLayout {
             }
             RowLayout {
                 spacing: AppTheme.spacing8
-                SettingsCheckBox {
+                SettingsSwitch {
                     id: allowInvitesCheck
                     objectName: "allowInvitesCheck"
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                    palette.windowText: AppTheme.stormText
                     readonly property string policyState: section.prefs
                         ? section.prefs.invitePolicyState : "unknown"
                     enabled: policyState === "ready" && !section.prefs.invitePolicyPending

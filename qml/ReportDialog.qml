@@ -435,10 +435,9 @@ Dialog {
                 Layout.fillWidth: true
                 visible: root.step === 2 && root.messageKind
                 spacing: AppTheme.spacing8
-                SettingsCheckBox {
+                SettingsSwitch {
                     id: includeTextCheck
                     objectName: "reportIncludeText"
-                    Layout.fillWidth: true
                     text: qsTr("Include the text of the selected messages")
                     checked: root.active && root.draft.includeText === true
                     Accessible.name: text
