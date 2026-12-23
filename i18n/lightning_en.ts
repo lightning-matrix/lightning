@@ -8089,18 +8089,18 @@ EXIF orientation: %4</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+273"/>
+        <location line="+285"/>
         <source>Jump to latest</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-278"/>
         <location line="+1"/>
         <source>Dismiss</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+232"/>
+        <location line="+244"/>
         <location line="+29"/>
         <source>Could not load. Try again</source>
         <translation type="unfinished"></translation>
@@ -14657,6 +14657,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
 </context>
 <context>
+    <name>ImageGroupToggle</name>
+    <message>
+        <location filename="../qml/ImageGroupToggle.qml" line="+43"/>
+        <location line="+41"/>
+        <source>Show less</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-41"/>
+        <source>Show all %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ImageViewerOverlay</name>
     <message>
         <location filename="../qml/ImageViewerOverlay.qml" line="+54"/>
@@ -14738,7 +14752,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7513"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7609"/>
         <source>Image %1 of %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19183,7 +19197,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5492"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5560"/>
         <source>Today</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19233,12 +19247,12 @@ Signing out and signing in again is the only fix.</source>
         <location line="+108"/>
         <location line="+1177"/>
         <location line="+1821"/>
-        <location line="+1793"/>
+        <location line="+1870"/>
         <source>Reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4768"/>
+        <location line="-4845"/>
         <source>(original message not loaded)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19288,12 +19302,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2406"/>
+        <location line="-2433"/>
         <source>Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3541"/>
+        <location line="+3568"/>
         <source>Open this thread</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19330,13 +19344,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+15"/>
         <location line="+3515"/>
-        <location line="+1438"/>
+        <location line="+1571"/>
         <location line="+1404"/>
         <source>Retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6295"/>
+        <location line="-6428"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
@@ -19359,41 +19373,41 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3630"/>
+        <location line="+3707"/>
         <source>React to message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3626"/>
-        <location line="+3627"/>
+        <location line="-3703"/>
+        <location line="+3704"/>
         <source>React</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3604"/>
-        <location line="+3617"/>
+        <location line="-3681"/>
+        <location line="+3694"/>
         <source>Reply to message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3571"/>
+        <location line="-3648"/>
         <source>Edit message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+3564"/>
+        <location line="+3641"/>
         <source>More message actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3560"/>
-        <location line="+3561"/>
+        <location line="-3637"/>
+        <location line="+3638"/>
         <source>More</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3426"/>
+        <location line="-3503"/>
         <source>%1 and %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19461,7 +19475,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5808"/>
+        <location line="-5835"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19554,18 +19568,18 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3012"/>
+        <location line="+3039"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2224"/>
+        <location line="-2247"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1245"/>
+        <location line="+1268"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19665,12 +19679,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5743"/>
+        <location line="+5876"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5731"/>
+        <location line="-5864"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -19967,7 +19981,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1217"/>
+        <location line="+1350"/>
         <source>Remove from the GIF picker</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20098,13 +20112,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5447"/>
+        <location line="-5580"/>
         <location line="+1809"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4897"/>
+        <location line="-4924"/>
         <source>%1 B</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20120,47 +20134,47 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+761"/>
+        <location line="+788"/>
         <source>Sticker</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-758"/>
+        <location line="-785"/>
         <source>Voice message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+755"/>
+        <location line="+782"/>
         <source>Audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-753"/>
-        <location line="+751"/>
+        <location line="-780"/>
+        <location line="+778"/>
         <location line="+5042"/>
         <location line="+478"/>
-        <location line="+877"/>
+        <location line="+1010"/>
         <source>GIF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7148"/>
+        <location line="-7308"/>
         <location line="+56"/>
-        <location line="+694"/>
+        <location line="+721"/>
         <location line="+4389"/>
-        <location line="+1592"/>
-        <location line="+199"/>
+        <location line="+1707"/>
+        <location line="+217"/>
         <source>Image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6928"/>
+        <location line="-7088"/>
         <source>Attachment</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+734"/>
+        <location line="+761"/>
         <source>%n image(s)</source>
         <translation>
             <numerusform>%n image</numerusform>
@@ -20191,8 +20205,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4069"/>
-        <location line="+4101"/>
+        <location line="-4096"/>
+        <location line="+4128"/>
         <source>in thread</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20217,8 +20231,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3078"/>
-        <location line="+3104"/>
+        <location line="-3105"/>
+        <location line="+3131"/>
         <source>(edited)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20451,7 +20465,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+697"/>
+        <location line="+830"/>
         <location line="+1133"/>
         <location line="+307"/>
         <source>Download %1</source>
@@ -20481,11 +20495,11 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7612"/>
+        <location line="-7772"/>
         <location line="+60"/>
-        <location line="+697"/>
-        <location line="+5979"/>
-        <location line="+1164"/>
+        <location line="+724"/>
+        <location line="+6094"/>
+        <location line="+1182"/>
         <location line="+97"/>
         <source>Video</source>
         <translation type="unfinished"></translation>
@@ -20497,9 +20511,9 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8008"/>
-        <location line="+753"/>
-        <location line="+6100"/>
+        <location line="-8168"/>
+        <location line="+780"/>
+        <location line="+6233"/>
         <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -20533,12 +20547,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5691"/>
+        <location line="-5824"/>
         <source>%1 • not sent: could not be encrypted</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5716"/>
+        <location line="+5849"/>
         <source>Open file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48128,7 +48142,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1782"/>
+        <location line="+1795"/>
         <source>Jump to the newest reply</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48141,7 +48155,7 @@ Proposed audience
         </translation>
     </message>
     <message>
-        <location line="-2478"/>
+        <location line="-2491"/>
         <source>This room has been replaced.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48440,7 +48454,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+750"/>
+        <location line="+763"/>
         <source>Loading older replies…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49033,12 +49047,12 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+8236"/>
+        <location filename="../qml/TimelinePane.qml" line="+8253"/>
         <source>Only Space admins can change this.</source>
         <translation>Only Space admins can change this.</translation>
     </message>
     <message>
-        <location line="-7148"/>
+        <location line="-7165"/>
         <source>Seen by 1 person</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49058,12 +49072,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6459"/>
+        <location line="+6476"/>
         <source>Space</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7447"/>
+        <location filename="../qml/TimelinePane.qml" line="-7464"/>
         <location line="+989"/>
         <source>Home</source>
         <translation type="unfinished"></translation>
@@ -49176,12 +49190,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4663"/>
+        <location line="+4680"/>
         <source>Room information</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4652"/>
+        <location line="-4669"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation type="unfinished"></translation>
@@ -49478,7 +49492,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3279"/>
+        <location line="+3296"/>
         <location line="+27"/>
         <location line="+477"/>
         <source>Loading older messages…</source>
@@ -49888,9 +49902,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7945"/>
+        <location filename="../qml/TimelinePane.qml" line="-7962"/>
         <location line="+5"/>
-        <location line="+8117"/>
+        <location line="+8134"/>
         <source>Room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49956,13 +49970,13 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7060"/>
+        <location line="-7077"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6278"/>
+        <location line="+6295"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50034,7 +50048,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6209"/>
+        <location line="-6226"/>
         <source>Join space</source>
         <translation type="unfinished"></translation>
     </message>
