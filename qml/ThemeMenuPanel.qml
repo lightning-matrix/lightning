@@ -28,64 +28,12 @@ ColumnLayout {
     objectName: "themeMenuPanel"
     spacing: AppTheme.spacing8
 
-    component MenuButton: Rectangle {
-        id: btn
-        property string text: ""
-        property bool danger: false
-        signal clicked()
-        implicitWidth: btnLabel.implicitWidth + AppTheme.spacing16 * 2
-        implicitHeight: 30
-        radius: AppTheme.radiusMd
-        color: !btn.enabled ? "transparent"
-             : btnHover.containsMouse ? AppTheme.editorInset : "transparent"
-        border.width: 1
-        border.color: btn.danger ? AppTheme.editorDanger
-                                 : AppTheme.editorBorderStrong
-        opacity: btn.enabled ? 1.0 : 0.45
-        activeFocusOnTab: btn.enabled
-        Accessible.role: Accessible.Button
-        Accessible.name: btn.text
-        Keys.onPressed: (e) => {
-            if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
-                    || e.key === Qt.Key_Space) {
-                btn.clicked()
-                e.accepted = true
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 2
-            visible: btn.activeFocus
-            radius: AppTheme.radiusSm
-            color: "transparent"
-            border.width: 2
-            border.color: AppTheme.editorAccent
-        }
-        Label {
-            id: btnLabel
-            anchors.centerIn: parent
-            text: btn.text
-            color: btn.danger ? AppTheme.editorDanger : AppTheme.editorText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-            font.weight: AppTheme.weightStrong
-        }
-        MouseArea {
-            id: btnHover
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: btn.enabled
-            cursorShape: Qt.PointingHandCursor
-            onClicked: btn.clicked()
-        }
-    }
-
     Label {
         Layout.fillWidth: true
         text: qsTr("Your themes")
-        color: AppTheme.editorTextSecondary
+        color: AppTheme.editorText
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.textMeta
+        font.pixelSize: AppTheme.settingsHintSize
         font.weight: AppTheme.weightStrong
         elide: Label.ElideRight
     }
@@ -116,7 +64,7 @@ ColumnLayout {
 
     Item {
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(listColumn.implicitHeight, 7 * 36)
+        Layout.preferredHeight: Math.min(listColumn.implicitHeight, 8 * (AppTheme.settingsControlMinHeight + 2))
     Flickable {
         id: listScroll
         objectName: "themeMenuList"
@@ -127,22 +75,14 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height + 1
 
-        ScrollBar.vertical: ScrollBar {
-            policy: listScroll.contentHeight > listScroll.height + 1
-                    ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            contentItem: Rectangle {
-                implicitWidth: 5
-                radius: 2.5
-                color: AppTheme.editorBorderStrong
-            }
-        }
+        ScrollBar.vertical: ThemeEditorScrollBar {}
 
         ColumnLayout {
             id: listColumn
             onHeightChanged: Qt.callLater(root.revealCurrent)
             width: listScroll.width
                    - (listScroll.contentHeight > listScroll.height + 1
-                      ? AppTheme.spacing12 : 0)
+                      ? AppTheme.scrollbarWidth : 0)
             spacing: 2
 
             Repeater {
@@ -156,7 +96,7 @@ ColumnLayout {
                         AppTheme.paletteForTheme(modelData.baseTheme)
                     objectName: "customThemeChip_" + modelData.id
                     Layout.fillWidth: true
-                    implicitHeight: 34
+                    implicitHeight: AppTheme.settingsControlMinHeight
                     radius: AppTheme.radiusSm
                     color: row.current ? AppTheme.editorSelection
                          : rowHover.containsMouse ? AppTheme.editorInset
@@ -193,7 +133,7 @@ ColumnLayout {
                                 delegate: Rectangle {
                                     required property string modelData
                                     width: 8
-                                    height: 18
+                                    height: 16
                                     radius: 2
                                     color: row.basePal[modelData]
                                 }
@@ -207,7 +147,7 @@ ColumnLayout {
                                   ? row.modelData.name : qsTr("Untitled")
                             color: AppTheme.editorText
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMeta
+                            font.pixelSize: AppTheme.settingsHintSize
                             font.weight: row.current ? AppTheme.weightStrong
                                                      : Font.Normal
                             elide: Label.ElideRight
@@ -257,54 +197,26 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         text: qsTr("Name")
-        color: AppTheme.editorTextSecondary
+        color: AppTheme.editorText
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.textMeta
+        font.pixelSize: AppTheme.settingsHintSize
         font.weight: AppTheme.weightStrong
     }
-    Rectangle {
+    ThemeEditorField {
+        id: nameField
+        objectName: "customThemeNameField"
         Layout.fillWidth: true
-        implicitHeight: 32
-        radius: AppTheme.radiusMd
-        color: AppTheme.editorInset
-        border.width: nameField.activeFocus ? 2 : 1
-        border.color: nameField.activeFocus ? AppTheme.editorAccent
-                                            : AppTheme.editorBorderStrong
-
-        TextInput {
-            id: nameField
-            objectName: "customThemeNameField"
-            anchors.fill: parent
-            anchors.leftMargin: AppTheme.spacing8
-            anchors.rightMargin: AppTheme.spacing8
-            verticalAlignment: TextInput.AlignVCenter
-            clip: true
-            color: AppTheme.editorText
-            selectionColor: AppTheme.editorAccent
-            selectedTextColor: AppTheme.editorAccentInk
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-            maximumLength: 48
-            activeFocusOnTab: true
-            Accessible.role: Accessible.EditableText
-            Accessible.name: qsTr("Theme name")
-            text: root.themeName
-            onActiveFocusChanged: if (nameField.activeFocus) nameField.selectAll()
-            // Committed as typed: editingFinished is not reliably reached (a
-            // click outside takes no focus, and closing the menu destroys
-            // nothing but hides it). onTextEdited fires for user edits only,
-            // so the text binding cannot trigger a write.
-            onTextEdited: root.nameEdited(text)
-            onEditingFinished: root.nameEdited(text)
-            Label {
-                anchors.fill: parent
-                verticalAlignment: Text.AlignVCenter
-                visible: nameField.text.length === 0
-                text: qsTr("Name this theme")
-                color: AppTheme.editorTextMuted
-                font: nameField.font
-            }
-        }
+        maximumLength: 48
+        Accessible.name: qsTr("Theme name")
+        placeholderText: qsTr("Name this theme")
+        text: root.themeName
+        onActiveFocusChanged: if (nameField.activeFocus) nameField.selectAll()
+        // Committed as typed: editingFinished is not reliably reached (a
+        // click outside takes no focus, and closing the menu destroys
+        // nothing but hides it). onTextEdited fires for user edits only,
+        // so the text binding cannot trigger a write.
+        onTextEdited: root.nameEdited(text)
+        onEditingFinished: root.nameEdited(text)
     }
 
     Flow {
@@ -312,30 +224,35 @@ ColumnLayout {
         visible: !root.confirmingDelete
         spacing: AppTheme.spacing6
 
-        MenuButton {
+        ThemeEditorButton {
+            small: true
             objectName: "customThemeNewButton"
             text: qsTr("New")
             enabled: root.canCreate
             onClicked: root.newRequested()
         }
-        MenuButton {
+        ThemeEditorButton {
+            small: true
             objectName: "customThemeDuplicateButton"
             text: qsTr("Duplicate")
             enabled: root.canDuplicate && root.canCreate
             onClicked: root.duplicateRequested()
         }
-        MenuButton {
+        ThemeEditorButton {
+            small: true
             objectName: "customThemeShareButton"
             text: qsTr("Share…")
             enabled: root.canDuplicate
             onClicked: root.shareRequested()
         }
-        MenuButton {
+        ThemeEditorButton {
+            small: true
             objectName: "customThemeImportButton"
             text: qsTr("Import…")
             onClicked: root.importRequested()
         }
-        MenuButton {
+        ThemeEditorButton {
+            small: true
             objectName: "customThemeDeleteButton"
             text: qsTr("Delete")
             danger: true
@@ -361,13 +278,15 @@ ColumnLayout {
         }
         Row {
             spacing: AppTheme.spacing6
-            MenuButton {
+            ThemeEditorButton {
+            small: true
                 objectName: "customThemeDeleteConfirmButton"
                 danger: true
                 text: qsTr("Delete")
                 onClicked: root.deleteConfirmed()
             }
-            MenuButton {
+            ThemeEditorButton {
+            small: true
                 objectName: "customThemeDeleteKeepButton"
                 text: qsTr("Keep")
                 onClicked: root.deleteCancelled()

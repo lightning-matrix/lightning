@@ -29,132 +29,15 @@ ColumnLayout {
     objectName: "themeSharePanel"
     spacing: AppTheme.spacing8
 
-    component PanelButton: Rectangle {
-        id: btn
-        property string text: ""
-        property bool primary: false
-        property bool danger: false
-        signal clicked()
-        implicitWidth: btnLabel.implicitWidth + AppTheme.spacing16 * 2
-        implicitHeight: 32
-        radius: AppTheme.radiusMd
-        color: !btn.enabled ? "transparent"
-             : btn.primary
-               ? (btnHover.containsMouse ? Qt.lighter(AppTheme.editorAccent, 1.08)
-                                         : AppTheme.editorAccent)
-               : btnHover.containsMouse ? AppTheme.editorInset : "transparent"
-        border.width: btn.primary ? 0 : 1
-        border.color: btn.danger ? AppTheme.editorDanger
-                                 : AppTheme.editorBorderStrong
-        opacity: btn.enabled ? 1.0 : 0.45
-        activeFocusOnTab: btn.enabled
-        Accessible.role: Accessible.Button
-        Accessible.name: btn.text
-        Keys.onPressed: (e) => {
-            if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
-                    || e.key === Qt.Key_Space) {
-                btn.clicked()
-                e.accepted = true
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 2
-            visible: btn.activeFocus
-            radius: AppTheme.radiusSm
-            color: "transparent"
-            border.width: 2
-            border.color: btn.primary ? AppTheme.editorAccentInk
-                                      : AppTheme.editorAccent
-        }
-        Label {
-            id: btnLabel
-            anchors.centerIn: parent
-            text: btn.text
-            color: btn.primary ? AppTheme.editorAccentInk
-                 : btn.danger ? AppTheme.editorDanger : AppTheme.editorText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-            font.weight: AppTheme.weightStrong
-        }
-        MouseArea {
-            id: btnHover
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: btn.enabled
-            cursorShape: Qt.PointingHandCursor
-            onClicked: btn.clicked()
-        }
-    }
-
-    Rectangle {
+    ThemeEditorSegments {
         Layout.fillWidth: true
-        implicitHeight: 32
-        radius: AppTheme.radiusMd
-        color: AppTheme.editorInset
-        border.width: 1
-        border.color: AppTheme.editorBorderStrong
-        Accessible.role: Accessible.Grouping
-        Accessible.name: qsTr("Share or import")
-
-        Row {
-            anchors.fill: parent
-            anchors.margins: 2
-            spacing: 2
-            Repeater {
-                model: [ { key: "share", text: qsTr("Share") },
-                         { key: "import", text: qsTr("Import") } ]
-                delegate: Rectangle {
-                    id: seg
-                    required property var modelData
-                    readonly property bool current: root.mode === modelData.key
-                    objectName: "themeShareMode_" + modelData.key
-                    width: (parent.width - 2) / 2
-                    height: parent.height
-                    radius: AppTheme.radiusSm
-                    color: seg.current ? AppTheme.editorAccent
-                         : segHover.containsMouse ? AppTheme.editorSelection
-                                                  : "transparent"
-                    activeFocusOnTab: true
-                    Accessible.role: Accessible.RadioButton
-                    Accessible.name: seg.modelData.text
-                    Accessible.checked: seg.current
-                    Keys.onPressed: (e) => {
-                        if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter
-                                || e.key === Qt.Key_Space) {
-                            root.modeRequested(seg.modelData.key)
-                            e.accepted = true
-                        }
-                    }
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        visible: seg.activeFocus
-                        radius: AppTheme.radiusSm
-                        color: "transparent"
-                        border.width: 2
-                        border.color: seg.current ? AppTheme.editorAccentInk
-                                                  : AppTheme.editorAccent
-                    }
-                    Label {
-                        anchors.centerIn: parent
-                        text: seg.modelData.text
-                        color: seg.current ? AppTheme.editorAccentInk
-                                           : AppTheme.editorText
-                        font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textMeta
-                        font.weight: AppTheme.weightStrong
-                    }
-                    MouseArea {
-                        id: segHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.modeRequested(seg.modelData.key)
-                    }
-                }
-            }
-        }
+        title: qsTr("Share or import")
+        options: [
+            { text: qsTr("Share"), objectName: "themeShareMode_share" },
+            { text: qsTr("Import"), objectName: "themeShareMode_import" }
+        ]
+        current: root.mode === "import" ? 1 : 0
+        onChosen: (index) => root.modeRequested(index === 1 ? "import" : "share")
     }
 
     ColumnLayout {
@@ -199,7 +82,7 @@ ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
-            PanelButton {
+            ThemeEditorButton {
                 objectName: "themeShareCopyButton"
                 primary: true
                 text: qsTr("Copy code")
@@ -225,45 +108,17 @@ ColumnLayout {
         visible: root.mode === "import"
         spacing: AppTheme.spacing8
 
-        Rectangle {
+        ThemeEditorField {
+            id: importField
+            objectName: "customThemeImportField"
             Layout.fillWidth: true
-            implicitHeight: 32
-            radius: AppTheme.radiusMd
-            color: AppTheme.editorInset
-            border.width: importField.activeFocus ? 2 : 1
-            border.color: importField.activeFocus ? AppTheme.editorAccent
-                                                  : AppTheme.editorBorderStrong
-
-            TextInput {
-                id: importField
-                objectName: "customThemeImportField"
-                anchors.fill: parent
-                anchors.leftMargin: AppTheme.spacing8
-                anchors.rightMargin: AppTheme.spacing8
-                verticalAlignment: TextInput.AlignVCenter
-                clip: true
-                color: AppTheme.editorText
-                selectionColor: AppTheme.editorAccent
-                selectedTextColor: AppTheme.editorAccentInk
-                font.family: AppTheme.monoFont
-                font.pixelSize: AppTheme.textMeta
-                maximumLength: 24576
-                activeFocusOnTab: true
-                Accessible.role: Accessible.EditableText
-                Accessible.name: qsTr("Paste a shared theme")
-                text: root.importText
-                onTextEdited: root.importTextEdited(text)
-                Label {
-                    anchors.fill: parent
-                    verticalAlignment: Text.AlignVCenter
-                    visible: importField.text.length === 0
-                    text: qsTr("Paste a shared theme, or drop its file on the editor")
-                    color: AppTheme.editorTextMuted
-                    font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.textMeta
-                    elide: Text.ElideRight
-                }
-            }
+            font.family: text.length > 0 ? AppTheme.monoFont : AppTheme.uiFont
+            font.pixelSize: AppTheme.textMeta
+            maximumLength: 24576
+            Accessible.name: qsTr("Paste a shared theme")
+            placeholderText: qsTr("Paste a shared theme, or drop its file on the editor")
+            text: root.importText
+            onTextEdited: root.importTextEdited(text)
         }
 
         Label {
@@ -443,7 +298,7 @@ ColumnLayout {
             Layout.fillWidth: true
             visible: card.visible
             spacing: AppTheme.spacing8
-            PanelButton {
+            ThemeEditorButton {
                 objectName: "themeImportAsNewButton"
                 primary: true
                 text: qsTr("Import as new theme")
@@ -451,7 +306,7 @@ ColumnLayout {
                          && root.preview.atLimit !== true
                 onClicked: root.importAsNewRequested()
             }
-            PanelButton {
+            ThemeEditorButton {
                 objectName: "themeImportReplaceButton"
                 danger: true
                 text: qsTr("Replace current")
@@ -461,7 +316,7 @@ ColumnLayout {
                         .arg(root.currentName)
                 onClicked: root.replaceRequested()
             }
-            PanelButton {
+            ThemeEditorButton {
                 objectName: "themeImportClearButton"
                 text: qsTr("Clear")
                 onClicked: root.clearRequested()

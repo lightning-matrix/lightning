@@ -24,52 +24,9 @@ ColumnLayout {
     objectName: "themeRoleLinks"
     spacing: AppTheme.spacing6
 
-    component LinkButton: AbstractButton {
-        id: btn
-        property bool primary: false
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-        implicitHeight: 28
-        implicitWidth: Math.min(btnLabel.implicitWidth + AppTheme.spacing12 * 2,
-                                root.width)
-        Accessible.role: Accessible.Button
-        Accessible.name: text
-        // AbstractButton answers Space only; the sibling controls in the
-        // editor all answer Return and Enter too.
-        Keys.onReturnPressed: (e) => { btn.clicked(); e.accepted = true }
-        Keys.onEnterPressed: (e) => { btn.clicked(); e.accepted = true }
-        background: Rectangle {
-            radius: AppTheme.radiusMd
-            color: btn.primary
-                   ? (btn.down || btn.hovered ? Qt.lighter(AppTheme.editorAccent, 1.08)
-                                              : AppTheme.editorAccent)
-                   : btn.down ? AppTheme.editorSelection
-                   : btn.hovered ? AppTheme.editorInset : "transparent"
-            border.width: btn.primary ? 0 : 1
-            border.color: AppTheme.editorBorderStrong
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 2
-                visible: btn.visualFocus
-                radius: AppTheme.radiusSm
-                color: "transparent"
-                border.width: 2
-                border.color: btn.primary ? AppTheme.editorAccentInk
-                                          : AppTheme.editorAccent
-            }
-        }
-        contentItem: Label {
-            id: btnLabel
-            text: btn.text
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            color: btn.primary ? AppTheme.editorAccentInk : AppTheme.editorText
-            font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.textMeta
-            font.weight: AppTheme.weightStrong
-        }
+    component LinkButton: ThemeEditorButton {
+        small: true
+        width: Math.min(implicitWidth, root.width)
     }
 
     RowLayout {
@@ -174,7 +131,7 @@ ColumnLayout {
         }
         LinkButton {
             objectName: "themeLinkShow"
-            implicitHeight: 24
+            link: true
             text: root.showingDependents ? qsTr("Hide") : qsTr("Show")
             Accessible.description: qsTr("List the elements that follow this colour")
             onClicked: root.showDependentsToggled()
@@ -199,7 +156,7 @@ ColumnLayout {
         }
         LinkButton {
             objectName: "themeLinkInclude"
-            implicitHeight: 24
+            link: true
             text: qsTr("Include them")
             Accessible.description:
                 qsTr("Give them this colour too, dropping their own")

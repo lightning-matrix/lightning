@@ -36,7 +36,7 @@ constexpr Role kRoles[] = {
       QT_TRANSLATE_NOOP("CustomThemeStore", "The room list, the room header and the side panel take this until they have their own") },
     { "background",    QT_TRANSLATE_NOOP("CustomThemeStore", "Shell"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Backgrounds"),
-      QT_TRANSLATE_NOOP("CustomThemeStore", "The conversation and the Settings navigation take this until they have their own. Calls always use it") },
+      QT_TRANSLATE_NOOP("CustomThemeStore", "The conversation and the Settings navigation, until they have their own, and calls") },
     { "surface",       QT_TRANSLATE_NOOP("CustomThemeStore", "Shell"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "Panels and cards"),
       QT_TRANSLATE_NOOP("CustomThemeStore", "The search field, the message box, menus, dialogs and the Settings page") },
