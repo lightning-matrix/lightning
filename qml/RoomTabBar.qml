@@ -88,8 +88,8 @@ Rectangle {
         clip: true
         interactive: root.dragFrom < 0
         model: root.tabs
-        footer: root.emptyTab ? emptyTabComponent : null
-        onFooterItemChanged: if (footerItem) Qt.callLater(positionViewAtEnd)
+        footer: root.emptyTab ? emptyTabComponent : newTabButtonComponent
+        onFooterItemChanged: if (root.emptyTab) Qt.callLater(positionViewAtEnd)
         onCountChanged: {
             if (root.dragFrom >= 0) {
                 root.dragFrom = -1
@@ -342,6 +342,27 @@ Rectangle {
                 width: AppTheme.scaled(3)
                 color: AppTheme.accent
                 z: 3
+            }
+        }
+    }
+
+    Component {
+        id: newTabButtonComponent
+        Item {
+            width: newTabButton.width + AppTheme.spacing8
+            height: tabList.height
+            IconButton {
+                id: newTabButton
+                objectName: "roomNewTabButton"
+                anchors.centerIn: parent
+                size: "sm"
+                iconName: "add"
+                iconSize: 16
+                Accessible.name: qsTr("New tab")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                onClicked: app.roomTabs.openEmptyTab()
             }
         }
     }

@@ -451,6 +451,22 @@ private Q_SLOTS:
         QCOMPARE(tabs()->count(), 3);
     }
 
+    void thePlusButtonOpensAnEmptyTab()
+    {
+        QQuickItem *plus = findItem(m_quick->contentItem(),
+                                    QStringLiteral("roomNewTabButton"));
+        QVERIFY(plus && plus->isVisible());
+        QVERIFY(plus->mapToScene(QPointF(0, 0)).x()
+                >= tab(1)->mapToScene(QPointF(tab(1)->width(), 0)).x());
+        QTest::mouseClick(m_quick, Qt::LeftButton, Qt::NoModifier,
+                          plus->mapToScene(QPointF(plus->width() / 2,
+                                                   plus->height() / 2)).toPoint());
+        QTRY_VERIFY(tabs()->newTabPending());
+        QTRY_VERIFY(findItem(m_quick->contentItem(), QStringLiteral("roomEmptyTab")));
+        tabs()->closeEmptyTab();
+        QTRY_VERIFY(findItem(m_quick->contentItem(), QStringLiteral("roomNewTabButton")));
+    }
+
     void middleClickingTheLastTabOnlyClosesIt()
     {
         QQuickItem *last = tab(1);
