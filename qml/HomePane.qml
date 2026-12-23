@@ -127,7 +127,8 @@ Item {
         SmoothWheelArea { id: homeWheel }
         ScrollBar.vertical: AppScrollBar {
             objectName: "homeScrollBar"
-            policy: ScrollBar.AsNeeded
+            policy: homeFlick.contentHeight > homeFlick.height + 1
+                    ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
         }
         function scrollKey(key) {
             var max = Math.max(0, contentHeight - height)
@@ -159,17 +160,16 @@ Item {
             y: Math.max(AppTheme.spacing24,
                         (root.height - root.cornerPromptReserve
                          - implicitHeight) / 2)
-            spacing: AppTheme.spacing20
+            spacing: AppTheme.spacing12
 
             RowLayout {
                 objectName: "homeWelcomeRow"
-                Layout.alignment: Qt.AlignHCenter
-                Layout.maximumWidth: card.width
+                Layout.fillWidth: true
                 spacing: AppTheme.spacing12
                 Avatar {
                     objectName: "homeWelcomeAvatar"
                     visible: root.hasIdentity
-                    size: 56
+                    size: 44
                     circle: true
                     name: root.displayName
                     mxc: root.activeAccount ? (root.activeAccount.avatarUrl || "") : ""
@@ -200,15 +200,15 @@ Item {
                         textFormat: Text.PlainText
                         color: AppTheme.text
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textDisplay
-                        font.weight: AppTheme.weightDisplay
+                        font.pixelSize: AppTheme.settingsTitleSize
+                        font.weight: AppTheme.weightStrong
                     }
                 }
             }
 
             Label {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
+                horizontalAlignment: Text.AlignLeft
                 text: qsTr("Pick up a conversation, or start something new.")
                 color: AppTheme.textSecondary
                 font.family: AppTheme.uiFont
@@ -226,13 +226,15 @@ Item {
                 color: AppTheme.chipWarningFill
                 border.color: AppTheme.chipWarningBorder
                 border.width: 1
-                implicitHeight: offlineRow.implicitHeight + AppTheme.spacing12 * 2
+                implicitHeight: offlineRow.implicitHeight + AppTheme.spacing8 * 2
                 RowLayout {
                     id: offlineRow
                     anchors.fill: parent
-                    anchors.margins: AppTheme.spacing12
-                    spacing: AppTheme.spacing10
-                    Icon { name: "warning"; size: 18; color: AppTheme.warning }
+                    anchors.margins: AppTheme.spacing8
+                    anchors.leftMargin: AppTheme.spacing12
+                    anchors.rightMargin: AppTheme.spacing12
+                    spacing: AppTheme.spacing8
+                    Icon { name: "warning"; size: 16; color: AppTheme.warning }
                     Label {
                         horizontalAlignment: Text.AlignLeft
                         objectName: "homeConnectionNoticeText"
@@ -256,13 +258,15 @@ Item {
                 color: AppTheme.accentSoft
                 border.color: AppTheme.accentBorder
                 border.width: 1
-                implicitHeight: securityRow.implicitHeight + AppTheme.spacing12 * 2
+                implicitHeight: securityRow.implicitHeight + AppTheme.spacing8 * 2
                 RowLayout {
                     id: securityRow
                     anchors.fill: parent
-                    anchors.margins: AppTheme.spacing12
-                    spacing: AppTheme.spacing10
-                    Icon { name: "key"; size: 18; color: AppTheme.accent }
+                    anchors.margins: AppTheme.spacing8
+                    anchors.leftMargin: AppTheme.spacing12
+                    anchors.rightMargin: AppTheme.spacing12
+                    spacing: AppTheme.spacing8
+                    Icon { name: "key"; size: 16; color: AppTheme.accent }
                     Label {
                         horizontalAlignment: Text.AlignLeft
                         Layout.fillWidth: true
@@ -299,7 +303,7 @@ Item {
                 Flow {
                     id: actionsFlow
                     objectName: "homeActionsFlow"
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.left: parent.left
                     readonly property real oneRow: {
                         var w = 0, n = 0
                         for (var i = 0; i < children.length; ++i) {
@@ -340,7 +344,6 @@ Item {
             }
 
             RowLayout {
-                Layout.alignment: Qt.AlignHCenter
                 spacing: AppTheme.spacingXS
                 Label {
                     text: qsTr("Jump to anything with")
@@ -358,14 +361,7 @@ Item {
                 Layout.topMargin: AppTheme.spacingS
                 spacing: AppTheme.spacingXS
                 visible: root.recentModel.length > 0
-                Label {
-                    text: qsTr("Jump back in")
-                    color: AppTheme.sectionLabelColor
-                    font.family: AppTheme.menuSectionFont
-                    font.pixelSize: AppTheme.menuSectionSize
-                    font.weight: AppTheme.menuSectionWeight
-                    font.letterSpacing: AppTheme.menuSectionTracking
-                }
+                SettingsHeading { level: 3; text: qsTr("Jump back in") }
                 Repeater {
                     model: root.recentModel
                     delegate: AbstractButton {
@@ -390,7 +386,7 @@ Item {
                             }
                         }
                         Layout.fillWidth: true
-                        implicitHeight: 48
+                        implicitHeight: Math.max(40, AppTheme.scaled(40))
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
                         padding: 0
@@ -421,7 +417,7 @@ Item {
                         contentItem: RowLayout {
                             spacing: AppTheme.spacing10
                             Avatar {
-                                size: 32
+                                size: 28
                                 name: recentRow.modelData.name || ""
                                 mxc: recentRow.modelData.avatarUrl || ""
                                 colorKey: recentRow.modelData.identityColorKey
@@ -507,14 +503,7 @@ Item {
                 Layout.topMargin: AppTheme.spacingS
                 spacing: AppTheme.spacingXS
                 visible: root.spacesModel.length > 0
-                Label {
-                    text: qsTr("Your spaces")
-                    color: AppTheme.sectionLabelColor
-                    font.family: AppTheme.menuSectionFont
-                    font.pixelSize: AppTheme.menuSectionSize
-                    font.weight: AppTheme.menuSectionWeight
-                    font.letterSpacing: AppTheme.menuSectionTracking
-                }
+                SettingsHeading { level: 3; text: qsTr("Your spaces") }
                 Flow {
                     Layout.fillWidth: true
                     spacing: AppTheme.spacingXS
@@ -531,7 +520,7 @@ Item {
                             padding: 0
                             leftPadding: AppTheme.spacing10
                             rightPadding: AppTheme.spacing10
-                            implicitHeight: 32
+                            implicitHeight: AppTheme.settingsButtonHeight
                             width: Math.min(implicitWidth, parent ? parent.width
                                                                   : implicitWidth)
                             Accessible.role: Accessible.Button
@@ -609,14 +598,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.topMargin: AppTheme.spacingS
                 spacing: AppTheme.spacingXS
-                Label {
-                    text: qsTr("Make it yours")
-                    color: AppTheme.sectionLabelColor
-                    font.family: AppTheme.menuSectionFont
-                    font.pixelSize: AppTheme.menuSectionSize
-                    font.weight: AppTheme.menuSectionWeight
-                    font.letterSpacing: AppTheme.menuSectionTracking
-                }
+                SettingsHeading { level: 3; text: qsTr("Make it yours") }
                 Flow {
                     Layout.fillWidth: true
                     spacing: AppTheme.spacingXS
@@ -668,14 +650,14 @@ Item {
                 readonly property bool filtered:
                     !!app.roomList && (app.roomList.searchQuery || "").length > 0
                 color: AppTheme.cardElevated
-                border.color: AppTheme.border
+                border.color: AppTheme.settingsDivider
                 border.width: 1
                 implicitHeight: onboardingCol.implicitHeight
-                                + AppTheme.spacing16 * 2
+                                + AppTheme.spacing12 * 2
                 ColumnLayout {
                     id: onboardingCol
                     anchors.fill: parent
-                    anchors.margins: AppTheme.spacing16
+                    anchors.margins: AppTheme.spacing12
                     spacing: AppTheme.spacingXS
                     Label {
                         horizontalAlignment: Text.AlignLeft
@@ -686,8 +668,8 @@ Item {
                               ? qsTr("No rooms match") : qsTr("Nothing here yet")
                         color: AppTheme.text
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
+                        font.pixelSize: AppTheme.settingsHeadingSize
+                        font.weight: AppTheme.weightStrong
                     }
                     Label {
                         horizontalAlignment: Text.AlignLeft

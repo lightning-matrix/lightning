@@ -1115,7 +1115,7 @@ Rectangle {
                 color: AppTheme.stormText
                 font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.textTitle
-                font.weight: AppTheme.weightBold
+                font.weight: AppTheme.weightStrong
             }
             ListView {
                 objectName: "receiptReaderList"
@@ -1630,7 +1630,7 @@ Rectangle {
                             color: AppTheme.roomHeaderTitle
                             font.family: AppTheme.uiFont
                             font.pixelSize: AppTheme.textTitle
-                            font.weight: AppTheme.weightBold
+                            font.weight: AppTheme.weightStrong
                             elide: Label.ElideRight
                             maximumLineCount: 1
                             Layout.fillWidth: true
@@ -6711,8 +6711,8 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: AppTheme.text
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textDisplay
-                        font.weight: AppTheme.weightDisplay
+                        font.pixelSize: AppTheme.settingsTitleSize
+                        font.weight: AppTheme.weightStrong
                         elide: Label.ElideRight
                     }
                     Label {
@@ -8140,15 +8140,15 @@ Rectangle {
                     x: Math.round((spaceScroll.width - width) / 2)
                     y: (spaceBannerCard.visible
                         ? spaceBannerCard.height + AppTheme.spacing16
-                        : AppTheme.spacing24)
-                    spacing: AppTheme.spacing16
+                        : AppTheme.spacing16)
+                    spacing: AppTheme.spacing12
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: AppTheme.spacing12
                         Avatar {
                             objectName: "spaceHomeAvatar"
-                            size: 56
+                            size: 44
                             name: spaceHome.info.name || ""
                             mxc: spaceHome.info.avatarUrl || ""
                             colorKey: spaceHome.spaceId
@@ -8164,8 +8164,8 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: AppTheme.text
                                 font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.textDisplay
-                                font.weight: AppTheme.weightDisplay
+                                font.pixelSize: AppTheme.settingsTitleSize
+                                font.weight: AppTheme.weightStrong
                                 elide: Label.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -8558,18 +8558,9 @@ Rectangle {
                             anchors.margins: AppTheme.spacing16
                             spacing: AppTheme.spacing8
 
-                            Label {
-                                text: qsTr("People in this Space")
-                                color: AppTheme.textPrimary
-                                font.pixelSize: AppTheme.textBody
-                                font.weight: AppTheme.weightStrong
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
+                            SettingsHeading { level: 3; text: qsTr("People in this Space") }
+                            SettingsHint {
                                 text: qsTr("Members of the Space itself. Its rooms each have their own members.")
-                                color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.textMeta
                             }
 
                             Flow {
@@ -8631,7 +8622,7 @@ Rectangle {
                         color: AppTheme.stormText
                         font.family: AppTheme.menuFont
                         font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
+                        font.weight: AppTheme.weightStrong
                     }
                     Label {
                         text: qsTr("The rooms keep existing and you stay "
@@ -8692,7 +8683,7 @@ Rectangle {
                         color: AppTheme.stormText
                         font.family: AppTheme.menuFont
                         font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
+                        font.weight: AppTheme.weightStrong
                     }
                     Label {
                         text: qsTr("The rooms inside stay untouched.")
@@ -8779,7 +8770,7 @@ Rectangle {
                         color: AppTheme.stormText
                         font.family: AppTheme.menuFont
                         font.pixelSize: AppTheme.textTitle
-                        font.weight: AppTheme.weightBold
+                        font.weight: AppTheme.weightStrong
                     }
                     AppTextField {
                         objectName: "spaceAddRoomSearch"
