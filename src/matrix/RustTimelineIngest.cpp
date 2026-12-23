@@ -156,6 +156,17 @@ int insertionRowBeforeTrailingVirtuals(const QList<TimelineEvent> &mirror)
     return pos;
 }
 
+// Rows of messages waiting to be sent follow the SDK's rows, and folding can
+// leave the mirror shorter than the SDK's list, so they are found by id.
+qsizetype sdkRowCount(const QList<TimelineEvent> &mirror)
+{
+    qsizetype count = mirror.size();
+    while (count > 0
+           && mirror.at(count - 1).itemId.startsWith(QLatin1String("waiting:")))
+        --count;
+    return count;
+}
+
 bool isLiveRemoteInsert(const QList<TimelineEvent> &mirror, int index)
 {
     if (!isRemoteEvent(mirror.at(index)))
@@ -778,6 +789,7 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
 {
     DiffOutcome out;
     const QString op = diff.value(QStringLiteral("op")).toString();
+    const qsizetype sdkRows = sdkRowCount(mirror);
 
     const auto singleItem = [&]() -> TimelineEvent {
         return eventFromItemJson(diff.value(QStringLiteral("item")).toObject(),
@@ -832,7 +844,7 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
     }
     if (op == QLatin1String("insert")) {
         const int index = diff.value(QStringLiteral("index")).toInt(-1);
-        if (index < 0 || index > mirror.size()
+        if (index < 0 || index > sdkRows
             || !diff.contains(QStringLiteral("item")))
             return out;
         {
@@ -850,7 +862,7 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
                     return out;
                 }
                 mirror.removeAt(existing);
-                mirror.insert(qMin(index, mirror.size()), settled);
+                mirror.insert(qMin<qsizetype>(index, sdkRows - 1), settled);
                 out.kind = DiffOutcome::Reset;
                 out.items = mirror;
                 return out;
@@ -867,7 +879,7 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
     }
     if (op == QLatin1String("set")) {
         const int index = diff.value(QStringLiteral("index")).toInt(-1);
-        if (index < 0 || index >= mirror.size()
+        if (index < 0 || index >= sdkRows
             || !diff.contains(QStringLiteral("item")))
             return out;
         out.items.append(singleItem());
@@ -918,7 +930,7 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
     }
     if (op == QLatin1String("remove")) {
         const int index = diff.value(QStringLiteral("index")).toInt(-1);
-        if (index < 0 || index >= mirror.size())
+        if (index < 0 || index >= sdkRows)
             return out;
         mirror.removeAt(index);
         out.kind = DiffOutcome::Removed;
@@ -926,7 +938,7 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
         return out;
     }
     if (op == QLatin1String("pop_front")) {
-        if (mirror.isEmpty())
+        if (sdkRows == 0)
             return out;
         mirror.removeFirst();
         out.kind = DiffOutcome::Removed;
@@ -934,10 +946,10 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
         return out;
     }
     if (op == QLatin1String("pop_back")) {
-        if (mirror.isEmpty())
+        if (sdkRows == 0)
             return out;
-        out.index = mirror.size() - 1;
-        mirror.removeLast();
+        out.index = static_cast<int>(sdkRows - 1);
+        mirror.removeAt(out.index);
         out.kind = DiffOutcome::Removed;
         return out;
     }
@@ -948,7 +960,7 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
     }
     if (op == QLatin1String("truncate")) {
         const int length = diff.value(QStringLiteral("length")).toInt(-1);
-        if (length < 0 || length > mirror.size())
+        if (length < 0 || length > sdkRows)
             return out;
         while (mirror.size() > length)
             mirror.removeLast();
@@ -956,12 +968,8 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
         out.length = length;
         return out;
     }
-    // The rows of messages waiting to be sent are always the last ones, and
-    // folding can leave the mirror shorter than the SDK's list, so they are
-    // found by id and not by length.
     if (op == QLatin1String("drop_waiting")) {
-        while (!mirror.isEmpty()
-               && mirror.constLast().itemId.startsWith(QLatin1String("waiting:")))
+        while (mirror.size() > sdkRows)
             mirror.removeLast();
         out.kind = DiffOutcome::Truncated;
         out.length = static_cast<int>(mirror.size());
