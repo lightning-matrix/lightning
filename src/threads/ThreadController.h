@@ -76,6 +76,8 @@ class ThreadController : public QObject
     Q_PROPERTY(bool hasAttachments READ hasAttachments NOTIFY attachmentsChanged)
     Q_PROPERTY(bool attachmentsSupported READ attachmentsSupported
                    NOTIFY stateChanged)
+    Q_PROPERTY(bool voiceSending READ voicePlaceReserved
+                   NOTIFY voicePlaceReservedChanged)
     Q_PROPERTY(QString navigationHighlightEventId READ navigationHighlightEventId
                    NOTIFY navigationChanged)
     Q_PROPERTY(QString navigationMessage READ navigationMessage
@@ -101,6 +103,7 @@ public:
     bool roomMentionAllowed() const { return m_roomMentionAllowed; }
     void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
     void setDraftStore(class DraftStore *store);
+    void detachForRetirement();
     void discardAllAttachments();
 
     bool supported() const;
@@ -144,6 +147,8 @@ public:
     // Something already sent still waits here for its preparation or upload to
     // start, and would be lost with this object.
     bool hasUnfinishedSends() const;
+    // The same, and what the backend has not yet stored in its queue.
+    bool hasUnstoredSends() const;
     bool hasAttachments() const
     { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;
@@ -190,6 +195,11 @@ public:
     Q_INVOKABLE void releaseVoicePlace();
     Q_INVOKABLE bool voicePlaceReserved() const
     { return !m_reservedVoice.roomId.isEmpty(); }
+    QString voiceTargetRoomId() const
+    { return voicePlaceReserved() ? m_reservedVoice.roomId : m_roomId; }
+    QString voiceTargetThreadRootId() const
+    { return voicePlaceReserved() ? m_reservedVoice.threadRootId
+                                  : m_rootEventId; }
     // Always an m.thread reply via the SDK thread path; no room-send
     // fallback. Failures surface via attachmentRejected for that thread only.
     Q_INVOKABLE void sendVoiceMessage(const QString &localPath,
@@ -260,6 +270,7 @@ Q_SIGNALS:
     void followStateChanged();
     void listStateChanged();
     void aboutToOpenThread(const QString &roomId, const QString &rootEventId);
+    void voicePlaceReservedChanged();
     void attachmentsChanged();
     void attachmentRejected(const QString &reason);
     void pollCreateFinished(bool ok, const QString &transactionId);

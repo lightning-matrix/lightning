@@ -146,7 +146,12 @@ ThreadController::ThreadController(QObject *parent)
 
 ThreadController::~ThreadController()
 {
-    releaseVoicePlace();
+    const quint64 voicePlace = std::exchange(m_reservedVoice, {}).sendPlace;
+    if (m_client && voicePlace != 0)
+        m_client->endSendPlace(voicePlace);
+    for (const VoiceOp &op : std::as_const(m_voiceOps))
+        QFile::remove(op.localPath);
+    m_voiceOps.clear();
     for (PendingPastes::Paste &paste : m_pastes.all()) {
         const quint64 place = std::exchange(paste.sendPlace, 0);
         if (m_client && place != 0)
@@ -182,6 +187,15 @@ void ThreadController::setDraftStore(DraftStore *store)
                 if (key == timelineId() && m_editEventId.isEmpty())
                     restoreDraft();
             });
+}
+
+void ThreadController::detachForRetirement()
+{
+    if (m_draftDebounce.isActive()) {
+        m_draftDebounce.stop();
+        saveDraftNow();
+    }
+    setDraftStore(nullptr);
 }
 
 void ThreadController::saveDraftNow()
@@ -1259,11 +1273,29 @@ void ThreadController::discardPendingPastes()
 
 void ThreadController::reserveVoicePlace()
 {
-    releaseVoicePlace();
+    const bool wasReserved = voicePlaceReserved();
+    const quint64 oldPlace = std::exchange(m_reservedVoice, {}).sendPlace;
+    if (m_client && oldPlace != 0)
+        m_client->endSendPlace(oldPlace);
     if (m_client && m_state == Ready && !m_roomId.isEmpty()
         && !m_rootEventId.isEmpty())
         m_reservedVoice = {m_roomId, m_rootEventId, m_replyToEventId,
                            m_client->reserveSendPlace(m_roomId, m_rootEventId)};
+    if (voicePlaceReserved() != wasReserved)
+        Q_EMIT voicePlaceReservedChanged();
+}
+
+bool ThreadController::hasUnstoredSends() const
+{
+    const auto dispatching = [](const QList<AttachmentQueueModel::Entry> &entries) {
+        return std::any_of(entries.cbegin(), entries.cend(),
+                           [](const AttachmentQueueModel::Entry &entry) {
+                               return entry.state == QLatin1String("dispatching");
+                           });
+    };
+    return hasUnfinishedSends() || dispatching(m_attachments->entries())
+        || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
+                       dispatching);
 }
 
 bool ThreadController::hasUnfinishedSends() const
@@ -1275,7 +1307,7 @@ bool ThreadController::hasUnfinishedSends() const
                                    && entry.state == QLatin1String("queued");
                            });
     };
-    return voicePlaceReserved() || m_pastes.anySent()
+    return voicePlaceReserved() || !m_voiceOps.isEmpty() || m_pastes.anySent()
         || unfinished(m_attachments->entries())
         || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
                        unfinished);
@@ -1283,9 +1315,12 @@ bool ThreadController::hasUnfinishedSends() const
 
 void ThreadController::releaseVoicePlace()
 {
+    const bool wasReserved = voicePlaceReserved();
     const quint64 place = std::exchange(m_reservedVoice, {}).sendPlace;
     if (m_client && place != 0)
         m_client->endSendPlace(place);
+    if (wasReserved)
+        Q_EMIT voicePlaceReservedChanged();
 }
 
 bool ThreadController::dispatchAttachments()
@@ -1419,42 +1454,51 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
     const VoiceTarget target = reserved
         ? std::exchange(m_reservedVoice, {})
         : VoiceTarget{m_roomId, m_rootEventId, m_replyToEventId, 0};
-    const SendPlaceScope place(m_client, target.sendPlace);
-    if (!m_client || (!reserved && m_state != Ready) || target.roomId.isEmpty()
-        || target.threadRootId.isEmpty() || localPath.isEmpty() || mime.isEmpty()
-        || durationMs <= 0) {
-        QFile::remove(localPath);
-        Q_EMIT attachmentRejected(tr("The voice message could not be sent."));
+    QString rejection;
+    {
+        const SendPlaceScope place(m_client, target.sendPlace);
+        if (!m_client || (!reserved && m_state != Ready)
+            || target.roomId.isEmpty() || target.threadRootId.isEmpty()
+            || localPath.isEmpty() || mime.isEmpty() || durationMs <= 0) {
+            QFile::remove(localPath);
+            rejection = tr("The voice message could not be sent.");
+        } else if (m_attachments
+                   && m_attachments->exceedsUploadLimit(
+                       QFileInfo(localPath).size())) {
+            QFile::remove(localPath);
+            rejection = tr("The voice message is larger than the server's "
+                           "upload limit (%1).")
+                            .arg(AttachmentQueueModel::humanSize(
+                                m_attachments->uploadLimit()));
+        } else {
+            QList<int> amplitudes;
+            amplitudes.reserve(waveform.size());
+            for (const QVariant &value : waveform)
+                amplitudes.append(value.toInt());
+            const QString &targetRoom = target.roomId;
+            const QString &targetRoot = target.threadRootId;
+            const quint64 opId = m_client->sendThreadVoiceMessage(
+                targetRoom, targetRoot, localPath, mime,
+                static_cast<qint64>(durationMs), amplitudes,
+                target.replyToEventId);
+            if (opId == 0) {
+                // Never retried as a room send: a thread voice message must
+                // not land in the main timeline.
+                QFile::remove(localPath);
+                rejection = tr("The voice message could not be sent.");
+            } else {
+                m_voiceOps.insert(opId,
+                                  VoiceOp{localPath, targetRoom, targetRoot});
+            }
+        }
+    }
+    if (reserved)
+        Q_EMIT voicePlaceReservedChanged();
+    if (!rejection.isEmpty()) {
+        Q_EMIT attachmentRejected(rejection);
         return;
     }
-    const qint64 recordedBytes = QFileInfo(localPath).size();
-    if (m_attachments && m_attachments->exceedsUploadLimit(recordedBytes)) {
-        QFile::remove(localPath);
-        Q_EMIT attachmentRejected(
-            tr("The voice message is larger than the server's upload "
-               "limit (%1).")
-                .arg(AttachmentQueueModel::humanSize(
-                    m_attachments->uploadLimit())));
-        return;
-    }
-    QList<int> amplitudes;
-    amplitudes.reserve(waveform.size());
-    for (const QVariant &value : waveform)
-        amplitudes.append(value.toInt());
-    const QString &targetRoom = target.roomId;
-    const QString &targetRoot = target.threadRootId;
-    const quint64 opId = m_client->sendThreadVoiceMessage(
-        targetRoom, targetRoot, localPath, mime,
-        static_cast<qint64>(durationMs), amplitudes, target.replyToEventId);
-    if (opId == 0) {
-        // Never retried as a room send: a thread voice message must not land
-        // in the main timeline.
-        QFile::remove(localPath);
-        Q_EMIT attachmentRejected(tr("The voice message could not be sent."));
-        return;
-    }
-    m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom, targetRoot});
-    if (targetRoom == m_roomId && targetRoot == m_rootEventId
+    if (target.roomId == m_roomId && target.threadRootId == m_rootEventId
         && target.replyToEventId == m_replyToEventId)
         cancelReply();
 }
@@ -1575,6 +1619,9 @@ void ThreadController::discardAllAttachments()
     ++m_dropGeneration;
     discardPendingPastes();
     releaseVoicePlace();
+    for (const VoiceOp &op : std::as_const(m_voiceOps))
+        QFile::remove(op.localPath);
+    m_voiceOps.clear();
     m_attachments->clearAll();
     for (const auto &entries : std::as_const(m_parkedAttachments))
         m_attachments->discardEntries(entries);

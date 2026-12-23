@@ -56,6 +56,8 @@ class MessageComposer : public QObject
     Q_PROPERTY(VimKeymap* threadVim READ threadVim CONSTANT)
     Q_PROPERTY(bool hasAttachments READ hasAttachments NOTIFY attachmentsChanged)
     Q_PROPERTY(bool attachmentsSupported READ attachmentsSupported NOTIFY roomIdChanged)
+    Q_PROPERTY(bool voiceSending READ voicePlaceReserved
+                   NOTIFY voicePlaceReservedChanged)
     Q_PROPERTY(bool sendTextAsCaption READ sendTextAsCaption
                    WRITE setSendTextAsCaption NOTIFY sendTextAsCaptionChanged)
     // Photo metadata policy pushed in from QML (qml/Main.qml): "location"
@@ -93,6 +95,7 @@ public:
     // Injected by AppController. Without a store the composer wipes text on a
     // room switch.
     void setDraftStore(class DraftStore *store);
+    void detachForRetirement();
 
     QString text() const { return m_text; }
     void setText(const QString &t);
@@ -284,6 +287,11 @@ public:
     Q_INVOKABLE void releaseVoicePlace();
     Q_INVOKABLE bool voicePlaceReserved() const
     { return !m_reservedVoice.roomId.isEmpty(); }
+    QString voiceTargetRoomId() const
+    { return voicePlaceReserved() ? m_reservedVoice.roomId : m_roomId; }
+    QString voiceTargetThreadRootId() const
+    { return voicePlaceReserved() ? m_reservedVoice.threadRootId
+                                  : sendThreadRootId(); }
 
     AttachmentQueueModel *attachments() const { return m_attachments; }
     VimKeymap *vim() const { return m_vim; }
@@ -291,6 +299,8 @@ public:
     // Something already sent still waits here for its preparation or upload to
     // start, and would be lost with this object.
     bool hasUnfinishedSends() const;
+    // The same, and what the backend has not yet stored in its queue.
+    bool hasUnstoredSends() const;
     bool hasAttachments() const { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
@@ -332,6 +342,7 @@ Q_SIGNALS:
     void replyStateChanged();
     void editStateChanged();
     void threadStateChanged();
+    void voicePlaceReservedChanged();
     void attachmentsChanged();
     void sendTextAsCaptionChanged();
     void imageMetadataModeChanged();

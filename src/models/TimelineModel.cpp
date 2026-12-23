@@ -502,6 +502,15 @@ bool looksLikeFileName(const QString &text)
         QStringLiteral("^[^\\n]{1,250}\\.[A-Za-z0-9]{1,10}$"));
     return name.match(text).hasMatch();
 }
+
+bool looksLikeAvFileName(const QString &text)
+{
+    static const QRegularExpression name(
+        QStringLiteral("^[^\\n]{1,250}\\.(mp4|m4v|mov|mkv|webm|avi|ogv|3gp|mpe?g|mp3"
+                       "|m4a|aac|flac|wav|ogg|oga|opus|wma|weba|amr|aiff?)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    return name.match(text).hasMatch();
+}
 }
 
 bool TimelineModel::imageGridEligible(const TimelineEvent &e) const
@@ -3723,7 +3732,10 @@ QVariantMap TimelineModel::layoutMetadataAt(int row) const
         && (filename.isEmpty()
             ? !(e.formattedBody.isEmpty()
                 && ((e.type == TimelineEvent::Image && looksLikeImageFileName(body))
-                    || (e.type == TimelineEvent::File && looksLikeFileName(body))))
+                    || (e.type == TimelineEvent::File && looksLikeFileName(body))
+                    || ((e.type == TimelineEvent::Video
+                         || e.type == TimelineEvent::Audio)
+                        && looksLikeAvFileName(body))))
             : body.compare(filename, Qt::CaseInsensitive) != 0);
 
     QVariantMap metadata;

@@ -3,6 +3,7 @@
 #include "app/AppController.h"
 #include "app/AutoMarkReadController.h"
 #include "app/ConversationPane.h"
+#include "app/DraftStore.h"
 #include "app/PaneManager.h"
 #include "app/ResourcePolicy.h"
 #include "app/SettingsManager.h"
@@ -16,6 +17,7 @@
 #include "notifications/NotificationContextBuilder.h"
 #include "threads/ThreadController.h"
 
+#include <QTimer>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QPointer>
@@ -34,11 +36,65 @@ namespace {
 class SilentRecorder final : public VoiceRecorder
 {
 public:
+    int cancelCalls = 0;
+    QString ownedDir;
     bool recording() const override { return false; }
     bool processing() const override { return false; }
     bool start() override { return true; }
-    void cancel() override {}
+    void cancel() override { ++cancelCalls; }
     void stop() override {}
+    QString ownedDirectoryPath() const override
+    {
+        return ownedDir.isEmpty()
+            ? QString() : QFileInfo(ownedDir).canonicalFilePath();
+    }
+    bool ownsPath(const QString &path) const override
+    {
+        const QString dir = ownedDirectoryPath();
+        if (path.isEmpty() || dir.isEmpty())
+            return false;
+        const QFileInfo info(path);
+        return info.isFile() && info.canonicalPath() == dir;
+    }
+};
+
+class TypingClient final : public MockMatrixClient
+{
+public:
+    QList<QPair<QString, bool>> typingCalls;
+    void sendTyping(const QString &roomId, bool isTyping,
+                    int timeoutMs) override
+    {
+        Q_UNUSED(timeoutMs);
+        typingCalls.append({roomId, isTyping});
+    }
+};
+
+class SlowThreadVoiceClient final : public MockMatrixClient
+{
+public:
+    quint64 lastVoiceOp = 0;
+    quint64 sendVoiceMessage(const QString &roomId, const QString &localPath,
+                             const QString &mime, qint64 durationMs,
+                             const QList<int> &waveform,
+                             const QString &replyToEventId) override
+    {
+        Q_UNUSED(roomId); Q_UNUSED(localPath); Q_UNUSED(mime);
+        Q_UNUSED(durationMs); Q_UNUSED(waveform); Q_UNUSED(replyToEventId);
+        return ++lastVoiceOp;
+    }
+    quint64 sendThreadVoiceMessage(const QString &roomId,
+                                   const QString &rootEventId,
+                                   const QString &localPath,
+                                   const QString &mime, qint64 durationMs,
+                                   const QList<int> &waveform,
+                                   const QString &replyToEventId) override
+    {
+        Q_UNUSED(roomId); Q_UNUSED(rootEventId); Q_UNUSED(localPath);
+        Q_UNUSED(mime); Q_UNUSED(durationMs); Q_UNUSED(waveform);
+        Q_UNUSED(replyToEventId);
+        return ++lastVoiceOp;
+    }
 };
 
 const QString kRoomA = QStringLiteral("!general:mock.local");
@@ -1878,6 +1934,7 @@ private Q_SLOTS:
 
         // A video still waiting for its poster.
         app.workspaces()->openInNewPane(kRoomB);
+        QTRY_VERIFY_WITH_TIMEOUT(app.panes()->paneForRoom(kRoomB), 3000);
         QPointer<ConversationPane> pane = app.panes()->paneForRoom(kRoomB);
         QVERIFY(pane);
         QString tag;
@@ -1899,6 +1956,7 @@ private Q_SLOTS:
 
         // A recording still being finalized.
         app.workspaces()->openInNewPane(kRoomB);
+        QTRY_VERIFY_WITH_TIMEOUT(app.panes()->paneForRoom(kRoomB), 3000);
         pane = app.panes()->paneForRoom(kRoomB);
         QVERIFY(pane);
         auto owned = std::make_unique<SilentRecorder>();
@@ -1917,11 +1975,54 @@ private Q_SLOTS:
 
         // One that was not sent ends with its pane.
         app.workspaces()->openInNewPane(kRoomB);
+        QTRY_VERIFY_WITH_TIMEOUT(app.panes()->paneForRoom(kRoomB), 3000);
         pane = app.panes()->paneForRoom(kRoomB);
         QVERIFY(pane);
         QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
         QVERIFY(app.workspaces()->closePane(pane->paneId()));
         QVERIFY(app.voiceOwner().isEmpty());
+    }
+
+    void quittingWaitsForAMessageStillInPreparation()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("quit.mp4"));
+        {
+            QFile file(clip);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray::fromHex(
+                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431"));
+        }
+        AttachmentQueueModel *tray = app.primaryPane()->composer()->attachments();
+        QString tag;
+        tray->setPosterRequestHook(
+            [&tag](const QString &asked, const QString &) { tag = asked; });
+        app.primaryPane()->composer()->addAttachment(QUrl::fromLocalFile(clip));
+        QVERIFY(!tag.isEmpty());
+        app.primaryPane()->composer()->send();
+        const auto sent = [&] {
+            const auto events = mock->timeline(kRoomA);
+            return std::any_of(events.cbegin(), events.cend(),
+                               [](const TimelineEvent &event) {
+                                   return event.body == QLatin1String("quit.mp4");
+                               });
+        };
+        QVERIFY(!sent());
+        QTimer::singleShot(150, tray, [tray, &tag] {
+            tray->applyPoster(tag, {}, {}, {}, 1000);
+        });
+        QElapsedTimer quit;
+        quit.start();
+        app.prepareForShutdown();
+        QVERIFY2(sent(), "quitting dropped a message that was already sent");
+        QVERIFY(quit.elapsed() < 5000);
     }
 
     void signingOutSendsAHeldMessageFirst()
@@ -1949,6 +2050,494 @@ private Q_SLOTS:
                                     == QLatin1String("held at sign-out");
                             }));
         QTRY_COMPARE_WITH_TIMEOUT(loggedOut.count(), 1, 8000);
+    }
+
+    void primaryVoiceRecordingCancelsOnSignOutAndNeverCrossesAccounts()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        auto owned = std::make_unique<SilentRecorder>();
+        SilentRecorder *recorder = owned.get();
+        app.setVoiceRecorderForTest(std::move(owned));
+        app.setCurrentRoomId(kRoomA);
+
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.primaryPane()->composer()->reserveVoicePlace();
+        QSignalSpy loggedOut(mock, &MatrixClient::loggedOut);
+        app.auth()->logout();
+        QTRY_COMPARE_WITH_TIMEOUT(loggedOut.count(), 1, 5000);
+        QVERIFY(app.voiceOwner().isEmpty());
+        QVERIFY(!app.voiceOwnerPane());
+        QVERIFY(!app.primaryPane()->composer()->voicePlaceReserved());
+        QVERIFY(recorder->cancelCalls >= 1);
+
+        QVERIFY(signIn(app, kAlice));
+        app.setCurrentRoomId(kRoomA);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        recorder->ownedDir = dir.path();
+        const QString clip = dir.filePath(QStringLiteral("alice.ogg"));
+        {
+            QFile file(clip);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(QByteArrayLiteral("OggS")), qint64(4));
+        }
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.primaryPane()->composer()->reserveVoicePlace();
+        const int cancelsBefore = recorder->cancelCalls;
+
+        QVERIFY(signIn(app, kBob));
+        app.setCurrentRoomId(kRoomB);
+        QCOMPARE(app.primaryPane()->roomId(), kRoomB);
+        QVERIFY(app.voiceOwner().isEmpty());
+        QVERIFY(!app.voiceOwnerPane());
+        QVERIFY(recorder->cancelCalls > cancelsBefore);
+
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       clip, QStringLiteral("audio/ogg"), 1200,
+                                       {}));
+        QVERIFY(!QFile::exists(clip));
+        const auto eventsB = mock->timeline(kRoomB);
+        QVERIFY(std::none_of(eventsB.cbegin(), eventsB.cend(),
+                             [](const TimelineEvent &event) {
+                                 return event.body == QLatin1String("alice.ogg");
+                             }));
+
+        const QString moved = dir.filePath(QStringLiteral("moved.ogg"));
+        {
+            QFile file(moved);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(QByteArrayLiteral("OggS")), qint64(4));
+        }
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.keepVoiceForReview(moved);
+        app.endVoiceRecording();
+        app.setCurrentRoomId(kRoomA);
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       moved, QStringLiteral("audio/ogg"), 1200,
+                                       {}));
+        QVERIFY(!QFile::exists(moved));
+        const auto eventsA = mock->timeline(kRoomA);
+        QVERIFY(std::none_of(eventsA.cbegin(), eventsA.cend(),
+                             [](const TimelineEvent &event) {
+                                 return event.body == QLatin1String("moved.ogg");
+                             }));
+    }
+
+    void aRetiredPaneDoesNotTouchDraftsOrTyping()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        DraftStore *drafts = app.m_draftStore.get();
+        QVERIFY(drafts);
+        app.setCurrentRoomId(kRoomA);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        // 1. A retired pane with an empty composer must not clear an active
+        //    pane's draft when DraftStore emits aboutToReturnSend.
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QPointer<ConversationPane> pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QString tag;
+        pane->composer()->attachments()->setPosterRequestHook(
+            [&tag](const QString &asked, const QString &) { tag = asked; });
+        const QString clip = dir.filePath(QStringLiteral("n3.mp4"));
+        {
+            QFile file(clip);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const QByteArray mp4 = QByteArray::fromHex(
+                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431");
+            QCOMPARE(file.write(mp4), qint64(mp4.size()));
+        }
+        pane->composer()->addAttachment(QUrl::fromLocalFile(clip));
+        QVERIFY(!tag.isEmpty());
+        pane->composer()->send();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(pane);
+
+        app.setCurrentRoomId(kRoomB);
+        QCOMPARE(app.primaryPane()->roomId(), kRoomB);
+        const quint64 sendId = drafts->noteSent(
+            kRoomB, kRoomB,
+            QVariantMap{{QStringLiteral("text"), QStringLiteral("refused")}});
+        QVERIFY(sendId != 0);
+        app.primaryPane()->composer()->setText(QStringLiteral("follow-up"));
+        Q_EMIT mock->textSendFailed(sendId);
+        QTRY_COMPARE_WITH_TIMEOUT(app.primaryPane()->composer()->text(),
+                                  QStringLiteral("refused\n\nfollow-up"), 3000);
+        pane->composer()->attachments()->applyPoster(tag, {}, {}, {}, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        // 2. Pending debounced text is saved on close and the retired pane's
+        //    debounce timer does not overwrite a newer draft.
+        app.workspaces()->openInNewPane(kRoomC);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        pane = app.panes()->paneForRoom(kRoomC);
+        QVERIFY(pane);
+        pane->composer()->setText(QStringLiteral("never lose this"));
+        pane->composer()->reserveVoicePlace();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(pane);
+        QCOMPARE(drafts->load(kRoomC).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("never lose this"));
+        drafts->save(kRoomC, kRoomC,
+                     QVariantMap{{QStringLiteral("text"),
+                                  QStringLiteral("newer draft")}});
+        QTest::qWait(1200);
+        QCOMPARE(drafts->load(kRoomC).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("newer draft"));
+        pane->composer()->releaseVoicePlace();
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        // 3. A retired pane stops typing immediately and sends no refreshes.
+        TypingClient typingClient;
+        typingClient.login(kHsOne, QStringLiteral("alice"),
+                           QStringLiteral("pw"));
+        QTRY_VERIFY_WITH_TIMEOUT(typingClient.isLoggedIn(), 3000);
+        ConversationPane primary;
+        primary.timeline()->setClient(&typingClient);
+        primary.composer()->setClient(&typingClient);
+        primary.thread()->setClient(&typingClient);
+        PaneManager panes;
+        panes.setPrimaryPane(&primary);
+        panes.setClient(&typingClient);
+        panes.setPaneFactory([&typingClient](const QString &id) {
+            auto *extra = new ConversationPane();
+            extra->setPaneId(id);
+            extra->timeline()->setClient(&typingClient);
+            extra->composer()->setClient(&typingClient);
+            extra->thread()->setClient(&typingClient);
+            return extra;
+        });
+        WorkspaceSet::Workspace two;
+        two.focus = QStringLiteral("p2");
+        WorkspaceSet::PaneRecord r1;
+        r1.id = QStringLiteral("p1");
+        r1.room = kRoomA;
+        r1.size = 0.5;
+        WorkspaceSet::PaneRecord r2;
+        r2.id = QStringLiteral("p2");
+        r2.room = kRoomB;
+        r2.size = 0.5;
+        two.panes = {r1, r2};
+        panes.applyWorkspace(two);
+
+        QPointer<ConversationPane> retired =
+            panes.paneForId(QStringLiteral("p2"));
+        QVERIFY(retired);
+        retired->composer()->setTypingNotificationsEnabled(true);
+        retired->composer()->setText(QStringLiteral("typing before close"));
+        QCOMPARE(typingClient.typingCalls.size(), 1);
+        QCOMPARE(typingClient.typingCalls.last(), qMakePair(kRoomB, true));
+        retired->composer()->reserveVoicePlace();
+
+        WorkspaceSet::Workspace one;
+        one.focus = QStringLiteral("p1");
+        one.panes = {r1};
+        panes.applyWorkspace(one);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(retired);
+        QCOMPARE(typingClient.typingCalls.size(), 2);
+        QCOMPARE(typingClient.typingCalls.last(), qMakePair(kRoomB, false));
+        QTest::qWait(3300);
+        QCOMPARE(typingClient.typingCalls.size(), 2);
+        retired->composer()->releaseVoicePlace();
+        QTRY_VERIFY_WITH_TIMEOUT(!retired, 3000);
+    }
+
+    void retiredPanesCleanVoiceFilesAndDetachOnClientChange()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto writeTake = [&dir](const QString &name) {
+            const QString path = dir.filePath(name);
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write(QByteArrayLiteral("OggS"));
+                file.close();
+            }
+            return path;
+        };
+
+        SlowThreadVoiceClient client;
+        client.login(kHsOne, QStringLiteral("alice"), QStringLiteral("pw"));
+        QTRY_VERIFY_WITH_TIMEOUT(client.isLoggedIn(), 3000);
+        const QString rootA = firstThreadRoot(&client, kRoomA);
+        const QString rootB = firstThreadRoot(&client, kRoomB);
+        QVERIFY(!rootA.isEmpty() && !rootB.isEmpty());
+
+        // 1. Destroying a ThreadController or MessageComposer removes any
+        //    unresolved voice temp files in m_voiceOps.
+        const QString threadDestroyClip =
+            writeTake(QStringLiteral("thread-destroy.ogg"));
+        const QString roomDestroyClip =
+            writeTake(QStringLiteral("room-destroy.ogg"));
+        QVERIFY(QFile::exists(threadDestroyClip));
+        QVERIFY(QFile::exists(roomDestroyClip));
+        {
+            ThreadController thread;
+            thread.setClient(&client);
+            thread.openThread(kRoomA, rootA);
+            QTRY_COMPARE_WITH_TIMEOUT(thread.state(), ThreadController::Ready,
+                                      3000);
+            thread.sendVoiceMessage(threadDestroyClip,
+                                    QStringLiteral("audio/ogg"), 1200, {});
+            QVERIFY(thread.hasUnfinishedSends());
+        }
+        client.closeThreadView(kRoomA, rootA);
+        QVERIFY(!QFile::exists(threadDestroyClip));
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.setRoomId(kRoomB);
+            composer.sendVoiceMessage(roomDestroyClip,
+                                      QStringLiteral("audio/ogg"), 1200, {});
+            QVERIFY(composer.hasUnfinishedSends());
+        }
+        QVERIFY(!QFile::exists(roomDestroyClip));
+
+        // 2. A retired pane with an in-flight thread voice op stays alive past
+        //    the 500 ms sweep until settled, and setClient(nullptr) sweeps it,
+        //    detaches the client immediately, and removes the temp file.
+        ConversationPane primary;
+        primary.timeline()->setClient(&client);
+        primary.composer()->setClient(&client);
+        primary.thread()->setClient(&client);
+        PaneManager panes;
+        panes.setPrimaryPane(&primary);
+        panes.setClient(&client);
+        panes.setPaneFactory([&client](const QString &id) {
+            auto *extra = new ConversationPane();
+            extra->setPaneId(id);
+            extra->timeline()->setClient(&client);
+            extra->composer()->setClient(&client);
+            extra->thread()->setClient(&client);
+            return extra;
+        });
+
+        WorkspaceSet::PaneRecord r1;
+        r1.id = QStringLiteral("p1");
+        r1.room = kRoomA;
+        r1.size = 0.5;
+        WorkspaceSet::PaneRecord r2;
+        r2.id = QStringLiteral("p2");
+        r2.room = kRoomB;
+        r2.size = 0.5;
+        WorkspaceSet::Workspace two;
+        two.focus = QStringLiteral("p2");
+        two.panes = {r1, r2};
+        WorkspaceSet::Workspace one;
+        one.focus = QStringLiteral("p1");
+        one.panes = {r1};
+
+        panes.applyWorkspace(two);
+        QPointer<ConversationPane> retired =
+            panes.paneForId(QStringLiteral("p2"));
+        QVERIFY(retired);
+        retired->thread()->openThread(kRoomB, rootB);
+        QTRY_COMPARE_WITH_TIMEOUT(retired->thread()->state(),
+                                  ThreadController::Ready, 3000);
+        retired->thread()->reserveVoicePlace();
+        panes.applyWorkspace(one);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(retired);
+
+        const QString retiredThreadClip =
+            writeTake(QStringLiteral("retired-thread.ogg"));
+        QVERIFY(QFile::exists(retiredThreadClip));
+        retired->thread()->sendVoiceMessage(retiredThreadClip,
+                                            QStringLiteral("audio/ogg"), 1200,
+                                            {});
+        QVERIFY(retired->thread()->hasUnfinishedSends());
+        QTest::qWait(700);
+        QVERIFY(retired);
+
+        panes.setClient(nullptr);
+        QVERIFY(!retired->composer()->attachmentsSupported());
+        QVERIFY(!retired->thread()->supported());
+        QVERIFY(!QFile::exists(retiredThreadClip));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!retired);
+
+        // 3. clearForAccountSwitch() also detaches already-retired panes and
+        //    removes their voice temp files before deferred deletion.
+        panes.setClient(&client);
+        panes.applyWorkspace(two);
+        retired = panes.paneForId(QStringLiteral("p2"));
+        QVERIFY(retired);
+        const QString retiredRoomClip =
+            writeTake(QStringLiteral("retired-room.ogg"));
+        QVERIFY(QFile::exists(retiredRoomClip));
+        retired->composer()->sendVoiceMessage(retiredRoomClip,
+                                              QStringLiteral("audio/ogg"),
+                                              1200, {});
+        panes.applyWorkspace(one);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(retired);
+
+        panes.clearForAccountSwitch();
+        QVERIFY(!retired->composer()->attachmentsSupported());
+        QVERIFY(!retired->thread()->supported());
+        QVERIFY(!QFile::exists(retiredRoomClip));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!retired);
+    }
+
+    void aRecordingSurvivesAThreadChoiceAndAThreadError()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        const QString root = firstThreadRoot(mock, kRoomA);
+        QVERIFY(!root.isEmpty());
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        auto owned = std::make_unique<SilentRecorder>();
+        SilentRecorder *recorder = owned.get();
+        recorder->ownedDir = dir.path();
+        app.setVoiceRecorderForTest(std::move(owned));
+        const auto take = [&dir](const QString &name) {
+            const QString path = dir.filePath(name);
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly)
+                    && file.write(QByteArrayLiteral("OggS")) == 4
+                ? path : QString();
+        };
+
+        // The thread picked while recording is where Send puts it.
+        ConversationPane *pane = app.primaryPane();
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        pane->composer()->setThreadTargetRootId(root);
+        QCOMPARE(app.voiceOwner(), QStringLiteral("room"));
+        QCOMPARE(recorder->cancelCalls, 0);
+        pane->composer()->reserveVoicePlace();
+        QCOMPARE(pane->composer()->voiceTargetThreadRootId(), root);
+        QVERIFY(app.sendRecordedVoice(pane, QStringLiteral("room"),
+                                      take(QStringLiteral("picked.ogg")),
+                                      QStringLiteral("audio/ogg"), 1200, {}));
+        pane->composer()->setThreadTargetRootId(QString());
+
+        // An error of the same thread keeps it; leaving the thread does not.
+        ThreadController *thread = pane->thread();
+        thread->openThread(kRoomA, root);
+        QTRY_COMPARE_WITH_TIMEOUT(thread->state(), ThreadController::Ready, 3000);
+        QVERIFY(app.startVoiceRecording(QStringLiteral("thread"), pane));
+        Q_EMIT mock->threadTimelineFailed(kRoomA, root, QStringLiteral("network"));
+        QCOMPARE(thread->state(), ThreadController::Failed);
+        QCOMPARE(app.voiceOwner(), QStringLiteral("thread"));
+        QCOMPARE(recorder->cancelCalls, 0);
+        thread->close();
+        QVERIFY(app.voiceOwner().isEmpty());
+        QCOMPARE(recorder->cancelCalls, 1);
+    }
+
+    void voiceRejectionOnlyDeletesRecorderOwnedFiles()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        app.setCurrentRoomId(kRoomA);
+
+        QTemporaryDir recorderDir;
+        QTemporaryDir foreignDir;
+        QVERIFY(recorderDir.isValid() && foreignDir.isValid());
+        const auto writeFile = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly)
+                && file.write(QByteArrayLiteral("OggS")) == 4;
+        };
+
+        auto owned = std::make_unique<SilentRecorder>();
+        SilentRecorder *recorder = owned.get();
+        recorder->ownedDir = recorderDir.path();
+        app.setVoiceRecorderForTest(std::move(owned));
+
+        // 1. Mismatched sendRecordedVoice deletes recorder-owned files and
+        //    never touches an arbitrary foreign path.
+        const QString foreign =
+            foreignDir.filePath(QStringLiteral("keep-me.txt"));
+        const QString ownedClip =
+            recorderDir.filePath(QStringLiteral("owned.ogg"));
+        QVERIFY(writeFile(foreign));
+        QVERIFY(writeFile(ownedClip));
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       foreign, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(QFile::exists(foreign));
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       ownedClip, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(!QFile::exists(ownedClip));
+
+        // 2. A file owned by a recorder before it was replaced or reset is
+        //    still removed on rejection, while foreign files stay untouched.
+        const QString afterReset =
+            recorderDir.filePath(QStringLiteral("after-reset.ogg"));
+        QVERIFY(writeFile(afterReset));
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"),
+                                        app.primaryPane()));
+        app.keepVoiceForReview(afterReset);
+        app.endVoiceRecording();
+        app.setVoiceRecorderForTest(nullptr);
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       afterReset, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(!QFile::exists(afterReset));
+        QVERIFY(!app.sendRecordedVoice(app.primaryPane(), QStringLiteral("room"),
+                                       foreign, QStringLiteral("audio/ogg"),
+                                       1200, {}));
+        QVERIFY(QFile::exists(foreign));
+
+        // 3. Retired-pane recovered() removes recorder-owned takes and leaves
+        //    foreign paths alone.
+        auto second = std::make_unique<SilentRecorder>();
+        SilentRecorder *secondRec = second.get();
+        secondRec->ownedDir = recorderDir.path();
+        app.setVoiceRecorderForTest(std::move(second));
+
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QPointer<ConversationPane> pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        pane->composer()->reserveVoicePlace();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        Q_EMIT secondRec->recovered(foreign, QStringLiteral("audio/ogg"), 1200,
+                                    {}, QStringLiteral("disconnect"));
+        QVERIFY(QFile::exists(foreign));
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        const QString recoveredOwned =
+            recorderDir.filePath(QStringLiteral("recovered.ogg"));
+        QVERIFY(writeFile(recoveredOwned));
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
+        pane->composer()->reserveVoicePlace();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        Q_EMIT secondRec->recovered(recoveredOwned, QStringLiteral("audio/ogg"),
+                                    1200, {}, QStringLiteral("disconnect"));
+        QVERIFY(!QFile::exists(recoveredOwned));
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
     }
 
 private:

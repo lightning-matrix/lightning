@@ -798,6 +798,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("search_index_swept", UiOnly),
         ("send_failed", UiOnly),
         ("send_ok", UiOnly),
+        ("send_queue_stopped", UiOnly),
         ("server_admin_status", UiOnly),
         ("settings_sync_changed", UiOnly),
         ("settings_sync_read", UiOnly),

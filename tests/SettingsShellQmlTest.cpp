@@ -31,6 +31,7 @@
 #include <QStyleHints>
 
 #include "app/AppController.h"
+#include "app/StormBandPainter.h"
 #include "app/CustomThemeStore.h"
 #include "app/ModerationController.h"
 #include "models/MessageSearchController.h"
@@ -367,6 +368,8 @@ private slots:
                 return std::make_unique<InMemorySecretStore>(parent);
             });
         m_engine = new QQmlApplicationEngine;
+        m_engine->addImageProvider(QStringLiteral("storm-band"),
+                                   new StormBandImageProvider());
         connect(m_engine, &QQmlEngine::warnings, this,
                 [this](const QList<QQmlError> &warnings) {
                     for (const auto &w : warnings) {
@@ -7084,7 +7087,8 @@ private slots:
                 QVERIFY(!labsStatus->property("text").toString()
                              .contains(QStringLiteral("Local storage: Protected")));
                 QVERIFY(labsDetail->property("text").toString()
-                            .contains(QStringLiteral("not protected")));
+                            .contains(QStringLiteral("not protected"),
+                                      Qt::CaseInsensitive));
             }
         }
         QVERIFY(settings->labsProtectFreshStores());

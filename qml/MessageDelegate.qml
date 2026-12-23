@@ -1353,7 +1353,9 @@ Item {
             root.timelineView.closeTransientRowSurfaces()
         menuEventId = eventId
         menuSelection = root.dragSelectedText()
-        if (menuSelection === "" && root.inDragSelection
+        // A picture without a caption is inside the drag but not in its ids.
+        if (menuSelection === ""
+                && (root.inDragSelection || root.dragMode !== "")
                 && root.timelineView && root.timelineView.dragSelection)
             menuSelection = root.timelineView.dragSelection.text(
                 app.settings.clockTimeFormat)
@@ -1779,12 +1781,16 @@ Item {
         !model.isImage ? ""
         : (model.mediaFilename || "").trim()
           || (imageBodyIsFileName ? model.body.trim() : "")
-    // The same for a file, for any extension.
+    // The same for a file, for any extension, and for a video or song.
     readonly property bool fileBodyIsFileName:
-        model.isFile === true
+        (model.isFile === true || model.isVideo === true
+         || model.isAudio === true)
         && (model.mediaFilename || "").trim().length === 0
         && (model.formattedBody || "").length === 0
-        && /^[^\n]{1,250}\.[A-Za-z0-9]{1,10}$/.test((model.body || "").trim())
+        && (model.isFile === true
+            ? /^[^\n]{1,250}\.[A-Za-z0-9]{1,10}$/
+            : /^[^\n]{1,250}\.(mp4|m4v|mov|mkv|webm|avi|ogv|3gp|mpe?g|mp3|m4a|aac|flac|wav|ogg|oga|opus|wma|weba|amr|aiff?)$/i)
+            .test((model.body || "").trim())
     readonly property string attachedFileName:
         (model.mediaFilename || "").trim()
         || (fileBodyIsFileName ? model.body.trim() : "")
@@ -7969,6 +7975,14 @@ Item {
                     model.mediaKey,
                     model.mediaThumbAvailable ? "thumb" : "full")
             }
+            // A new row's media roles arrive one at a time, in any order.
+            function refreshMissingSource() {
+                if (usesBridge && bridgeSource.length === 0
+                        && animatedSource.length === 0 && !bridgeFailed)
+                    refreshBridgeSource()
+            }
+            onUsesBridgeChanged: Qt.callLater(refreshMissingSource)
+            onBridgeCacheKeyChanged: Qt.callLater(refreshMissingSource)
             // A released picture re-reads the bridge's in-memory bytes, which
             // may have been evicted meanwhile; fetch them again.
             function reloadEvictedBytes() {
@@ -8405,6 +8419,8 @@ Item {
 
             readonly property bool usesBridge:
                 model.mediaSourceAvailable === true && app.mediaBridge.supported
+            readonly property string mediaIdentity:
+                root.actionKey + "\u001f" + (model.mediaKey || "")
             readonly property string bridgeCacheKey:
                 (model.mediaThumbAvailable ? "thumb:" : "full:")
                 + (model.mediaKey || "")
@@ -8440,6 +8456,20 @@ Item {
                 if (root.mediaHidden || !maybeAnimated || gifMode === 2) return
                 animatedSource =
                     app.mediaBridge.animatedSource(model.mediaKey, true)
+            }
+            // A new row's media roles arrive one at a time, in any order.
+            function refreshMissingSource() {
+                if (usesBridge && bridgeSource.length === 0
+                        && animatedSource.length === 0 && !bridgeFailed)
+                    refreshBridgeSource()
+            }
+            onUsesBridgeChanged: Qt.callLater(refreshMissingSource)
+            onBridgeCacheKeyChanged: Qt.callLater(refreshMissingSource)
+            onMediaIdentityChanged: {
+                animatedSource = ""
+                bridgeSource = ""
+                bridgeFailed = false
+                refreshBridgeSource()
             }
             Component.onCompleted: refreshBridgeSource()
             Connections {
@@ -8688,6 +8718,9 @@ Item {
                 bridgeFailed = false
                 videoSourceRefresh.restart()
             }
+            onUsesBridgeChanged: if (usesBridge && bridgeSource.length === 0
+                                         && !bridgeFailed)
+                                     videoSourceRefresh.restart()
             Timer {
                 id: videoSourceRefresh
                 interval: 0
@@ -8793,7 +8826,7 @@ Item {
                 event.accepted = true
             }
             readonly property string coverName:
-                model.mediaFilename || qsTr("video")
+                root.attachedFileName || qsTr("video")
             activeFocusOnTab: !videoBox.playerActive && root.rowActionsEnabled
             Keys.onPressed: (event) => {
                 if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier
@@ -8817,7 +8850,7 @@ Item {
             function saveVideo() {
                 if (root.timelineView && root.timelineView.saveMedia)
                     root.timelineView.saveMedia(model.mediaKey || "",
-                                                 model.mediaFilename || "",
+                                                 root.attachedFileName,
                                                  model.mediaMimetype || "",
                                                  false, root.mediaMsgtype)
             }
@@ -8841,7 +8874,7 @@ Item {
                     anchors.bottomMargin: 30
                     width: Math.min(implicitWidth, videoBox.dispW - 48)
                     horizontalAlignment: Text.AlignHCenter
-                    text: model.mediaFilename || qsTr("Video")
+                    text: root.attachedFileName || qsTr("Video")
                     textFormat: Text.PlainText
                     color: AppTheme.textMuted
                     font.pixelSize: AppTheme.textMeta
@@ -8955,7 +8988,7 @@ Item {
                 iconSize: 15
                 implicitWidth: 26; implicitHeight: 26
                 Accessible.name: qsTr("Download %1")
-                    .arg(model.mediaFilename || qsTr("video"))
+                    .arg(root.attachedFileName || qsTr("video"))
                 ToolTip.text: qsTr("Download")
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
@@ -9026,7 +9059,7 @@ Item {
                         mediaKey: model.mediaKey || ""
                         ownerKey: root.actionKey + "\u001f"
                                   + (model.mediaKey || "")
-                        filename: model.mediaFilename || ""
+                        filename: root.attachedFileName
                         declaredDurationMs: model.mediaDurationMs || 0
                         rowOnScreen: root.rowOnScreen
                         senderName: model.senderDisplayName || model.sender || ""
@@ -9060,7 +9093,7 @@ Item {
             senderId: model.sender || ""
             senderAvatarMxc: model.senderAvatarMxc || ""
             threadRootId: model.threadRootId || ""
-            filename: model.mediaFilename || ""
+            filename: root.attachedFileName
             mimetype: model.mediaMimetype || ""
             fileSize: model.mediaSize || 0
             durationMs: model.mediaDurationMs || 0
@@ -9074,7 +9107,7 @@ Item {
             onSaveRequested: {
                 if (root.timelineView && root.timelineView.saveMedia)
                     root.timelineView.saveMedia(model.mediaKey || "",
-                                                 model.mediaFilename || "",
+                                                 root.attachedFileName,
                                                  model.mediaMimetype || "",
                                                  false, root.mediaMsgtype)
             }

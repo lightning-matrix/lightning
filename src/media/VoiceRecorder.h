@@ -42,7 +42,8 @@ public:
 
     Q_INVOKABLE virtual bool pause();
     Q_INVOKABLE virtual bool resume();
-    Q_INVOKABLE bool ownsPath(const QString &path) const;
+    Q_INVOKABLE virtual bool ownsPath(const QString &path) const;
+    virtual QString ownedDirectoryPath() const;
 
     Q_INVOKABLE virtual bool start();
     Q_INVOKABLE virtual void cancel();

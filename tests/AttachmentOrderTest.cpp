@@ -1018,7 +1018,8 @@ private Q_SLOTS:
         composer.addAttachment(QUrl::fromLocalFile(
             writeFile(dir, QStringLiteral("clip.mp4"), kClip)));
         composer.addAttachment(QUrl::fromLocalFile(
-            writeFile(dir, QStringLiteral("song.mp3"), QByteArray(16, 'a'))));
+            writeFile(dir, QStringLiteral("song.mp3"),
+                      QByteArray("ID3\x03\x00\x00\x00", 7) + QByteArray(16, 'a'))));
         composer.addAttachment(QUrl::fromLocalFile(
             writeFile(dir, QStringLiteral("secret.png"), tinyPng())));
         composer.attachments()->setSpoilerAt(2, true);

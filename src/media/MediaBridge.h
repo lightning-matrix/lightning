@@ -49,6 +49,7 @@ class MediaBridge : public QObject
                NOTIFY activeSavesChanged)
 
 public:
+    static constexpr int kArtworkMaxEdge = 4096;
     explicit MediaBridge(QObject *parent = nullptr);
     ~MediaBridge() override;
 
@@ -554,7 +555,6 @@ private:
     static constexpr int kAvatarCanonicalEdge = 224;
     static constexpr int kArtworkMaxEntries = 24;
     static constexpr qint64 kArtworkMaxBytes = 24 * 1024 * 1024;
-    static constexpr int kArtworkMaxEdge = 4096;
     static constexpr qint64 kAnimatedCacheBytes = 64 * 1024 * 1024;
     static constexpr int kAnimatedCacheEntries = 64;
     static constexpr qint64 kPlayableCacheBytes = 256 * 1024 * 1024;
