@@ -11,6 +11,8 @@ AbstractButton {
     property string iconName: ""
     property int minWidth: AppTheme.buttonMinWidth
     property bool busy: false
+    // The rounded settings button. A ghost pill is a link: no box, underlined.
+    property bool pill: false
     // A caller-provided ink that wins over the kind's default (e.g. a muted
     // low-confidence segment). Transparent keeps the kind's ink.
     property color inkOverride: "transparent"
@@ -21,13 +23,19 @@ AbstractButton {
     readonly property bool ghost: kind === "ghost"
 
     readonly property bool _filled: primary || dangerPrimary
+    readonly property bool _link: pill && ghost
 
-    readonly property int _height: size === "sm" ? AppTheme.buttonHeightSm
+    readonly property int _height: pill ? (size === "sm" ? AppTheme.settingsControlMinHeight
+                                                         : AppTheme.settingsButtonHeight)
+                                : size === "sm" ? AppTheme.buttonHeightSm
                                 : size === "lg" ? AppTheme.buttonHeightLg
                                 : AppTheme.buttonHeight
-    readonly property int _padH: size === "sm" ? AppTheme.buttonPaddingHSm
+    readonly property int _padH: _link ? 0
+                               : pill ? (size === "sm" ? AppTheme.spacing14
+                                                       : AppTheme.spacing20)
+                               : size === "sm" ? AppTheme.buttonPaddingHSm
                                                : AppTheme.buttonPaddingH
-    readonly property int _radius: AppTheme.buttonRadius
+    readonly property int _radius: pill ? _height / 2 : AppTheme.buttonRadius
 
     readonly property color _ink: {
         if (inkOverride.a > 0)
@@ -37,6 +45,7 @@ AbstractButton {
         if (primary) return AppTheme.buttonPrimaryInk
         if (dangerPrimary) return AppTheme.buttonDangerInk
         if (danger) return storm ? AppTheme.stormDanger : AppTheme.danger
+        if (pill) return AppTheme.stormText
         if (ghost) return storm ? AppTheme.stormTextSecondary
                                 : AppTheme.buttonGhostInk
         return storm ? AppTheme.stormTextSecondary : AppTheme.buttonNeutralInk
@@ -44,6 +53,7 @@ AbstractButton {
 
     // Filled buttons take the surface ink: the on-fill ink matches pale surfaces at the button's edge.
     readonly property color _focusInk: {
+        if (pill) return AppTheme.switchOnEdge
         if (_filled) return AppTheme.textPrimary
         return storm ? AppTheme.bolt : AppTheme.focusRing
     }
@@ -68,7 +78,7 @@ AbstractButton {
     readonly property int _naturalContentWidth:
         _leadingWidth + _contentGap + _naturalLabelWidth
 
-    implicitWidth: Math.max(minWidth,
+    implicitWidth: Math.max(_link ? 0 : minWidth,
                             _naturalContentWidth + leftPadding + rightPadding)
     implicitHeight: _height
     leftPadding: _padH
@@ -154,6 +164,7 @@ AbstractButton {
                 font.pixelSize: root.size === "sm" ? AppTheme.textMeta
                                                    : AppTheme.textBody
                 font.weight: AppTheme.weightStrong
+                font.underline: root._link
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Label.ElideRight
@@ -164,11 +175,15 @@ AbstractButton {
         }
     }
 
+    leftInset: _link ? -AppTheme.spacing8 : 0
+    rightInset: _link ? -AppTheme.spacing8 : 0
     background: Rectangle {
         radius: root._radius
         color: {
             if (!root.enabled)
-                return root.ghost ? "transparent" : AppTheme.buttonDisabledTint
+                return root.ghost || (root.pill && !root._filled) ? "transparent"
+                     : root.pill ? AppTheme.stormInset
+                                 : AppTheme.buttonDisabledTint
             if (root.primary)
                 return root.down ? AppTheme.buttonPrimaryPressed
                      : root.hovered ? AppTheme.buttonPrimaryHover
@@ -184,7 +199,7 @@ AbstractButton {
             if (root.storm)
                 return root.down ? AppTheme.stormSelection
                      : root.hovered ? Qt.alpha(AppTheme.stormSelection, 0.55)
-                     : root.ghost ? "transparent"
+                     : root.ghost || root.pill ? "transparent"
                      : Qt.alpha(AppTheme.stormTextSecondary, 0.06)
             if (root.ghost)
                 return root.down ? AppTheme.buttonGhostPressed
@@ -194,21 +209,28 @@ AbstractButton {
                  : root.hovered ? AppTheme.buttonGhostHover
                  : AppTheme.buttonSecondaryFill
         }
-        border.width: root.ghost ? 0 : (root._filled && root.enabled) ? 0 : 1
+        border.width: root.ghost ? 0
+                    : root._filled && (root.enabled || root.pill) ? 0 : 1
         border.color: {
             if (!root.enabled) return AppTheme.buttonDisabledBorder
             if (root.danger)
                 return root.storm ? AppTheme.stormDangerBorder
                                   : Qt.alpha(AppTheme.danger, 0.45)
+            if (root.pill && (root.hovered || root.down))
+                return AppTheme.settingsControlEdge
             return root.storm ? AppTheme.stormBorderStrong
                               : AppTheme.buttonSecondaryBorder
         }
     }
 
     Rectangle {
+        readonly property int out: root.pill ? AppTheme.focusRingWidth + 1 : 0
         objectName: "focusRing"
         anchors.fill: parent
-        radius: root._radius
+        anchors.margins: -out
+        anchors.leftMargin: root.leftInset - out
+        anchors.rightMargin: root.rightInset - out
+        radius: root._radius + out
         color: "transparent"
         border.color: root._focusInk
         border.width: AppTheme.focusRingWidth

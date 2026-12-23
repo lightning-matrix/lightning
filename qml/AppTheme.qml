@@ -825,7 +825,7 @@ QtObject {
             placeholderInk:  p.placeholderInk !== undefined ? p.placeholderInk
                                                             : textMuted,
             settingsPage:    p.settingsPage !== undefined ? p.settingsPage
-                                                          : p.background,
+                             : (isStorm ? _stoPanel : p.surface),
             settingsNav:     p.settingsNav !== undefined ? p.settingsNav
                              : (isStorm ? p.sidebar : p.background)
         }
@@ -1236,7 +1236,7 @@ QtObject {
                                                 : stormSelection
     readonly property color menuHighlightIcon:  _liftForContrast(bolt, menuHighlight, 3.0)
     readonly property color settingsPage:       _p.settingsPage !== undefined
-                                                ? _p.settingsPage : stormDeep
+                                                ? _p.settingsPage : stormPanel
     readonly property color settingsNav:        _p.settingsNav !== undefined
                                                 ? _p.settingsNav : stormCanvas
 
@@ -1281,10 +1281,15 @@ QtObject {
                                              : selectedHover
     readonly property color settingsNavSelectedMark:
         contrastRatio(bolt, settingsNavSelected) >= 3.0 ? bolt : stormText
+    // Drawn on a panel and on the settings page, which a custom theme can recolour.
+    function _edgeContrast(ink) {
+        return Math.min(contrastRatio(ink, stormPanel),
+                        contrastRatio(ink, settingsPage))
+    }
     readonly property color settingsControlEdge:
-        contrastRatio(stormTextMuted, stormPanel) >= 3.0 ? stormTextMuted
-        : contrastRatio(stormTextSecondary, stormPanel) >= 3.0
-          ? stormTextSecondary : stormText
+        _edgeContrast(stormTextMuted) >= 3.0 ? stormTextMuted
+        : _edgeContrast(stormTextSecondary) >= 3.0 ? stormTextSecondary
+                                                   : stormText
     readonly property color switchOnInk:
         contrastRatio(boltInk, bolt) >= 3.0 ? boltInk
         : relativeLuminance(bolt) > 0.18 ? _badgeDarkInk : _onAccent
@@ -1759,6 +1764,12 @@ QtObject {
     readonly property int settingsOptionSize: textBody
     readonly property int settingsNavSubsectionSize: scaled(14)
     readonly property int settingsControlMinHeight: scaled(buttonHeight)
+    readonly property int settingsHeadingSize: scaled(18)
+    readonly property int settingsContentMaxWidth: 660
+    readonly property int settingsFieldMaxWidth: 360
+    readonly property int settingsSwitchIndent: scaled(36) + spacing12
+    readonly property int settingsFieldHeight: scaled(40)
+    readonly property int settingsButtonHeight: scaled(36)
 
     readonly property int weightBody:    400
     readonly property int weightMedium:  500

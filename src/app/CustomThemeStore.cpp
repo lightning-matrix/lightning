@@ -606,7 +606,7 @@ struct RoleFollows {
 constexpr RoleFollows kRoleFollows[] = {
     { "rail",                       "sidebar" },
     { "popoverSurface",             "surface" },
-    { "settingsPage",               "background" },
+    { "settingsPage",               "surface" },
     { "settingsNav",                "background" },
     { "roomSelected",               "selected" },
     { "channelSelected",            "selected" },

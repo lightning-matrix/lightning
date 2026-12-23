@@ -1,0 +1,30 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import MatrixClient
+
+// One section of a settings page. It draws no box: its top edge is the line
+// that separates it from the section above, and it hides with the section.
+// The page column adds spacing8 above the line.
+Pane {
+    id: card
+
+    property bool separated: true
+    property bool danger: false
+
+    readonly property int _line: danger ? 2 : 1
+    readonly property int _above: danger ? AppTheme.spacing24 : AppTheme.spacing16
+    readonly property int _below: danger ? 32 : AppTheme.spacing24
+
+    Layout.fillWidth: true
+    padding: 0
+    topPadding: separated ? _above + _line + _below : 0
+
+    background: Rectangle {
+        objectName: "settingsCardSurface"
+        visible: card.separated
+        y: card._above
+        height: card._line
+        color: AppTheme.settingsDivider
+    }
+}

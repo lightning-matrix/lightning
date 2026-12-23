@@ -4,12 +4,16 @@ import QtQuick.Layouts
 import MatrixClient
 
 Label {
+    // Set for help under a switch: lines the text up with the switch's label.
+    property bool underSwitch: false
+
     Layout.fillWidth: true
-    Layout.leftMargin: AppTheme.spacing4
+    Layout.leftMargin: underSwitch ? AppTheme.settingsSwitchIndent : 0
+    Layout.topMargin: underSwitch ? -AppTheme.spacing6 : 0
     wrapMode: Text.WordWrap
     lineHeight: AppTheme.lineHeightBody
     lineHeightMode: Text.ProportionalHeight
-    color: AppTheme.stormTextMuted
+    color: AppTheme.settingsText
     font.pixelSize: AppTheme.settingsHintSize
     textFormat: Text.PlainText
 }

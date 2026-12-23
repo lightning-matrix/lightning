@@ -11,7 +11,7 @@ TextField {
 
     implicitHeight: AppTheme.buttonHeight
     hoverEnabled: true
-    readonly property real iconSidePadding: searchIcon ? 32 : AppTheme.buttonPaddingH
+    property real iconSidePadding: searchIcon ? 32 : AppTheme.buttonPaddingH
     readonly property real clearSidePadding:
         clearButton && text.length > 0 ? 32 : AppTheme.buttonPaddingH
     leftPadding: LayoutMirroring.enabled ? clearSidePadding : iconSidePadding
@@ -127,10 +127,10 @@ TextField {
     Icon {
         visible: root.searchIcon
         anchors.left: parent.left
-        anchors.leftMargin: 10
+        anchors.leftMargin: root.iconSidePadding > 32 ? 12 : 10
         anchors.verticalCenter: parent.verticalCenter
         name: "search"
-        size: 16
+        size: root.iconSidePadding > 32 ? 20 : 16
         color: root.storm ? AppTheme.stormTextMuted : AppTheme.textMuted
     }
 
