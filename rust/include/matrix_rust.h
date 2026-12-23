@@ -839,18 +839,24 @@ char *mx_rust_timeline_paginate_back(void *client,
  * NULL/empty is the historical markdown path exactly. "plain" sends the body
  * verbatim (no markdown parsing); "html" sends the caller's plain body plus
  * the given Matrix-subset formatted body (strict-sanitized again in Rust).
- * Unknown values are refused with an error, never defaulted. */
+ * Unknown values are refused with an error, never defaulted.
+ *
+ * A nonzero `send_id` comes back once: in text_send_settled {send_id} when the
+ * queue took the message or the user cancelled it while it waited, or in
+ * timeline_send_failed / thread_send_failed {send_id} when it was refused. */
 char *mx_rust_timeline_send_text(void *client,
                                  const char *room_id,
                                  const char *body,
                                  const char *mention_user_ids,
-                                 const char *body_spec);
+                                 const char *body_spec,
+                                 unsigned long long send_id);
 char *mx_rust_timeline_send_reply(void *client,
                                   const char *room_id,
                                   const char *in_reply_to_event_id,
                                   const char *body,
                                   const char *mention_user_ids,
-                                  const char *body_spec);
+                                  const char *body_spec,
+                                  unsigned long long send_id);
 /* Read-only event context view: a separate event-focused timeline built from
  * /context, with its own generation. Events: context_reset, context_diff,
  * context_pagination, context_error, context_closed. Closed by room switches
@@ -889,7 +895,8 @@ char *mx_rust_thread_send_text(void *client,
                                const char *body,
                                const char *in_reply_to,
                                const char *mention_user_ids,
-                               const char *body_spec);
+                               const char *body_spec,
+                               unsigned long long send_id);
 /* Plain thread message on the same thread-focused path, answered by
  * acked_send_result {op_id, room_id, ok, category}; category "pending" means
  * unconfirmed and possibly sent. */
@@ -1021,6 +1028,9 @@ char *mx_rust_timeline_retry_send(void *client,
 char *mx_rust_timeline_cancel_send(void *client,
                                    const char *room_id,
                                    const char *transaction_id);
+/* 1 when a message can be sent to the room as from its open view: a view is
+ * open, or the room was opened in this session and is still joined. */
+int mx_rust_room_takes_sends(void *client, const char *room_id);
 /* Reserve the next place in a room's (thread_root_id empty) or a thread's send
  * order for a message still being prepared; 0 on failure. Later sends there
  * wait behind it. The send made between begin and end fills it; an end without
@@ -1689,6 +1699,11 @@ char *mx_rust_media_cache_clear(void *client, unsigned long long op_id);
  * answers `outbox_update` with the current rows, a monotonic revision and
  * health healthy/partial/unavailable. It never sends, retries or cancels. */
 char *mx_rust_outbox_snapshot(void *client, unsigned long long op_id);
+/* Send queue counts for the support diagnostics as JSON, "" when unavailable:
+ * {"rooms_waiting","items_waiting","items_refused","queues_disabled",
+ * "oldest_minutes" (null when empty),"refusals":{class: count}}. Carries no
+ * identifier or content. Blocks for at most one second. */
+char *mx_rust_send_queue_stats(void *client);
 /* Retry (unwedge) the existing queued request (room_id, transaction_id). It
  * never creates a new send; answers `outbox_update` with category
  * retried/too_late/not_found/unknown. */

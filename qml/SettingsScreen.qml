@@ -1293,6 +1293,9 @@ Item {
             }
             for (var j = at - 1; j >= 0; --j) {
                 var s = sibs[j]
+                // A heading with an info button sits first in its own row.
+                if (typeof s.text !== "string" && s.children.length > 0)
+                    s = s.children[0]
                 if (s.visible && typeof s.text === "string"
                         && s.font && s.font.pixelSize === AppTheme.textTitle)
                     return s
@@ -3287,7 +3290,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Appearance")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -3643,7 +3646,7 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: !app.customTheme.exists
                                                   ? qsTr("Build your own theme")
                                                   : app.customTheme.name.length > 0
@@ -3676,6 +3679,7 @@ Item {
                                                 : qsTr("%n colour(s) changed. Pick a colour for any part of the window.",
                                                        "custom theme summary",
                                                        app.customTheme.overrideCount)
+                                        textFormat: Text.PlainText
                                         color: AppTheme.stormTextMuted
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
@@ -3778,7 +3782,7 @@ Item {
                                 id: matchSystemSwitch
                                 objectName: "matchSystemSwitch"
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 implicitWidth: matchRow.implicitWidth
                                 implicitHeight: 24
                                 hoverEnabled: true
@@ -3864,7 +3868,7 @@ Item {
                             spacing: AppTheme.spacing8
                             SettingsGroupLabel {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Text size")
                             }
                             InfoTip {
@@ -3959,7 +3963,7 @@ Item {
                             spacing: AppTheme.spacing8
                             SettingsGroupLabel {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Interface zoom")
                             }
                             InfoTip {
@@ -4048,7 +4052,7 @@ Item {
                             spacing: AppTheme.spacing8
                             SettingsGroupLabel {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Text rendering")
                             }
                             InfoTip {
@@ -4095,7 +4099,7 @@ Item {
                             spacing: AppTheme.spacing8
                             SettingsGroupLabel {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Font")
                             }
                             InfoTip {
@@ -4236,7 +4240,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Code font")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -4307,7 +4311,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Your own fonts")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -4426,7 +4430,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Application icon")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -4521,7 +4525,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Language")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -4609,7 +4613,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "lowVisionCheck"
                                         text: qsTr("Low vision preset")
@@ -4631,7 +4635,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "highContrastCheck"
                                         text: qsTr("Increase contrast")
@@ -4649,7 +4653,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "underlineLinksCheck"
                                         text: qsTr("Always underline links")
@@ -4669,7 +4673,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Name colour readability")
                                         color: AppTheme.stormText
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -4684,6 +4688,9 @@ Item {
                                 SegmentedControl {
                                     storm: true
                                     objectName: "nameColorCorrectionControl"
+                                    fitWidth: true
+                                    wrap: true
+                                    Layout.fillWidth: true
                                     model: [
                                         { label: qsTr("Strong"), value: 0 },
                                         { label: qsTr("Weak"), value: 1 },
@@ -4700,7 +4707,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "showProfileColorsCheck"
                                         text: qsTr("Show profile colours from other users")
@@ -4719,7 +4726,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "focusModeCheck"
                                         text: qsTr("Focus mode")
@@ -4755,7 +4762,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "reducedMotionCheck"
                                         text: qsTr("Reduce motion")
@@ -4803,7 +4810,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Animated images")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -4895,7 +4902,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Layout")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -4913,7 +4920,7 @@ Item {
                             SettingsGroupLabel {
                                 objectName: "layoutPresetHeading"
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Messages and threads")
                             }
                             InfoTip {
@@ -4933,8 +4940,6 @@ Item {
                                     RowLayout {
                                         spacing: AppTheme.spacing8
                                         SegmentedControl {
-                                            Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
                                             storm: true
                                             objectName: "layoutPresetControl"
                                             model: [
@@ -4998,6 +5003,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "messageLayoutControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Modern"), value: 0 },
                                             { label: qsTr("Bubbles"), value: 1 },
@@ -5053,6 +5061,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "messageSpacingControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Compact"), value: 0 },
                                             { label: qsTr("Cozy"), value: 1 },
@@ -5078,6 +5089,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "threadPlacementControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Main view"), value: 1 },
                                             { label: qsTr("Side panel"), value: 0 },
@@ -5100,6 +5114,9 @@ Item {
                                     SegmentedControl {
                                         storm: true
                                         objectName: "threadStyleControl"
+                                        fitWidth: true
+                                        wrap: true
+                                        Layout.fillWidth: true
                                         model: [
                                             { label: qsTr("Thread panel"), value: 0 },
                                             { label: qsTr("Inline"), value: 1 },
@@ -5127,7 +5144,7 @@ Item {
                             SettingsGroupLabel {
                                 objectName: "starterLayoutsHeading"
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Starter layouts")
                             }
                             InfoTip {
@@ -5214,7 +5231,7 @@ Item {
                             SettingsGroupLabel {
                                 objectName: "roomListLayoutHeading"
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Room list and panels")
                             }
                             InfoTip {
@@ -5294,7 +5311,7 @@ Item {
                                     Label {
                                         objectName: "spacesRailDepthLabel"
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Spaces rail depth")
                                         color: AppTheme.stormText
                                         font.family: AppTheme.uiFont
@@ -5312,6 +5329,9 @@ Item {
                                 SegmentedControl {
                                     storm: true
                                     objectName: "spacesRailDepthControl"
+                                    fitWidth: true
+                                    wrap: true
+                                    Layout.fillWidth: true
                                     Layout.leftMargin: AppTheme.spacing4 - 12
                                     enabled: app.settings.spacesRailVisible
                                     opacity: enabled ? 1.0 : 0.5
@@ -5389,7 +5409,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "keepRoomListOrderStillCheck"
                                         text: qsTr("Keep the room list still while I use it")
@@ -5467,7 +5487,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "closeToTrayCheck"
                                         text: Qt.platform.os === "osx" ? qsTr("Show Lightning in the menu bar")
@@ -5526,7 +5546,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Chat")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -5546,7 +5566,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Timeline")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -5565,7 +5585,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "showRoomActivityCheck"
                                         text: qsTr("Show room activity")
@@ -5626,7 +5646,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "collapseEmbedsCheck"
                                         text: qsTr("Collapse media and link embeds")
@@ -5790,7 +5810,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Mouse-wheel speed")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -5832,7 +5852,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("When returning to a conversation")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -5902,7 +5922,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "forwardWithSenderByDefaultCheck"
                                         text: qsTr("Include original sender by default")
@@ -5987,7 +6007,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Undo send delay")
                                         color: AppTheme.stormText
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -6029,7 +6049,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "vimComposerCheck"
                                         text: qsTr("Vim-style editing in the composer")
@@ -6047,7 +6067,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "vimShowModeBadgeCheck"
                                         text: qsTr("Show the Vim mode badge")
@@ -6288,7 +6308,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "autocorrectCheck"
                                         text: qsTr("Correct obvious typos as you type")
@@ -6377,7 +6397,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "sendTextAsCaptionCheck"
                                         text: qsTr("Send text with an attachment as its caption")
@@ -6395,7 +6415,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "emojiShortcodeAutoConvertCheck"
                                         text: qsTr("Convert :shortcode: to emoji")
@@ -6418,7 +6438,7 @@ Item {
                                     Label {
                                         objectName: "composerButtonsHeading"
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Message box buttons")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -6495,7 +6515,7 @@ Item {
                             Label {
                                 objectName: "shortcutsHeading"
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Keyboard shortcuts")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -6569,7 +6589,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "shortcutPracticeCheck"
                                         text: qsTr("Practice shortcuts")
@@ -6700,7 +6720,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "globalShortcutsCheck"
                                         text: qsTr("Use call keys from any window")
@@ -6785,7 +6805,7 @@ Item {
                                             objectName: shortcutCategoryCard.isDialogCategory
                                                 ? "shortcutDialogsHeading" : ""
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: shortcutCategoryCard.modelData.label
                                             textFormat: Text.PlainText
                                             color: AppTheme.stormTextSecondary
@@ -6844,7 +6864,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     AppButton {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         storm: true
                                         size: "sm"
                                         objectName: "shortcutResetAllButton"
@@ -6900,7 +6920,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Device trust")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -7094,7 +7114,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Read receipts")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -7128,7 +7148,7 @@ Item {
                                     SettingsCheckBox {
                                         objectName: "sendTypingCheck"
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         Rectangle {
                                             objectName: "checkFocusRing"
@@ -7173,7 +7193,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "sharePresenceCheck"
                                         Rectangle {
@@ -7203,7 +7223,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Show online status dots")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -7239,7 +7259,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Ignored users")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -7450,7 +7470,7 @@ Item {
                             visible: app.messageSearch.localAvailable
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Message search index")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -7530,7 +7550,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "backgroundIndexingCheck"
                                         Rectangle {
@@ -7705,7 +7725,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Link previews & media")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -7760,7 +7780,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "inlineLinkMediaCheck"
                                         text: qsTr("Show images and videos from links inline")
@@ -7791,7 +7811,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     SettingsCheckBox {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         objectName: "videoPrefetchCheck"
                                         text: qsTr("Preload videos and audio")
@@ -7891,7 +7911,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         font.pixelSize: AppTheme.textBody
                                         text: qsTr("Photo details when sending")
                                         color: AppTheme.stormTextSecondary
@@ -7947,7 +7967,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         font.pixelSize: AppTheme.textBody
                                         text: qsTr("Preferred GIF provider"); color: AppTheme.stormTextSecondary }
                                     InfoTip {
@@ -8157,7 +8177,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Media kept on this device")
                                         color: AppTheme.stormText
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -8444,7 +8464,7 @@ Item {
                                     SettingsCheckBox {
                                         objectName: "alwaysAskWhereToSaveCheck"
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         palette.windowText: AppTheme.stormText
                                         text: qsTr("Always ask where to save files")
                                         checked: !!app.downloads && app.downloads.asksWhereToSave
@@ -8488,7 +8508,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Notifications")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -8525,7 +8545,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Notification preview")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -8590,7 +8610,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Notification sound")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -8621,7 +8641,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Notification sound style")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -8730,7 +8750,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Muted people")
                                 color: AppTheme.settingsHeading
                                 font.pixelSize: AppTheme.textTitle
@@ -8846,7 +8866,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Unread dot")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -8878,7 +8898,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Mark all rooms read automatically")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -9084,7 +9104,7 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: qsTr("Media playback volume")
                                             color: AppTheme.stormText
                                             font.pixelSize: AppTheme.settingsOptionSize
@@ -9188,7 +9208,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Call sounds")
                                 color: AppTheme.stormText
                                 font.pixelSize: AppTheme.settingsOptionSize
@@ -9335,7 +9355,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Sounds")
                                 color: AppTheme.stormText
                                 font.pixelSize: AppTheme.settingsOptionSize
@@ -9789,7 +9809,7 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: qsTr("Name colour")
                                             color: AppTheme.stormText
                                             font.pixelSize: AppTheme.settingsOptionSize
@@ -9975,7 +9995,7 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: qsTr("Profile picture")
                                             color: AppTheme.stormTextSecondary
                                             font.pixelSize: AppTheme.settingsOptionSize
@@ -10199,7 +10219,7 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: qsTr("Time zone")
                                             color: AppTheme.stormTextSecondary
                                             font.pixelSize: AppTheme.settingsOptionSize
@@ -10390,7 +10410,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Profile banner")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -10673,7 +10693,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Event cache")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -10745,7 +10765,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("What leaves this device")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -10834,7 +10854,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Get set up on this device")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -10930,7 +10950,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Pause activity sharing")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -11075,7 +11095,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Workspace label")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -11563,7 +11583,7 @@ Item {
                             spacing: AppTheme.spacing8
                             Label {
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 objectName: "sessionsHeading"
                                 text: qsTr("Sessions")
                                 color: AppTheme.settingsHeading
@@ -11585,7 +11605,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     MenuSectionLabel {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Sign in another device")
                                     }
                                     InfoTip {
@@ -12019,7 +12039,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Recovery key or passphrase")
                                         color: AppTheme.stormText
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -12167,6 +12187,9 @@ Item {
                                 SegmentedControl {
                                     id: sessionFilter
                                     objectName: "sessionFilter"
+                                    fitWidth: true
+                                    wrap: true
+                                    Layout.fillWidth: true
                                     storm: true
                                     dense: true
                                     model: [
@@ -12651,7 +12674,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     MenuSectionLabel {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Recovery key")
                                     }
                                     InfoTip {
@@ -12712,7 +12735,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Local storage passphrase")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -12823,7 +12846,7 @@ Item {
                                     spacing: AppTheme.spacing8
                                     Label {
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         text: qsTr("Offline archive")
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
@@ -12985,7 +13008,7 @@ Item {
                             SettingsGroupLabel {
                                 objectName: "noiseSuppressionHeading"
                                 Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                 text: qsTr("Microphone noise suppression")
                             }
                             InfoTip {
@@ -13063,7 +13086,7 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: qsTr("Room tabs")
                                             color: AppTheme.stormText
                                             font.weight: AppTheme.weightStrong
@@ -13121,7 +13144,7 @@ Item {
                                         spacing: AppTheme.spacing8
                                         Label {
                                             Layout.fillWidth: true
-                                            Layout.maximumWidth: implicitWidth
+                                            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                             text: qsTr("Protect storage for new accounts")
                                             color: AppTheme.stormText
                                             font.pixelSize: AppTheme.settingsOptionSize
@@ -13300,7 +13323,7 @@ Item {
                                     AppButton {
                                         objectName: "labsRefreshRoomButton"
                                         Layout.fillWidth: true
-                                        Layout.maximumWidth: implicitWidth
+                                        Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                                         storm: true
                                         text: qsTr("Refresh current room")
                                         enabled: app.currentRoomId !== ""

@@ -199,6 +199,9 @@ public:
     static QString firstMissingElement(const QList<QByteArray> &names);
     static QString cpuFallbackScaleStage(bool screenShare, int shareMaxHeight);
     static bool gpuShareChainUsable();
+    // GStreamer's GL probe crashes on an X display without GLX. Call before the
+    // first share when the application found no usable OpenGL.
+    static void setOpenGlUnavailable();
     static bool jpegCameraChainAvailable();
     static bool capsOfferJpeg(const GstCaps *caps,
                               const GstCaps *selectedEntryCaps = nullptr);

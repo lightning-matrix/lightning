@@ -304,4 +304,6 @@ Q_SIGNALS:
     void undoChanged();
     void undoOffered(const QString &label);
     void undoHistoryCleared();
+    // Rooms the filter or search leaves out may have changed; they emit no row signal.
+    void unlistedRoomsRefreshed();
 };

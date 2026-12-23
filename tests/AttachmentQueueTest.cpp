@@ -6103,6 +6103,90 @@ private Q_SLOTS:
             }(),
             10000);
     }
+
+    void audioAndVideoCoversStagePreviewSendThumbnailAndKeepFilesUnchanged()
+    {
+        FakeClient client;
+        client.capturePathBytes = true;
+        StagedImageStore staged;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("all"));
+        composer.attachments()->setStagedImages(&staged);
+
+        QString capturedTag;
+        composer.attachments()->setPosterRequestHook(
+            [&capturedTag](const QString &tag, const QString &) {
+                capturedTag = tag;
+            });
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray mp3Bytes =
+            QByteArrayLiteral("ID3\x03\x00\x00\x00\x00\x00\x04TEST")
+            + QByteArray(64, '\xFF');
+        const QString mp3Path = writeFile(dir, QStringLiteral("song.mp3"), mp3Bytes);
+
+        // Music with embedded cover: tray shows staged cover, sends via normal
+        // sendAttachment with duration, and leaves MP3 bytes unchanged under "all" mode.
+        composer.addAttachment(QUrl::fromLocalFile(mp3Path));
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        QVERIFY(composer.attachments()
+                    ->data(composer.attachments()->index(0, 0),
+                           AttachmentQueueModel::PreviewSourceRole)
+                    .toString().isEmpty());
+        const QByteArray cover = tinyJpeg();
+        QVERIFY(!cover.isEmpty());
+        composer.attachments()->applyPoster(capturedTag, cover, QSize(320, 320),
+                                            QSize(), 180000);
+        const QString audioPreview = composer.attachments()
+            ->data(composer.attachments()->index(0, 0),
+                   AttachmentQueueModel::PreviewSourceRole).toString();
+        QVERIFY(audioPreview.startsWith(QLatin1String("image://lightning-staged/")));
+        QCOMPARE(staged.bytes(audioPreview.mid(QStringLiteral("image://lightning-staged/").size())),
+                 cover);
+        QVERIFY(composer.attachments()->entries().at(0).poster.isEmpty());
+
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.videoSends, 0);
+        QCOMPARE(client.lastDurationMs, 180000);
+        QCOMPARE(client.payload(), mp3Bytes);
+        composer.discardAllAttachments();
+        QCOMPARE(staged.count(), 0);
+
+        // Thread audio with cover stays on the normal sendThreadAttachment path.
+        composer.setThreadTargetRootId(QStringLiteral("$root:example.org"));
+        capturedTag.clear();
+        composer.addAttachment(QUrl::fromLocalFile(mp3Path));
+        composer.attachments()->applyPoster(capturedTag, cover, QSize(320, 320),
+                                            QSize(), 42000);
+        composer.send();
+        QCOMPARE(client.threadFileSends, 1);
+        QCOMPARE(client.lastThreadRoot, QStringLiteral("$root:example.org"));
+        QCOMPARE(client.payload(), mp3Bytes);
+        composer.discardAllAttachments();
+        composer.setThreadTargetRootId(QString());
+
+        // Video stages its extracted cover/poster for the tray and sends bytes unchanged.
+        const QByteArray mp4Bytes = tinyMp4Header() + QByteArray(32, '\xAB');
+        const QString mp4Path = writeFile(dir, QStringLiteral("clip.mp4"), mp4Bytes);
+        capturedTag.clear();
+        composer.addAttachment(QUrl::fromLocalFile(mp4Path));
+        composer.attachments()->applyPoster(capturedTag, cover, QSize(320, 180),
+                                            QSize(1280, 720), 5000);
+        const QString videoPreview = composer.attachments()
+            ->data(composer.attachments()->index(0, 0),
+                   AttachmentQueueModel::PreviewSourceRole).toString();
+        QVERIFY(videoPreview.startsWith(QLatin1String("image://lightning-staged/")));
+        QCOMPARE(staged.bytes(videoPreview.mid(QStringLiteral("image://lightning-staged/").size())),
+                 cover);
+        composer.send();
+        QCOMPARE(client.videoSends, 1);
+        QCOMPARE(client.lastThumbnail, cover);
+        QCOMPARE(client.payload(), mp4Bytes);
+    }
 };
 
 QTEST_GUILESS_MAIN(AttachmentQueueTest)

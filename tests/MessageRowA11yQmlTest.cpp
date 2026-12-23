@@ -251,6 +251,15 @@ private slots:
                  qPrintable(name));
         QVERIFY2(name.contains(QStringLiteral("plan.png")),
                  qPrintable(name));
+
+        // Without a separate filename the body is the file name.
+        f.insert(QStringLiteral("mediaFilename"), QString{});
+        f.insert(QStringLiteral("body"), QStringLiteral("pasted.png"));
+        Row bodyOnly;
+        QVERIFY(buildRow(*controller, f, bodyOnly));
+        const QString spoken = rowName(bodyOnly);
+        QVERIFY2(spoken.contains(QStringLiteral("pasted.png")),
+                 qPrintable(spoken));
     }
 
     void aFailedOwnMessageSaysSo()

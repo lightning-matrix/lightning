@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QList>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -36,9 +37,22 @@ public:
               const QVariantMap &draft);
     // Persists a held send only for the still-active account and only when the
     // room is known unencrypted; memory-only drafts are lost with the session.
+    // `later` is what was typed there since, or empty to use the stored draft;
+    // both texts are kept.
     void saveOnLogout(const QString &draftKey, const QString &realRoomId,
                       const QVariantMap &draft, const QString &accountId,
-                      bool persistable);
+                      bool persistable, const QVariantMap &later = {});
+    // One draft with the text of `first` above that of `later`. The reply
+    // target is `later`'s when it has one.
+    static QVariantMap merged(const QVariantMap &first, const QVariantMap &later);
+    // Remembers, in memory only, the draft behind a text about to be handed to
+    // the client, so that a send the client could not queue comes back as it
+    // was written. The answer is the id for its TextSendScope.
+    quint64 noteSent(const QString &draftKey, const QString &realRoomId,
+                     const QVariantMap &draft);
+    // A refused text of an encrypted room is not back in its editor yet; it
+    // exists in memory only, so ending the session now loses it.
+    bool hasUnsavedReturn() const;
     QVariantMap load(const QString &draftKey);
     void clear(const QString &draftKey);
 
@@ -71,8 +85,15 @@ public:
 
 Q_SIGNALS:
     void changed();
+    // A failed send returns to `draftKey`: an editor on it saves what it holds
+    // on the first signal and reloads on the second.
+    void aboutToReturnSend(const QString &draftKey);
+    void sendReturned(const QString &draftKey);
 
 private:
+    void sendFailed(quint64 sendId);
+    void returnFailed();
+    void saveFailed();
     void saveInternal(const QString &draftKey, const QString &realRoomId,
                       const QVariantMap &draft);
     bool persistAllowed(const QString &realRoomId) const;
@@ -96,4 +117,16 @@ private:
     QHash<QString, QVariantMap> m_memory;
     QHash<QString, QVariantList> m_history;
     QSet<QString> m_knownThreadKeys;
+    struct Sent {
+        quint64 id = 0;
+        QString draftKey;
+        QString roomId;
+        QVariantMap draft;
+        QString accountId;
+        bool persistable = false;
+    };
+    // Backends without a send queue never settle a text.
+    static constexpr int kMaxSent = 50;
+    QList<Sent> m_sent;
+    QList<Sent> m_failed;
 };

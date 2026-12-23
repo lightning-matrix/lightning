@@ -542,6 +542,8 @@ class AppController : public QObject
     Q_PROPERTY(QObject *ai READ ai CONSTANT)
     Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
+    Q_PROPERTY(QObject *voiceOwnerPane READ voiceOwnerPane
+                   NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
                    CONSTANT)
@@ -986,7 +988,9 @@ public:
                                           const QString &paneId = QString()) const;
 #endif
     QString voiceOwner() const { return m_voiceOwner; }
-    Q_INVOKABLE bool startVoiceRecording(const QString &owner);
+    QObject *voiceOwnerPane() const { return m_voiceOwnerPane; }
+    Q_INVOKABLE bool startVoiceRecording(const QString &owner,
+                                         QObject *pane = nullptr);
     Q_INVOKABLE bool voiceRecordingBusy() const;
     void setVoiceRecorderForTest(std::unique_ptr<VoiceRecorder> recorder);
     Q_INVOKABLE void endVoiceRecording();
@@ -1690,6 +1694,7 @@ public:
                                            const QString &eventId) const;
     Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
+    bool sendHeldMessages();
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
     NotificationManager::Context notificationContextFor(
@@ -2088,6 +2093,10 @@ private:
     std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QString m_voiceOwner;
+    QPointer<QObject> m_voiceOwnerPane;
+    // A closed pane whose sent recording is still being finalized.
+    QPointer<QObject> m_voiceRetiredPane;
+    void finishVoiceOfRetiredPane(ConversationPane *pane);
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();
     void sendRoomNotificationMode(const QString &roomId, int mode);

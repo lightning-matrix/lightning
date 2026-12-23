@@ -1,6 +1,7 @@
 #include "media/VoicePlaybackController.h"
 
 #include "app/SettingsManager.h"
+#include "media/EmbeddedCoverArt.h"
 #include "media/MediaBridge.h"
 #include "media/MediaPlaybackController.h"
 #include "media/QtAudioGate.h"
@@ -8,11 +9,13 @@
 #include <QAudioDecoder>
 #include <QAudioDevice>
 #include <QAudioOutput>
+#include <QCoreApplication>
 #include <QImage>
 #include <QLoggingCategory>
 #include <QMediaDevices>
 #include <QMediaMetaData>
 #include <QMediaPlayer>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <cmath>
@@ -249,6 +252,8 @@ void VoicePlaybackController::retry()
 
 void VoicePlaybackController::clearSession()
 {
+    ++m_coverSession;
+    m_embeddedArtChecked.clear();
     stop();
     m_resume.clear();
     m_resumeOrder.clear();
@@ -915,13 +920,17 @@ void VoicePlaybackController::readMetadata()
     QString artist = cleanTag(md.value(QMediaMetaData::ContributingArtist));
     if (artist.isEmpty())
         artist = cleanTag(md.value(QMediaMetaData::AlbumArtist));
-    QString art;
-    QVariant image = md.value(QMediaMetaData::CoverArtImage);
-    if (!image.isValid() || image.value<QImage>().isNull())
-        image = md.value(QMediaMetaData::ThumbnailImage);
-    if (m_bridge && image.isValid())
-        art = m_bridge->audioArtworkSource(m_mediaKey, image);
     QVariantMap info = m_clipInfo.value(m_mediaKey);
+    const QString existingArt =
+        info.value(QStringLiteral("artworkSource")).toString();
+    QString art;
+    if (!existingArt.startsWith(QLatin1String("image://lightning-media/artwork"))) {
+        QVariant image = md.value(QMediaMetaData::CoverArtImage);
+        if (!image.isValid() || image.value<QImage>().isNull())
+            image = md.value(QMediaMetaData::ThumbnailImage);
+        if (m_bridge && image.isValid())
+            art = m_bridge->audioArtworkSource(m_mediaKey, image);
+    }
     if (!title.isEmpty())
         info.insert(QStringLiteral("title"), title);
     if (!artist.isEmpty())
@@ -937,6 +946,49 @@ void VoicePlaybackController::readMetadata()
         m_clipInfo.remove(m_clipInfoOrder.takeFirst());
     ++m_clipInfoRevision;
     Q_EMIT metadataChanged();
+}
+
+void VoicePlaybackController::extractEmbeddedArtwork(const QString &mediaKey,
+                                                     const QString &localFile)
+{
+    if (mediaKey.isEmpty() || localFile.isEmpty() || !m_bridge
+        || m_embeddedArtChecked.contains(mediaKey))
+        return;
+    if (m_embeddedArtChecked.size() >= kMaxClipInfo * 4)
+        m_embeddedArtChecked.clear();
+    m_embeddedArtChecked.insert(mediaKey);
+
+    const quint64 session = m_coverSession;
+    QPointer<VoicePlaybackController> self(this);
+    QThreadPool::globalInstance()->start([self, mediaKey, localFile, session] {
+        const QImage image = lightning::coverart::extractImageFromFile(
+            localFile, MediaBridge::kArtworkMaxEdge);
+        QCoreApplication *app = QCoreApplication::instance();
+        if (image.isNull() || !self || !app)
+            return;
+        QMetaObject::invokeMethod(
+            app,
+            [self, mediaKey, image, session] {
+                if (!self || self->m_coverSession != session || !self->m_bridge)
+                    return;
+                const QString art = self->m_bridge->audioArtworkSource(
+                    mediaKey, QVariant::fromValue(image));
+                if (art.isEmpty())
+                    return;
+                QVariantMap info = self->m_clipInfo.value(mediaKey);
+                if (info.value(QStringLiteral("artworkSource")).toString() == art)
+                    return;
+                info.insert(QStringLiteral("artworkSource"), art);
+                self->m_clipInfo.insert(mediaKey, info);
+                self->m_clipInfoOrder.removeAll(mediaKey);
+                self->m_clipInfoOrder.append(mediaKey);
+                while (self->m_clipInfoOrder.size() > kMaxClipInfo)
+                    self->m_clipInfo.remove(self->m_clipInfoOrder.takeFirst());
+                ++self->m_clipInfoRevision;
+                Q_EMIT self->metadataChanged();
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void VoicePlaybackController::stop()
@@ -1051,7 +1103,10 @@ void VoicePlaybackController::startSource(const QString &url)
     ensurePlayer();
     m_fetchingKey.clear();
     setFetchState(kIdle);
-    m_player->setSource(QUrl(url));
+    const QUrl sourceUrl(url);
+    m_player->setSource(sourceUrl);
+    if (!m_isVoice && !m_mediaKey.isEmpty() && sourceUrl.isLocalFile())
+        extractEmbeddedArtwork(m_mediaKey, sourceUrl.toLocalFile());
     if (m_pinnedKey != m_mediaKey) {
         unpin();
         if (m_bridge) {

@@ -258,6 +258,25 @@ public:
         lastOpId = nextOp++;
         return lastOpId;
     }
+    quint64 sendThreadAttachmentBytes(const QString &room,
+                                      const QString &rootEventId,
+                                      const QByteArray &bytes,
+                                      const QString &filename,
+                                      const QString &mime,
+                                      int, int,
+                                      const QString &replyTo) override
+    {
+        if (rejectSends)
+            return 0;
+        ++byteSends;
+        put(room, filename, rootEventId);
+        lastBytes = bytes;
+        lastReplyTo = replyTo;
+        lastFilename = filename;
+        lastMime = mime;
+        lastOpId = nextOp++;
+        return lastOpId;
+    }
     bool spoilerSupport = true;
     int spoilerSends = 0;
     QString lastSpoilerThread;
@@ -967,8 +986,199 @@ private Q_SLOTS:
         QCOMPARE(client.wire(room),
                  (QStringList{QStringLiteral("voice"), QStringLiteral("after")}));
 
+        composer.beginReply(QStringLiteral("$target"), QStringLiteral("Bob"), {});
         composer.reserveVoicePlace();
         composer.setRoomId(QStringLiteral("!other:example.org"));
+        composer.sendVoiceMessage(
+            writeFile(dir, QStringLiteral("w.ogg"), QByteArray(16, 'w')),
+            QStringLiteral("audio/ogg"), 900, {});
+        QCOMPARE(client.lastVoiceRoom, room);
+        QCOMPARE(client.lastReplyTo, QStringLiteral("$target"));
+        QCOMPARE(client.openPlaces(), 0);
+
+        composer.reserveVoicePlace();
+        QVERIFY(composer.voicePlaceReserved());
+        composer.discardAllAttachments();
+        QVERIFY(!composer.voicePlaceReserved());
+        QCOMPARE(client.openPlaces(), 0);
+    }
+
+    // Every kind that can finish preparing after the user left its room.
+    void whatWasSentStillGoesToItsRoomAfterLeavingIt()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        QStringList tags;
+        composer.attachments()->setPosterRequestHook(
+            [&tags](const QString &t, const QString &) { tags << t; });
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("clip.mp4"), kClip)));
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("song.mp3"), QByteArray(16, 'a'))));
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("secret.png"), tinyPng())));
+        composer.attachments()->setSpoilerAt(2, true);
+        composer.setText(QStringLiteral("text"));
+        composer.send();
+        composer.setRoomId(QStringLiteral("!other:example.org"));
+        QCOMPARE(client.wire(room), QStringList());
+
+        QCOMPARE(tags.size(), 2);
+        composer.attachments()->applyPoster(tags.at(1), {}, {}, {}, 1000);
+        QCOMPARE(client.wire(room), QStringList());
+        composer.attachments()->applyPoster(tags.at(0), {}, {}, {}, 1000);
+        QCOMPARE(client.wire(room),
+                 (QStringList{QStringLiteral("clip.mp4"), QStringLiteral("song.mp3"),
+                              QStringLiteral("secret.png"), QStringLiteral("text")}));
+        QCOMPARE(client.wire(QStringLiteral("!other:example.org")), QStringList());
+        QCOMPARE(client.openPlaces(), 0);
+    }
+
+    void aSendRefusedAfterLeavingKeepsItsRowForRetry()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        QString tag;
+        composer.attachments()->setPosterRequestHook(
+            [&tag](const QString &t, const QString &) { tag = t; });
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("clip.mp4"), kClip)));
+        composer.send();
+        composer.setRoomId(QStringLiteral("!other:example.org"));
+        client.rejectSends = true;
+        composer.attachments()->applyPoster(tag, {}, {}, {}, 1000);
+        QCOMPARE(client.openPlaces(), 0);
+
+        composer.setRoomId(room);
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        QCOMPARE(composer.attachments()->entries().first().state,
+                 QStringLiteral("failed"));
+        client.rejectSends = false;
+        composer.attachments()->retryAt(0);
+        composer.send();
+        QCOMPARE(client.wire(room), QStringList{QStringLiteral("clip.mp4")});
+    }
+
+    void destroyingAComposerReleasesAllOpenPlaces()
+    {
+        FakeClient client;
+        const QString roomA = QStringLiteral("!roomA:example.org");
+        const QString roomB = QStringLiteral("!roomB:example.org");
+        QTemporaryDir dir;
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.attachments()->setPosterRequestHook(
+                [](const QString &, const QString &) {});
+            composer.setRoomId(roomA);
+            composer.addAttachment(QUrl::fromLocalFile(
+                writeFile(dir, QStringLiteral("parked.mp4"), kClip)));
+            composer.send();
+
+            // Leave roomA so parked.mp4 stays parked with an open place.
+            composer.setRoomId(roomB);
+            composer.addAttachment(QUrl::fromLocalFile(
+                writeFile(dir, QStringLiteral("open.mp4"), kClip)));
+            composer.send();
+            composer.reserveVoicePlace();
+            QCOMPARE(client.openPlaces(), 3);
+        }
+        QCOMPARE(client.openPlaces(), 0);
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.setRoomId(roomB);
+            composer.setUndoSendSeconds(5);
+            composer.setText(QStringLiteral("held"));
+            composer.send();
+            QVERIFY(composer.undoPending());
+            QCOMPARE(client.openPlaces(), 1);
+        }
+        QCOMPARE(client.openPlaces(), 0);
+        client.sendTextMessage(roomA, QStringLiteral("after-a"));
+        client.sendTextMessage(roomB, QStringLiteral("after-b"));
+        QCOMPARE(client.wire(roomA), QStringList{QStringLiteral("after-a")});
+        QCOMPARE(client.wire(roomB), QStringList{QStringLiteral("after-b")});
+    }
+
+    void restoredRowsRestartTheirJobsBeforeTheTrayIsPumped()
+    {
+        FakeClient client;
+        QTemporaryDir dir;
+        AttachmentQueueModel tray;
+        tray.setClient(&client);
+        int asked = 0;
+        tray.setPosterRequestHook(
+            [&asked](const QString &, const QString &) { ++asked; });
+        QCOMPARE(tray.addFile(QUrl::fromLocalFile(
+                     writeFile(dir, QStringLiteral("clip.mp4"), kClip))),
+                 QString());
+        QCOMPARE(asked, 1);
+        const auto parked = tray.takeAll();
+        int askedWhenPumped = 0;
+        connect(&tray, &AttachmentQueueModel::countChanged, this,
+                [&] { askedWhenPumped = asked; });
+        tray.restoreEntries(parked);
+        QCOMPARE(askedWhenPumped, 2);
+        QCOMPARE(asked, 2);
+        tray.disconnect(this);
+    }
+
+    void anInlineThreadPasteNeverCrossesIntoTheMainRoomOrAnotherThread()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        const QString threadA = QStringLiteral("$threadA");
+        const QString threadB = QStringLiteral("$threadB");
+        composer.setRoomId(room);
+        composer.setThreadTargetRootId(threadA);
+
+        {
+            PoolHold hold;
+            QVERIFY(hold.held());
+            QVERIFY(pasteLargePicture(composer));
+            QVERIFY(composer.canSend());
+
+            // Switching to the main room must not claim or show threadA's unsent paste.
+            composer.setThreadTargetRootId(QString());
+            QVERIFY(!composer.canSend());
+            composer.setText(QStringLiteral("main-only"));
+            composer.send();
+            composer.setThreadTargetRootId(threadB);
+            QVERIFY(!composer.canSend());
+
+            hold.release();
+            QThreadPool::globalInstance()->waitForDone();
+            QCoreApplication::processEvents();
+            QCOMPARE(client.byteSends, 0);
+            QCOMPARE(composer.attachments()->rowCount(), 0);
+            QCOMPARE(client.wire(room), QStringList{QStringLiteral("main-only")});
+            QCOMPARE(client.openPlaces(), 0);
+        }
+
+        // A sent paste from threadA must stay parked with threadA after leaving it.
+        composer.setThreadTargetRootId(threadA);
+        PoolHold hold;
+        QVERIFY(hold.held());
+        QVERIFY(pasteLargePicture(composer));
+        composer.send();
+        composer.setThreadTargetRootId(QString());
+
+        hold.release();
+        QTRY_COMPARE(client.byteSends, 1);
+        QCOMPARE(client.wire(room, threadA), QStringList{client.lastFilename});
+        QCOMPARE(client.wire(room), QStringList{QStringLiteral("main-only")});
+        QCOMPARE(composer.attachments()->rowCount(), 0);
         QCOMPARE(client.openPlaces(), 0);
     }
 };

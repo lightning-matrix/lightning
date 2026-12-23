@@ -1000,6 +1000,7 @@ Rectangle {
         function onDataChanged() { refreshCurrentRoom() }
         function onModelReset() { refreshCurrentRoom() }
         function onRowsInserted() { refreshCurrentRoom() }
+        function onUnlistedRoomsRefreshed() { refreshCurrentRoom() }
     }
     Component.onCompleted: {
         if (root.selectionRoomId === "" && pane.roomId !== "") {
@@ -5926,7 +5927,7 @@ Rectangle {
                             return
                         if (root.focusedContextActive)
                             app.eventContext.jumpToLatest()
-                        else if (!timeline.stickToBottom)
+                        else if (!timeline.stickToBottom || timeline.restoreHoldsGate)
                             timeline.goToLatest()
                     }
                 }
@@ -7119,7 +7120,10 @@ Rectangle {
                     kind: "primary"
                     size: "sm"
                     enabled: app.forward.selectedCount > 0
-                    onClicked: forwardSelectionDialog.openDialog()
+                    onClicked: {
+                        if (!app.forward.forwardSelectedAttachment())
+                            forwardSelectionDialog.openDialog()
+                    }
                 }
             }
             Component {

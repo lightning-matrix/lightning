@@ -162,7 +162,7 @@ Item {
         selection.originStable = "s0"
         hitRow = 39
         for (var i = 0; i < 30; ++i)
-            selection.update(Qt.point(10, 100 + i))
+            selection.dragTo(Qt.point(10, 100 + i))
     }
     function dragFromPicture() {
         hitRow = 0
@@ -333,6 +333,22 @@ private:
                 return candidate;
         }
         return nullptr;
+    }
+
+    static QQuickItem *rowOf(QQuickItem *item)
+    {
+        while (item && item->objectName() != QLatin1String("messageDelegateRoot"))
+            item = item->parentItem();
+        return item;
+    }
+
+    // Rows have no QObject path to the window, so findChildren() on the window
+    // never reaches their menus.
+    static QObject *openedRowMenu(QQuickItem *inRow)
+    {
+        QQuickItem *row = rowOf(inRow);
+        auto *menu = row ? row->property("moreMenuItem").value<QObject *>() : nullptr;
+        return menu && menu->property("opened").toBool() ? menu : nullptr;
     }
 
     QList<QQuickItem *> threadBodiesOnScreen(QQuickItem *list) const
@@ -2522,6 +2538,28 @@ Item {
         QFETCH(bool, upward);
         openJoinedRoom();
         auto *list = item("timelineListView");
+        // The demo room is barely taller than the view.
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QDateTime base = QDateTime::currentDateTimeUtc().addSecs(-3600);
+        QList<TimelineEvent> events;
+        for (int i = 0; i < 120; ++i) {
+            TimelineEvent e;
+            e.eventId = QStringLiteral("$scroll-%1:lightning.example").arg(i);
+            e.sender = i % 2 ? QStringLiteral("@bob:example.org")
+                             : QStringLiteral("@alice:example.org");
+            e.timestamp = base.addSecs(i);
+            e.body = QStringLiteral("Autoscroll message number %1 with some words").arg(i);
+            events.append(e);
+        }
+        mock->resetTimelineForTest(m_controller->currentRoomId(), events, 0);
+        QTRY_VERIFY(list->property("presentationReady").toBool());
+        QTRY_VERIFY([&] {
+            QVariant maximum;
+            QMetaObject::invokeMethod(list, "wheelMaxY", Q_RETURN_ARG(QVariant, maximum));
+            return maximum.toReal() > list->property("contentY").toReal() + 2000;
+        }());
+        QTest::qWait(300);
         if (!upward) {
             QVariant maximum;
             QVERIFY(QMetaObject::invokeMethod(list, "wheelMaxY", Q_RETURN_ARG(QVariant, maximum)));
@@ -2882,22 +2920,32 @@ Item {
                  "pressing on an active video player started drag selection");
         QVERIFY(videoMedia->setProperty("playerActive", false));
 
-        QVERIFY(view->setProperty("pinnedActionsKey", linkMsg.eventId));
-        QQuickItem *replyBtn = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(([&] {
-            for (QQuickItem *b : itemsNamed(QStringLiteral("messageReplyButton"))) {
-                if (b->isVisible() && b->width() > 4) {
-                    replyBtn = b;
-                    return true;
+        // The video row's bar is drawn over the row above it.
+        for (QQuickItem *target : {linkBody, videoMedia}) {
+            QQuickItem *row = rowOf(target);
+            QVERIFY(row);
+            const QString key = row->property("actionKey").toString();
+            QVERIFY(!key.isEmpty());
+            QTest::mouseMove(m_window, QPoint(1, 1));
+            QTRY_VERIFY(view->property("hoveredActionsKey").toString().isEmpty());
+            QVERIFY(view->setProperty("pinnedActionsKey", key));
+            QQuickItem *replyBtn = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(([&] {
+                for (QQuickItem *b : itemsNamed(QStringLiteral("messageReplyButton"))) {
+                    if (rowOf(b) == row && b->isVisible() && b->width() > 4) {
+                        replyBtn = b;
+                        return true;
+                    }
                 }
-            }
-            return false;
-        })(), 3000);
-        const QPoint onActionBar = scenePoint(replyBtn, replyBtn->width() / 2,
-                                              replyBtn->height() / 2);
-        QVERIFY2(dragFrom(onActionBar, QPoint(-60, 40)),
-                 "pressing on the action bar started drag selection");
-        QVERIFY(view->setProperty("pinnedActionsKey", QString()));
+                return false;
+            })(), 3000);
+            const QPoint onActionBar = scenePoint(replyBtn, replyBtn->width() / 2,
+                                                  replyBtn->height() / 2);
+            QVERIFY2(dragFrom(onActionBar, QPoint(-60, 40)),
+                     qPrintable(QStringLiteral("pressing on the action bar of %1 "
+                                               "started drag selection").arg(key)));
+            QVERIFY(view->setProperty("pinnedActionsKey", QString()));
+        }
 
         QQuickItem *delegateRow = linkBody->parentItem();
         while (delegateRow
@@ -2985,7 +3033,9 @@ Item {
         })(), 5000);
 
         auto findViewer = [&]() -> QObject * {
-            return m_window->findChild<QObject *>(QStringLiteral("imageViewerOverlay"));
+            QQuickItem *pane = item("timelinePane");
+            return pane ? pane->findChild<QObject *>(QStringLiteral("imageViewerOverlay"))
+                        : nullptr;
         };
         QObject *viewer = findViewer();
         QVERIFY(viewer);
@@ -3393,14 +3443,8 @@ Item {
         QTest::mouseClick(m_window, Qt::RightButton, {}, onPic);
         QObject *menu = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(([&] {
-            for (QObject *m : m_window->findChildren<QObject *>(
-                     QStringLiteral("messageContextMenu"))) {
-                if (m->property("opened").toBool()) {
-                    menu = m;
-                    return true;
-                }
-            }
-            return false;
+            menu = openedRowMenu(picItem);
+            return menu != nullptr;
         })(), 3000);
         QVERIFY(selection->property("active").toBool());
         QCOMPARE(firstBody->property("selectedText").toString(), firstSelected);
@@ -3429,14 +3473,8 @@ Item {
         QTest::mouseClick(m_window, Qt::RightButton, {}, onOutside);
         QObject *outMenu = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(([&] {
-            for (QObject *m : m_window->findChildren<QObject *>(
-                     QStringLiteral("messageContextMenu"))) {
-                if (m->property("opened").toBool()) {
-                    outMenu = m;
-                    return true;
-                }
-            }
-            return false;
+            outMenu = openedRowMenu(outsideBody);
+            return outMenu != nullptr;
         })(), 3000);
         QObject *outCopySel = outMenu->findChild<QObject *>(
             QStringLiteral("copySelectionMenuItem"));
@@ -3594,7 +3632,8 @@ Item {
         const QPoint end = scenePoint(bodies.last(), 12, 4);
         QTest::mousePress(m_window, Qt::LeftButton, {}, start);
         QTest::mouseMove(m_window, end);
-        QVERIFY(timeline->property("rowHoverSuspended").toBool());
+        // Moves are applied once per frame, so the last one may still be queued.
+        QTRY_VERIFY(timeline->property("rowHoverSuspended").toBool());
         QCOMPARE(timeline->property("hoveredActionsKey").toString(), QString());
         QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
         QTRY_VERIFY(!timeline->property("rowHoverSuspended").toBool());
@@ -3627,7 +3666,7 @@ Item {
         QTest::mousePress(m_window, Qt::LeftButton, {},
                           scenePoint(threadBodies.first(), 12, 4));
         QTest::mouseMove(m_window, scenePoint(threadBodies.last(), 12, 4));
-        QVERIFY(replyList->property("rowHoverSuspended").toBool());
+        QTRY_VERIFY(replyList->property("rowHoverSuspended").toBool());
         QTest::mouseRelease(m_window, Qt::LeftButton, {},
                             scenePoint(threadBodies.last(), 12, 4));
         QTRY_VERIFY(!replyList->property("rowHoverSuspended").toBool());
@@ -3699,7 +3738,7 @@ Item {
         selection.originStable = "s0"
         hitRow = 3
         for (var i = 0; i < 20; ++i)
-            selection.update(Qt.point(10, 100 + i))
+            selection.dragTo(Qt.point(10, 100 + i))
     }
     function runFinish() {
         selection.finish()

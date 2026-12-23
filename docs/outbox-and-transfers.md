@@ -52,7 +52,11 @@ output. A handle is obtained from the echo:
 `SendError { is_recoverable: true }`; the request stays in the store and the
 room's queue disables itself until re-enabled. A terminal failure (`4xx` and
 other permanent errors) persists a `QueueWedgeError` on the request, surfaced
-as `LocalEchoContent::Event { send_error: Some(..) }`; the queue skips it.
+as `LocalEchoContent::Event { send_error: Some(..) }`; the queue skips it
+(a local patch; upstream 0.20 holds the room behind it), except when the access
+token was rejected, which resumes in order after the refresh. A reaction the
+server refused has no row to act on, so `wedgedsends.rs` removes it: quietly
+for `M_DUPLICATE_ANNOTATION`, otherwise with a notice.
 `SendHandle::unwedge()` clears the wedge and wakes the queue, but the room
 queue must also be re-enabled or the wake is lost.
 
@@ -103,11 +107,25 @@ rows are dispatched by `Entry::sendTurn`, taken together with the place: a row
 must never wait for the result of one whose place is later. A retry takes a new
 turn.
 
+A message that leaves after its room or thread was closed (an attachment
+prepared late, a text or reply held for Undo) is sent on a timeline built for that one send (`TimelineRegistry::sending_timeline`),
+so it carries the same content and relations as with an open view. The room must
+have been opened in this session and still be joined, and nothing is sent once
+the session ended. `attachment_send_result` then has no `room_generation`.
+
+A text or reply that could not be queued has no row to retry from.
+The composers send inside a `TextSendScope`; `MatrixClient::textSendFailed`
+names that id and `DraftStore` puts the text back, as it was written, above
+whatever that conversation's draft holds by then. `textSendSettled` ends the
+wait: the queue took the text, or the user cancelled it. Texts held for
+Undo are sent before a quit, an account switch or a sign-out; if the session
+ends without that, `saveOnLogout` keeps those of unencrypted rooms.
+
 A text waiting behind a place is not in the SDK queue yet. The view shows it as
 a `sending` row with a `waiting:` transaction id after the SDK's rows
 (`drop_waiting` removes those rows before the SDK appends); cancelling it drops
-it, and shutdown releases all places and gives the waiting texts up to a second
-to reach the stored queue.
+it, and shutdown releases all places and gives the lanes up to a second to reach
+the stored queue.
 
 **Retry paths that need an open timeline.** `TimelineRegistry::retry_send` and
 `cancel_send` call `timeline_for(&room_id)` and locate the handle from the open
@@ -356,7 +374,7 @@ redaction.
       "room_id": "!room:example.org",
       "transaction_id": "…",
       "thread_root": "$root" | null,
-      "kind": "text" | "attachment" | "other",
+      "kind": "text" | "attachment" | "reaction" | "other",
       "preview": "in-memory text, at most 120 characters; empty for non-text",
       "attachment": {
         "mime": "image/png",

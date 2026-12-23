@@ -144,6 +144,46 @@ ThreadController::ThreadController(QObject *parent)
     });
 }
 
+ThreadController::~ThreadController()
+{
+    releaseVoicePlace();
+    for (PendingPastes::Paste &paste : m_pastes.all()) {
+        const quint64 place = std::exchange(paste.sendPlace, 0);
+        if (m_client && place != 0)
+            m_client->endSendPlace(place);
+    }
+    for (auto &entries : m_parkedAttachments) {
+        for (auto &entry : entries) {
+            const quint64 place = std::exchange(entry.sendPlace, 0);
+            if (m_client && place != 0)
+                m_client->endSendPlace(place);
+        }
+    }
+}
+
+void ThreadController::setDraftStore(DraftStore *store)
+{
+    if (m_drafts == store)
+        return;
+    // By connection: the previous store may be gone already.
+    for (const QMetaObject::Connection &connection : std::as_const(m_draftConnections))
+        disconnect(connection);
+    m_draftConnections.clear();
+    m_drafts = store;
+    if (!m_drafts)
+        return;
+    m_draftConnections << connect(m_drafts, &DraftStore::aboutToReturnSend, this,
+            [this](const QString &key) {
+                if (key == timelineId())
+                    saveDraftNow();
+            });
+    m_draftConnections << connect(m_drafts, &DraftStore::sendReturned, this,
+            [this](const QString &key) {
+                if (key == timelineId() && m_editEventId.isEmpty())
+                    restoreDraft();
+            });
+}
+
 void ThreadController::saveDraftNow()
 {
     if (!m_drafts || m_restoringDraft || !m_editEventId.isEmpty())
@@ -151,6 +191,12 @@ void ThreadController::saveDraftNow()
     const QString key = timelineId();
     if (key.isEmpty())
         return;
+    m_draftDebounce.stop();
+    m_drafts->save(key, m_roomId, currentDraft());
+}
+
+QVariantMap ThreadController::currentDraft() const
+{
     QVariantMap draft;
     draft.insert(QStringLiteral("text"), m_text);
     if (!m_mentionRefs.isEmpty()) {
@@ -165,7 +211,7 @@ void ThreadController::saveDraftNow()
         }
         draft.insert(QStringLiteral("mentions"), refs);
     }
-    m_drafts->save(key, m_roomId, draft);
+    return draft;
 }
 
 void ThreadController::restoreDraft()
@@ -350,6 +396,14 @@ void ThreadController::setClient(MatrixClient *client)
                         for (auto &entry : m_attachments->entries()) {
                             if (entry.state == QLatin1String("queued"))
                                 m_attachments->dropSendTurn(entry);
+                        }
+                        for (PendingPastes::Paste &paste : m_pastes.all()) {
+                            if (paste.trayKey != this->timelineId())
+                                continue;
+                            paste.sendTurn = 0;
+                            if (const quint64 place =
+                                    std::exchange(paste.sendPlace, 0))
+                                m_client->endSendPlace(place);
                         }
                         setState(Failed, category);
                     }
@@ -537,7 +591,6 @@ void ThreadController::openThread(const QString &roomId,
     resetEditState();
     clearComposerText();
     restoreDraft();
-    m_attachments->restoreEntries(m_parkedAttachments.take(timelineId()));
     clearNavigation(true);
     if (m_model.roomId() == timelineId())
         m_model.reloadFromBackend();
@@ -546,6 +599,8 @@ void ThreadController::openThread(const QString &roomId,
     resetFollowState();
     m_lastMarkedReadEventId.clear();
     setState(Opening);
+    // Not while the previous thread's Ready state still lets rows leave.
+    m_attachments->restoreEntries(m_parkedAttachments.take(timelineId()));
     if (!previousRoot.isEmpty()
         && (previousRoom != roomId || previousRoot != rootEventId))
         m_client->closeThreadView(previousRoom, previousRoot);
@@ -838,17 +893,18 @@ void ThreadController::sendThreadBody(const QString &bodyIn,
     QVariantMap bodySpec = bodySpecIn;
     if (m_outgoingEmoji)
         m_outgoingEmoji(body, bodySpec);
+    const quint64 sendId = m_drafts
+        ? m_drafts->noteSent(timelineId(), m_roomId, currentDraft()) : 0;
     // Always the SDK thread path (sendThreadReplyTo), never sendTextMessage,
     // so a thread reply cannot land as a room message. An empty in-reply-to
     // is a plain thread reply.
-    if (!m_replyToEventId.isEmpty()) {
+    {
+        const TextSendScope text(m_client, sendId);
         m_client->sendThreadReplyTo(m_roomId, m_rootEventId, m_replyToEventId,
                                     body, mentionIds, bodySpec);
-        cancelReply();
-    } else {
-        m_client->sendThreadReplyTo(m_roomId, m_rootEventId, QString(), body,
-                                    mentionIds, bodySpec);
     }
+    if (!m_replyToEventId.isEmpty())
+        cancelReply();
 }
 
 void ThreadController::retireComposerDraft()
@@ -1012,14 +1068,14 @@ void ThreadController::addDroppedAttachments(const QList<QUrl> &urls,
     const QString roomId = m_roomId;
     const QString rootId = m_rootEventId;
     const quint64 generation = m_dropGeneration;
-    const MatrixClient *client = m_client;
+    const MatrixClient *client = m_client.data();
     const QString userId = m_client->currentUserId();
     AttachmentQueueModel::resolveDroppedUrls(
         urls, portalKey, this,
         [this, roomId, rootId, generation, client, userId](
             const QList<QUrl> &resolved) {
             if (m_roomId != roomId || m_rootEventId != rootId
-                || m_dropGeneration != generation || m_client != client
+                || m_dropGeneration != generation || m_client.data() != client
                 || !m_client || m_client->currentUserId() != userId)
                 return;
             if (resolved.isEmpty()) {
@@ -1113,6 +1169,10 @@ bool ThreadController::pasteFromClipboard()
 
 bool ThreadController::requestPendingPastes()
 {
+    // As in dispatchAttachments: nothing leaves the tray until the thread is
+    // open, so later messages must not wait behind it.
+    if (m_state != Ready)
+        return false;
     bool any = false;
     for (PendingPastes::Paste &paste : m_pastes.all()) {
         if (paste.sendRequested || paste.trayKey != timelineId())
@@ -1202,12 +1262,28 @@ void ThreadController::reserveVoicePlace()
     releaseVoicePlace();
     if (m_client && m_state == Ready && !m_roomId.isEmpty()
         && !m_rootEventId.isEmpty())
-        m_voicePlace = m_client->reserveSendPlace(m_roomId, m_rootEventId);
+        m_reservedVoice = {m_roomId, m_rootEventId, m_replyToEventId,
+                           m_client->reserveSendPlace(m_roomId, m_rootEventId)};
+}
+
+bool ThreadController::hasUnfinishedSends() const
+{
+    const auto unfinished = [](const QList<AttachmentQueueModel::Entry> &entries) {
+        return std::any_of(entries.cbegin(), entries.cend(),
+                           [](const AttachmentQueueModel::Entry &entry) {
+                               return entry.sendRequested
+                                   && entry.state == QLatin1String("queued");
+                           });
+    };
+    return voicePlaceReserved() || m_pastes.anySent()
+        || unfinished(m_attachments->entries())
+        || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
+                       unfinished);
 }
 
 void ThreadController::releaseVoicePlace()
 {
-    const quint64 place = std::exchange(m_voicePlace, 0);
+    const quint64 place = std::exchange(m_reservedVoice, {}).sendPlace;
     if (m_client && place != 0)
         m_client->endSendPlace(place);
 }
@@ -1339,9 +1415,13 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
                                         qreal durationMs,
                                         const QVariantList &waveform)
 {
-    const SendPlaceScope place(m_client, std::exchange(m_voicePlace, 0));
-    if (!m_client || m_state != Ready || m_roomId.isEmpty()
-        || m_rootEventId.isEmpty() || localPath.isEmpty() || mime.isEmpty()
+    const bool reserved = voicePlaceReserved();
+    const VoiceTarget target = reserved
+        ? std::exchange(m_reservedVoice, {})
+        : VoiceTarget{m_roomId, m_rootEventId, m_replyToEventId, 0};
+    const SendPlaceScope place(m_client, target.sendPlace);
+    if (!m_client || (!reserved && m_state != Ready) || target.roomId.isEmpty()
+        || target.threadRootId.isEmpty() || localPath.isEmpty() || mime.isEmpty()
         || durationMs <= 0) {
         QFile::remove(localPath);
         Q_EMIT attachmentRejected(tr("The voice message could not be sent."));
@@ -1361,11 +1441,11 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
     amplitudes.reserve(waveform.size());
     for (const QVariant &value : waveform)
         amplitudes.append(value.toInt());
-    const QString targetRoom = m_roomId;
-    const QString targetRoot = m_rootEventId;
+    const QString &targetRoom = target.roomId;
+    const QString &targetRoot = target.threadRootId;
     const quint64 opId = m_client->sendThreadVoiceMessage(
         targetRoom, targetRoot, localPath, mime,
-        static_cast<qint64>(durationMs), amplitudes, m_replyToEventId);
+        static_cast<qint64>(durationMs), amplitudes, target.replyToEventId);
     if (opId == 0) {
         // Never retried as a room send: a thread voice message must not land
         // in the main timeline.
@@ -1374,7 +1454,9 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
         return;
     }
     m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom, targetRoot});
-    cancelReply();
+    if (targetRoom == m_roomId && targetRoot == m_rootEventId
+        && target.replyToEventId == m_replyToEventId)
+        cancelReply();
 }
 
 void ThreadController::onAttachmentQueueFinished(quint64 opId,
@@ -1460,7 +1542,6 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
 
 void ThreadController::parkAttachments()
 {
-    releaseVoicePlace();
     const QList<AttachmentQueueModel::Entry> entries = m_attachments->takeAll();
     const QString key = timelineId();
     if (key.isEmpty()) {

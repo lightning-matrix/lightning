@@ -65,6 +65,7 @@ struct SendRecord {
     QString body;
     QStringList mentionIds;
     QVariantMap spec;
+    quint64 sendId = 0;
 };
 
 class RecordingClient : public MatrixClient
@@ -144,14 +145,14 @@ public:
                          const QVariantMap &spec) override
     {
         sends.append({ QStringLiteral("text"), roomId, {}, body, mentionIds,
-                       spec });
+                       spec, textSendId() });
     }
     void sendReply(const QString &roomId, const QString &target,
                    const QString &body, const QStringList &mentionIds,
                    const QVariantMap &spec) override
     {
         sends.append({ QStringLiteral("reply"), roomId, target, body,
-                       mentionIds, spec });
+                       mentionIds, spec, textSendId() });
     }
     void sendThreadReplyTo(const QString &roomId, const QString &root,
                            const QString &inReplyTo, const QString &body,
@@ -160,14 +161,14 @@ public:
     {
         Q_UNUSED(inReplyTo);
         sends.append({ QStringLiteral("thread"), roomId, root, body,
-                       mentionIds, spec });
+                       mentionIds, spec, textSendId() });
     }
     void editMessage(const QString &roomId, const QString &target,
                      const QString &body, const QStringList &mentionIds,
                      const QVariantMap &spec) override
     {
         sends.append({ QStringLiteral("edit"), roomId, target, body,
-                       mentionIds, spec });
+                       mentionIds, spec, textSendId() });
     }
 
     quint64 kickUser(const QString &roomId, const QString &userId,
@@ -1060,6 +1061,138 @@ private Q_SLOTS:
         m_composer->setDraftStore(nullptr);
     }
 
+    void aHeldReplyLeavesForItsRoomAfterTheUserMovedOn()
+    {
+        DraftStore drafts;
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(10);
+        m_composer->beginReply(QStringLiteral("$target"), QStringLiteral("Bob"), {});
+        m_composer->setText(QStringLiteral("held reply"));
+        m_composer->send();
+        m_composer->setRoomId(QStringLiteral("!other:example.org"));
+        QVERIFY(m_composer->undoPending());
+        m_composer->sendPendingNow();
+        QCOMPARE(m_client->sends.size(), 1);
+        QCOMPARE(m_client->sends.first().kind, QStringLiteral("reply"));
+
+        // The client could not queue it: it is a draft of its own room again,
+        // above what was written there since.
+        drafts.save(kRoom, kRoom,
+                    { { QStringLiteral("text"), QStringLiteral("written since") } });
+        QSignalSpy returned(&drafts, &DraftStore::sendReturned);
+        QVERIFY(m_client->sends.first().sendId != 0);
+        Q_EMIT m_client->textSendFailed(m_client->sends.first().sendId);
+        QTRY_COMPARE(returned.count(), 1);
+        QVERIFY(m_composer->text().isEmpty());
+        const QVariantMap draft = drafts.load(kRoom);
+        QCOMPARE(draft.value(QStringLiteral("text")).toString(),
+                 QStringLiteral("held reply\n\nwritten since"));
+        QCOMPARE(draft.value(QStringLiteral("replyToEventId")).toString(),
+                 QStringLiteral("$target"));
+        m_composer->setDraftStore(nullptr);
+        m_composer->setRoomId(kRoom);
+    }
+
+    void aRefusedTextReturnsToTheOpenComposerAboveNewText()
+    {
+        DraftStore drafts;
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(0);
+        m_composer->setText(QStringLiteral("refused"));
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 1);
+        QVERIFY(m_composer->text().isEmpty());
+        m_composer->setText(QStringLiteral("typed since"));
+        Q_EMIT m_client->textSendFailed(m_client->sends.first().sendId);
+        QTRY_COMPARE(m_composer->text(), QStringLiteral("refused\n\ntyped since"));
+
+        m_composer->setDraftStore(nullptr);
+        m_composer->clear();
+    }
+
+    void onlyTheRefusedOneOfTwoEqualTextsComesBack()
+    {
+        DraftStore drafts;
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(0);
+        const auto send = [this](const QString &replyTo) {
+            if (!replyTo.isEmpty())
+                m_composer->beginReply(replyTo, QStringLiteral("Bob"), {});
+            m_composer->setText(QStringLiteral("done"));
+            m_composer->send();
+        };
+        QSignalSpy returned(&drafts, &DraftStore::sendReturned);
+
+        // The first of two equal texts is refused after the second was queued.
+        send(QStringLiteral("$target"));
+        send(QString());
+        QCOMPARE(m_client->sends.size(), 2);
+        Q_EMIT m_client->textSendSettled(m_client->sends.at(1).sendId);
+        Q_EMIT m_client->textSendFailed(m_client->sends.at(0).sendId);
+        QTRY_COMPARE(returned.count(), 1);
+        QCOMPARE(drafts.load(kRoom).value(QStringLiteral("replyToEventId")).toString(),
+                 QStringLiteral("$target"));
+
+        // Neither a settled text nor one the composer did not send returns.
+        QCOMPARE(m_client->textSendId(), quint64(0));
+        Q_EMIT m_client->textSendFailed(m_client->sends.at(1).sendId);
+        Q_EMIT m_client->textSendFailed(0);
+        QCoreApplication::processEvents();
+        QCOMPARE(returned.count(), 1);
+        m_composer->setDraftStore(nullptr);
+        m_composer->clear();
+    }
+
+    void undoAfterLeavingKeepsTheDraftWrittenSince()
+    {
+        DraftStore drafts;
+        drafts.setClient(m_client);
+        m_composer->setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setUndoSendSeconds(10);
+        m_composer->setText(QStringLiteral("held"));
+        m_composer->send();
+        m_composer->setText(QStringLiteral("written since"));
+        m_composer->setRoomId(QStringLiteral("!other:example.org"));
+        QVERIFY(m_composer->undoPending());
+        m_composer->undoPendingSend();
+        QCOMPARE(m_client->sends.size(), 0);
+        QVERIFY(m_composer->text().isEmpty());
+        QCOMPARE(drafts.load(kRoom).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("held\n\nwritten since"));
+        m_composer->setDraftStore(nullptr);
+        m_composer->setRoomId(kRoom);
+    }
+
+    void mergedDraftsKeepTheirMentions()
+    {
+        const auto draft = [](const QString &text, int start) {
+            return QVariantMap{
+                { QStringLiteral("text"), text },
+                { QStringLiteral("mentions"), QVariantList{ QVariantMap{
+                    { QStringLiteral("userId"), QStringLiteral("@bob:example.org") },
+                    { QStringLiteral("displayText"), QStringLiteral("@Bob") },
+                    { QStringLiteral("start"), start },
+                    { QStringLiteral("length"), 4 } } } } };
+        };
+        const QVariantMap merged = DraftStore::merged(
+            draft(QStringLiteral("@Bob one"), 0), draft(QStringLiteral("two @Bob"), 4));
+        const QString text = merged.value(QStringLiteral("text")).toString();
+        const QVariantList mentions = merged.value(QStringLiteral("mentions")).toList();
+        QCOMPARE(mentions.size(), 2);
+        for (const QVariant &value : mentions) {
+            const QVariantMap ref = value.toMap();
+            QCOMPARE(text.mid(ref.value(QStringLiteral("start")).toInt(), 4),
+                     QStringLiteral("@Bob"));
+        }
+    }
+
     void anAccountSwitchKeepsAHeldSendInTheOldAccountsDrafts()
     {
         TestSecretStore secrets;
@@ -1077,6 +1210,7 @@ private Q_SLOTS:
         m_composer->setText(QStringLiteral("held over a switch"));
         m_composer->send();
         QVERIFY(m_composer->undoPending());
+        m_composer->setText(QStringLiteral("typed since"));
 
         // detachSession clears the client's rooms before loggedOut.
         m_client->roomsVisible = false;
@@ -1085,11 +1219,11 @@ private Q_SLOTS:
         QCOMPARE(drafts.load(kRoom)
                      .value(QStringLiteral("text"))
                      .toString(),
-                 QStringLiteral("held over a switch"));
+                 QStringLiteral("held over a switch\n\ntyped since"));
         QCOMPARE(settings.roomDraft(kRoom)
                      .value(QStringLiteral("text"))
                      .toString(),
-                 QStringLiteral("held over a switch"));
+                 QStringLiteral("held over a switch\n\ntyped since"));
         QVERIFY(!m_composer->undoPending());
         m_composer->setDraftStore(nullptr);
     }

@@ -131,6 +131,8 @@ mod storelocking;
 mod storecrypt;
 mod storemigrate;
 mod sendrecovery;
+mod sendstats;
+mod wedgedsends;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
 mod secretenvelope;
@@ -2288,6 +2290,7 @@ const SHUTDOWN_WORST_CASE_MS: u64 = SHUTDOWN_VERIFICATION_JOIN_MS
     + SHUTDOWN_ABORT_DRAIN_MS
     + SHUTDOWN_IMPORT_JOIN_MS
     + 2 * SYNC_TASK_JOIN_BUDGET_MS
+    + timeline::SHUTDOWN_SEND_DRAIN_MS
     + 2 * timeline::SHUTDOWN_ABORTED_JOIN_MS;
 
 const _: () = assert!(
@@ -8725,6 +8728,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_text(
     body: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8734,7 +8738,10 @@ pub unsafe extern "C" fn mx_rust_timeline_send_text(
         let spec = timeline::parse_body_spec(&unsafe { cstr_opt_arg(body_spec) }?)?;
         bridge
             .timelines
-            .send_text(&bridge.runtime, room_id, body, mentions, spec)
+            .send_text(
+                &bridge.runtime, rooms::require_client(bridge)?, room_id, body,
+                mentions, spec, send_id,
+            )
             .map(|_| String::new())
     })
 }
@@ -8747,6 +8754,7 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
     body: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8757,9 +8765,28 @@ pub unsafe extern "C" fn mx_rust_timeline_send_reply(
         let spec = timeline::parse_body_spec(&unsafe { cstr_opt_arg(body_spec) }?)?;
         bridge
             .timelines
-            .send_reply(&bridge.runtime, room_id, reply_to, body, mentions, spec)
+            .send_reply(
+                &bridge.runtime, rooms::require_client(bridge)?, room_id, reply_to,
+                body, mentions, spec, send_id,
+            )
             .map(|_| String::new())
     })
+}
+
+/// 1 when a message can be sent to the room as from its open view: a view is
+/// open, or the room was opened in this session and is still joined.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_room_takes_sends(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        let Ok(room_id) = (unsafe { cstr_arg(room_id) }) else { return 0 };
+        let Ok(client) = rooms::require_client(bridge) else { return 0 };
+        c_int::from(bridge.timelines.room_takes_sends(&client, &room_id))
+    }))
+    .unwrap_or(0)
 }
 
 /// 0 when no place could be reserved.
@@ -8901,6 +8928,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text(
     in_reply_to: *const c_char,
     mention_user_ids: *const c_char,
     body_spec: *const c_char,
+    send_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8922,7 +8950,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text(
             .timelines
             .send_thread_text(
                 &bridge.runtime, client, room_id, root, body, reply_to, mentions,
-                spec,
+                spec, send_id,
             )
             .map(|_| String::new())
     })
@@ -16640,6 +16668,23 @@ pub unsafe extern "C" fn mx_rust_outbox_snapshot(
     })
 }
 
+/// Counts of the active account's send queue as JSON, or "" when they cannot
+/// be read in time. Blocks for at most one second.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_send_queue_stats(ptr: *mut c_void) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let Ok(client) = require_client_for_search(bridge) else {
+            return Ok(String::new());
+        };
+        let stats = bridge.runtime.block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(1), sendstats::collect(&client))
+                .await
+        });
+        Ok(stats.ok().flatten().map(|value| value.to_string()).unwrap_or_default())
+    })
+}
+
 /// Unwedges the existing queued request identified by (room, transaction); it
 /// never creates a new send. Answers `outbox_update` with `category`
 /// `retried` / `too_late` / `not_found` / `unknown`.
@@ -16679,6 +16724,7 @@ pub unsafe extern "C" fn mx_rust_outbox_cancel(
 
 pub(crate) async fn resume_unsent_requests(client: &Client) {
     client.send_queue().respawn_tasks_for_rooms_with_unsent_requests().await;
+    wedgedsends::release_expired_token_sends(client).await;
 }
 
 enum HomeserverInput<'a> {
@@ -23979,7 +24025,7 @@ mod tests {
     fn the_shutdown_budget_leaves_the_cpp_store_close_wait_room_to_finish() {
         assert_eq!(
             super::SHUTDOWN_WORST_CASE_MS,
-            10_500,
+            11_500,
             "the declared worst case moved; re-derive it against \
              kStoreCloseBudgetMs (src/matrix/RustSdkMatrixClient.h) and \
              update the table just below SYNC_TASK_JOIN_BUDGET_MS"

@@ -106,6 +106,8 @@ public:
     // Safe build policy only: no account, device, store or room identity.
     // Empty until this handle has built a client (login_ok).
     QJsonObject trustSnapshot() const { return m_trustSnapshot; }
+    // Counts only; empty when the queue cannot be read.
+    QJsonObject sendQueueStats() const;
     bool    rustSupportsE2ee() const;
 
     void setStorePathOverride(const QString &absolutePath);
@@ -1555,6 +1557,8 @@ private:
     void handleTimelineRetryDecryption(const QJsonObject &event);
     void updateRoomPreviewFrom(const QString &roomId,
                                const QList<TimelineEvent> &newestFirstCandidates);
+    // An open view, or a room opened earlier in this session and still joined.
+    bool roomTakesSends(const QString &roomId) const;
     bool timelineActiveFor(const QString &roomId) const;
     bool timelineReadyForPagination(const QString &roomId) const;
     bool roomViewEventCurrent(const QString &roomId, quint64 generation) const;

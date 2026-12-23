@@ -101,6 +101,22 @@ Item {
         refresh()
     }
 
+    function interactiveAt(item, sp) {
+        return !!item && typeof item.dragInteractiveAt === "function"
+               && item.dragInteractiveAt(sp)
+    }
+
+    // A media row's action bar is drawn over the row above it.
+    function newerVisibleRow(row) {
+        if (!itemForRow)
+            return null
+        for (var next = row + 1; ; ++next) {
+            var item = itemForRow(next)
+            if (!item || (item.visible && item.height > 0))
+                return item || null
+        }
+    }
+
     function begin(sp) {
         clear()
         originStable = ""
@@ -113,8 +129,8 @@ Item {
         var hit = rowAt ? rowAt(sp) : null
         if (!hit)
             return
-        if (hit.item && hit.item.dragInteractiveAt
-                && hit.item.dragInteractiveAt(sp))
+        if (interactiveAt(hit.item, sp)
+                || interactiveAt(newerVisibleRow(hit.row), sp))
             return
         var device = pointer.point.device
         var touch = !!device && device.type === PointerDevice.TouchScreen
@@ -219,10 +235,11 @@ Item {
                 cancelHold()
             return
         }
-        update(sp)
+        dragTo(sp)
     }
 
-    function update(sp) {
+    // Not named update(): Item has one, and a caller could reach that instead.
+    function dragTo(sp) {
         if (originStable === "")
             return
         var local = mapFromItem(null, sp.x, sp.y)

@@ -94,8 +94,11 @@ constexpr qint64 kInlineArtifactBytes = 16 * 1024 * 1024;
 AttachmentQueueModel::~AttachmentQueueModel()
 {
     cancelFolderReview();
-    for (const Entry &entry : std::as_const(m_entries))
+    for (const Entry &entry : std::as_const(m_entries)) {
+        if (m_client && entry.sendPlace != 0)
+            m_client->endSendPlace(entry.sendPlace);
         cancelPosterJob(entry);
+    }
     const auto &release = lightning::svgraster::hooks().releaseScratchDir;
     if (m_convertedDir && release)
         release(m_convertedDir->path());
@@ -1225,11 +1228,18 @@ void AttachmentQueueModel::applyPoster(const QString &tag,
         return;
     entry.posterPending = false;
     if (!poster.isEmpty() && posterSize.isValid() && !posterSize.isEmpty()) {
-        entry.poster = poster;
-        entry.posterWidth = posterSize.width();
-        entry.posterHeight = posterSize.height();
+        if (!entry.isAudio) {
+            entry.poster = poster;
+            entry.posterWidth = posterSize.width();
+            entry.posterHeight = posterSize.height();
+        }
+        if (m_stagedImages && (entry.isVideo || entry.isAudio)) {
+            if (!entry.stagedToken.isEmpty())
+                m_stagedImages->remove(entry.stagedToken);
+            entry.stagedToken = m_stagedImages->add(poster);
+        }
     }
-    if (sourceSize.isValid() && !sourceSize.isEmpty()) {
+    if (!entry.isAudio && sourceSize.isValid() && !sourceSize.isEmpty()) {
         entry.width = sourceSize.width();
         entry.height = sourceSize.height();
     }
@@ -2541,11 +2551,13 @@ void AttachmentQueueModel::finishSizeVariantApply(
     Entry &entry = *found;
     entry.variantApplyRequest = 0;
     entry.variantTag.clear();
+    const bool sendRequested = entry.sendRequested;
+    // The signals below can move or remove the entry: nothing reads it after.
     const QString error = result.value(QStringLiteral("error")).toString();
     const auto settleWithError = [&](const QString &message) {
         // A queued Send must not fall back to the larger copy the user chose
         // against: fail it with the reason instead.
-        if (entry.sendRequested) {
+        if (sendRequested) {
             entry.state = QStringLiteral("failed");
             entry.error = message;
             entry.sendRequested = false;
@@ -2582,16 +2594,17 @@ void AttachmentQueueModel::finishSizeVariantApply(
         result.value(QStringLiteral("alpha")).toBool(),
         result.value(QStringLiteral("bytes")).toLongLong());
     if (!adoptError.isEmpty()) {
-        notifyPrepared(row);
+        if (!sendRequested)
+            notifyPrepared(row);
         settleWithError(adoptError);
         return;
     }
-    Q_EMIT sizeVariantApplied(request, QString());
     // An outstanding Send waits for the chosen bytes; resume its pump now.
-    if (entry.sendRequested)
+    if (sendRequested)
         notifyPrepared(row);
     else if (row >= 0)
         updateEntry(row);
+    Q_EMIT sizeVariantApplied(request, QString());
 }
 
 QVariantMap AttachmentQueueModel::applySizeVariantById(quint64 attachmentId,
@@ -2892,13 +2905,14 @@ void AttachmentQueueModel::restoreEntries(const QList<Entry> &entries)
     beginInsertRows({}, first, first + entries.size() - 1);
     m_entries.append(entries);
     endInsertRows();
-    Q_EMIT countChanged();
     // A poster or SVG job that finished while the entry was taken out found no
-    // row for its tag, so it is asked again.
+    // row for its tag, so it is asked again. Before countChanged, which can
+    // start preparation jobs of its own.
     for (int row = first; row < m_entries.size(); ++row) {
         if (m_entries.at(row).posterPending)
             startPosterJob(row);
     }
+    Q_EMIT countChanged();
 }
 
 void AttachmentQueueModel::discardEntries(const QList<Entry> &entries)
@@ -3005,9 +3019,14 @@ QVariant AttachmentQueueModel::data(const QModelIndex &index, int role) const
     case SizeLabelRole: return humanSize(e.sizeBytes);
     case IsImageRole:   return e.isImage;
     case PreviewSourceRole: {
-        if (!e.isImage && !e.isVideo)
-            return QString();
         if (e.isSvg)
+            return QString();
+        if (e.isVideo || e.isAudio) {
+            return e.stagedToken.isEmpty()
+                ? QString()
+                : QStringLiteral("image://lightning-staged/") + e.stagedToken;
+        }
+        if (!e.isImage)
             return QString();
         if (!e.artifactPath.isEmpty())
             return QUrl::fromLocalFile(e.artifactPath).toString();

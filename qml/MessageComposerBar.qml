@@ -90,7 +90,8 @@ Item {
     // A voice recording is in progress. Derived from app.voiceOwner, never
     // assigned: the recorder is shared with the thread composer, and a local
     // flag could let both believe they own it and send twice.
-    readonly property bool voiceActive: app.voiceOwner === "room"
+    readonly property bool voiceActive:
+        app.voiceOwner === "room" && app.voiceOwnerPane === root.pane
 
     property string paneId: pane ? pane.paneId : ""
     readonly property var dictation: (typeof app !== "undefined" && app
@@ -125,7 +126,7 @@ Item {
     property var sizeVariantCounts: ({})
     property int sizeVariantPreviewRequest: 0
     function startVoiceMessage() {
-            if (!app.startVoiceRecording("room")) {
+            if (!app.startVoiceRecording("room", root.pane)) {
                 root.attachmentNotice =
                     app.voiceRecordingBusy()
                     ? qsTr("A recording is already in "
@@ -1479,9 +1480,18 @@ Item {
                 composerThreadMenu.close()
             mentionPopup.tokenActive = false
             mentionPopup.close()
-            var discarded = root.voiceActive || root.pendingVoice !== null
-            if (root.voiceActive)
-                app.cancelVoiceRecording()
+            // Send was already pressed: the take goes where it was sent.
+            var sending = root.voiceActive && root.voiceSending
+                    && pane.composer.voicePlaceReserved()
+            var discarded = (root.voiceActive && !sending)
+                    || root.pendingVoice !== null
+            if (sending) {
+                root.voiceTargetLeft = true
+            } else {
+                root.endVoiceSend()
+                if (root.voiceActive)
+                    app.cancelVoiceRecording()
+            }
             root.voiceWantsPreview = false
             root.discardPendingVoice()
             if (discarded) {
@@ -1498,9 +1508,17 @@ Item {
             // armed.
             var capped = app.voiceRecorder.endedByCap === true
             app.endVoiceRecording()
-            if (root.voiceWantsPreview || capped) {
+            var left = root.voiceTargetLeft
+            if (root.voiceSending && !pane.composer.voicePlaceReserved()) {
+                root.endVoiceSend()
+                app.discardPreparedVoice(filePath)
+                return
+            }
+            root.voiceSending = false
+            root.voiceTargetLeft = false
+            if (root.voiceWantsPreview || (capped && !left)) {
                 root.voiceWantsPreview = false
-                pane.composer.releaseVoicePlace()
+                root.endVoiceSend()
                 root.discardPendingVoice()
                 root.pendingVoice = { filePath: filePath, mime: mime,
                                       durationMs: durationMs,
@@ -1520,9 +1538,17 @@ Item {
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
             // An interrupted take is never sent on its own: it becomes a
             // preview the user must send or discard.
-            pane.composer.releaseVoicePlace()
+            var left = root.voiceTargetLeft
+            root.endVoiceSend()
             app.endVoiceRecording()
             root.voiceWantsPreview = false
+            if (left) {
+                app.discardPreparedVoice(filePath)
+                root.attachmentNotice =
+                    qsTr("Voice recording discarded when you left the room.")
+                noticeTimer.restart()
+                return
+            }
             root.discardPendingVoice()
             root.pendingVoice = { filePath: filePath, mime: mime,
                                   durationMs: durationMs,
@@ -1539,7 +1565,7 @@ Item {
             noticeTimer.restart()
         }
         function onFailed(message) {
-            pane.composer.releaseVoicePlace()
+            root.endVoiceSend()
             app.endVoiceRecording()
             root.voiceWantsPreview = false
             root.attachmentNotice = message
@@ -1549,6 +1575,15 @@ Item {
 
     property var pendingVoice: null
     property bool voiceWantsPreview: false
+    // Send was pressed and the take is being finalized; the user may leave.
+    property bool voiceSending: false
+    property bool voiceTargetLeft: false
+    function endVoiceSend() {
+        root.voiceSending = false
+        root.voiceTargetLeft = false
+        if (pane && pane.composer)
+            pane.composer.releaseVoicePlace()
+    }
 
     function sendPendingVoice() {
         if (!root.pendingVoice)
@@ -1564,8 +1599,10 @@ Item {
             return
         var v = root.pendingVoice
         root.pendingVoice = null
-        app.discardPreparedVoice(v.filePath)
+        if (typeof app !== "undefined" && app)
+            app.discardPreparedVoice(v.filePath)
     }
+    Component.onDestruction: root.discardPendingVoice()
 
     readonly property bool mediaPickerBothKinds:
         app.gif.available && app.stickers.available
@@ -2372,11 +2409,22 @@ Item {
                             isGifChip && hasLocalFile && MotionPolicy.allowed
                         readonly property bool isVideoChip:
                             (model.mime || "").indexOf("video/") === 0
+                        readonly property bool isAudioChip:
+                            (model.mime || "").indexOf("audio/") === 0
+                        readonly property bool hasPosterImage:
+                            chipLayout.hasPreview
+                            && (chipLayout.isVideoChip || chipLayout.isAudioChip)
 
                         Rectangle {
-                            visible: chipLayout.hasPreview
-                                     && (model.isImage || chipLayout.isVideoChip)
-                            implicitWidth: 64
+                            id: chipPreviewTile
+                            visible: (model.isImage && chipLayout.hasPreview)
+                                     || (chipLayout.isVideoChip
+                                         && (chipLayout.hasPreview
+                                             || chipLayout.hasLocalFile))
+                                     || (chipLayout.isAudioChip
+                                         && chipLayout.hasPreview)
+                            implicitWidth: chipLayout.isAudioChip
+                                           ? attachmentChip.previewTileHeight : 64
                             implicitHeight: attachmentChip.previewTileHeight
                             radius: AppTheme.radiusSm
                             color: AppTheme.surface
@@ -2389,8 +2437,9 @@ Item {
                                 // AnimatedImage cannot animate an image://
                                 // source, so a pasted GIF shows its first
                                 // frame.
-                                visible: model.isImage
-                                         && !chipLayout.gifAnimates
+                                visible: (model.isImage
+                                          && !chipLayout.gifAnimates)
+                                         || chipLayout.hasPosterImage
                                 source: visible ? chipLayout.previewSource : ""
                                 sourceSize.width: 128
                                 autoTransform: true
@@ -2413,6 +2462,7 @@ Item {
                                 id: chipVideoLoader
                                 anchors.fill: parent
                                 active: chipLayout.isVideoChip
+                                        && !chipLayout.hasPreview
                                         && chipLayout.hasLocalFile
                                         && index < 4
                                         && !(typeof app !== "undefined" && app
@@ -2446,6 +2496,7 @@ Item {
                             Icon {
                                 anchors.centerIn: parent
                                 visible: chipLayout.isVideoChip
+                                         && !chipLayout.hasPreview
                                          && (!chipVideoLoader.active
                                              || chipVideoLoader.posterFailed)
                                 name: "videocam"
@@ -2455,8 +2506,9 @@ Item {
                             Icon {
                                 anchors.centerIn: parent
                                 visible: chipLayout.isVideoChip
-                                         && chipVideoLoader.active
-                                         && !chipVideoLoader.posterFailed
+                                         && (chipLayout.hasPreview
+                                             || (chipVideoLoader.active
+                                                 && !chipVideoLoader.posterFailed))
                                 name: "play_arrow"
                                 size: 18
                                 color: AppTheme.scrimInk
@@ -2475,8 +2527,7 @@ Item {
                             }
                         }
                         Icon {
-                            visible: !chipLayout.hasPreview
-                                     || (!model.isImage && !chipLayout.isVideoChip)
+                            visible: !chipPreviewTile.visible
                             name: model.isImage ? "image" : "attach_file"
                             size: 16
                         }
@@ -4140,7 +4191,7 @@ Item {
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 500
                                 onClicked: {
-                                    pane.composer.releaseVoicePlace()
+                                    root.endVoiceSend()
                                     app.cancelVoiceRecording()
                                 }
                             }
@@ -4176,6 +4227,7 @@ Item {
                                 // ready() performs the send.
                                 onClicked: {
                                     pane.composer.reserveVoicePlace()
+                                    root.voiceSending = true
                                     app.voiceRecorder.stop()
                                 }
                             }
@@ -4438,6 +4490,7 @@ Item {
         function onDataChanged() { root.roomListRevision++ }
         function onModelReset() { root.roomListRevision++ }
         function onRowsInserted() { root.roomListRevision++ }
+        function onUnlistedRoomsRefreshed() { root.roomListRevision++ }
     }
     // Room name for the "Message #room" placeholder; people keep their plain
     // name.

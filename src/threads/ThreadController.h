@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -86,6 +87,7 @@ public:
     Q_ENUM(State)
 
     explicit ThreadController(QObject *parent = nullptr);
+    ~ThreadController() override;
 
     void setClient(MatrixClient *client);
     bool traceEnabled() const { return m_traceEnabled; }
@@ -98,7 +100,7 @@ public:
     void setSendTextAsCaption(bool on);
     bool roomMentionAllowed() const { return m_roomMentionAllowed; }
     void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
-    void setDraftStore(class DraftStore *store) { m_drafts = store; }
+    void setDraftStore(class DraftStore *store);
     void discardAllAttachments();
 
     bool supported() const;
@@ -139,6 +141,9 @@ public:
     bool listFailed() const { return m_listFailed; }
     QVariantList threadList() const { return m_threadList; }
     AttachmentQueueModel *attachments() const { return m_attachments; }
+    // Something already sent still waits here for its preparation or upload to
+    // start, and would be lost with this object.
+    bool hasUnfinishedSends() const;
     bool hasAttachments() const
     { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;
@@ -179,9 +184,12 @@ public:
     Q_INVOKABLE bool pasteFromClipboard();
     // MSC3245 voice message into the open thread (waveform entries 0..=100).
     // Send was pressed on a recording that is still being finalized: the voice
-    // message goes out in this place. releaseVoicePlace gives it up.
+    // message goes out in this place and to this target, whatever is open by
+    // then. releaseVoicePlace gives it up, as the end of the session does.
     Q_INVOKABLE void reserveVoicePlace();
     Q_INVOKABLE void releaseVoicePlace();
+    Q_INVOKABLE bool voicePlaceReserved() const
+    { return !m_reservedVoice.roomId.isEmpty(); }
     // Always an m.thread reply via the SDK thread path; no room-send
     // fallback. Failures surface via attachmentRejected for that thread only.
     Q_INVOKABLE void sendVoiceMessage(const QString &localPath,
@@ -288,7 +296,7 @@ private:
     bool m_roomMentionAllowed = true;
     ImageSendPrep m_imagePrep;
 
-    MatrixClient *m_client = nullptr;
+    QPointer<MatrixClient> m_client;
     quint64 m_slashJoinOp = 0;
     quint64 m_pendingPollOp = 0;
     QString m_pendingPollTransactionId;
@@ -310,8 +318,13 @@ private:
     void deliverPastes();
     void deliverPaste(const PendingPastes::Paste &paste);
     void discardPendingPastes();
-    // The place of a recording that is still being finalized.
-    quint64 m_voicePlace = 0;
+    struct VoiceTarget {
+        QString roomId;
+        QString threadRootId;
+        QString replyToEventId;
+        quint64 sendPlace = 0;
+    };
+    VoiceTarget m_reservedVoice;
     QString m_failureCategory;
     QString m_replyToEventId;
     QString m_replyToSender;
@@ -334,8 +347,10 @@ private:
     void setCommandError(const QString &error);
     QString m_commandError;
     void saveDraftNow();
+    QVariantMap currentDraft() const;
     void restoreDraft();
     class DraftStore *m_drafts = nullptr;
+    QList<QMetaObject::Connection> m_draftConnections;
     QTimer m_draftDebounce;
     bool m_restoringDraft = false;
     void resetFollowState();

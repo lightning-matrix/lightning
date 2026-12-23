@@ -131,7 +131,22 @@ void GifSendController::onGifDownloadFinished(quint64 opId, bool ok,
         return;
     const Pending p = it.value();
     m_pending.erase(it);
-    const SendPlaceScope place(m_client, p.sendPlace);
+    const bool isGif = mime == QLatin1String("image/gif") && !bytes.isEmpty();
+    quint64 sendOp = 0;
+    {
+        // Ends before any signal: a send made by a listener must not take it.
+        const SendPlaceScope place(m_client, p.sendPlace);
+        const QString filename = safeFilename(p.result);
+        if (ok && isGif && !p.isThread) {
+            sendOp = m_client->sendAttachmentBytes(
+                p.roomId, bytes, filename, mime, width, height,
+                p.replyToEventId);
+        } else if (ok && isGif && !p.rootId.isEmpty()) {
+            sendOp = m_client->sendThreadAttachmentBytes(
+                p.roomId, p.rootId, bytes, filename, mime, width, height,
+                p.replyToEventId);
+        }
+    }
     Q_EMIT activeCountChanged();
 
     if (!ok) {
@@ -140,22 +155,9 @@ void GifSendController::onGifDownloadFinished(quint64 opId, bool ok,
                           p.isThread);
         return;
     }
-    if (mime != QLatin1String("image/gif") || bytes.isEmpty()) {
+    if (!isGif) {
         Q_EMIT sendFailed(QStringLiteral("not_a_gif"), p.isThread);
         return;
-    }
-
-    const QString filename = safeFilename(p.result);
-    quint64 sendOp = 0;
-    if (p.isThread) {
-        if (!p.rootId.isEmpty())
-            sendOp = m_client->sendThreadAttachmentBytes(
-                p.roomId, p.rootId, bytes, filename, QStringLiteral("image/gif"),
-                width, height, p.replyToEventId);
-    } else {
-        sendOp = m_client->sendAttachmentBytes(
-            p.roomId, bytes, filename, QStringLiteral("image/gif"), width,
-            height, p.replyToEventId);
     }
     if (sendOp == 0) {
         Q_EMIT sendFailed(QStringLiteral("send_failed"), p.isThread);

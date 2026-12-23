@@ -18,7 +18,7 @@ ColumnLayout {
         Label {
             objectName: "localAiHeading"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Local AI")
             color: AppTheme.settingsHeading
             font.pixelSize: AppTheme.textTitle

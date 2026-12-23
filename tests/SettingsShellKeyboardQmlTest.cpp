@@ -820,7 +820,9 @@ private slots:
 
         auto *heading = item("shortcutsHeading");
         QVERIFY(heading);
-        auto *column = heading->parentItem();
+        // The heading shares a row with its info button.
+        QVERIFY(heading->parentItem());
+        auto *column = heading->parentItem()->parentItem();
         QVERIFY(column);
         auto *practice = item("shortcutPracticeCard");
         auto *reservedKeys = item("shortcutReservedKeysHelp");

@@ -249,6 +249,8 @@ private:
     void onFetchFailed(const QString &cacheKey, const QString &category);
     void onMediaStatus(int status);
     void readMetadata();
+    void extractEmbeddedArtwork(const QString &mediaKey,
+                                const QString &localFile);
     void applyPendingSeek();
     void setPausedForCall(bool paused);
     void pauseForDeviceLoss();
@@ -316,6 +318,8 @@ private:
     QHash<QString, QVariantMap> m_clipInfo;
     QStringList m_clipInfoOrder;
     int m_clipInfoRevision = 0;
+    QSet<QString> m_embeddedArtChecked;
+    quint64 m_coverSession = 0;
     // Where each partly heard voice message was left, for this account/session
     // only (clearSession drops it). Keyed by event id, bounded like clipInfo.
     QHash<QString, qint64> m_resume;

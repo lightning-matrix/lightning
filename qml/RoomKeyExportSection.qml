@@ -59,7 +59,7 @@ ColumnLayout {
         Label {
             objectName: "exportRoomKeysHeading"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Export room keys")
             font.weight: AppTheme.weightStrong
             color: AppTheme.stormText

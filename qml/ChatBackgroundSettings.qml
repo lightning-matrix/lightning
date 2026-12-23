@@ -37,7 +37,7 @@ ColumnLayout {
         GroupLabel {
             objectName: "chatBackgroundHeading"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Chat background")
         }
         InfoTip {
@@ -113,8 +113,8 @@ ColumnLayout {
         Label {
             id: syncLabel
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
-            elide: Text.ElideRight
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
+            wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -309,9 +309,9 @@ ColumnLayout {
         }
         Label {
             id: showSharedLabel
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             Layout.fillWidth: true
-            elide: Text.ElideRight
+            wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -335,7 +335,7 @@ ColumnLayout {
         GroupLabel {
             objectName: "surfaceDepthHeading"
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
             text: qsTr("Depth")
         }
         InfoTip {
@@ -364,7 +364,7 @@ ColumnLayout {
             AppButton {
                 objectName: "surfaceDepthMakeGradientButton"
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                 storm: true
                 size: "sm"
                 text: qsTr("Make a gradient…")
