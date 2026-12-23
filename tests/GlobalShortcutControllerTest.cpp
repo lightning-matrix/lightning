@@ -56,10 +56,12 @@ public:
 
     bool matchesModifiersExactly() const override { return exact; }
     bool altGrIsCtrlAlt() const override { return altGr; }
+    bool elevatedWindowsHidePlainKeys() const override { return hidesPlain; }
 
     QSet<QString> taken;
     bool exact = false;
     bool altGr = false;
+    bool hidesPlain = false;
     QHash<int, QString> grabbed;
     int grabs = 0;
     bool desktop = false;
@@ -370,6 +372,21 @@ private Q_SLOTS:
         f.backend->altGr = true;
         QVERIFY(f.controller.hintFor(kMute).contains(QStringLiteral("AltGr")));
         for (const char *key : { "Ctrl+Shift+1", "Ctrl+Alt+F8", "Alt+1" }) {
+            QCOMPARE(f.registry.setBinding(kMute, QString::fromLatin1(key)),
+                     QString());
+            QCOMPARE(f.controller.hintFor(kMute), QString());
+        }
+    }
+
+    void aKeyAnAdministratorWindowHidesIsMentioned()
+    {
+        Fixture f;
+        f.controller.setGlobal(kMute, true);
+        QCOMPARE(f.registry.setBinding(kMute, QStringLiteral("F8")), QString());
+        QCOMPARE(f.controller.hintFor(kMute), QString());
+        f.backend->hidesPlain = true;
+        QVERIFY(f.controller.hintFor(kMute).contains(QStringLiteral("administrator")));
+        for (const char *key : { "Ctrl+F8", "Alt+F8" }) {
             QCOMPARE(f.registry.setBinding(kMute, QString::fromLatin1(key)),
                      QString());
             QCOMPARE(f.controller.hintFor(kMute), QString());
