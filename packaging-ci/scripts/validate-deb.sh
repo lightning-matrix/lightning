@@ -59,6 +59,10 @@ appstreamcli validate --no-net /usr/share/metainfo/lightning.metainfo.xml
 version_output="$(cd /tmp && /usr/bin/lightning-matrix --version)"
 printf '%s\n' "$version_output" | tee "$ROOT/dist/deb-version.txt"
 [[ "$version_output" == "Lightning $BASE_VERSION" ]] || die "installed DEB version output is wrong"
+# The updater picks the Debian or the Ubuntu package from this.
+install_type="linux-deb${DEB_SUFFIX:+-$DEB_SUFFIX}"
+(cd /tmp && /usr/bin/lightning-matrix --build-info) >"$ROOT/dist/deb-build-info.txt"
+assert_install_type DEB "$ROOT/dist/deb-build-info.txt" "$install_type" "$BASE_VERSION"
 if ldd /usr/bin/lightning-matrix | tee "$ROOT/dist/deb-ldd.txt" | grep -q 'not found'; then
     die "installed DEB executable has missing shared libraries"
 fi

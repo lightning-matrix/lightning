@@ -308,8 +308,12 @@ evidence overrides it only for the three ecosystems that can host any build:
 and a valid `APPIMAGE` path means AppImage.
 
 Identifiers: `windows-msi`, `windows-setup`, `windows-portable`,
-`linux-appimage`, `linux-deb`, `linux-rpm`, `linux-flatpak`, `linux-snap`,
-`linux-rpm-repo`, `macos-dmg`, `development`, `unknown`. `linux-rpm-repo` is the
+`linux-appimage`, `linux-deb`, `linux-deb-ubuntu2604`, `linux-rpm`,
+`linux-flatpak`, `linux-snap`,
+`linux-rpm-repo`, `macos-dmg`, `development`, `unknown`. `linux-deb-ubuntu2604`
+is the deb built on Ubuntu 26.04 and `linux-deb` the one built on Debian 13;
+`lightning-matrix --build-info` prints which one is installed.
+`linux-rpm-repo` is the
 rpm Fedora COPR builds from `packaging-ci/packaging/rpm/lightning-copr.spec.in`:
 the same package as `linux-rpm` at runtime, so only its build can say it. The current type is shown in
 Settings → Updates.
@@ -318,6 +322,10 @@ Settings → Updates.
 `development`, which permits a manual check only if explicitly enabled and
 refuses installation outright, so a source tree can never turn itself into a
 packaged installation.
+
+**A release without a matching package is reported, not attempted.** When the
+manifest has no entry for the installed type, or the build is not x86_64,
+Lightning says so and offers the release page instead of a download.
 
 ## Disabling the updater
 
@@ -335,7 +343,7 @@ handles updates.
 | Windows Setup EXE | Downloads and verifies the NSIS installer, then the helper runs it silently with the installation's own scope (`/S /CURRENTUSER`, or `/S /ALLUSERS` started elevated for an all-users copy — one UAC prompt). A per-user copy gets no prompt. |
 | Windows portable ZIP | Downloads and verifies the ZIP, extracts it to a staging directory with strict path checks, validates that the result really is a Lightning layout, then swaps directories and rolls back on any failure. |
 | Linux AppImage | Downloads and verifies the new AppImage, preserves the executable bit, and atomically replaces the running AppImage, restoring the previous file if the replacement fails. |
-| Linux DEB | Downloads and verifies the `.deb`, then hands it to the system package manager through PolicyKit. dpkg/APT stays the owner of every installed file. |
+| Linux DEB | Downloads and verifies the `.deb`, then hands it to the system package manager through PolicyKit. dpkg/APT stays the owner of every installed file. The Ubuntu 26.04 package updates to the Ubuntu 26.04 package and the Debian one to the Debian one. |
 | Linux RPM | Downloads and verifies the `.rpm`, then hands it to `dnf5`/`dnf`/`zypper`/`rpm-ostree` (the first that exists) through PolicyKit. RPM stays the owner of every installed file. On openSUSE that is `zypper --non-interactive install --allow-unsigned-rpm`, which also pulls in a dependency a new release adds: the package is unsigned, and the helper has already checked its SHA-256 against the signed manifest. `rpm -U` is left for a system with none of the four. The zypper path has not been exercised live. |
 | Linux RPM from COPR | Nothing is downloaded. dnf owns this installation; Lightning says so and offers `sudo dnf upgrade --refresh lightning-matrix` (the rpm package's name from 0.10.1). A COPR install on openSUSE (zypper present, no dnf) names zypper instead and offers `sudo zypper refresh && sudo zypper update lightning-matrix`. |
 | Linux Flatpak | Nothing is downloaded. Flatpak owns this installation; Lightning says so and offers the correct command. |

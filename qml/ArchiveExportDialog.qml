@@ -247,11 +247,13 @@ AppDialog {
                 onClicked: root.toggleRoom(roomId, name)
                 contentItem: RowLayout {
                     spacing: AppTheme.spacing8
-                    CheckBox {
+                    SettingsCheckBox {
                         objectName: "archiveExportRoomCheck"
                         checked: root.isChosen(roomId)
                         enabled: false
                         opacity: 1
+                        // Display only: the disabled box must not look dimmed.
+                        dimmed: false
                     }
                     Label {
                         Layout.fillWidth: true
@@ -318,9 +320,8 @@ AppDialog {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: AppTheme.spacing4
-            SettingsCheckBox {
+            SettingsSwitch {
                 objectName: "archiveExportMediaCheck"
-                Layout.fillWidth: true
                 text: qsTr("Include photos and files (downloads them now)")
                 checked: root.includeMedia
                 enabled: !root.busy

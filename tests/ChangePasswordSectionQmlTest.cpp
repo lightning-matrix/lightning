@@ -215,13 +215,13 @@ private Q_SLOTS:
         QVERIFY(row->property("visible").toBool());
 
         QObject *ind = root->findChild<QObject *>(
-            QStringLiteral("signOutOtherDevicesIndicator"));
-        QVERIFY2(ind, "the checkbox must draw its own indicator");
+            QStringLiteral("switchPill"));
+        QVERIFY2(ind, "the switch must draw its track");
         QVERIFY(ind->property("border").value<QObject *>()
                     ->property("width").toDouble() >= 1.5);
 
         QObject *ring = root->findChild<QObject *>(
-            QStringLiteral("signOutOtherDevicesFocusRing"));
+            QStringLiteral("switchFocusRing"));
         QVERIFY2(ring, "keyboard focus needs its own halo");
         QObject *check = root->findChild<QObject *>(
             QStringLiteral("signOutOtherDevicesCheck"));
@@ -247,7 +247,7 @@ private Q_SLOTS:
                  "the halo must survive the checked state");
     }
 
-    void checkboxInksMeetNonTextContrastOnEveryTheme()
+    void switchInksMeetNonTextContrastOnEveryTheme()
     {
         PwClient client;
         PasswordChangeController ctl;
@@ -283,18 +283,18 @@ private Q_SLOTS:
             if (theme->property("mode").toInt() != mode)
                 continue;
             const QColor panel = theme->property("stormPanel").value<QColor>();
-            const QColor muted = theme->property("stormTextMuted").value<QColor>();
-            const QColor bolt = theme->property("stormText").value<QColor>();
-            palettes.insert(panel.name() + muted.name() + bolt.name());
+            const QColor off = theme->property("settingsControlEdge").value<QColor>();
+            const QColor on = theme->property("switchOnEdge").value<QColor>();
+            palettes.insert(panel.name() + off.name() + on.name());
             ++checked;
-            if (ratio(muted, panel) < 3.0)
-                failures << QStringLiteral("theme %1: box border %2 on %3 = %4")
-                                .arg(mode).arg(muted.name(), panel.name())
-                                .arg(ratio(muted, panel), 0, 'f', 2);
-            if (ratio(bolt, panel) < 3.0)
-                failures << QStringLiteral("theme %1: focus halo %2 on %3 = %4")
-                                .arg(mode).arg(bolt.name(), panel.name())
-                                .arg(ratio(bolt, panel), 0, 'f', 2);
+            if (ratio(off, panel) < 3.0)
+                failures << QStringLiteral("theme %1: off track %2 on %3 = %4")
+                                .arg(mode).arg(off.name(), panel.name())
+                                .arg(ratio(off, panel), 0, 'f', 2);
+            if (ratio(on, panel) < 3.0)
+                failures << QStringLiteral("theme %1: on edge and ring %2 on %3 = %4")
+                                .arg(mode).arg(on.name(), panel.name())
+                                .arg(ratio(on, panel), 0, 'f', 2);
         }
         theme->setProperty("mode", originalMode);
         QCOMPARE(checked, 11);

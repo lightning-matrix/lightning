@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QLatin1String>
 #include <QSettings>
+#include <QSysInfo>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -38,6 +39,7 @@ constexpr InstallTypeEntry kInstallTypes[] = {
     { InstallType::WindowsPortable, "windows-portable", "Windows portable" },
     { InstallType::LinuxAppImage, "linux-appimage", "AppImage" },
     { InstallType::LinuxDeb, "linux-deb", "Debian package" },
+    { InstallType::LinuxDebUbuntu2604, "linux-deb-ubuntu2604", "Ubuntu 26.04 package" },
     { InstallType::LinuxRpm, "linux-rpm", "RPM package" },
     { InstallType::LinuxFlatpak, "linux-flatpak", "Flatpak" },
     { InstallType::LinuxSnap, "linux-snap", "Snap" },
@@ -142,6 +144,7 @@ bool canInstallAutomatically(InstallType type)
     case InstallType::WindowsPortable:
     case InstallType::LinuxAppImage:
     case InstallType::LinuxDeb:
+    case InstallType::LinuxDebUbuntu2604:
     case InstallType::LinuxRpm:
         return true;
     }
@@ -210,6 +213,7 @@ InstallEnvironment defaultInstallEnvironment()
         return fileLooksLikeAppImage(path);
     };
     environment.compileTimeId = QString::fromLatin1(LIGHTNING_INSTALL_TYPE);
+    environment.cpuArchitecture = QSysInfo::buildCpuArchitecture();
     environment.portableMarkerPresent = []() {
         return QFileInfo::exists(QCoreApplication::applicationDirPath()
                                  + QLatin1Char('/')
@@ -356,6 +360,8 @@ InstallDetection detectInstall(const InstallEnvironment &environment)
 
     detection.automaticInstallAllowed =
         canInstallAutomatically(detection.type) && !detection.diagnosticOverride;
+    detection.manifestCoversArchitecture = environment.cpuArchitecture.isEmpty()
+        || environment.cpuArchitecture == QLatin1String("x86_64");
     detection.developmentCheckAllowed =
         envValue(environment, "LIGHTNING_ALLOW_DEV_UPDATE_CHECK") == QLatin1String("1");
     return detection;

@@ -235,7 +235,8 @@ private Q_SLOTS:
         const QString section = read(QStringLiteral("UpdatesSettingsSection.qml"));
         QVERIFY(!section.isEmpty());
         QVERIFY(section.contains(QStringLiteral("updateAutomaticChecksSwitch")));
-        QVERIFY(section.contains(QStringLiteral("AppSwitch {")));
+        QVERIFY(section.contains(QStringLiteral("AppSwitch {"))
+                || section.contains(QStringLiteral("SettingsSwitch {")));
         QVERIFY(section.contains(QStringLiteral(
             "checked: root.um ? root.um.automaticChecksEnabled : false")));
         QVERIFY(section.contains(QStringLiteral(
@@ -351,6 +352,24 @@ private Q_SLOTS:
         QVERIFY(!section.isEmpty());
         QVERIFY(section.contains(QStringLiteral(
             "text: qsTr(\"Lightning is up to date.\")")));
+    }
+
+    void withoutAMatchingPackageTheReleasePageReplacesUpdateNow()
+    {
+        const QString section = read(QStringLiteral("UpdatesSettingsSection.qml"));
+        const int nowIdx = section.indexOf(QStringLiteral("objectName: \"updateNowButton\""));
+        QVERIFY(nowIdx >= 0);
+        QVERIFY(section.mid(nowIdx, 120).contains(
+            QStringLiteral("visible: root.downloadAvailable")));
+        QVERIFY(section.contains(QStringLiteral("updateReleasePageButton")));
+
+        const QString dialog = read(QStringLiteral("UpdateAvailableDialog.qml"));
+        const int dialogNowIdx = dialog.indexOf(QStringLiteral("updateDialogUpdateNowButton"));
+        QVERIFY(dialogNowIdx >= 0);
+        QVERIFY(dialog.mid(dialogNowIdx, 200).contains(
+            QStringLiteral("&& root.downloadAvailable")));
+        QVERIFY(dialog.contains(QStringLiteral("updateDialogReleasePageButton")));
+        QVERIFY(dialog.contains(QStringLiteral("updateDialogNoPackageLabel")));
     }
 
     void developmentInstallDoesNotOfferInstallation()

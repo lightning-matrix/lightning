@@ -774,7 +774,8 @@ Popup {
                     objectName: "profileAvatarPresenceDot"
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.margins: 2
+                    // The avatar is inset by 2 px here.
+                    anchors.rightMargin: 2 + rimMargin(56, dotSize, 2)
                     dotSize: 12
                     ring: AppTheme.stormPanel
                     userId: root.opened ? root.userId : ""

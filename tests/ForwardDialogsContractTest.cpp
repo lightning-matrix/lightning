@@ -26,8 +26,6 @@ private slots:
     {
         const QString src = withoutComments(read(QStringLiteral("ForwardSelectionDialog.qml")));
         QVERIFY(!src.isEmpty());
-        QVERIFY2(src.contains(QStringLiteral("required property string membership")),
-                 "the delegate must receive the membership role");
         // Removed rows must be a model change: a delegate that stays in the
         // list at height 0 leaves the rows below it positioned from its old
         // height when the filter changes while the list is scrolled.
@@ -96,16 +94,18 @@ private slots:
         QVERIFY2(src.contains(QStringLiteral("Forwarding from your account")),
                  "the identity row has no wording");
     }
-    void singleDialogRowsCarryADistinguishingAddress()
+    void bothDialogsShareTheRowThatTellsRoomsApart()
     {
-        const QString src = withoutComments(read(QStringLiteral("ForwardMessageDialog.qml")));
-        QVERIFY2(src.contains(QStringLiteral("required property string canonicalAlias")),
-                 "the delegate cannot distinguish two rooms with one name");
-        QVERIFY2(src.contains(QStringLiteral("objectName: \"forwardTargetAddress\"")),
-                 "no room address line distinguishes look-alike rows");
-        QVERIFY2(src.contains(QRegularExpression(QStringLiteral(
-                     "Accessible\\.name:[\\s\\S]*?addressLine"))),
-                 "the screen-reader name does not include the address");
+        for (const auto *name : {"ForwardMessageDialog.qml", "ForwardSelectionDialog.qml"}) {
+            const QString src = withoutComments(read(QString::fromLatin1(name)));
+            QVERIFY2(src.contains(QStringLiteral("delegate: ForwardRoomRow {")), name);
+            QVERIFY2(src.contains(QStringLiteral("labels: roomLabels")), name);
+        }
+        const QString row = withoutComments(read(QStringLiteral("ForwardRoomRow.qml")));
+        QVERIFY2(row.contains(QStringLiteral("objectName: \"forwardDestinationAddress\"")),
+                 "no second line distinguishes look-alike rows");
+        QVERIFY2(row.contains(QStringLiteral("Accessible.name: labels.fullName(name, detail)")),
+                 "the screen-reader name does not include what tells the room apart");
     }
     void composerShowsTheAccountWhenSeveralAreSignedIn()
     {

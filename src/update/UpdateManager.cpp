@@ -534,10 +534,12 @@ void UpdateManager::decideFromManifest(const Version &installed)
         return;
     }
 
-    m_artifact = m_manifest.artifactFor(m_detection.type);
+    if (m_detection.manifestCoversArchitecture)
+        m_artifact = m_manifest.artifactFor(m_detection.type);
     if (!m_artifact) {
-        setStatusDetail(QStringLiteral("Version %1 is available, but this release publishes no "
-                                       "download for %2. Please update manually.")
+        setStatusDetail(tr("Version %1 is available, but it has no matching package for this "
+                           "installation (%2). Get it from the release page and install it "
+                           "manually.")
                             .arg(m_manifest.versionString(),
                                  lightning::update::installTypeLabel(m_detection.type)));
     }

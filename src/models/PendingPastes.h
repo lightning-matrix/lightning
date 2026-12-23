@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QSet>
 #include <QSize>
 #include <QString>
 
@@ -48,6 +49,14 @@ public:
                 return true;
         }
         return false;
+    }
+
+    void addUnstored(QSet<quint64> &serials) const
+    {
+        for (const Paste &paste : m_pastes) {
+            if (paste.sendRequested)
+                serials.insert(paste.sendTurn);
+        }
     }
 
     quint64 add(Paste paste)

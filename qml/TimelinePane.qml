@@ -84,7 +84,7 @@ Rectangle {
     }
 
     function forwardKeyboardRange(model, ids) {
-        if (app.forward.selecting || app.forward.busy || forwardSelectionDialog.visible)
+        if (app.forward.selecting || forwardSelectionDialog.visible)
             return
         const roomId = model.realRoomIdForEvent(ids[0])
         const roomName = app.roomList.findRoom(roomId).name || ""
@@ -98,7 +98,10 @@ Rectangle {
             snapshot.sourceRoomName = roomName
             snapshots.push(snapshot)
         }
+        const refused = app.forward.busy
         app.forward.beginSelection(roomId, snapshots)
+        if (refused)
+            return
         forwardSelectionDialog.rangeSelection = true
         forwardSelectionDialog.openDialog()
     }
@@ -1554,8 +1557,7 @@ Rectangle {
 
                     PresenceDot {
                         objectName: "roomHeaderPresenceDot"
-                        anchors.bottom: parent.bottom
-                        anchors.right: parent.right
+                        avatarSize: roomHeaderAvatar.size
                         dotSize: 12
                         ring: roomHeaderBand.color
                         hoverStatus: true
@@ -4079,9 +4081,13 @@ Rectangle {
                     case "timeline.copyMessages":
                     case "timeline.quoteMessage":
                     case "timeline.viewMessageSource":
-                        if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
-                            root.forwardKeyboardRange(pane.timeline, messageRangeIds)
-                            break
+                        if (action === "timeline.forwardMessage") {
+                            const ids = pane.timeline.forwardIdsBetween(
+                                root.rangeAnchorEventId, root.keyboardSelectedEventId)
+                            if (ids.length > 1) {
+                                root.forwardKeyboardRange(pane.timeline, ids)
+                                break
+                            }
                         }
                         return runSelectedMessageAction(action)
                     default: return false

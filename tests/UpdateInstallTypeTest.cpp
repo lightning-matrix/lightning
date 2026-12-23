@@ -32,7 +32,8 @@ namespace {
 
 const QList<InstallType> kAllTypes{
     InstallType::WindowsMsi,    InstallType::WindowsSetup,  InstallType::WindowsPortable,
-    InstallType::LinuxAppImage, InstallType::LinuxDeb,      InstallType::LinuxRpm,
+    InstallType::LinuxAppImage, InstallType::LinuxDeb,
+    InstallType::LinuxDebUbuntu2604, InstallType::LinuxRpm,
     InstallType::LinuxFlatpak,  InstallType::LinuxSnap,     InstallType::LinuxRpmRepo,
     InstallType::MacosDmg,      InstallType::Development,   InstallType::Unknown,
 };
@@ -87,6 +88,7 @@ private slots:
     void aRepositoryRpmIsUpdatedByDnfAndADownloadedOneIsNot();
     void compileTimeValueIsUsedForConcretePackages_data();
     void compileTimeValueIsUsedForConcretePackages();
+    void onlyAnX86BuildMayTakeManifestDownloads();
     void unsetCompileTimeValueIsDevelopment();
     void unrecognisedCompileTimeValueIsUnknown();
     void flatpakEnvironmentIsDetected();
@@ -143,7 +145,8 @@ void UpdateInstallTypeTest::idsRoundTripForEveryType()
     const QStringList expected{
         QStringLiteral("windows-msi"),    QStringLiteral("windows-setup"),
         QStringLiteral("windows-portable"), QStringLiteral("linux-appimage"),
-        QStringLiteral("linux-deb"),      QStringLiteral("linux-rpm"),
+        QStringLiteral("linux-deb"),      QStringLiteral("linux-deb-ubuntu2604"),
+        QStringLiteral("linux-rpm"),
         QStringLiteral("linux-flatpak"),  QStringLiteral("linux-snap"),
         QStringLiteral("linux-rpm-repo"), QStringLiteral("macos-dmg"),
         QStringLiteral("development"),    QStringLiteral("unknown"),
@@ -187,6 +190,7 @@ void UpdateInstallTypeTest::automaticInstallPolicyIsExplicit_data()
     QTest::newRow("windows-portable") << int(InstallType::WindowsPortable) << true;
     QTest::newRow("linux-appimage") << int(InstallType::LinuxAppImage) << true;
     QTest::newRow("linux-deb") << int(InstallType::LinuxDeb) << true;
+    QTest::newRow("linux-deb-ubuntu2604") << int(InstallType::LinuxDebUbuntu2604) << true;
     QTest::newRow("linux-rpm") << int(InstallType::LinuxRpm) << true;
     QTest::newRow("macos-dmg") << int(InstallType::MacosDmg) << false;
     QTest::newRow("linux-flatpak") << int(InstallType::LinuxFlatpak) << false;
@@ -272,6 +276,8 @@ void UpdateInstallTypeTest::compileTimeValueIsUsedForConcretePackages_data()
     QTest::newRow("windows-portable") << "windows-portable" << int(InstallType::WindowsPortable);
     QTest::newRow("linux-appimage") << "linux-appimage" << int(InstallType::LinuxAppImage);
     QTest::newRow("linux-deb") << "linux-deb" << int(InstallType::LinuxDeb);
+    QTest::newRow("linux-deb-ubuntu2604")
+        << "linux-deb-ubuntu2604" << int(InstallType::LinuxDebUbuntu2604);
     QTest::newRow("linux-rpm") << "linux-rpm" << int(InstallType::LinuxRpm);
     QTest::newRow("linux-flatpak") << "linux-flatpak" << int(InstallType::LinuxFlatpak);
     QTest::newRow("linux-snap") << "linux-snap" << int(InstallType::LinuxSnap);
@@ -289,6 +295,15 @@ void UpdateInstallTypeTest::compileTimeValueIsUsedForConcretePackages()
     QVERIFY(!detection.diagnosticOverride);
     QCOMPARE(detection.automaticInstallAllowed,
              canInstallAutomatically(static_cast<InstallType>(expected)));
+}
+
+void UpdateInstallTypeTest::onlyAnX86BuildMayTakeManifestDownloads()
+{
+    InstallEnvironment environment = makeEnvironment({}, {}, QStringLiteral("linux-deb"));
+    environment.cpuArchitecture = QStringLiteral("x86_64");
+    QVERIFY(detectInstall(environment).manifestCoversArchitecture);
+    environment.cpuArchitecture = QStringLiteral("arm64");
+    QVERIFY(!detectInstall(environment).manifestCoversArchitecture);
 }
 
 void UpdateInstallTypeTest::unsetCompileTimeValueIsDevelopment()

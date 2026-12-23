@@ -3498,6 +3498,10 @@ The dialog stays open through the send and reports PER PAIR, with a retry for
 the failures. N×M sends can partially fail, and "sent" because one of twelve
 worked is a lie the user would act on. Capped at 50 messages.
 
+Neither forward dialog shows a room ID. A row's second line is the person,
+the alias or the parent Space; rooms that would still look alike get a short
+code from their ID (`ForwardRoomLabels.qml`).
+
 A text copy counts as SENT only when the server accepts it. Room and thread
 copies go through the SDK send queue (local echo, the SDK's own retries,
 queued while offline) and each pair waits for its own result, up to 600 s.
@@ -3519,9 +3523,27 @@ content shifts right so the circle has a column of its own. Only messages
 select: a call card or a state row has an event id but is not forwardable.
 A selection ends when the reader leaves the room it was started in.
 
-Attachments in a bulk selection are REPORTED as needing the single-message
-path rather than silently skipped: unbounded parallel uploads are forbidden
-by design.
+Attachments go with the rest. The selection is dispatched strictly in order, so
+in each destination a text after a picture waits for that picture. Each
+attachment is downloaded once, re-uploaded per destination through the normal
+send path (encrypted there when the room is), and at most 64 MiB is handed over
+at a time unless one file alone is larger. An attachment counts as SENT when the
+destination's send queue has taken the file; an upload that fails later shows as
+a failed message in that room. "With original sender" puts the line at the start
+of the attachment's caption. Voice messages arrive as audio files. Messages
+typed in a destination while a forward runs can land between the copies.
+
+The dialog can be closed once Stop was pressed; the screen lock closes it at any
+time. What was already handed over, or after a lock the whole rest, then goes on
+unwatched, and copies that fail are reported in one notice at the end. While
+copies are still queued a new selection or forward is refused.
+
+Deleted, undecryptable, poll, location, album, call and text-spoiler messages,
+and attachments with a spoiler in the caption,
+are reported with their reason and not offered for retry; the rest still goes.
+The dialog names them before sending, and Send stays off when nothing is left.
+Stop ends a run: copies already handed over settle, the rest can be retried.
+Sign-out or an account switch drops what was not handed over yet.
 
 Live validation: **PASS** (2026-09-05, 2 messages × 2 rooms = "Sent 4
 copies", both rooms verified server-side).

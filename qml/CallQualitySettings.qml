@@ -146,11 +146,8 @@ ColumnLayout {
     }
     RowLayout {
         spacing: AppTheme.spacing8
-        SettingsCheckBox {
+        SettingsSwitch {
             objectName: "autoGainControlCheck"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            palette.windowText: AppTheme.stormText
             text: qsTr("Automatic gain control")
             checked: app.settings.autoGainControl
             onToggled: app.settings.autoGainControl = checked
@@ -162,11 +159,8 @@ ColumnLayout {
     }
     RowLayout {
         spacing: AppTheme.spacing8
-        SettingsCheckBox {
+        SettingsSwitch {
             objectName: "echoCancellationCheck"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            palette.windowText: AppTheme.stormText
             text: qsTr("Echo cancellation")
             checked: app.settings.echoCancellation
             onToggled: app.settings.echoCancellation = checked

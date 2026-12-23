@@ -51,6 +51,7 @@ public:
     struct AttachmentSend {
         QString roomId; QByteArray bytes; QString filename; QString mime;
         int width; int height; QString caption;
+        quint64 op = 0; QString rootId;
     };
     QList<TextSend> textSends;
     QList<AttachmentSend> attachmentSends;
@@ -144,7 +145,48 @@ public:
                              const QString &) override
     {
         spoilerSends.append(roomId);
-        return nextSendOp++;
+        lastSpoilerOp = nextSendOp++;
+        return lastSpoilerOp;
+    }
+    quint64 lastSpoilerOp = 0;
+    bool captionedSupported = false;
+    bool supportsCaptionedAttachmentBytes() const override
+    { return captionedSupported; }
+    quint64 sendCaptionedAttachmentBytes(const QString &roomId,
+                                         const QString &rootId,
+                                         const QByteArray &bytes,
+                                         const QString &filename,
+                                         const QString &mime,
+                                         const QString &caption,
+                                         int width, int height,
+                                         const QString &) override
+    {
+        const quint64 op = nextSendOp++;
+        attachmentSends.append({ roomId, bytes, filename, mime, width, height,
+                                 caption, op, rootId });
+        return op;
+    }
+    quint64 sendThreadAttachmentBytes(const QString &roomId,
+                                      const QString &rootId,
+                                      const QByteArray &bytes,
+                                      const QString &filename,
+                                      const QString &mime,
+                                      int width, int height,
+                                      const QString &) override
+    {
+        const quint64 op = nextSendOp++;
+        attachmentSends.append({ roomId, bytes, filename, mime, width, height,
+                                 QString(), op, rootId });
+        return op;
+    }
+    void settle(AttachmentSend send, bool ok = true)
+    {
+        Q_EMIT attachmentQueueFinished(send.op, send.roomId, ok,
+                                       ok ? QString() : QStringLiteral("rejected"), ok);
+    }
+    void settleSpoiler()
+    {
+        Q_EMIT attachmentQueueFinished(lastSpoilerOp, QString(), true, QString(), true);
     }
     quint64 sendAttachmentBytesToRoom(const QString &roomId,
                                       const QByteArray &bytes,
@@ -153,12 +195,11 @@ public:
                                       const QString &caption,
                                       int width, int height) override
     {
-        attachmentSends.append({ roomId, bytes, filename, mime, width, height, caption });
-        if (rejectNextAttachment) {
-            rejectNextAttachment = false;
-            return 0;
-        }
-        return nextSendOp++;
+        const quint64 op = rejectNextAttachment ? 0 : nextSendOp++;
+        rejectNextAttachment = false;
+        attachmentSends.append({ roomId, bytes, filename, mime, width, height,
+                                 caption, op, QString() });
+        return op;
     }
 
     void login(const QString &, const QString &, const QString &) override {}
@@ -278,7 +319,485 @@ class ForwardMessageTest : public QObject
 {
     Q_OBJECT
 
+    struct Rig {
+        FakeClient client;
+        MediaBridge bridge;
+        ForwardController fwd;
+        Rig()
+        {
+            bridge.setClient(&client);
+            fwd.setClient(&client);
+            fwd.setMediaBridge(&bridge);
+        }
+        void send(const QVariantList &snapshots, const QStringList &rooms)
+        {
+            fwd.beginSelection(kRoomA, snapshots);
+            QVariantList targets;
+            for (const QString &room : rooms)
+                targets.append(QVariantMap{ { QStringLiteral("roomId"), room } });
+            fwd.sendSelection(targets);
+        }
+    };
+
 private Q_SLOTS:
+
+    void aMixedSelectionGoesOutInOrderWithOneDownloadPerAttachment()
+    {
+        Rig rig;
+        const QString x = QStringLiteral("!x:e.org");
+        const QString y = QStringLiteral("!y:e.org");
+        rig.send({ selectedText(QStringLiteral("$1"), QStringLiteral("before")),
+                   selectedMedia(QStringLiteral("$2")),
+                   selectedText(QStringLiteral("$3"), QStringLiteral("after")) },
+                 { x, y });
+
+        QCOMPARE(rig.fwd.progressTotal(), 6);
+        QCOMPARE(rig.client.textSends.size(), 2);
+        QCOMPARE(rig.client.fetches.size(), 1);
+        QVERIFY(rig.client.attachmentSends.isEmpty());
+
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        QCOMPARE(rig.client.fetches.size(), 1);
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        QCOMPARE(rig.client.attachmentSends.at(0).roomId, x);
+        QCOMPARE(rig.client.attachmentSends.at(1).roomId, y);
+        QCOMPARE(rig.client.attachmentSends.at(0).filename, QStringLiteral("cat.png"));
+        QVERIFY(rig.client.attachmentSends.at(0).caption.isEmpty());
+        QCOMPARE(rig.client.textSends.size(), 4);
+        // The shared op counter shows the later text was handed over last.
+        QVERIFY(rig.client.roomSends.at(2).op > rig.client.attachmentSends.at(1).op);
+
+        QVERIFY(rig.fwd.busy());
+        rig.client.ackAll();
+        for (const auto &send : rig.client.attachmentSends)
+            rig.client.settle(send);
+        QCOMPARE(rig.fwd.progressDone(), 6);
+        QCOMPARE(rig.fwd.failureCount(), 0);
+        QVERIFY(!rig.fwd.busy());
+    }
+
+    void nothingOvertakesASpoilerThatIsStillUploading()
+    {
+        Rig rig;
+        QVariantMap spoiler = selectedMedia(QStringLiteral("$1"));
+        spoiler.insert(QStringLiteral("mediaSpoiler"), true);
+        rig.send({ spoiler, selectedText(QStringLiteral("$2"), QStringLiteral("after")) },
+                 { kRoomB });
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        QCOMPARE(rig.client.spoilerSends.size(), 1);
+        QVERIFY(rig.client.attachmentSends.isEmpty());
+        QVERIFY(rig.client.textSends.isEmpty());
+        rig.client.settleSpoiler();
+        QCOMPARE(rig.client.textSends.size(), 1);
+    }
+
+    void aFailedDownloadStopsOnlyThatMessageAndRetryFetchesItAgain()
+    {
+        Rig rig;
+        rig.send({ selectedMedia(QStringLiteral("$1")),
+                   selectedMedia(QStringLiteral("$2")),
+                   selectedText(QStringLiteral("$3"), QStringLiteral("after")) },
+                 { kRoomB });
+        rig.client.fail(rig.client.fetches.at(0).opId, QStringLiteral("network"));
+        QCOMPARE(rig.client.fetches.size(), 2);
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 1);
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        rig.client.ackAll();
+        QVERIFY(!rig.fwd.busy());
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(rig.fwd.retryableCount(), 1);
+
+        rig.fwd.retryFailures();
+        QCOMPARE(rig.fwd.progressTotal(), 1);
+        QCOMPARE(rig.client.fetches.size(), 3);
+        QCOMPARE(rig.client.fetches.at(2).mediaKey, QStringLiteral("key:$1"));
+        rig.client.succeed(rig.client.fetches.at(2).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        QCOMPARE(rig.client.textSends.size(), 1);
+        rig.client.settle(rig.client.attachmentSends.at(1));
+        QCOMPARE(rig.fwd.failureCount(), 0);
+        QVERIFY(!rig.fwd.busy());
+    }
+
+    void anAttachmentOneRoomRefusesIsRetriedOnlyThere()
+    {
+        Rig rig;
+        const QString y = QStringLiteral("!y:e.org");
+        rig.send({ selectedMedia(QStringLiteral("$1")) }, { kRoomB, y });
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        rig.client.settle(rig.client.attachmentSends.at(1), false);
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        rig.fwd.retryFailures();
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 3);
+        QCOMPARE(rig.client.attachmentSends.at(2).roomId, y);
+    }
+
+    void stoppingKeepsWhatWasSentAndOffersTheRest()
+    {
+        Rig rig;
+        rig.send({ selectedText(QStringLiteral("$1"), QStringLiteral("before")),
+                   selectedMedia(QStringLiteral("$2")),
+                   selectedText(QStringLiteral("$3"), QStringLiteral("after")) },
+                 { kRoomB });
+        rig.fwd.cancelSending();
+        QVERIFY2(rig.fwd.busy(), "a copy already handed over is still settling");
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        QVERIFY(rig.client.attachmentSends.isEmpty());
+        rig.client.ackAll();
+        QVERIFY(!rig.fwd.busy());
+        QCOMPARE(rig.fwd.progressDone(), 3);
+        QCOMPARE(rig.fwd.failureCount(), 2);
+        QCOMPARE(rig.fwd.retryableCount(), 2);
+        QCOMPARE(rig.client.textSends.size(), 1);
+    }
+
+    void losingTheSessionDuringADownloadSendsNothingMore()
+    {
+        for (const bool signOut : { true, false }) {
+            Rig rig;
+            rig.send({ selectedMedia(QStringLiteral("$1")),
+                       selectedText(QStringLiteral("$2"), QStringLiteral("after")) },
+                     { kRoomB });
+            if (signOut)
+                rig.client.emitLoggedOut();
+            else
+                rig.client.emitSendsAbandoned();
+            QVERIFY(!rig.fwd.busy());
+            QCOMPARE(rig.fwd.progressDone(), 2);
+            QCOMPARE(rig.fwd.failureCount(), 2);
+            QCOMPARE(rig.fwd.retryableCount(), 0);
+            rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+            rig.fwd.retryFailures();
+            QVERIFY(rig.client.attachmentSends.isEmpty());
+            QVERIFY(rig.client.textSends.isEmpty());
+        }
+    }
+
+    void theOriginalSenderGoesIntoTheAttachmentsCaption()
+    {
+        Rig rig;
+        QVariantMap bare = selectedMedia(QStringLiteral("$1"));
+        bare.insert(QStringLiteral("body"), QStringLiteral("cat.png"));
+        bare.insert(QStringLiteral("senderName"), QStringLiteral("Ann @room"));
+        QVariantMap captioned = selectedMedia(QStringLiteral("$2"));
+        captioned.insert(QStringLiteral("body"), QStringLiteral("look"));
+        captioned.insert(QStringLiteral("senderName"), QStringLiteral("Ann"));
+
+        rig.fwd.setForwardMode(QStringLiteral("context"));
+        rig.send({ bare, captioned }, { kRoomB });
+        rig.fwd.setForwardMode(QStringLiteral("content"));
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        QCOMPARE(rig.client.attachmentSends.at(0).filename, QStringLiteral("cat.png"));
+        const QString first = rig.client.attachmentSends.at(0).caption;
+        QVERIFY2(first.contains(QStringLiteral("Ann")), qPrintable(first));
+        QVERIFY2(!first.contains(QStringLiteral("cat.png")), qPrintable(first));
+        QVERIFY2(!first.contains(QStringLiteral("@room")),
+                 "a sender's name would notify the target room");
+        const QString second = rig.client.attachmentSends.at(1).caption;
+        QVERIFY2(second.contains(QStringLiteral("Ann")), qPrintable(second));
+        QVERIFY2(second.endsWith(QStringLiteral("\nlook")), qPrintable(second));
+        QVERIFY(rig.client.textSends.isEmpty());
+    }
+
+    void unforwardableMessagesSayWhyAndTheRestStillGoes()
+    {
+        Rig rig;
+        const auto flagged = [](const QString &id, const QString &flag) {
+            QVariantMap m = selectedText(id, QStringLiteral("placeholder"));
+            m.insert(flag, true);
+            return m;
+        };
+        rig.fwd.beginSelection(kRoomA, {
+            flagged(QStringLiteral("$1"), QStringLiteral("undecryptable")),
+            flagged(QStringLiteral("$2"), QStringLiteral("isPoll")),
+            flagged(QStringLiteral("$3"), QStringLiteral("redacted")),
+            selectedText(QStringLiteral("$4"), QStringLiteral("fine")),
+        });
+        QCOMPARE(rig.fwd.blockedMessages().size(), 3);
+        rig.fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+        QCOMPARE(rig.client.textSends.size(), 1);
+        QCOMPARE(rig.client.textSends.at(0).body, QStringLiteral("fine"));
+        rig.client.ackAll();
+        QVERIFY(!rig.fwd.busy());
+        QCOMPARE(rig.fwd.failureCount(), 3);
+        QCOMPARE(rig.fwd.retryableCount(), 0);
+        QSet<QString> reasons;
+        const QVariantList failures = rig.fwd.failures();
+        for (const QVariant &failure : failures)
+            reasons.insert(failure.toMap().value(QStringLiteral("message")).toString());
+        QCOMPARE(reasons.size(), 3);
+    }
+
+    void anAttachmentForAThreadStaysInThatThread()
+    {
+        Rig rig;
+        QVariantMap captioned = selectedMedia(QStringLiteral("$2"));
+        captioned.insert(QStringLiteral("body"), QStringLiteral("look"));
+        const QVariantList target{ QVariantMap{
+            { QStringLiteral("roomId"), kRoomB },
+            { QStringLiteral("threadRootId"), QStringLiteral("$root") } } };
+
+        rig.fwd.beginSelection(kRoomA, { selectedMedia(QStringLiteral("$1")), captioned });
+        rig.fwd.sendSelection(target);
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 1);
+        QCOMPARE(rig.client.attachmentSends.at(0).rootId, QStringLiteral("$root"));
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(rig.client.fetches.size(), 1);
+
+        rig.client.captionedSupported = true;
+        rig.fwd.beginSelection(kRoomA, { captioned });
+        rig.fwd.sendSelection(target);
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        QCOMPARE(rig.client.attachmentSends.at(1).rootId, QStringLiteral("$root"));
+        QCOMPARE(rig.client.attachmentSends.at(1).caption, QStringLiteral("look"));
+    }
+
+    void largeFilesAreHandedOverOneAtATime()
+    {
+        Rig rig;
+        QVariantMap file = selectedMedia(QStringLiteral("$1"));
+        file.remove(QStringLiteral("isImage"));
+        file.insert(QStringLiteral("isFile"), true);
+        file.insert(QStringLiteral("mediaMimetype"), QStringLiteral("application/zip"));
+        rig.send({ file, selectedMedia(QStringLiteral("$2")) },
+                 { kRoomB, QStringLiteral("!y:e.org") });
+        rig.client.succeed(rig.client.fetches.at(0).opId,
+                           QByteArray(65 * 1024 * 1024, 'z'));
+        QCOMPARE(rig.client.attachmentSends.size(), 1);
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        QCOMPARE(rig.client.fetches.size(), 1);
+        rig.client.settle(rig.client.attachmentSends.at(1));
+        QCOMPARE(rig.client.fetches.size(), 2);
+    }
+
+    void aCoveredSpoilerInACaptionIsRefusedOnBothPaths_data()
+    {
+        QTest::addColumn<QString>("html");
+        QTest::newRow("raw") << QStringLiteral("<span data-mx-spoiler>the butler</span>");
+        QTest::newRow("sanitized")
+            << QStringLiteral("<a href=\"spoiler:toggle\"><span>the butler</span></a>");
+    }
+
+    void aCoveredSpoilerInACaptionIsRefusedOnBothPaths()
+    {
+        QFETCH(QString, html);
+        QVariantMap picture = selectedMedia(QStringLiteral("$1"));
+        picture.insert(QStringLiteral("body"), QStringLiteral("the butler"));
+        picture.insert(QStringLiteral("formattedBody"), html);
+
+        Rig rig;
+        rig.fwd.beginSelection(kRoomA, { picture });
+        QCOMPARE(rig.fwd.blockedMessages().size(), 1);
+        rig.fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(rig.fwd.retryableCount(), 0);
+
+        rig.fwd.begin(kRoomA, kEventA, picture);
+        QVERIFY(rig.fwd.active());
+        rig.fwd.forwardTo(kRoomB);
+        QVERIFY(!rig.fwd.busy());
+        QVERIFY2(rig.fwd.error().contains(QStringLiteral("Spoiler")),
+                 qPrintable(rig.fwd.error()));
+        QVERIFY(rig.client.fetches.isEmpty());
+        QVERIFY(rig.client.attachmentSends.isEmpty());
+    }
+
+    void aCaptionNeverNotifiesTheTargetRoom()
+    {
+        Rig rig;
+        QVariantMap picture = selectedMedia(QStringLiteral("$1"));
+        picture.insert(QStringLiteral("body"), QStringLiteral("@room look"));
+        rig.send({ picture }, { kRoomB });
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        rig.fwd.begin(kRoomA, kEventA, picture);
+        rig.fwd.forwardTo(kRoomB);
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        for (const auto &send : std::as_const(rig.client.attachmentSends)) {
+            QVERIFY(send.caption.endsWith(QStringLiteral("look")));
+            QVERIFY(!send.caption.contains(QStringLiteral("@room")));
+        }
+    }
+
+    void aStoppedForwardSettlesBehindANewOne()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedText(QStringLiteral("$1"), QStringLiteral("one")),
+                   selectedText(QStringLiteral("$2"), QStringLiteral("two")),
+                   selectedMedia(QStringLiteral("$3")) }, { kRoomB });
+        rig.fwd.cancelSending();
+        QVERIFY(rig.fwd.busy());
+        rig.fwd.settleInBackground();
+        QVERIFY(!rig.fwd.busy());
+
+        rig.send({ selectedText(QStringLiteral("$4"), QStringLiteral("new")) }, { kRoomB });
+        QCOMPARE(rig.fwd.progressTotal(), 1);
+        rig.client.ack(rig.client.roomSends.at(0), false);
+        QCOMPARE(rig.fwd.progressDone(), 0);
+        QCOMPARE(rig.fwd.failureCount(), 0);
+        QCOMPARE(notices.count(), 0);
+        rig.client.ack(rig.client.roomSends.at(1), true);
+        QCOMPARE(notices.count(), 1);
+        rig.client.ack(rig.client.roomSends.at(2), true);
+        QCOMPARE(rig.fwd.progressDone(), 1);
+        QVERIFY(!rig.fwd.busy());
+        QCOMPARE(notices.count(), 1);
+    }
+
+    void anUnreadResultIsReportedWhenItsDialogIsTakenAway()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedText(QStringLiteral("$1"), QStringLiteral("a")),
+                   selectedText(QStringLiteral("$2"), QStringLiteral("b")) },
+                 { kRoomB });
+        rig.client.ack(rig.client.roomSends.at(0), false);
+        rig.client.ack(rig.client.roomSends.at(1), true);
+        QVERIFY(!rig.fwd.busy());
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(notices.count(), 0);
+
+        rig.fwd.settleInBackground();
+        QCOMPARE(notices.count(), 1);
+        rig.fwd.settleInBackground();
+        QCOMPARE(notices.count(), 1);
+    }
+
+    void aDialogClosedMidRunLosesNothingAndNothingReplacesTheRun()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedMedia(QStringLiteral("$1")),
+                   selectedMedia(QStringLiteral("$2")),
+                   selectedText(QStringLiteral("$3"), QStringLiteral("after")) },
+                 { kRoomB });
+        rig.fwd.settleInBackground();
+        rig.fwd.cancelSelecting();
+        QVERIFY(rig.fwd.busy());
+
+        rig.fwd.beginSelecting(kRoomA);
+        QVERIFY(!rig.fwd.selecting());
+        rig.fwd.beginSelection(kRoomA, { selectedText(QStringLiteral("$4"),
+                                                      QStringLiteral("new")) });
+        QVERIFY(!rig.fwd.selectionActive());
+        rig.fwd.begin(kRoomA, kEventA, textSnapshot());
+        QVERIFY(!rig.fwd.active());
+        QCOMPARE(notices.count(), 3);
+
+        rig.client.fail(rig.client.fetches.at(0).opId, QStringLiteral("network"));
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.client.textSends.size(), 1);
+        QVERIFY(!rig.fwd.busy());
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        QCOMPARE(notices.count(), 3);
+        rig.client.ackAll();
+        QCOMPARE(notices.count(), 4);
+    }
+
+    void losingTheSessionReportsAForwardLeftInTheBackground()
+    {
+        Rig rig;
+        QSignalSpy notices(&rig.fwd, &ForwardController::notice);
+        rig.send({ selectedMedia(QStringLiteral("$1")) }, { kRoomB });
+        rig.fwd.settleInBackground();
+        rig.client.emitSendsAbandoned();
+        QCOMPARE(notices.count(), 1);
+        QVERIFY(!rig.fwd.busy());
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+    }
+
+    void aFileThatIsNoPictureIsNotOfferedForRetry()
+    {
+        Rig rig;
+        rig.send({ selectedMedia(QStringLiteral("$1")) }, { kRoomB });
+        rig.client.succeed(rig.client.fetches.at(0).opId,
+                           QByteArray("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"));
+        QCOMPARE(rig.fwd.failureCount(), 1);
+        QCOMPARE(rig.fwd.retryableCount(), 0);
+        QVERIFY(rig.client.attachmentSends.isEmpty());
+    }
+
+    void stoppingAnnouncesTheUnsentCopiesOnce()
+    {
+        Rig rig;
+        rig.send({ selectedMedia(QStringLiteral("$1")),
+                   selectedMedia(QStringLiteral("$2")),
+                   selectedMedia(QStringLiteral("$3")) },
+                 { kRoomB, QStringLiteral("!y:e.org") });
+        QSignalSpy changed(&rig.fwd, &ForwardController::changed);
+        rig.fwd.cancelSending();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(rig.fwd.failureCount(), 6);
+        QVERIFY(!rig.fwd.busy());
+    }
+
+    void aForwardIsUnstoredUntilTheBackendTakesIt()
+    {
+        Rig rig;
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+        rig.send({ selectedMedia(QStringLiteral("$1")),
+                   selectedText(QStringLiteral("$2"), QStringLiteral("after")) },
+                 { kRoomB });
+        const QSet<quint64> batch = rig.fwd.unstoredSends();
+        QCOMPARE(batch.size(), 1);
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        QCOMPARE(rig.fwd.unstoredSends(), batch);
+        rig.fwd.settleInBackground();
+        QCOMPARE(rig.fwd.unstoredSends(), batch);
+        rig.client.settle(rig.client.attachmentSends.at(0));
+        QVERIFY2(rig.fwd.unstoredSends().isEmpty(),
+                 "a text already handed over keeps the session waiting");
+
+        rig.fwd.begin(kRoomA, kEventA, mediaSnapshot(QStringLiteral("$x")));
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+        rig.fwd.forwardTo(kRoomB);
+        const QSet<quint64> single = rig.fwd.unstoredSends();
+        QCOMPARE(single.size(), 1);
+        QVERIFY(single != batch);
+        rig.client.succeed(rig.client.fetches.at(1).opId, realGifBytes());
+        QCOMPARE(rig.fwd.unstoredSends(), single);
+        rig.client.settle(rig.client.attachmentSends.at(1));
+        QVERIFY(rig.fwd.unstoredSends().isEmpty());
+    }
+
+    void aStickersDescriptionIsNotACaption()
+    {
+        Rig rig;
+        QVariantMap sticker = selectedMedia(QStringLiteral("$1"));
+        sticker.remove(QStringLiteral("isImage"));
+        sticker.insert(QStringLiteral("isSticker"), true);
+        sticker.insert(QStringLiteral("mediaFilename"), QString());
+        sticker.insert(QStringLiteral("body"), QStringLiteral("cat waving"));
+        rig.send({ sticker }, { kRoomB });
+        rig.client.succeed(rig.client.fetches.at(0).opId, realGifBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 1);
+        QVERIFY(rig.client.attachmentSends.at(0).caption.isEmpty());
+    }
+
+    void theSelectionSnapshotDescribesAttachments()
+    {
+        QFile file(QStringLiteral(QML_DIR "/MessageDelegate.qml"));
+        QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString qml = QString::fromUtf8(file.readAll());
+        const int at = qml.indexOf(QStringLiteral("app.forward.toggleSelected("));
+        QVERIFY(at > 0);
+        const QString block =
+            qml.mid(at, qml.indexOf(QStringLiteral("})"), at) - at);
+        for (const char *field : { "isPoll:", "mediaMimetype:", "mediaWidth:",
+                                   "mediaHeight:", "mediaSpoiler:", "previewBody:" })
+            QVERIFY2(block.contains(QLatin1String(field)), field);
+    }
 
     void oneSelectedPictureUsesTheForwardThatCanCarryIt()
     {

@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QAbstractListModel>
+#include <QAccessible>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlComponent>
@@ -20,6 +21,7 @@ struct Room {
     bool isSpace = false;
     QString membership;
     QString alias;
+    QString directUserId;
 };
 
 // The forward pickers list joined rooms only; spaces and invites share the
@@ -36,6 +38,9 @@ public:
         IsSpaceRole,
         MembershipRole,
         CanonicalAliasRole,
+        IdentityColorKeyRole,
+        IsDirectRole,
+        DirectUserIdRole,
     };
 
     explicit FakeRooms(QObject *parent = nullptr)
@@ -77,6 +82,12 @@ public:
             return room.membership;
         case CanonicalAliasRole:
             return room.alias;
+        case IdentityColorKeyRole:
+            return room.id;
+        case IsDirectRole:
+            return !room.directUserId.isEmpty();
+        case DirectUserIdRole:
+            return room.directUserId;
         }
         return {};
     }
@@ -91,6 +102,9 @@ public:
             { IsSpaceRole, "isSpace" },
             { MembershipRole, "membership" },
             { CanonicalAliasRole, "canonicalAlias" },
+            { IdentityColorKeyRole, "identityColorKey" },
+            { IsDirectRole, "isDirect" },
+            { DirectUserIdRole, "directUserId" },
         };
     }
 
@@ -124,8 +138,29 @@ public:
         Q_EMIT dataChanged(index(row), index(row), { NameRole, CanonicalAliasRole });
     }
 
+    void setDirectUser(int row, const QString &userId)
+    {
+        m_rooms[row].directUserId = userId;
+        Q_EMIT dataChanged(index(row), index(row), { IsDirectRole, DirectUserIdRole });
+    }
+
 private:
     QList<Room> m_rooms;
+};
+
+class StubSpaces final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int count READ count CONSTANT)
+public:
+    QHash<QString, QString> spaceOfRoom;
+    int count() const { return int(spaceOfRoom.size()); }
+    Q_INVOKABLE QStringList directParentSpaceIds(const QString &roomId) const
+    {
+        const QString name = spaceOfRoom.value(roomId);
+        return name.isEmpty() ? QStringList{} : QStringList{ name };
+    }
+    Q_INVOKABLE QString spaceName(const QString &spaceId) const { return spaceId; }
 };
 
 class StubForward final : public QObject
@@ -138,11 +173,13 @@ class StubForward final : public QObject
     Q_PROPERTY(QString previewText READ previewText CONSTANT)
     Q_PROPERTY(int progressDone READ progressDone NOTIFY changed)
     Q_PROPERTY(int progressTotal READ progressTotal NOTIFY changed)
-    Q_PROPERTY(int selectedCount READ selectedCount CONSTANT)
+    Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
     Q_PROPERTY(QString forwardMode READ forwardMode NOTIFY changed)
     Q_PROPERTY(int failureCount READ failureCount NOTIFY changed)
     Q_PROPERTY(int unconfirmedCount READ unconfirmedCount NOTIFY changed)
-    Q_PROPERTY(QVariantList failures READ failures CONSTANT)
+    Q_PROPERTY(int retryableCount READ retryableCount NOTIFY changed)
+    Q_PROPERTY(QVariantList failures READ failures NOTIFY changed)
+    Q_PROPERTY(QVariantList blockedMessages READ blockedMessages NOTIFY changed)
 
 public:
     bool active() const { return m_active; }
@@ -160,11 +197,13 @@ public:
     QString previewText() const { return QStringLiteral("hello"); }
     int progressDone() const { return m_done; }
     int progressTotal() const { return m_total; }
-    int selectedCount() const { return 1; }
+    int selectedCount() const { return selected; }
     QString forwardMode() const { return m_mode; }
     int failureCount() const { return m_failures; }
     int unconfirmedCount() const { return m_unconfirmed; }
-    QVariantList failures() const { return {}; }
+    int retryableCount() const { return retryable; }
+    QVariantList failures() const { return failureList; }
+    QVariantList blockedMessages() const { return blocked; }
 
     Q_INVOKABLE void cancel() { setActive(false); }
     Q_INVOKABLE void forwardTo(const QString &roomId)
@@ -180,6 +219,13 @@ public:
     }
     Q_INVOKABLE void cancelSelecting() { ++selectionCancellations; }
     Q_INVOKABLE void retryFailures() {}
+    Q_INVOKABLE void cancelSending() { ++stops; }
+    Q_INVOKABLE void settleInBackground()
+    {
+        ++backgrounded;
+        m_busy = false;
+        Q_EMIT changed();
+    }
     Q_INVOKABLE void sendSelection(const QVariantList &destinations)
     {
         batchSends.append(destinations);
@@ -199,6 +245,12 @@ public:
     QStringList singleSends;
     QList<QVariantList> batchSends;
     int selectionCancellations = 0;
+    int stops = 0;
+    int backgrounded = 0;
+    int selected = 1;
+    int retryable = 0;
+    QVariantList failureList;
+    QVariantList blocked;
 
 Q_SIGNALS:
     void activeChanged();
@@ -263,6 +315,7 @@ class StubApp final : public QObject
     Q_PROPERTY(QAbstractListModel *allRooms READ allRooms CONSTANT)
     Q_PROPERTY(QObject *settings READ settings CONSTANT)
     Q_PROPERTY(QObject *shortcuts READ shortcuts CONSTANT)
+    Q_PROPERTY(QObject *spaces READ spaces CONSTANT)
 
 public:
     StubApp(StubForward *forward, FakeRooms *rooms)
@@ -275,9 +328,11 @@ public:
     QAbstractListModel *allRooms() const { return m_rooms; }
     QObject *settings() { return &preferences; }
     QObject *shortcuts() { return &bindings; }
+    QObject *spaces() { return &spaceTree; }
 
     StubSettings preferences;
     StubShortcuts bindings;
+    StubSpaces spaceTree;
 
 private:
     StubForward *m_forward;
@@ -337,6 +392,42 @@ QList<Row> rowsOf(QQuickItem *list)
         return a.index < b.index;
     });
     return rows;
+}
+
+void collectTexts(QQuickItem *item, QStringList &out)
+{
+    if (!item || !item->isVisible())
+        return;
+    const QVariant text = item->property("text");
+    if (text.isValid() && !text.toString().isEmpty())
+        out << text.toString();
+    for (QQuickItem *child : item->childItems())
+        collectTexts(child, out);
+}
+
+QQuickItem *childNamed(QQuickItem *item, const QString &name)
+{
+    if (!item)
+        return nullptr;
+    if (item->objectName() == name)
+        return item;
+    for (QQuickItem *child : item->childItems()) {
+        if (auto *found = childNamed(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+QString accessibleName(QQuickItem *item)
+{
+    auto *iface = QAccessible::queryAccessibleInterface(item);
+    return iface ? iface->text(QAccessible::Name) : QString();
+}
+
+qreal firstRowHeight(QQuickItem *list)
+{
+    const QList<Row> rows = rowsOf(list);
+    return rows.isEmpty() ? 0 : rows.first().height;
 }
 
 void settle()
@@ -466,6 +557,12 @@ private:
         settle();
     }
 
+    static void clickItem(QQuickWindow *window, QQuickItem *item)
+    {
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(item->boundingRect().center()).toPoint());
+    }
+
 private Q_SLOTS:
     void messageDialogKeepsOneRowPerRoom()
     {
@@ -478,24 +575,26 @@ private Q_SLOTS:
         QVERIFY(list);
 
         openMessageDialog(f, dialog);
-        verifyRows(list, 64, f.rooms->visibleCount(),
+        const qreal rowHeight = firstRowHeight(list);
+        QVERIFY(rowHeight > 0);
+        verifyRows(list, rowHeight, f.rooms->visibleCount(),
                    QStringLiteral("after open"));
 
         list->setProperty("contentY", 8 * 60.0);
         settle();
-        verifyRows(list, 64, f.rooms->visibleCount(),
+        verifyRows(list, rowHeight, f.rooms->visibleCount(),
                    QStringLiteral("scrolled past the first screen"));
 
         dialog->setProperty("searchText", QStringLiteral("Room number 1"));
         settle();
-        verifyRows(list, 64, f.rooms->visibleCount(QStringLiteral("Room number 1")),
+        verifyRows(list, rowHeight, f.rooms->visibleCount(QStringLiteral("Room number 1")),
                    QStringLiteral("searching while scrolled"));
         QVERIFY(qAbs(list->property("contentY").toReal()
                    - list->property("originY").toReal()) < 0.5);
 
         dialog->setProperty("searchText", QString());
         settle();
-        verifyRows(list, 64, f.rooms->visibleCount(),
+        verifyRows(list, rowHeight, f.rooms->visibleCount(),
                    QStringLiteral("search cleared while scrolled"));
     }
 
@@ -510,19 +609,21 @@ private Q_SLOTS:
         QVERIFY(list);
 
         openMessageDialog(f, dialog);
+        const qreal rowHeight = firstRowHeight(list);
+        QVERIFY(rowHeight > 0);
         list->setProperty("contentY", 8 * 60.0);
         settle();
         const int before = f.rooms->visibleCount();
-        verifyRows(list, 64, before, QStringLiteral("scrolled"));
+        verifyRows(list, rowHeight, before, QStringLiteral("scrolled"));
 
         f.rooms->setMembership(12, QStringLiteral("invited"));
         settle();
-        verifyRows(list, 64, before - 1,
+        verifyRows(list, rowHeight, before - 1,
                    QStringLiteral("after a joined room became an invite"));
 
         f.rooms->setMembership(12, QStringLiteral("joined"));
         settle();
-        verifyRows(list, 64, before,
+        verifyRows(list, rowHeight, before,
                    QStringLiteral("after the room was joined again"));
     }
 
@@ -994,9 +1095,8 @@ private Q_SLOTS:
                     return row.item;
             return nullptr;
         };
-        const auto colour = [bulk](QQuickItem *row) {
-            auto *surface = bulk ? row->findChild<QObject *>(QStringLiteral("forwardDestinationBackground"))
-                                 : row;
+        const auto colour = [](QQuickItem *row) {
+            auto *surface = row->findChild<QObject *>(QStringLiteral("forwardDestinationBackground"));
             return surface ? surface->property("color").value<QColor>() : QColor();
         };
         const auto centre = [](QQuickItem *row) {
@@ -1228,7 +1328,7 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         settle();
-        const qreal rowHeight = list->property("rowHeight").toReal();
+        const qreal rowHeight = firstRowHeight(list);
         QVERIFY(rowHeight > 0);
         verifyRows(list, rowHeight, f.rooms->visibleCount(),
                    QStringLiteral("after open"));
@@ -1291,9 +1391,297 @@ private Q_SLOTS:
                      qPrintable(row.roomId + QStringLiteral(": the address overlaps the name")));
         }
         addresses.sort();
-        QCOMPARE(addresses, (QStringList{ QStringLiteral("!r2:x"),
-                                          QStringLiteral("#general:one.example"),
-                                          QStringLiteral("#general:two.example") }));
+        QCOMPARE(addresses, (QStringList{ QStringLiteral("#general:one.example"),
+                                          QStringLiteral("#general:two.example"),
+                                          QStringLiteral("ID r2") }));
+    }
+
+    void noRoomIdIsOnScreen_data()
+    {
+        QTest::addColumn<bool>("bulk");
+        QTest::newRow("single") << false;
+        QTest::newRow("bulk") << true;
+    }
+
+    void noRoomIdIsOnScreen()
+    {
+        QFETCH(bool, bulk);
+        Fixture f;
+        f.rooms->rename(0, QString(), QString());
+        f.rooms->rename(1, QStringLiteral("Twin"), QString());
+        f.rooms->rename(2, QStringLiteral("Twin"), QString());
+        QVERIFY(f.build());
+        auto *dialog = f.dialog(bulk ? QStringLiteral("forwardSelectionDialog")
+                                     : QStringLiteral("forwardMessageDialog"));
+        QVERIFY(dialog);
+        if (bulk)
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        else
+            f.forward->setActive(true);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        if (bulk) {
+            for (const auto *id : {"!r0:x", "!r1:x", "!r5:x"})
+                QVERIFY(QMetaObject::invokeMethod(dialog, "toggleTarget",
+                                                  Q_ARG(QVariant, QString::fromLatin1(id))));
+        }
+        settle();
+        QStringList texts;
+        collectTexts(dialog->property("contentItem").value<QQuickItem *>(), texts);
+        QVERIFY(texts.contains(QStringLiteral("Unnamed room")));
+        QVERIFY(texts.contains(QStringLiteral("Room number 5")));
+        QVERIFY(texts.contains(QStringLiteral("ID r1")));
+        QCOMPARE(texts.count(QStringLiteral("Room number 5")), bulk ? 2 : 1);
+        for (const QString &text : std::as_const(texts))
+            QVERIFY2(!text.contains(QLatin1Char('!')) && !text.contains(QStringLiteral(":x")),
+                     qPrintable(text));
+    }
+
+    void sameNamedRoomsAreDistinguishable_data()
+    {
+        QTest::addColumn<bool>("bulk");
+        QTest::newRow("single") << false;
+        QTest::newRow("bulk") << true;
+    }
+
+    void sameNamedRoomsAreDistinguishable()
+    {
+        QFETCH(bool, bulk);
+        Fixture f;
+        const QString name = QStringLiteral("Twin");
+        for (int row : {0, 1, 2, 5, 6})
+            f.rooms->rename(row, name, QString());
+        f.rooms->rename(6, name, QStringLiteral("#twin:example"));
+        f.rooms->setDirectUser(5, QStringLiteral("@twin:example"));
+        f.app->spaceTree.spaceOfRoom = {
+            { QStringLiteral("!r0:x"), QStringLiteral("Work") },
+            { QStringLiteral("!r1:x"), QStringLiteral("Work") },
+            { QStringLiteral("!r2:x"), QStringLiteral("Home") },
+            { QStringLiteral("!r7:x"), QStringLiteral("Home") },
+        };
+        QVERIFY(f.build());
+        auto *dialog = f.dialog(bulk ? QStringLiteral("forwardSelectionDialog")
+                                     : QStringLiteral("forwardMessageDialog"));
+        QVERIFY(dialog);
+        if (bulk)
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        else
+            f.forward->setActive(true);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        settle();
+        auto *list = f.listOf(dialog, bulk ? QStringLiteral("forwardDestinationList")
+                                          : QStringLiteral("forwardTargetRoomList"));
+        QVERIFY(list);
+        QHash<QString, QString> lines;
+        QHash<QString, QString> spoken;
+        for (const Row &row : rowsOf(list)) {
+            lines.insert(row.roomId, row.item->property("detail").toString());
+            spoken.insert(row.roomId, accessibleName(row.item));
+        }
+        const QHash<QString, QString> expected = {
+            { QStringLiteral("!r0:x"), QStringLiteral("Work · ID r0") },
+            { QStringLiteral("!r1:x"), QStringLiteral("Work · ID r1") },
+            { QStringLiteral("!r2:x"), QStringLiteral("Home") },
+            { QStringLiteral("!r5:x"), QStringLiteral("@twin:example") },
+            { QStringLiteral("!r6:x"), QStringLiteral("#twin:example") },
+        };
+        for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
+            QCOMPARE(lines.value(it.key()), it.value());
+            QCOMPARE(spoken.value(it.key()), QStringLiteral("Twin (%1)").arg(it.value()));
+        }
+        QCOMPARE(lines.value(QStringLiteral("!r7:x")), QStringLiteral("Home"));
+
+        f.rooms->rename(1, QStringLiteral("Renamed"), QString());
+        settle();
+        for (const Row &row : rowsOf(list)) {
+            if (row.roomId == QStringLiteral("!r0:x"))
+                QCOMPARE(row.item->property("detail").toString(), QStringLiteral("Work"));
+        }
+    }
+
+    void stopReplacesCancelWhileSending()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *stop = f.listOf(dialog, QStringLiteral("forwardStopButton"));
+        QVERIFY(stop && !stop->isVisible());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), 1);
+        settle();
+        QVERIFY(stop->isVisible() && stop->isEnabled());
+        QCOMPARE(f.forward->stops, 0);
+        clickItem(window, stop);
+        clickItem(window, stop);
+        QCOMPARE(f.forward->stops, 1);
+        QVERIFY(!stop->isEnabled());
+        QVERIFY(dialog->property("opened").toBool());
+        f.forward->settleBatch(1);
+        settle();
+        QVERIFY(!stop->isVisible());
+        QVERIFY(!dialog->property("stopping").toBool());
+    }
+
+    void aRunningForwardCanBeLeftOnceStopped()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), 1);
+        settle();
+        auto *dismiss = f.listOf(dialog, QStringLiteral("forwardDismissButton"));
+        QVERIFY(dismiss && !dismiss->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "dismiss"));
+        QVERIFY(dialog->property("opened").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "stop"));
+        settle();
+        QVERIFY(dismiss->isVisible());
+        clickItem(window, dismiss);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(f.forward->backgrounded, 1);
+        QCOMPARE(f.forward->selectionCancellations, 1);
+        QVERIFY(!dialog->property("stopping").toBool());
+    }
+
+    void failuresNameTheMessageAndRetryFollowsWhatCanBeRetried()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        const QString preview = QStringLiteral("Alice — <b>Photo</b> (a.png)");
+        f.forward->failureList = { QVariantMap{
+            { QStringLiteral("roomId"), QStringLiteral("!r5:x") },
+            { QStringLiteral("eventId"), QStringLiteral("$e") },
+            { QStringLiteral("message"), QStringLiteral("Polls can't be forwarded.") },
+            { QStringLiteral("preview"), preview },
+            { QStringLiteral("retryable"), false },
+        } };
+        f.forward->settleBatch(1);
+        settle();
+        auto *retry = f.listOf(dialog, QStringLiteral("forwardRetryButton"));
+        auto *list = f.listOf(dialog, QStringLiteral("forwardFailureList"));
+        QVERIFY(retry && list);
+        QVERIFY(list->isVisible());
+        QVERIFY(!retry->isVisible());
+        auto *room = childNamed(list, QStringLiteral("forwardProblemRoom"));
+        auto *message = childNamed(list, QStringLiteral("forwardProblemPreview"));
+        QVERIFY(room && room->isVisible() && message && message->isVisible());
+        QCOMPARE(room->property("text").toString(), QStringLiteral("Room number 5"));
+        QCOMPARE(message->property("text").toString(), preview);
+        QCOMPARE(message->property("textFormat").toInt(), int(Qt::PlainText));
+
+        f.forward->retryable = 1;
+        f.forward->settleBatch(1);
+        QTRY_VERIFY(retry->isVisible());
+    }
+
+    void blockedMessagesAreExplainedBeforeSending_data()
+    {
+        QTest::addColumn<int>("selected");
+        QTest::addColumn<bool>("canSend");
+        QTest::newRow("some") << 3 << true;
+        QTest::newRow("all") << 1 << false;
+    }
+
+    void blockedMessagesAreExplainedBeforeSending()
+    {
+        QFETCH(int, selected);
+        QFETCH(bool, canSend);
+        Fixture f;
+        f.forward->selected = selected;
+        f.forward->blocked = { QVariantMap{
+            { QStringLiteral("eventId"), QStringLiteral("$e") },
+            { QStringLiteral("preview"), QStringLiteral("Alice — Poll: Lunch?") },
+            { QStringLiteral("message"), QStringLiteral("Polls can't be forwarded.") },
+        } };
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        settle();
+        auto *label = f.listOf(dialog, QStringLiteral("forwardBlockedLabel"));
+        auto *toggle = f.listOf(dialog, QStringLiteral("forwardBlockedToggle"));
+        auto *list = f.listOf(dialog, QStringLiteral("forwardBlockedList"));
+        auto *send = f.listOf(dialog, QStringLiteral("forwardSendButton"));
+        QVERIFY(label && toggle && list && send);
+        QVERIFY(label->isVisible());
+        QCOMPARE(list->isVisible(), !canSend);
+        if (canSend)
+            clickItem(window, toggle);
+        settle();
+        QVERIFY(list->isVisible());
+        QStringList texts;
+        collectTexts(list, texts);
+        QVERIFY(texts.contains(QStringLiteral("Alice — Poll: Lunch?")));
+        QVERIFY(texts.contains(QStringLiteral("Polls can't be forwarded.")));
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "toggleTarget",
+                                          Q_ARG(QVariant, QStringLiteral("!r0:x"))));
+        QCOMPARE(send->isEnabled(), canSend);
+        auto *search = f.listOf(dialog, QStringLiteral("forwardDestinationSearchField"));
+        QVERIFY(search);
+        search->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), canSend ? 1 : 0);
+    }
+
+    void aChipRemovesItsDestination()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *panel = dialog->property("contentItem").value<QQuickItem *>();
+        QVERIFY(!childNamed(panel, QStringLiteral("forwardChip_0")));
+        auto *list = f.listOf(dialog, QStringLiteral("forwardDestinationList"));
+        QVERIFY(list);
+        const qreal listTop = list->mapToScene(QPointF()).y();
+        for (const auto *id : {"!r0:x", "!r1:x"})
+            QVERIFY(QMetaObject::invokeMethod(dialog, "toggleTarget",
+                                              Q_ARG(QVariant, QString::fromLatin1(id))));
+        settle();
+        QCOMPARE(list->mapToScene(QPointF()).y(), listTop);
+        QVERIFY(childNamed(panel, QStringLiteral("forwardChip_1")));
+        auto *remove = childNamed(panel, QStringLiteral("forwardChipRemove_0"));
+        QVERIFY(remove && remove->isVisible());
+        QCOMPARE(accessibleName(remove), QStringLiteral("Remove Room number 0"));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          remove->mapToScene(remove->boundingRect().center()).toPoint());
+        settle();
+        const QVariantList targets = dialog->property("targets").toList();
+        QCOMPARE(targets.size(), 1);
+        QCOMPARE(targets.first().toMap().value(QStringLiteral("roomId")).toString(),
+                 QStringLiteral("!r1:x"));
+        QVERIFY(!childNamed(panel, QStringLiteral("forwardChip_1")));
+        auto *search = f.listOf(dialog, QStringLiteral("forwardDestinationSearchField"));
+        QVERIFY(search && search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), 1);
+        QCOMPARE(f.forward->batchSends.first().size(), 1);
     }
 };
 

@@ -37,7 +37,7 @@ private slots:
 
     void modeStringsRoundTrip();
     void unknownModeStringsAreInvalid();
-    void selfInstallableSetIsExactlySix();
+    void selfInstallableSetIsExactlySeven();
 
     void everySelfInstallableModeParses();
     void parsedPathsAreAbsoluteAndCanonical();
@@ -96,6 +96,7 @@ private slots:
     void elevatedPlansAreRetargetedToTheLockedFile();
     void retargetRefusesAPlanThatDoesNotNameTheLockedFile();
     void debPrefersAptGetThenDpkg();
+    void theUbuntuDebUsesTheDebStrategy();
     void debWithoutPkexecFails();
     void rpmProbeOrderIsDnf5DnfZypperRpmOstreeRpm();
     void rpmWithNoFrontendFails();
@@ -174,7 +175,8 @@ void UpdaterHelperArgsTest::modeStringsRoundTrip()
     const QStringList canonical = {
         QStringLiteral("windows-msi"),   QStringLiteral("windows-setup"),
         QStringLiteral("windows-portable"), QStringLiteral("linux-appimage"),
-        QStringLiteral("linux-deb"),     QStringLiteral("linux-rpm"),
+        QStringLiteral("linux-deb"),     QStringLiteral("linux-deb-ubuntu2604"),
+        QStringLiteral("linux-rpm"),
         QStringLiteral("linux-flatpak"), QStringLiteral("linux-snap"),
         QStringLiteral("linux-rpm-repo"), QStringLiteral("macos-dmg"),
         QStringLiteral("development"),   QStringLiteral("unknown"),
@@ -199,13 +201,14 @@ void UpdaterHelperArgsTest::unknownModeStringsAreInvalid()
         QCOMPARE(modeFromString(name), UpdaterMode::Invalid);
 }
 
-void UpdaterHelperArgsTest::selfInstallableSetIsExactlySix()
+void UpdaterHelperArgsTest::selfInstallableSetIsExactlySeven()
 {
     int count = 0;
     const QList<UpdaterMode> all = {
         UpdaterMode::WindowsMsi,      UpdaterMode::WindowsSetup,
         UpdaterMode::WindowsPortable, UpdaterMode::LinuxAppImage,
-        UpdaterMode::LinuxDeb,        UpdaterMode::LinuxRpm,
+        UpdaterMode::LinuxDeb,        UpdaterMode::LinuxDebUbuntu2604,
+        UpdaterMode::LinuxRpm,
         UpdaterMode::LinuxFlatpak,    UpdaterMode::LinuxSnap,
         UpdaterMode::LinuxRpmRepo,    UpdaterMode::MacosDmg,
         UpdaterMode::Development,     UpdaterMode::UnknownInstall,
@@ -215,7 +218,7 @@ void UpdaterHelperArgsTest::selfInstallableSetIsExactlySix()
         if (isSelfInstallable(mode))
             ++count;
     }
-    QCOMPARE(count, 6);
+    QCOMPARE(count, 7);
     QVERIFY(!isSelfInstallable(UpdaterMode::LinuxFlatpak));
     QVERIFY(!isSelfInstallable(UpdaterMode::LinuxSnap));
     QVERIFY(!isSelfInstallable(UpdaterMode::LinuxRpmRepo));
@@ -232,6 +235,7 @@ void UpdaterHelperArgsTest::everySelfInstallableModeParses()
         {"windows-portable", m_targetDir},
         {"linux-appimage", m_targetFile},
         {"linux-deb", m_targetDir},
+        {"linux-deb-ubuntu2604", m_targetDir},
         {"linux-rpm", m_targetDir},
     };
     for (const Case &c : cases) {
@@ -1025,6 +1029,21 @@ void UpdaterHelperArgsTest::debPrefersAptGetThenDpkg()
     QCOMPARE(withDpkg.plan.arguments,
              QStringList({QStringLiteral("/usr/bin/dpkg"), QStringLiteral("-i"),
                           args.artifactPath}));
+}
+
+void UpdaterHelperArgsTest::theUbuntuDebUsesTheDebStrategy()
+{
+    UpdaterArguments args;
+    args.artifactPath = QStringLiteral("/staging/lightning_0.8.0_ubuntu2604_amd64.deb");
+    const auto everything = [](const QString &) { return true; };
+    args.mode = UpdaterMode::LinuxDeb;
+    const StrategyResult debian = planForMode(args, everything);
+    args.mode = UpdaterMode::LinuxDebUbuntu2604;
+    const StrategyResult ubuntu = planForMode(args, everything);
+    QVERIFY(ubuntu.ok());
+    QVERIFY(ubuntu.plan.elevates);
+    QCOMPARE(ubuntu.plan.program, debian.plan.program);
+    QCOMPARE(ubuntu.plan.arguments, debian.plan.arguments);
 }
 
 void UpdaterHelperArgsTest::debWithoutPkexecFails()

@@ -565,8 +565,7 @@ Rectangle {
 
                             PresenceDot {
                                 objectName: "roomInfoPresenceDot"
-                                anchors.bottom: parent.bottom
-                                anchors.right: parent.right
+                                avatarSize: 56
                                 dotSize: 16
                                 ring: root.color
                                 hoverStatus: true
@@ -2347,9 +2346,7 @@ Rectangle {
                                     colorKey: member.userId || ""
 
                                     PresenceDot {
-                                        anchors.right: parent.right
-                                        anchors.bottom: parent.bottom
-                                        anchors.margins: -1
+                                        avatarSize: parent.size
                                         dotSize: 8
                                         ring: AppTheme.sidePanel
                                         userId: root.visible

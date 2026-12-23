@@ -28,7 +28,7 @@ fi
 # no default: a wrong guess would offer users the wrong kind of update.
 : "${LIGHTNING_INSTALL_TYPE:?must be set by the per-format build script}"
 case "$LIGHTNING_INSTALL_TYPE" in
-    linux-appimage|linux-deb|linux-rpm|linux-flatpak|linux-snap) ;;
+    linux-appimage|linux-deb|linux-deb-ubuntu2604|linux-rpm|linux-flatpak|linux-snap) ;;
     *) die "unsupported LIGHTNING_INSTALL_TYPE for a Linux package: $LIGHTNING_INSTALL_TYPE" ;;
 esac
 

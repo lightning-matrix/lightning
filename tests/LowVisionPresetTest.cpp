@@ -221,8 +221,7 @@ Item {
         m_presence.m_state = QStringLiteral("unavailable");
         m_presence.setRevision(m_presence.revision() + 1);
         const QColor away = disc->property("color").value<QColor>();
-        QVERIFY2(away.alphaF() > 0.5 && away.alphaF() < 0.6,
-                 qPrintable(QString::number(away.alphaF())));
+        QCOMPARE(away.alphaF(), 1.0);
         QVERIFY2(away.red() == themeAway.red()
                      && away.green() == themeAway.green()
                      && away.blue() == themeAway.blue(),

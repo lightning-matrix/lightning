@@ -1520,10 +1520,7 @@ Rectangle {
                 userId: app.accounts ? (app.accounts.activeUserId || "") : ""
                 ring: AppTheme.rail
                 dotSize: root.selfDotSize
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: root.selfDotMargin
-                anchors.bottomMargin: root.selfDotMargin
+                avatarSize: root.railTileSize
                 Accessible.role: Accessible.Indicator
                 Accessible.name: statusText
             }
@@ -1583,7 +1580,8 @@ Rectangle {
             AccountWheelSwitch {
                 objectName: "railAccountWheel"
                 accounts: app.accounts ? app.accounts.accounts : []
-                activeUserId: app.accounts ? (app.accounts.activeUserId || "") : ""
+                activeUserId: app.accountSwitchTarget
+                    || (app.accounts ? (app.accounts.activeUserId || "") : "")
                 busy: app.accountSwitching
                       || !!(app.auth && app.auth.logoutPending)
                 onSwitchRequested: (userId) => app.switchToAccount(userId)

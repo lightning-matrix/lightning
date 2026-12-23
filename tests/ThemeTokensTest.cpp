@@ -975,6 +975,7 @@ private Q_SLOTS:
             check(ink, dark, 4.5);
         check("_awayLight", light, 3.0);
         check("_awayDark", dark, 3.0);
+        check("_stoAway", dark, 3.0);
         for (const char *role : { "success", "warning", "danger", "info" }) {
             const QRegularExpression routed(
                 QStringLiteral("property\\s+color\\s+%1:\\s*_p\\.%1\\s*!==\\s*undefined")
@@ -1321,7 +1322,7 @@ private Q_SLOTS:
     {
         const QString bolt = m_colors.value(QStringLiteral("_stoBolt"));
         QVERIFY2(!bolt.isEmpty(), "missing _stoBolt");
-        const char *yellowish[] = { "_awayDark", "_awayLight",
+        const char *yellowish[] = { "_stoAway",
                                     "_warnInkDark", "_warnInkLight" };
         for (const char *name : yellowish) {
             const QString value = m_colors.value(QLatin1String(name));

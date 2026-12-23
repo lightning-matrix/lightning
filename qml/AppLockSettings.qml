@@ -115,9 +115,8 @@ ColumnLayout {
                              + "Lightning is idle or starts.")
             }
 
-            SettingsCheckBox {
+            SettingsSwitch {
                 objectName: "appLockWhenHiddenCheck"
-                palette.windowText: AppTheme.stormText
                 text: qsTr("Lock when the window is hidden or minimized")
                 checked: section.lock.lockWhenHidden
                 onToggled: {
@@ -127,9 +126,8 @@ ColumnLayout {
                     })
                 }
             }
-            SettingsCheckBox {
+            SettingsSwitch {
                 objectName: "appLockClearClipboardCheck"
-                palette.windowText: AppTheme.stormText
                 text: qsTr("Clear clipboard content Lightning copied when locking")
                 checked: section.lock.clearClipboard
                 onToggled: {

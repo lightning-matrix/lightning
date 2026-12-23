@@ -182,9 +182,7 @@ Item {
             }
 
             PresenceDot {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: -1
+                avatarSize: 32
                 dotSize: 10
                 ring: selected ? AppTheme.selected : AppTheme.roomList
                 userId: model.isDirect === true

@@ -16,6 +16,8 @@ ColumnLayout {
         root.um ? (root.um.packageManaged === true) : false
     readonly property bool canInstallAutomatically:
         root.um ? (root.um.canInstallAutomatically === true) : false
+    readonly property bool downloadAvailable:
+        root.um ? (root.um.downloadAvailable === true) : false
     readonly property string installType: root.um ? root.um.installType : ""
     readonly property bool isDevOrUnknown:
         root.installType === "development" || root.installType === "unknown"
@@ -415,8 +417,18 @@ ColumnLayout {
                         storm: true
                         kind: "primary"
                         objectName: "updateNowButton"
+                        visible: root.downloadAvailable
                         text: qsTr("Update now")
                         onClicked: if (root.um) root.um.downloadUpdate()
+                    }
+                    AppButton {
+                        storm: true
+                        kind: "primary"
+                        objectName: "updateReleasePageButton"
+                        visible: !root.packageManaged && !root.downloadAvailable
+                                 && root.um && root.um.releaseNotesUrl.toString().length > 0
+                        text: qsTr("Open release page")
+                        onClicked: Qt.openUrlExternally(root.um.releaseNotesUrl)
                     }
                     AppButton {
                         storm: true

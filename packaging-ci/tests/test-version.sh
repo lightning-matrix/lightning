@@ -60,4 +60,26 @@ if CI_PROJECT_DIR="$TEST_ROOT" PUBLISH_PACKAGES=true \
     printf 'publishing without RELEASE_VERSION unexpectedly succeeded\n' >&2
     exit 1
 fi
+
+# The install type is required from 0.11.1 on, and must be right wherever printed.
+info="$TEST_ROOT/build-info.txt"
+check_type() { # version line
+    printf 'version: %s\n%s\n' "$1" "$2" >"$info"
+    # shellcheck source=./scripts/lib.sh
+    ( source "$ROOT/scripts/lib.sh"
+      assert_install_type DEB "$info" linux-deb-ubuntu2604 "$1" ) >/dev/null 2>&1
+}
+for version in 0.9.10 0.10.7 0.11.0; do
+    check_type "$version" '' || { printf '%s without install_type was refused\n' "$version" >&2; exit 1; }
+done
+for version in 0.11.1 0.11.10 0.12.0 1.0.0; do
+    if check_type "$version" ''; then
+        printf '%s without install_type was accepted\n' "$version" >&2; exit 1
+    fi
+    check_type "$version" 'install_type: linux-deb-ubuntu2604' || {
+        printf '%s with the right install_type was refused\n' "$version" >&2; exit 1; }
+done
+if check_type 0.11.0 'install_type: linux-deb'; then
+    printf 'a wrong install_type was accepted\n' >&2; exit 1
+fi
 printf 'Version contract tests passed\n'

@@ -3901,24 +3901,55 @@ QVariantMap TimelineModel::forwardSnapshotForEvent(const QString &eventId) const
     if (row < 0)
         return {};
     const auto &event = m_events.at(row);
-    if (event.redacted || event.isLocalEcho || event.undecryptable
-        || event.isVirtual())
+    if (!isVisualMessage(event))
         return {};
 
-    if (event.type != TimelineEvent::TextMessage && event.type != TimelineEvent::Emote
-        && event.type != TimelineEvent::Notice)
-        return {};
-    const QString body = visibleBodyFor(event);
-    if (body.trimmed().isEmpty())
-        return {};
-
+    const QString sender = senderDisplayName(event);
     return {
         {QStringLiteral("eventId"), eventId},
-        {QStringLiteral("senderName"), senderDisplayName(event)},
+        {QStringLiteral("redacted"), event.redacted},
+        {QStringLiteral("isLocalEcho"), event.isLocalEcho},
+        {QStringLiteral("undecryptable"), event.undecryptable},
+        {QStringLiteral("isPoll"), event.type == TimelineEvent::Poll},
+        {QStringLiteral("isLocation"), event.type == TimelineEvent::Location},
+        {QStringLiteral("isGallery"), !event.galleryItems.isEmpty()},
+        {QStringLiteral("isImage"), event.type == TimelineEvent::Image},
+        {QStringLiteral("isVideo"), event.type == TimelineEvent::Video},
+        {QStringLiteral("isAudio"), event.type == TimelineEvent::Audio},
+        {QStringLiteral("isSticker"), event.type == TimelineEvent::Sticker},
+        {QStringLiteral("isFile"), event.type == TimelineEvent::File},
+        {QStringLiteral("senderName"), sender},
+        {QStringLiteral("senderDisplayName"), sender},
         {QStringLiteral("timestampMs"), event.timestamp.toMSecsSinceEpoch()},
-        {QStringLiteral("body"), body},
+        {QStringLiteral("body"), visibleBodyFor(event)},
         {QStringLiteral("formattedBody"), data(index(row), FormattedBodyRole)},
+        {QStringLiteral("previewBody"), replyPreviewForEvent(eventId)},
+        {QStringLiteral("mediaKey"), event.mediaKey},
+        {QStringLiteral("mediaSourceAvailable"), event.mediaSourceAvailable},
+        {QStringLiteral("mediaIsVoice"), event.mediaIsVoice},
+        {QStringLiteral("mediaFilename"), event.mediaFilename},
+        {QStringLiteral("mediaMimetype"), event.mediaMimetype},
+        {QStringLiteral("mediaWidth"), event.mediaWidth},
+        {QStringLiteral("mediaHeight"), event.mediaHeight},
+        {QStringLiteral("mediaSpoiler"), event.mediaSpoiler},
     };
+}
+
+QStringList TimelineModel::forwardIdsBetween(const QString &firstId,
+                                             const QString &secondId) const
+{
+    const int first = rowForEventId(firstId);
+    const int second = rowForEventId(secondId);
+    if (first < 0 || second < 0)
+        return {};
+    QStringList ids;
+    for (int row = std::min(first, second); row <= std::max(first, second); ++row) {
+        const TimelineEvent &event = m_events.at(row);
+        if (isVisualMessage(event) && !isOmittedRedaction(event)
+            && !isThreadReplyAwaitingKeys(event) && !event.eventId.isEmpty())
+            ids.append(event.eventId);
+    }
+    return ids;
 }
 
 QStringList TimelineModel::messageIdsBetween(const QString &firstId,

@@ -2155,9 +2155,13 @@ Rectangle {
                     case "timeline.copyMessageLink":
                     case "timeline.quoteMessage":
                     case "timeline.copyMessages":
-                        if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
-                            panel.forwardRangeRequested(messageRangeIds)
-                            break
+                        if (action === "timeline.forwardMessage") {
+                            const ids = pane.thread.model.forwardIdsBetween(
+                                rangeAnchorEventId, selectedEventId)
+                            if (ids.length > 1) {
+                                panel.forwardRangeRequested(ids)
+                                break
+                            }
                         }
                         var selected = rowForEvent(selectedEventId)
                         var rowItem = selected >= 0 ? itemAtIndex(selected) : null

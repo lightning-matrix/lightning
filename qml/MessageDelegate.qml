@@ -453,12 +453,21 @@ Item {
             isSticker: model.isSticker === true,
             isFile: model.isFile === true,
             isLocation: model.isLocation === true,
+            isPoll: model.isPoll === true,
+            mediaIsVoice: model.mediaIsVoice === true,
             senderDisplayName: model.senderDisplayName || "",
             senderName: model.senderDisplayName || "",
             body: model.body || "",
             formattedBody: model.formattedBody || "",
+            previewBody: root.timelineModel.replyPreviewForEvent(
+                root.eventIdForActions()),
             mediaKey: model.mediaKey || "",
+            mediaSourceAvailable: model.mediaSourceAvailable === true,
             mediaFilename: model.mediaFilename || "",
+            mediaMimetype: model.mediaMimetype || "",
+            mediaWidth: model.mediaWidth || 0,
+            mediaHeight: model.mediaHeight || 0,
+            mediaSpoiler: model.mediaSpoiler === true,
             timestampMs: (model.timestamp && model.timestamp.getTime()) || 0,
             sourceRoomName: app.roomList.findRoom(
                 root.timelineModel.realRoomIdForEvent(

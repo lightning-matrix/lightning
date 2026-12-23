@@ -356,6 +356,7 @@ StrategyResult planForMode(const UpdaterArguments &args,
     case UpdaterMode::LinuxAppImage:
         return planLinuxAppImage(args);
     case UpdaterMode::LinuxDeb:
+    case UpdaterMode::LinuxDebUbuntu2604:
         return planLinuxDeb(args, probe);
     case UpdaterMode::LinuxRpm:
         return planLinuxRpm(args, probe);

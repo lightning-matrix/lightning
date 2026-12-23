@@ -964,6 +964,45 @@ Item {
     }
 
     Rectangle {
+        id: switchWaitingNotice
+        objectName: "accountSwitchWaitingNotice"
+        visible: app.accountSwitchWaiting === true && !switchingOverlay.visible
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: AppTheme.spacing24
+        width: waitingRow.implicitWidth + AppTheme.spacing24
+        height: waitingRow.implicitHeight + AppTheme.spacing24
+        radius: AppTheme.radiusCard
+        color: AppTheme.surface
+        border.color: AppTheme.border
+
+        Row {
+            id: waitingRow
+            anchors.centerIn: parent
+            spacing: AppTheme.spacing12
+
+            AppBusyIndicator {
+                anchors.verticalCenter: parent.verticalCenter
+                running: switchWaitingNotice.visible
+            }
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Finishing your message before switching account…")
+                color: AppTheme.textPrimary
+                font.pixelSize: AppTheme.textBody
+            }
+            AppButton {
+                objectName: "accountSwitchCancelButton"
+                anchors.verticalCenter: parent.verticalCenter
+                kind: "ghost"
+                size: "sm"
+                text: qsTr("Cancel")
+                onClicked: app.cancelAccountSwitch()
+            }
+        }
+    }
+
+    Rectangle {
         id: switchingOverlay
         objectName: "accountSwitchingOverlay"
         anchors.fill: parent

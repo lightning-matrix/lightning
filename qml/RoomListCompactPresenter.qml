@@ -47,6 +47,41 @@ Item {
         onInviteRequested: root.inviteRequested(roomId)
     }
     readonly property bool channels: app.settings.roomNavigationLayout === 1
+    Binding {
+        target: app.spaceChannels
+        property: "commandRowsMerged"
+        value: true
+        restoreMode: Binding.RestoreValue
+    }
+    AppMenu {
+        id: commandMenu
+        objectName: "compactCommandMenu"
+        AppMenuItem {
+            objectName: "compactCreateRoomItem"
+            iconName: "add"
+            text: qsTr("Create Room")
+            onTriggered: root.actionRequested("@new-room")
+        }
+        AppMenuItem {
+            objectName: "compactJoinAddressItem"
+            iconName: "link"
+            text: qsTr("Join with Address")
+            onTriggered: root.actionRequested("@join-address")
+        }
+        AppMenuItem {
+            objectName: "compactExploreItem"
+            iconName: "explore"
+            text: qsTr("Explore Spaces")
+            onTriggered: root.actionRequested("@explore")
+        }
+        AppMenuItem {
+            objectName: "compactMessageSearchItem"
+            visible: app.spaceChannels.messageSearchSupported
+            iconName: "manage_search"
+            text: qsTr("Message Search")
+            onTriggered: root.messageSearchRequested()
+        }
+    }
 
     ListView {
         id: classicList
@@ -111,6 +146,7 @@ Item {
         keyNavigationEnabled: true
         reuseItems: true
         delegate: RoomListCompactRow {
+            id: channelRow
             readonly property string kind: model.kind || ""
             label: model.name || ""
             rowId: model.roomId || ""
@@ -122,7 +158,7 @@ Item {
             folderCollapsed: model.collapsed === true
             spaceHeader: kind === "space"
             spaceColour: model.spaceColour || ""
-            iconName: kind === "group" ? "folder"
+            iconName: kind === "group" ? model.iconName || "folder"
                       : kind === "space" || kind === "room" ? ""
                       : model.iconName || ""
             unreadCount: folder ? (model.hiddenUnread || 0) : (model.unreadCount || 0)
@@ -146,6 +182,8 @@ Item {
                 else if (folder) app.spaceChannels.toggleCollapsed(model.roomId)
                 else if (kind === "lobby") root.lobbyActivated()
                 else if (kind === "search") root.messageSearchRequested()
+                else if (kind === "action" && model.roomId === "@more")
+                    commandMenu.popup(channelRow, channelRow.width, 0)
                 else if (kind === "action") root.actionRequested(model.roomId)
             }
         }

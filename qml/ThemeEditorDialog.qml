@@ -1971,7 +1971,7 @@ Popup {
                                     font.pixelSize: AppTheme.menuSectionSize
                                 }
                             }
-                            CheckBox {
+                            SettingsSwitch {
                                 id: moveCheck
                                 objectName: "themeGroupMoveCheck"
                                 visible: root.selectionInGroups > 0
@@ -1980,6 +1980,7 @@ Popup {
                                 text: qsTr("Move %n element(s) out of their current group",
                                            "custom theme colour group",
                                            root.selectionInGroups)
+                                palette.windowText: AppTheme.editorText
                                 font.family: AppTheme.uiFont
                                 font.pixelSize: AppTheme.menuSectionSize
                             }

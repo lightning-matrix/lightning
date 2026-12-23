@@ -211,11 +211,12 @@ AppDialog {
                 }
                 contentItem: RowLayout {
                     spacing: AppTheme.spacing8
-                    CheckBox {
+                    SettingsCheckBox {
                         visible: roomRow.eligible && root.phase === "ready"
                         checked: roomRow.modelData.selected === true
                                  && root.ctl.cascade
                         enabled: false
+                        dimmed: false
                         opacity: root.ctl.cascade ? 1 : 0.5
                     }
                     Icon {

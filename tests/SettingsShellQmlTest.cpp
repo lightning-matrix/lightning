@@ -2727,10 +2727,16 @@ private slots:
                                "[AppTheme.settingsControlEdge, "
                                "AppTheme.stormPanel, AppTheme.mode, "
                                "AppTheme.contrastRatio(AppTheme."
-                               "settingsControlEdge, AppTheme.stormPanel)]; "
+                               "settingsControlEdge, AppTheme.stormPanel), "
+                               "AppTheme.contrastRatio(AppTheme.switchOnEdge, "
+                               "AppTheme.stormPanel), "
+                               "AppTheme.contrastRatio(AppTheme.switchOnInk, "
+                               "AppTheme.bolt), "
+                               "AppTheme.contrastRatio(AppTheme.switchOnInk, "
+                               "AppTheme.accentHover)]; "
                                "})()").arg(id));
             const QVariantList r = expr.evaluate().toList();
-            QVERIFY2(r.size() == 4 && !expr.hasError(), qPrintable(expr.error().toString()));
+            QVERIFY2(r.size() == 7 && !expr.hasError(), qPrintable(expr.error().toString()));
             if (r.at(2).toInt() != id)
                 continue;
             palettes.insert(r.at(0).value<QColor>().name()
@@ -2741,6 +2747,13 @@ private slots:
                                     .arg(id).arg(r.at(0).value<QColor>().name(),
                                                  r.at(1).value<QColor>().name())
                                     .arg(r.at(3).toDouble(), 0, 'f', 2)));
+            for (int k = 4; k < r.size(); ++k)
+                QVERIFY2(r.at(k).toDouble() >= 3.0,
+                         qPrintable(QStringLiteral("theme %1: %2 is %3:1").arg(id)
+                                        .arg(k == 4 ? QStringLiteral("switch edge on card")
+                                             : k == 5 ? QStringLiteral("switch mark on accent")
+                                                      : QStringLiteral("switch mark on hovered accent"))
+                                        .arg(r.at(k).toDouble(), 0, 'f', 2)));
         }
         QVERIFY2(palettes.size() >= 8,
                  qPrintable(QStringLiteral("only %1 distinct palettes were "
@@ -3658,6 +3671,8 @@ private slots:
         const auto *mo = parent->metaObject();
         if (mo->inherits(&QQuickItem::staticMetaObject)
             && (cls.startsWith("AppSwitch")
+                || cls.startsWith("SettingsSwitch")
+                || cls.startsWith("SettingsCheckBox")
                 || cls.startsWith("QQuickCheckBox")
                 || cls.startsWith("QQuickComboBox")
                 || cls.startsWith("AppComboBox")))
@@ -3726,6 +3741,25 @@ private slots:
         qWarning().noquote() << "measured" << measured << bad.size();
         QVERIFY2(measured >= 20, qPrintable(QStringLiteral("only %1 controls measured").arg(measured)));
         QVERIFY2(bad.isEmpty(), qPrintable(bad.join(QLatin1Char('\n'))));
+    }
+
+    void aLabelClickOnASettingsSwitchChangesTheSetting()
+    {
+        openSection(QStringLiteral("layout"));
+        auto *settings = m_controller->settings();
+        const bool before = settings->roomListVisible();
+        const auto restore = qScopeGuard([&] { settings->setRoomListVisible(before); });
+        auto *row = item("showRoomListCheck");
+        QVERIFY(row);
+        ensureVisible(row);
+        QVERIFY(findItem(row, QStringLiteral("switchTrack")));
+        QCOMPARE(row->property("checked").toBool(), before);
+        const QPointF at = row->mapToScene(QPointF(row->width() - 12, row->height() / 2));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+        QTRY_COMPARE(settings->roomListVisible(), !before);
+        QCOMPARE(row->property("checked").toBool(), !before);
+        settings->setRoomListVisible(before);
+        QCOMPARE(row->property("checked").toBool(), before);
     }
 
     void theRailDepthControlLinesUpWithItsOwnLabel()

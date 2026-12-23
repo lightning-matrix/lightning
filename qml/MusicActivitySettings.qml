@@ -17,25 +17,11 @@ ColumnLayout {
 
     RowLayout {
         spacing: AppTheme.spacing8
-        SettingsCheckBox {
+        SettingsSwitch {
             objectName: "musicActivityCheck"
-            Layout.fillWidth: true
-            Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-            palette.windowText: AppTheme.stormText
             text: qsTr("Show what I'm listening to on Spotify")
             checked: root.featureOn
             onToggled: app.settings.musicActivityEnabled = checked
-            // Keyboard focus ring: the stock CheckBox draws none that is visible.
-            Rectangle {
-                objectName: "activityCheckFocusRing"
-                anchors.fill: parent
-                anchors.margins: -2
-                radius: AppTheme.radiusSm
-                color: "transparent"
-                border.width: 2
-                border.color: AppTheme.storm ? AppTheme.bolt : AppTheme.focusRing
-                visible: parent.visualFocus
-            }
         }
         InfoTip {
             objectName: "musicActivityPriorityNote"

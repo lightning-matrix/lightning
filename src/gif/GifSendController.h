@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QObject>
 #include <QQmlEngine>
+#include <QSet>
 #include <QString>
 #include <QVariantMap>
 
@@ -36,6 +37,9 @@ public:
     { m_localGifReader = std::move(reader); }
 
     int activeCount() const { return m_pending.size(); }
+    // The serials of the GIFs still downloading or not yet stored by the
+    // backend.
+    QSet<quint64> unstoredSends() const;
 
     Q_INVOKABLE void sendToRoom(const QString &roomId,
                                 const QVariantMap &resultMap,
@@ -59,6 +63,7 @@ private:
         QString replyToEventId;
         gif::GifResult result;
         quint64 sendPlace = 0;
+        quint64 serial = 0;
     };
 
     void start(Pending pending);
@@ -74,4 +79,6 @@ private:
     GifRecentModel *m_recent = nullptr;
     LocalGifReader m_localGifReader;
     QHash<quint64, Pending> m_pending;
+    // Handed to the backend and not answered yet, by its op id.
+    QHash<quint64, quint64> m_sending;
 };

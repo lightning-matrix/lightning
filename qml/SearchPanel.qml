@@ -769,7 +769,7 @@ Rectangle {
                         spacing: AppTheme.spacing6
                         Repeater {
                             model: ["image", "video", "audio", "file", "link", "sticker"]
-                            CheckBox {
+                            SettingsCheckBox {
                                 required property string modelData
                                 palette.windowText: AppTheme.textPrimary
                                 text: root.typeLabel(modelData)

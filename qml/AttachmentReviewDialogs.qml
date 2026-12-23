@@ -153,16 +153,17 @@ Item {
                     width: archiveScroll.availableWidth
                     Repeater {
                         model: archiveDialog.files
-                        CheckBox {
+                        SettingsCheckBox {
                             required property var modelData
                             width: archiveList.width
+                            text: modelData.name
                             checked: archiveDialog.selected.indexOf(modelData.name) >= 0
                             contentItem: Label {
                                 leftPadding: parent.indicator.width + parent.spacing
                                 verticalAlignment: Text.AlignVCenter
                                 wrapMode: Text.WrapAnywhere
                                 textFormat: Text.PlainText
-                                text: parent.modelData.name
+                                text: parent.text
                             }
                             Accessible.name: modelData.name
                             onClicked: {
