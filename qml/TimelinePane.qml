@@ -549,7 +549,9 @@ Rectangle {
         callStageHost.active && callStageHost.item
         ? !callStageHost.item.voiceOnly : false
     readonly property real callPanelAutoHeight:
-        clampCallPanelHeight(root.height * (root.callPanelHasVideo ? 0.70 : 0.40))
+        clampCallPanelHeight(root.callPanelHasVideo
+                             ? root.height * 0.70
+                             : Math.max(220, root.height * 0.40))
     readonly property real callPanelHeight:
         root.callPanelCollapsed
         ? root.callPanelCollapsedHeight
@@ -565,7 +567,7 @@ Rectangle {
         var floor = root.callPanelHasVideo
             ? Math.min(root.callPanelVideoFloor,
                        Math.max(64, root.height * 0.6))
-            : Math.min(220, Math.max(64, root.height * 0.45))
+            : Math.min(150, Math.max(64, root.height * 0.45))
         var ceiling = Math.max(floor, root.height * 0.75)
         var reserve = roomHeaderBand.height + timelineCallHeaderBar.height
                       + (otherRoomCallHeaderBar.visible

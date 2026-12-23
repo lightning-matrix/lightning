@@ -86,7 +86,12 @@ Item {
         }
     }
 
+    // On a short voice tile the picture takes the name's room.
+    readonly property bool nameHidden:
+        root.bare && !root.compact && root.height < AppTheme.scaled(112)
     readonly property int _avatarSize: {
+        if (root.nameHidden)
+            return Math.max(28, Math.round(Math.min(width, height) - 14))
         var box = Math.min(width, height - (compact ? 18 : 26))
         var size = Math.round(box * (root.bare && !root.compact ? 0.74 : 0.52))
         return Math.max(compact ? 28 : 40,
@@ -229,6 +234,10 @@ Item {
         }
     }
 
+    ToolTip.visible: root.nameHidden && tileHover.hovered && root._label.length > 0
+    ToolTip.text: root._label
+    ToolTip.delay: 300
+
     Rectangle {
         id: surface
         anchors.fill: parent
@@ -292,7 +301,7 @@ Item {
             id: avatarBlock
             visible: !videoLoader.visible
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: root.compact ? -6 : -8
+            anchors.verticalCenterOffset: root.nameHidden ? 0 : root.compact ? -6 : -8
             width: root._avatarSize
             height: root._avatarSize
 
@@ -373,7 +382,9 @@ Item {
 
         Loader {
             id: bareNameLoader
-            active: root._label.length > 0 && root.bare && !videoLoader.visible
+            objectName: "callTileBareName"
+            active: root._label.length > 0 && root.bare && !root.nameHidden
+                    && !videoLoader.visible
             visible: active
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: avatarBlock.bottom
@@ -398,7 +409,8 @@ Item {
             anchors.rightMargin: root.compact ? 6 : 8
             anchors.bottomMargin: root.compact ? 6 : 8
             anchors.horizontalCenter: root.bare ? parent.horizontalCenter : undefined
-            anchors.top: root.bare
+            anchors.verticalCenter: root.nameHidden ? parent.verticalCenter : undefined
+            anchors.top: root.bare && !root.nameHidden
                          ? (bareNameLoader.visible ? bareNameLoader.bottom
                                                    : avatarBlock.bottom)
                          : undefined

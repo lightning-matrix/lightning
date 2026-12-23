@@ -5395,6 +5395,49 @@ ApplicationWindow {
         QVERIFY(tile.contains(QStringLiteral("root.focused || root.activeFocus")));
     }
 
+    void aShortVoiceTileGivesTheNamesRoomToThePicture()
+    {
+        AppController controller(AppController::MockBackend);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQuickWindow window;
+        window.resize(400, 300);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 400
+    height: 300
+    CallParticipantTile {
+        objectName: "tile"
+        width: 160; height: 160
+        bare: true
+        userId: "@bart:mock.local"; displayName: "Bartholomew"
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/shortvoicetile.qml")));
+        QVERIFY2(component.errors().isEmpty(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY(outer);
+        outer->setParentItem(window.contentItem());
+        window.show();
+        auto *tile = outer->findChild<QQuickItem *>(QStringLiteral("tile"));
+        QVERIFY(tile);
+        auto *name = tile->findChild<QQuickItem *>(QStringLiteral("callTileBareName"));
+        QVERIFY(name);
+        QTRY_VERIFY(name->isVisible());
+
+        tile->setSize(QSizeF(60, 60));
+        QTRY_VERIFY(!name->isVisible());
+        const int avatar = tile->property("_avatarSize").toInt();
+        QVERIFY2(avatar >= 40 && avatar <= 60, qPrintable(QString::number(avatar)));
+
+        tile->setSize(QSizeF(160, 160));
+        QTRY_VERIFY(name->isVisible());
+    }
+
     void theJoinButtonActuallyJoins()
     {
         const QString banner =
@@ -11109,7 +11152,7 @@ Item {
         QVERIFY2(clamped >= 64.0,
                  qPrintable(QStringLiteral("the clamp collapsed to %1")
                                 .arg(clamped)));
-        QCOMPARE(qRound(clamped), 220);
+        QCOMPARE(qRound(clamped), 150);
 
         QVERIFY2(normalized(stage).contains(QStringLiteral(
                      "visible: parent.height >= root.spotlightOverlayHeight")),
