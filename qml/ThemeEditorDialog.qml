@@ -895,6 +895,7 @@ Popup {
         root.editingLabel = label
         root.reportOpen = false
         picker.load(root.pickerColourFor(key, root.editingStop))
+        preview.reveal(key)
     }
 
     function openFromPreview(role, stack) {
@@ -2370,6 +2371,46 @@ Popup {
                     anchors.margins: AppTheme.spacing12
                     spacing: AppTheme.spacing8
 
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: previewFrame.width < 520 ? 1 : 2
+                        columnSpacing: AppTheme.spacing12
+                        rowSpacing: AppTheme.spacing4
+                        ThemeEditorSegments {
+                            objectName: "themePreviewPages"
+                            title: qsTr("Sample window")
+                            options: [
+                                { text: qsTr("Chat"), objectName: "themePreviewPage_0" },
+                                { text: qsTr("Call"), objectName: "themePreviewPage_1" },
+                                { text: qsTr("Settings"), objectName: "themePreviewPage_2" }
+                            ]
+                            current: preview.page
+                            onChosen: (index) => preview.page = index
+                        }
+                        Label {
+                            objectName: "themeEditorSubtitle"
+                            readonly property bool previewOnly:
+                                app.settings.theme !== 12 && root.hasChanges
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            horizontalAlignment: Text.AlignLeft
+                            wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
+                            text: previewOnly
+                                  ? qsTr("Preview only: choose Use this theme to see it everywhere.")
+                                  : root.hasChanges
+                                    ? qsTr("Changed: %1")
+                                      .arg(AppTheme.customChangeText(
+                                          root.store.overrideCount,
+                                          root.gradientCount))
+                                    : qsTr("A sample window, not one of your rooms. Click a part of it to recolour it.")
+                            color: previewOnly ? AppTheme.editorText
+                                               : AppTheme.editorTextMuted
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.textMeta
+                        }
+                    }
+
                     Item {
                         id: previewStage
                         Layout.fillWidth: true
@@ -2418,28 +2459,6 @@ Popup {
                             onRegionActivated: (role, stack) =>
                                 root.openFromPreview(role, stack)
                         }
-                    }
-
-                    Label {
-                        objectName: "themeEditorSubtitle"
-                        readonly property bool previewOnly:
-                            app.settings.theme !== 12 && root.hasChanges
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
-                        text: previewOnly
-                              ? qsTr("Preview only: choose Use this theme to see it everywhere.")
-                              : root.hasChanges
-                                ? qsTr("Changed: %1")
-                                  .arg(AppTheme.customChangeText(
-                                      root.store.overrideCount,
-                                      root.gradientCount))
-                                : qsTr("A sample window, not one of your rooms. Click a part of it to recolour it.")
-                        color: previewOnly ? AppTheme.editorText
-                                           : AppTheme.editorTextMuted
-                        font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textMeta
                     }
                 }
 

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import MatrixClient
+import "IconGlyphs.js" as IconGlyphs
 
 // A miniature, entirely fake Lightning window: the live preview in the custom
 // theme editor. Every name, message and count is a literal here (no `app.`,
@@ -19,6 +20,12 @@ import MatrixClient
 // one list); those say `repeated: true`, and the suite holds every other role
 // to a single Region (`everyElementOfThePreviewIsItsOwnClickTarget`).
 //
+// A part the app paints straight from a group (a call's stage, a switch) has no
+// role of its own: its Region says `shared: true` and opens that group.
+//
+// The parts are spread over three pages, Chat, Call and Settings; only one is
+// visible, and all three are built, so a role is found on whichever holds it.
+//
 // Every editable role must be painted here, by a Region of its own or (for a
 // group) through its elements (`everyEditableRoleHasARegionInThePreview`).
 // Avatars and sender names wear each person's identity colour, derived from
@@ -31,6 +38,8 @@ Item {
     // which would shadow QQuickItem's own property.
     required property var pal
     property bool channels: false
+    property int page: 0
+    readonly property var pages: [chatPage, callPage, settingsPageItem]
     property string highlightRole: ""
     property string hoverRole: ""
     property var linkedRoles: ({})
@@ -82,6 +91,29 @@ Item {
         for (var j = 0; j < found.length; ++j)
             out.push(found[j].item)
         return out
+    }
+    function pageShowing(role) {
+        var has = function (node) {
+            var kids = node.children
+            for (var i = 0; i < kids.length; ++i) {
+                if (kids[i].isThemeRegion === true && kids[i].role === role
+                        || has(kids[i]))
+                    return true
+            }
+            return false
+        }
+        if (has(root.pages[root.page]))
+            return root.page
+        for (var p = 0; p < root.pages.length; ++p) {
+            if (has(root.pages[p]))
+                return p
+        }
+        return -1
+    }
+    function reveal(role) {
+        var p = root.pageShowing(role)
+        if (p >= 0)
+            root.page = p
     }
     function focusRegion(region) {
         root.kbRegion = region
@@ -280,6 +312,7 @@ Item {
         required property string role
         readonly property bool isThemeRegion: true
         property bool repeated: false
+        property bool shared: false
         property real pad: 0
         readonly property real emphasis:
             region.activeFocus ? 3
@@ -412,11 +445,219 @@ Item {
         id: edge
         required property string role
         property bool repeated: false
+        property bool shared: false
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        Region { role: edge.role; pad: 3; repeated: edge.repeated }
+        Region {
+            role: edge.role
+            pad: 3
+            repeated: edge.repeated
+            shared: edge.shared
+        }
+    }
+
+    component Ink: Text {
+        id: ink
+        required property string role
+        property bool repeated: false
+        property bool shared: false
+        textFormat: Text.PlainText
+        color: root.c(ink.role, "textPrimary")
+        font.family: AppTheme.uiFont
+        font.pixelSize: AppTheme.textMeta
+        elide: Text.ElideRight
+        Region { role: ink.role; repeated: ink.repeated; shared: ink.shared }
+    }
+
+    component Glyph: Text {
+        property string name
+        textFormat: Text.PlainText
+        text: IconGlyphs.codepoints[name] || ""
+        font.family: AppTheme.iconFont
+        font.pixelSize: 16
+    }
+
+    component CallButton: Rectangle {
+        id: callButton
+        required property string role
+        property string glyph
+        property color ink: root.c("textPrimary", "textPrimary")
+        property bool repeated: false
+        property bool shared: false
+        implicitWidth: 32
+        implicitHeight: 32
+        radius: 16
+        color: root.c(callButton.role, "cardElevated")
+        Region {
+            role: callButton.role
+            repeated: callButton.repeated
+            shared: callButton.shared
+        }
+        Glyph {
+            anchors.centerIn: parent
+            name: callButton.glyph
+            color: callButton.ink
+        }
+    }
+
+    component CallTile: Rectangle {
+        id: tile
+        required property string name
+        property bool speaking: false
+        property bool muted: false
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        radius: AppTheme.radiusMd
+        color: root.c("cardElevated", "surface")
+        Region { role: "cardElevated"; shared: true }
+        Rectangle {
+            anchors.fill: parent
+            visible: tile.speaking
+            radius: AppTheme.radiusMd
+            color: "transparent"
+            border.width: 2
+            border.color: root.c("success", "success")
+            Rectangle {
+                anchors.bottom: parent.bottom
+                x: AppTheme.radiusMd
+                width: parent.width - AppTheme.radiusMd * 2
+                height: 2
+                color: root.c("success", "success")
+                Region { role: "success"; shared: true; pad: 3 }
+            }
+        }
+        IdentityDisc {
+            anchors.centerIn: parent
+            key: tile.name
+            implicitWidth: 56
+            implicitHeight: 56
+        }
+        Rectangle {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: AppTheme.spacing8
+            width: plate.implicitWidth + AppTheme.spacing8 * 2
+            height: plate.implicitHeight + 4
+            radius: AppTheme.radiusSm
+            color: "#8C000000"
+            Text {
+                id: plate
+                anchors.centerIn: parent
+                text: tile.name
+                textFormat: Text.PlainText
+                color: "#FFFFFF"
+                font.family: AppTheme.uiFont
+                font.pixelSize: AppTheme.textMeta
+            }
+        }
+        CallButton {
+            visible: tile.muted
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: AppTheme.spacing8
+            width: 24
+            height: 24
+            radius: 12
+            role: "dangerFill"
+            repeated: true
+            glyph: "mic_off"
+            ink: root.dangerInk
+        }
+    }
+
+    readonly property color dangerInk:
+        AppTheme.contrastRatio("#FFFFFF", root.c("dangerFill", "danger")) >= 3.0
+        ? "#FFFFFF" : "#0B0D12"
+
+    // A Settings switch: painted by the accent, not by a role of its own.
+    component Toggle: Item {
+        id: toggle
+        property bool on: false
+        property string label
+        Layout.fillWidth: true
+        implicitHeight: 24
+        Rectangle {
+            id: track
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 32
+            height: 18
+            radius: 9
+            color: toggle.on ? root.c("accent", "accent")
+                             : root.c("settingsPage", "surface")
+            border.width: toggle.on ? 0 : 1
+            border.color: root.c("textMuted", "textMuted")
+            Region { role: toggle.on ? "accent" : "settingsPage"; shared: true }
+            Rectangle {
+                x: toggle.on ? 17 : 3
+                y: 3
+                width: 12
+                height: 12
+                radius: 6
+                color: toggle.on ? root.c("accentText", "accentText")
+                                 : root.c("textMuted", "textMuted")
+                Region {
+                    role: toggle.on ? "accentText" : "textMuted"
+                    shared: true
+                    pad: 1
+                }
+            }
+        }
+        Ink {
+            anchors.left: track.right
+            anchors.leftMargin: AppTheme.spacing8
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width - 40)
+            role: "textPrimary"
+            shared: true
+            text: toggle.label
+        }
+    }
+
+    component Pill: Rectangle {
+        id: pillBox
+        property string role: ""
+        property string inkRole: ""
+        property string label
+        property string edgeRole: ""
+        property color ink: root.c(pillBox.inkRole, "textPrimary")
+        property bool shared: false
+        implicitWidth: pillText.implicitWidth + AppTheme.spacing12 * 2
+        implicitHeight: 26
+        radius: 13
+        color: pillBox.role.length > 0 ? root.c(pillBox.role, "surface")
+                                       : "transparent"
+        border.width: pillBox.edgeRole.length > 0 ? 1 : 0
+        border.color: root.c(pillBox.edgeRole, "border")
+        Region {
+            visible: pillBox.role.length > 0
+            role: pillBox.role
+            repeated: true
+            shared: pillBox.shared
+        }
+        EdgeRegion {
+            visible: pillBox.edgeRole.length > 0
+            role: pillBox.edgeRole
+            shared: true
+        }
+        Text {
+            id: pillText
+            anchors.centerIn: parent
+            text: pillBox.label
+            textFormat: Text.PlainText
+            color: pillBox.ink
+            font.family: AppTheme.uiFont
+            font.pixelSize: AppTheme.textMeta
+            font.weight: AppTheme.weightStrong
+            Region {
+                visible: pillBox.inkRole.length > 0
+                role: pillBox.inkRole
+                repeated: true
+                shared: pillBox.shared
+            }
+        }
     }
 
     component IdentityDisc: Rectangle {
@@ -429,6 +670,9 @@ Item {
     }
 
     RowLayout {
+        id: chatPage
+        objectName: "themePreviewChat"
+        visible: root.page === 0
         anchors.fill: parent
         spacing: 0
 
@@ -514,14 +758,36 @@ Item {
                 anchors.margins: AppTheme.spacing12
                 spacing: AppTheme.spacing8
 
-                Text {
-                    text: qsTr("Lightning")
-                    color: root.c("roomListTitle", "textPrimary")
-                    font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightStrong
-                    elide: Text.ElideRight
-                    Region { role: "roomListTitle" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: qsTr("Lightning")
+                        color: root.c("roomListTitle", "textPrimary")
+                        font.family: AppTheme.uiFont
+                        font.pixelSize: AppTheme.textBody
+                        font.weight: AppTheme.weightStrong
+                        elide: Text.ElideRight
+                        Region { role: "roomListTitle" }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        objectName: "themePreviewQuickSearch"
+                        implicitWidth: quickKeys.implicitWidth + AppTheme.spacing6 * 2
+                        implicitHeight: quickKeys.implicitHeight + 4
+                        radius: AppTheme.radiusSm
+                        color: root.c("cardElevated", "surface")
+                        border.width: 1
+                        border.color: root.c("borderStrong", "border")
+                        Region { role: "cardElevated"; shared: true }
+                        Ink {
+                            id: quickKeys
+                            anchors.centerIn: parent
+                            role: "textMuted"
+                            shared: true
+                            text: qsTr("Ctrl+K")
+                            font.pixelSize: AppTheme.textMicro
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -775,9 +1041,78 @@ Item {
                 anchors.fill: parent
                 spacing: 0
 
+                RowLayout {
+                    objectName: "themePreviewTabs"
+                    Layout.fillWidth: true
+                    Layout.margins: 3
+                    spacing: 2
+                    Repeater {
+                        model: [
+                            { name: qsTr("Lightning"), current: true, badge: 0 },
+                            { name: qsTr("Design"), current: false, badge: 0 },
+                            { name: qsTr("Alex"), current: false, badge: 3 }
+                        ]
+                        delegate: Rectangle {
+                            id: tab
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            implicitHeight: 24
+                            radius: AppTheme.radiusMd
+                            color: modelData.current ? root.c("surface", "surface")
+                                                     : "transparent"
+                            Region {
+                                visible: tab.modelData.current
+                                role: "surface"
+                                shared: true
+                            }
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: AppTheme.spacing6
+                                anchors.rightMargin: AppTheme.spacing6
+                                spacing: AppTheme.spacing6
+                                IdentityDisc {
+                                    key: tab.modelData.name
+                                    square: true
+                                    implicitWidth: 14
+                                    implicitHeight: 14
+                                }
+                                Ink {
+                                    Layout.maximumWidth: Math.ceil(implicitWidth)
+                                    Layout.fillWidth: true
+                                    role: tab.modelData.current ? "textPrimary"
+                                                                : "textSecondary"
+                                    shared: true
+                                    text: tab.modelData.name
+                                    font.weight: tab.modelData.current
+                                                 ? AppTheme.weightStrong
+                                                 : AppTheme.weightBody
+                                }
+                                Item { Layout.fillWidth: true }
+                                Rectangle {
+                                    visible: tab.modelData.badge > 0
+                                    implicitWidth: 16
+                                    implicitHeight: 14
+                                    radius: 7
+                                    color: root.c("unreadCountFill", "roomUnreadBadge")
+                                    Region { role: "roomUnreadBadge"; shared: true }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: tab.modelData.badge
+                                        color: root.c("unreadCountInk", "unreadBadgeText")
+                                        font.family: AppTheme.uiFont
+                                        font.pixelSize: AppTheme.textMicro
+                                        font.weight: AppTheme.weightStrong
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 44
+                    implicitHeight: 40
                     color: root.c("roomHeader", "sidebar")
                     Region { role: "roomHeader" }
                     Text {
@@ -1135,6 +1470,72 @@ Item {
             }
 
             Rectangle {
+                objectName: "themePreviewVoiceCard"
+                anchors.left: parent.left
+                anchors.leftMargin: AppTheme.spacing12
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 64
+                width: 226
+                height: 58
+                radius: AppTheme.radiusLg
+                color: root.c("voiceCard", "surface")
+                border.width: 1
+                border.color: AppTheme._mix(root.c("voiceCard", "surface"),
+                                            root.c("textPrimary", "textPrimary"), 0.30)
+                Region { role: "voiceCard" }
+                IdentityDisc {
+                    anchors.left: parent.left
+                    anchors.leftMargin: AppTheme.spacing8
+                    y: AppTheme.spacing8
+                    key: "@alex:example.org"
+                }
+                Ink {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 38
+                    y: 5
+                    role: "textPrimary"
+                    shared: true
+                    text: qsTr("Alex")
+                    font.weight: AppTheme.weightStrong
+                }
+                Ink {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 38
+                    y: 21
+                    role: "textSecondary"
+                    shared: true
+                    text: qsTr("Voice message")
+                    font.pixelSize: AppTheme.textMicro
+                }
+                CallButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: AppTheme.spacing8
+                    y: 7
+                    width: 26
+                    height: 26
+                    radius: 13
+                    role: "accent"
+                    shared: true
+                    glyph: "play_arrow"
+                    ink: root.c("accentText", "accentText")
+                }
+                Rectangle {
+                    x: AppTheme.spacing12
+                    y: 45
+                    width: parent.width - AppTheme.spacing12 * 2
+                    height: 3
+                    radius: 1.5
+                    color: root.tone("textSecondary", "textMuted", 0.35)
+                    Rectangle {
+                        width: parent.width * 0.4
+                        height: 3
+                        radius: 1.5
+                        color: root.c("accent", "accent")
+                    }
+                }
+            }
+
+            Rectangle {
                 anchors.right: parent.right
                 anchors.rightMargin: AppTheme.spacing20
                 anchors.bottom: parent.bottom
@@ -1145,7 +1546,7 @@ Item {
                 color: root.c("popoverSurface", "surface")
                 border.width: 1
                 border.color: root.c("menuBorder", "borderStrong")
-                Region { role: "popoverSurface" }
+                Region { role: "popoverSurface"; repeated: true }
                 EdgeRegion { role: "menuBorder" }
 
                 Column {
@@ -1297,6 +1698,20 @@ Item {
                                     border.color: root.c("sidePanel", "sidebar")
                                     Region { role: "presenceDot"; repeated: true; pad: 2 }
                                 }
+                                Rectangle {
+                                    visible: memberRow.index === 3
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.rightMargin: -2
+                                    anchors.bottomMargin: -2
+                                    width: 9
+                                    height: 9
+                                    radius: 4.5
+                                    color: root.c("presenceAway", "warning")
+                                    border.width: 2
+                                    border.color: root.c("sidePanel", "sidebar")
+                                    Region { role: "presenceAway"; pad: 2 }
+                                }
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -1318,7 +1733,8 @@ Item {
                         model: [
                             { label: qsTr("Verified"), role: "chipSuccess", group: "presenceOnline" },
                             { label: qsTr("Invited"),  role: "chipWarning", group: "warning" },
-                            { label: qsTr("Banned"),   role: "chipDanger",  group: "dangerTint" }
+                            { label: qsTr("Banned"),   role: "chipDanger",  group: "dangerTint" },
+                            { label: qsTr("Upgraded"), role: "info", group: "info" }
                         ]
                         delegate: Rectangle {
                             id: statusChip
@@ -1417,76 +1833,52 @@ Item {
                     ink: root.c("buttonGhostInk", "textSecondary")
                 }
 
-                Row {
+                ColumnLayout {
+                    objectName: "themePreviewThread"
                     Layout.fillWidth: true
-                    height: 40
-                    Rectangle {
-                        width: 44
-                        height: parent.height
-                        color: root.c("settingsNav", "background")
-                        GradientLayer { role: "settingsNav" }
-                        Region { role: "settingsNav" }
-                        Column {
-                            x: 4
-                            y: 5
-                            spacing: 4
-                            Rectangle {
-                                width: 36
-                                height: 9
-                                radius: 2
-                                color: root.c("settingsNavSelected", "selectedHover")
-                                Region { role: "settingsNavSelected" }
-                            }
-                            Repeater {
-                                model: 2
-                                delegate: Rectangle {
-                                    x: 2
-                                    width: 24
-                                    height: 4
-                                    radius: 2
-                                    color: root.tone("settingsNavText", "textSecondary", 0.55)
-                                    Region { role: "settingsNavText"; repeated: true; pad: 2 }
-                                }
-                            }
+                    Layout.topMargin: AppTheme.spacing4
+                    spacing: 2
+                    Ink {
+                        Layout.fillWidth: true
+                        role: "sidePanelSection"
+                        shared: true
+                        text: qsTr("Thread")
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: AppTheme.spacing6
+                        IdentityDisc { key: qsTr("Kim"); implicitWidth: 16; implicitHeight: 16 }
+                        Ink {
+                            Layout.fillWidth: true
+                            role: "textPrimary"
+                            shared: true
+                            text: qsTr("Looks right to me")
                         }
                     }
-                    Rectangle {
-                        width: 1
-                        height: parent.height
-                        color: root.c("settingsDivider", "border")
-                        Region { role: "settingsDivider"; pad: 2 }
-                    }
-                    Rectangle {
-                        width: parent.width - 45
-                        height: parent.height
-                        color: root.c("settingsPage", "surface")
-                        GradientLayer { role: "settingsPage" }
-                        Region { role: "settingsPage" }
-                        Text {
-                            x: 6
-                            y: 4
-                            text: qsTr("Settings")
-                            color: root.c("settingsHeading", "textPrimary")
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.textMicro
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Ink {
+                            role: "accent"
+                            shared: true
+                            text: qsTr("2 replies")
                             font.weight: AppTheme.weightStrong
-                            Region { role: "settingsHeading" }
                         }
-                        Column {
-                            x: 6
-                            y: 22
-                            spacing: 4
-                            Repeater {
-                                model: [0.8, 0.55]
-                                delegate: Rectangle {
-                                    required property real modelData
-                                    width: 92 * modelData
-                                    height: 4
-                                    radius: 2
-                                    color: root.tone("settingsText", "textMuted", 0.55)
-                                    Region { role: "settingsText"; repeated: true; pad: 2 }
-                                }
+                        Item { Layout.fillWidth: true }
+                        Repeater {
+                            model: [qsTr("Sam"), qsTr("Alex"), qsTr("Robin")]
+                            delegate: IdentityDisc {
+                                required property string modelData
+                                key: modelData
+                                implicitWidth: 12
+                                implicitHeight: 12
                             }
+                        }
+                        Ink {
+                            role: "textMuted"
+                            shared: true
+                            text: qsTr("+2")
+                            font.pixelSize: AppTheme.textMicro
                         }
                     }
                 }
@@ -1558,6 +1950,467 @@ Item {
                         font.family: AppTheme.uiFont
                         font.pixelSize: AppTheme.textMeta
                         Region { role: "buttonDisabledInk" }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: callPage
+        objectName: "themePreviewCall"
+        visible: root.page === 1
+        anchors.fill: parent
+        color: root.c("background", "background")
+        Region { role: "background"; shared: true }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 48
+                color: root.c("surface", "surface")
+                Region { role: "surface"; shared: true }
+                EdgeRegion { role: "border"; shared: true }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: root.c("border", "border")
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: AppTheme.spacing12
+                    anchors.rightMargin: AppTheme.spacing12
+                    spacing: AppTheme.spacing8
+                    ColumnLayout {
+                        spacing: 0
+                        Ink {
+                            role: "textPrimary"
+                            shared: true
+                            text: qsTr("Lightning")
+                            font.pixelSize: AppTheme.textBody
+                            font.weight: AppTheme.weightStrong
+                        }
+                        Ink {
+                            role: "textSecondary"
+                            shared: true
+                            text: qsTr("4 in the call, 12:41")
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    CallButton {
+                        role: "accent"
+                        shared: true
+                        glyph: "mic"
+                        ink: root.c("accentText", "accentText")
+                    }
+                    CallButton { role: "cardElevated"; shared: true; glyph: "videocam_off" }
+                    CallButton { role: "cardElevated"; shared: true; glyph: "screen_share" }
+                    CallButton {
+                        objectName: "themePreviewHangUp"
+                        implicitWidth: 44
+                        role: "dangerFill"
+                        repeated: true
+                        glyph: "call_end"
+                        ink: root.dangerInk
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.margins: AppTheme.spacing12
+                Layout.bottomMargin: 0
+                implicitHeight: 28
+                radius: AppTheme.radiusSm
+                color: root.c("warningFill", "warning")
+                Region { role: "warningFill" }
+                Glyph {
+                    id: warnGlyph
+                    anchors.left: parent.left
+                    anchors.leftMargin: AppTheme.spacing8
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "warning"
+                    color: root.c("warning", "warning")
+                }
+                Ink {
+                    anchors.left: warnGlyph.right
+                    anchors.leftMargin: AppTheme.spacing8
+                    anchors.verticalCenter: parent.verticalCenter
+                    role: "textPrimary"
+                    shared: true
+                    text: qsTr("This call is also open on another device.")
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.margins: AppTheme.spacing12
+                spacing: AppTheme.spacing12
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    columns: 2
+                    columnSpacing: AppTheme.spacing8
+                    rowSpacing: AppTheme.spacing8
+                    CallTile { name: qsTr("Sam"); speaking: true }
+                    CallTile { name: qsTr("Alex"); muted: true }
+                    CallTile { name: qsTr("Robin") }
+                    CallTile { name: qsTr("Kim"); muted: true }
+                }
+
+                Rectangle {
+                    objectName: "themePreviewIncoming"
+                    Layout.preferredWidth: 220
+                    Layout.alignment: Qt.AlignTop
+                    implicitHeight: incomingColumn.implicitHeight + AppTheme.spacing12 * 2
+                    radius: AppTheme.radiusLg
+                    color: root.c("surface", "surface")
+                    border.width: 1
+                    border.color: root.c("accent", "accent")
+                    Region { role: "surface"; shared: true }
+                    ColumnLayout {
+                        id: incomingColumn
+                        anchors.fill: parent
+                        anchors.margins: AppTheme.spacing12
+                        spacing: AppTheme.spacing8
+                        RowLayout {
+                            spacing: AppTheme.spacing8
+                            IdentityDisc { key: "@alex:example.org"; implicitWidth: 28; implicitHeight: 28 }
+                            ColumnLayout {
+                                spacing: 0
+                                Ink {
+                                    role: "textPrimary"
+                                    shared: true
+                                    text: qsTr("Alex")
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Ink {
+                                    role: "textMuted"
+                                    shared: true
+                                    text: qsTr("Incoming call")
+                                }
+                            }
+                        }
+                        Row {
+                            spacing: AppTheme.spacing8
+                            Pill {
+                                role: "buttonPrimaryFill"
+                                inkRole: "buttonPrimaryInk"
+                                shared: true
+                                label: qsTr("Answer")
+                            }
+                            Pill {
+                                role: "dangerFill"
+                                label: qsTr("Decline")
+                                ink: root.dangerInk
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                objectName: "themePreviewCaptions"
+                Layout.fillWidth: true
+                Layout.margins: AppTheme.spacing12
+                Layout.topMargin: 0
+                implicitHeight: 32
+                radius: AppTheme.radiusMd
+                color: root.c("inputBackground", "surface")
+                border.width: 1
+                border.color: root.c("border", "border")
+                Region { role: "inputBg"; shared: true }
+                RowLayout {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: AppTheme.spacing12
+                    spacing: AppTheme.spacing8
+                    Ink {
+                        role: "textSecondary"
+                        shared: true
+                        text: qsTr("Sam")
+                        font.weight: AppTheme.weightStrong
+                    }
+                    Ink {
+                        role: "textPrimary"
+                        shared: true
+                        text: qsTr("The captions of a call appear here.")
+                    }
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        id: settingsPageItem
+        objectName: "themePreviewSettings"
+        visible: root.page === 2
+        anchors.fill: parent
+        spacing: 0
+
+        Rectangle {
+            Layout.preferredWidth: 190
+            Layout.fillHeight: true
+            color: root.c("settingsNav", "background")
+            GradientLayer { role: "settingsNav" }
+            Region { role: "settingsNav" }
+            Column {
+                anchors.fill: parent
+                anchors.margins: AppTheme.spacing12
+                spacing: 2
+                Repeater {
+                    model: [qsTr("Account"), qsTr("Appearance"), qsTr("Notifications"),
+                            qsTr("Voice and video"), qsTr("Shortcuts"), qsTr("About")]
+                    delegate: Rectangle {
+                        id: navRow
+                        required property string modelData
+                        required property int index
+                        readonly property bool current: index === 1
+                        width: parent.width
+                        height: 28
+                        radius: AppTheme.radiusSm
+                        color: current ? root.c("settingsNavSelected", "selectedHover")
+                                       : "transparent"
+                        Region {
+                            visible: navRow.current
+                            role: "settingsNavSelected"
+                        }
+                        Ink {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: AppTheme.spacing8
+                            role: navRow.current ? "textPrimary" : "settingsNavText"
+                            shared: navRow.current
+                            repeated: true
+                            text: navRow.modelData
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            Layout.preferredWidth: 1
+            Layout.fillHeight: true
+            color: root.c("settingsDivider", "border")
+            Region { role: "settingsDivider"; repeated: true; pad: 2 }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: root.c("settingsPage", "surface")
+            GradientLayer { role: "settingsPage" }
+            Region { role: "settingsPage" }
+            ColumnLayout {
+                anchors.left: parent.left
+                anchors.leftMargin: AppTheme.spacing24
+                y: AppTheme.spacing20
+                width: 320
+                spacing: AppTheme.spacing8
+                Ink {
+                    role: "settingsHeading"
+                    repeated: true
+                    text: qsTr("Appearance")
+                    font.pixelSize: AppTheme.settingsTitleSize
+                    font.weight: AppTheme.weightStrong
+                }
+                Ink {
+                    Layout.fillWidth: true
+                    role: "settingsText"
+                    repeated: true
+                    text: qsTr("How Lightning looks on this device.")
+                }
+                Toggle { on: true; label: qsTr("Compact rows") }
+                Toggle { label: qsTr("Large emoji") }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: root.c("settingsDivider", "border")
+                    Region { role: "settingsDivider"; repeated: true; pad: 3 }
+                }
+                Ink {
+                    role: "settingsHeading"
+                    repeated: true
+                    text: qsTr("Text")
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightStrong
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    radius: AppTheme.radiusMd
+                    color: root.c("settingsPage", "surface")
+                    border.width: 1
+                    border.color: root.c("textMuted", "textMuted")
+                    Ink {
+                        anchors.left: parent.left
+                        anchors.leftMargin: AppTheme.spacing8
+                        anchors.verticalCenter: parent.verticalCenter
+                        role: "textPrimary"
+                        shared: true
+                        text: qsTr("Manrope")
+                    }
+                    Glyph {
+                        anchors.right: parent.right
+                        anchors.rightMargin: AppTheme.spacing8
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "expand_more"
+                        color: root.c("textSecondary", "textSecondary")
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    radius: AppTheme.radiusMd
+                    color: root.c("settingsPage", "surface")
+                    border.width: 1
+                    border.color: root.c("textMuted", "textMuted")
+                    Ink {
+                        anchors.left: parent.left
+                        anchors.leftMargin: AppTheme.spacing8
+                        anchors.verticalCenter: parent.verticalCenter
+                        role: "placeholderInk"
+                        shared: true
+                        text: qsTr("Status message")
+                    }
+                }
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: 18
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: 4
+                        radius: 2
+                        color: root.c("inputBackground", "surface")
+                        border.width: 1
+                        border.color: root.c("settingsDivider", "border")
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width * 0.6
+                        height: 4
+                        radius: 2
+                        color: root.c("accent", "accent")
+                        Region { role: "accent"; shared: true; pad: 4 }
+                    }
+                    Rectangle {
+                        x: parent.width * 0.6 - 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16
+                        height: 16
+                        radius: 8
+                        color: root.c("settingsPage", "surface")
+                        border.width: 1
+                        border.color: root.c("textMuted", "textMuted")
+                    }
+                }
+                Row {
+                    spacing: AppTheme.spacing8
+                    Pill {
+                        role: "buttonPrimaryFill"
+                        inkRole: "buttonPrimaryInk"
+                        shared: true
+                        label: qsTr("Save")
+                    }
+                    Pill {
+                        edgeRole: "borderStrong"
+                        inkRole: "textPrimary"
+                        shared: true
+                        label: qsTr("Change")
+                    }
+                    Pill {
+                        edgeRole: "danger"
+                        inkRole: "danger"
+                        shared: true
+                        label: qsTr("Remove")
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: AppTheme.spacing6
+                    Ink {
+                        role: "textPrimary"
+                        shared: true
+                        text: qsTr("Quick search")
+                    }
+                    Item { Layout.fillWidth: true }
+                    Repeater {
+                        model: [qsTr("Ctrl"), qsTr("K")]
+                        delegate: Rectangle {
+                            id: cap
+                            required property string modelData
+                            implicitWidth: capText.implicitWidth + AppTheme.spacing6 * 2
+                            implicitHeight: 18
+                            radius: AppTheme.radiusSm
+                            color: root.c("cardElevated", "surface")
+                            border.width: 1
+                            border.color: root.c("borderStrong", "border")
+                            Region { role: "cardElevated"; shared: true }
+                            Ink {
+                                id: capText
+                                anchors.centerIn: parent
+                                role: "textMuted"
+                                shared: true
+                                text: cap.modelData
+                                font.pixelSize: AppTheme.textMicro
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                objectName: "themePreviewDialog"
+                anchors.right: parent.right
+                anchors.rightMargin: AppTheme.spacing20
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: AppTheme.spacing20
+                width: 264
+                height: dialogColumn.implicitHeight + AppTheme.spacing16 * 2
+                radius: AppTheme.radiusLg
+                color: root.c("popoverSurface", "surface")
+                border.width: 1
+                border.color: root.c("borderStrong", "border")
+                Region { role: "popoverSurface"; repeated: true }
+                ColumnLayout {
+                    id: dialogColumn
+                    anchors.fill: parent
+                    anchors.margins: AppTheme.spacing16
+                    spacing: AppTheme.spacing8
+                    Ink {
+                        role: "textPrimary"
+                        shared: true
+                        text: qsTr("Leave Lightning?")
+                        font.pixelSize: AppTheme.textBody
+                        font.weight: AppTheme.weightStrong
+                    }
+                    Ink {
+                        Layout.fillWidth: true
+                        role: "textSecondary"
+                        shared: true
+                        wrapMode: Text.WordWrap
+                        text: qsTr("You need a new invite to come back.")
+                    }
+                    Row {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: AppTheme.spacing8
+                        Pill {
+                            edgeRole: "borderStrong"
+                            inkRole: "textPrimary"
+                            shared: true
+                            label: qsTr("Cancel")
+                        }
+                        Pill {
+                            role: "dangerFill"
+                            label: qsTr("Leave")
+                            ink: root.dangerInk
+                        }
                     }
                 }
             }
