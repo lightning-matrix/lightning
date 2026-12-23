@@ -4170,6 +4170,8 @@ true, ringSeconds, acceptOffered,
             this, &AppController::openRoom);
     connect(m_forward.get(), &ForwardController::forwarded,
             this, &AppController::openRoom);
+    connect(m_forward.get(), &ForwardController::notice,
+            this, &AppController::noticeReported);
     connect(m_forward.get(), &ForwardController::forwardFailed, this,
             [this](const QString &, const QString &message) {
         Q_EMIT noticeReported(message);

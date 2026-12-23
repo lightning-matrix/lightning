@@ -11,13 +11,17 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: sending ? Popup.NoAutoClose : Popup.CloseOnEscape
+    closePolicy: sending && !stopping ? Popup.NoAutoClose : Popup.CloseOnEscape
     property bool rangeSelection: false
     property bool submitted: false
     onOpened: filterField.forceActiveFocus()
     onClosed: {
         submitted = false
-        if (rangeSelection || finished) {
+        const ended = finished || sending
+        // Also when the screen lock closes the dialog in the middle of a run.
+        if (sending)
+            app.forward.settleInBackground()
+        if (rangeSelection || ended) {
             rangeSelection = false
             app.forward.cancelSelecting()
         }
@@ -82,7 +86,7 @@ Dialog {
     }
 
     function dismiss() {
-        if (!sending)
+        if (!sending || stopping)
             root.close()
     }
 
@@ -551,9 +555,11 @@ Dialog {
             spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
+                objectName: "forwardDismissButton"
                 storm: true
-                visible: !root.sending
-                text: root.finished ? qsTr("Done") : qsTr("Cancel")
+                visible: !root.sending || root.stopping
+                text: root.stopping ? qsTr("Close")
+                    : root.finished ? qsTr("Done") : qsTr("Cancel")
                 kind: "ghost"
                 onClicked: root.dismiss()
             }

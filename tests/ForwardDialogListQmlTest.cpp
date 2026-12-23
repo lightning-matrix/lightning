@@ -220,6 +220,12 @@ public:
     Q_INVOKABLE void cancelSelecting() { ++selectionCancellations; }
     Q_INVOKABLE void retryFailures() {}
     Q_INVOKABLE void cancelSending() { ++stops; }
+    Q_INVOKABLE void settleInBackground()
+    {
+        ++backgrounded;
+        m_busy = false;
+        Q_EMIT changed();
+    }
     Q_INVOKABLE void sendSelection(const QVariantList &destinations)
     {
         batchSends.append(destinations);
@@ -240,6 +246,7 @@ public:
     QList<QVariantList> batchSends;
     int selectionCancellations = 0;
     int stops = 0;
+    int backgrounded = 0;
     int selected = 1;
     int retryable = 0;
     QVariantList failureList;
@@ -1517,6 +1524,35 @@ private Q_SLOTS:
         f.forward->settleBatch(1);
         settle();
         QVERIFY(!stop->isVisible());
+        QVERIFY(!dialog->property("stopping").toBool());
+    }
+
+    void aRunningForwardCanBeLeftOnceStopped()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), 1);
+        settle();
+        auto *dismiss = f.listOf(dialog, QStringLiteral("forwardDismissButton"));
+        QVERIFY(dismiss && !dismiss->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "dismiss"));
+        QVERIFY(dialog->property("opened").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "stop"));
+        settle();
+        QVERIFY(dismiss->isVisible());
+        clickItem(window, dismiss);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(f.forward->backgrounded, 1);
+        QCOMPARE(f.forward->selectionCancellations, 1);
         QVERIFY(!dialog->property("stopping").toBool());
     }
 

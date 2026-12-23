@@ -3533,7 +3533,13 @@ a failed message in that room. "With original sender" puts the line at the start
 of the attachment's caption. Voice messages arrive as audio files. Messages
 typed in a destination while a forward runs can land between the copies.
 
-Deleted, undecryptable, poll, location, album, call and text-spoiler messages
+The dialog can be closed once Stop was pressed; the screen lock closes it at any
+time. What was already handed over, or after a lock the whole rest, then goes on
+unwatched, and copies that fail are reported in one notice at the end. While
+copies are still queued a new selection or forward is refused.
+
+Deleted, undecryptable, poll, location, album, call and text-spoiler messages,
+and attachments with a spoiler in the caption,
 are reported with their reason and not offered for retry; the rest still goes.
 The dialog names them before sending, and Send stays off when nothing is left.
 Stop ends a run: copies already handed over settle, the rest can be retried.
