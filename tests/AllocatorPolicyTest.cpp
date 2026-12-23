@@ -4,6 +4,7 @@
 
 #include <QTest>
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <thread>
@@ -85,8 +86,10 @@ private slots:
         hold.engage();
         const qint64 before = lightning::residentSetKiB();
         std::vector<std::thread> threads;
+        // Alive together, or they would take turns on one arena.
+        std::atomic<int> allocated{0};
         for (int i = 0; i < 4; ++i) {
-            threads.emplace_back([] {
+            threads.emplace_back([&allocated] {
                 lightning::CallAllocatorHold::noteStreamingThread();
                 std::vector<void *> frames;
                 for (int f = 0; f < 4; ++f) {
@@ -94,6 +97,9 @@ private slots:
                     std::memset(frame, 1, kFrame);
                     frames.push_back(frame);
                 }
+                ++allocated;
+                while (allocated.load() < 4)
+                    std::this_thread::yield();
                 for (void *frame : frames)
                     std::free(frame);
             });
