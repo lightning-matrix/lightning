@@ -2079,6 +2079,21 @@ Item {
                 root.keptSections = root.keptSections.concat([key])
         }
     }
+    // The built pages hold well over 100 MB, so they go again once Settings
+    // has been closed for a while.
+    property int pageReleaseMs: 5 * 60 * 1000
+    Timer {
+        objectName: "settingsPageRelease"
+        interval: root.pageReleaseMs
+        running: !root.visible && !root.identityEditing
+                 && root.renamingSessionDeviceId === ""
+                 && (root.keptSections.length > 1 || root.warmQueue.length > 0)
+        onTriggered: {
+            root.warmQueue = []
+            root.keptSections = [root.section]
+            root.shortcutRowsBuilt = root.section === "shortcuts"
+        }
+    }
     property bool identityEditing: false
     property var nameColorPickerRef: null
     property var backupCardRef: null

@@ -489,6 +489,33 @@ private slots:
         m_controller->showMain();
     }
 
+    void closedSettingsReleaseTheirOtherPages()
+    {
+        m_controller->showSettings();
+        QCoreApplication::processEvents();
+        auto *screen = findItem(m_window->contentItem(),
+                                QStringLiteral("settingsScreenRoot"));
+        QVERIFY(screen);
+        const auto kept = [&] {
+            return screen->property("keptSections").toStringList();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(kept().size() >= 10, 8000);
+        screen->setProperty("section", QStringLiteral("appearance"));
+        screen->setProperty("pageReleaseMs", 50);
+        QTest::qWait(200);
+        QVERIFY(kept().size() >= 10);
+
+        m_controller->showMain();
+        QTRY_COMPARE(kept(), QStringList{ QStringLiteral("appearance") });
+        QTRY_VERIFY(findItem(m_window->contentItem(),
+                             QStringLiteral("ignoredUsersCard")) == nullptr);
+
+        screen->setProperty("pageReleaseMs", 5 * 60 * 1000);
+        m_controller->showSettings();
+        QTRY_VERIFY_WITH_TIMEOUT(kept().size() >= 10, 8000);
+        m_controller->showMain();
+    }
+
     void gifSettingsCombosDisplayPersistedValuesOnFirstOpen()
     {
         m_controller->settings()->setGifAutoplay(2);

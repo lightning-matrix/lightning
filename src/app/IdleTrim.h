@@ -27,7 +27,7 @@ namespace lightning {
 
 inline constexpr qint64 kIdleTrimQuietMs = 60 * 1000;
 inline constexpr qint64 kIdleTrimMinGapMs = 5 * 60 * 1000;
-inline constexpr std::uint64_t kIdleTrimMinFreeBytes = 64ull * 1024 * 1024;
+inline constexpr std::uint64_t kIdleTrimMinFreeBytes = 24ull * 1024 * 1024;
 
 struct IdleTrimState
 {
