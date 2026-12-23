@@ -142,6 +142,7 @@
 #include "app/OpenRoomPermissions.h"
 #include "models/TimelineScrollController.h"
 #include "spaces/SpaceManager.h"
+#include "app/InviteWithdrawController.h"
 #include "spaces/RoomClosureController.h"
 #include "spaces/SpaceModerationController.h"
 #include "threads/ThreadController.h"
@@ -537,6 +538,7 @@ class AppController : public QObject
     Q_PROPERTY(RoomInfoController* roomInfo READ roomInfo CONSTANT)
     Q_PROPERTY(SpaceModerationController* spaceModeration
                    READ spaceModeration CONSTANT)
+    Q_PROPERTY(InviteWithdrawController* inviteWithdraw READ inviteWithdraw CONSTANT)
     Q_PROPERTY(RoomClosureController* roomClosure READ roomClosure CONSTANT)
     Q_PROPERTY(MediaBridge* mediaBridge READ mediaBridge CONSTANT)
     Q_PROPERTY(FileChooser* files READ files CONSTANT)
@@ -994,6 +996,7 @@ public:
     {
         return m_spaceModeration.get();
     }
+    InviteWithdrawController *inviteWithdraw() const { return m_inviteWithdraw.get(); }
     RoomClosureController *roomClosure() const { return m_roomClosure.get(); }
     MediaBridge *mediaBridge() const { return m_mediaBridge.get(); }
     FileChooser *files() const { return m_fileChooser.get(); }
@@ -2146,6 +2149,7 @@ private:
     QMultiHash<QString, quint64> m_pendingCopyRequests;
     quint64 m_nextCopyRequestId = 0;
     std::unique_ptr<RoomInfoController> m_roomInfo;
+    std::unique_ptr<InviteWithdrawController> m_inviteWithdraw;
     std::unique_ptr<SpaceModerationController> m_spaceModeration;
     std::unique_ptr<RoomClosureController> m_roomClosure;
     std::unique_ptr<MediaBridge> m_mediaBridge;

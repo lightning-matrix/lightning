@@ -676,6 +676,8 @@ set(APP_SOURCES
     src/app/StormBandPainter.cpp
     src/app/RoomInfoController.h
     src/app/RoomInfoController.cpp
+    src/app/InviteWithdrawController.h
+    src/app/InviteWithdrawController.cpp
     src/app/RoomBatchController.h
     src/app/RoomBatchController.cpp
     src/app/OrganizationUndoController.h
@@ -5550,6 +5552,21 @@ if(BUILD_TESTING)
     target_include_directories(room-info-moderation-test PRIVATE src)
     target_link_libraries(room-info-moderation-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-info-moderation COMMAND room-info-moderation-test)
+
+    # Withdrawing many invites (selection, one run, retry, room switch) and the
+    # member list by join date.
+    qt_add_executable(invite-withdraw-controller-test
+        tests/InviteWithdrawControllerTest.cpp
+        src/app/InviteWithdrawController.h
+        src/app/InviteWithdrawController.cpp
+        src/app/RoomInfoController.h
+        src/app/RoomInfoController.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+    )
+    target_include_directories(invite-withdraw-controller-test PRIVATE src)
+    target_link_libraries(invite-withdraw-controller-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME invite-withdraw-controller COMMAND invite-withdraw-controller-test)
 
     # The open room's own posting facts (break-it B025/B027/B123 follow-up):
     # read on every open and on the open room's pokes, never shown for another

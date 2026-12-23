@@ -116,6 +116,8 @@ void RoomInfoController::setClient(MatrixClient *client)
                 });
         connect(m_client, &MatrixClient::roomMembersReceived,
                 this, &RoomInfoController::onRoomMembersReceived);
+        connect(m_client, &MatrixClient::roomMembersByJoinReceived,
+                this, &RoomInfoController::onJoinOrderReceived);
         connect(m_client, &MatrixClient::roomEditFinished,
                 this, &RoomInfoController::onRoomEditFinished);
         connect(m_client, &MatrixClient::roomDirectoryVisibilityReceived, this,
@@ -327,6 +329,8 @@ void RoomInfoController::setRoomId(const QString &roomId)
     }
     m_membersOp = 0;
     m_membersRefetchOwed = false;
+    m_rosterHeld = false;
+    clearJoinOrder();
     m_editOp = 0;
     m_leaveOp = 0;
     m_moderationOp = 0;
@@ -352,6 +356,7 @@ void RoomInfoController::setRoomId(const QString &roomId)
 void RoomInfoController::clearSnapshot()
 {
     m_members.clear();
+    m_invites.clear();
     m_memberIndex.clear();
     m_memberJoinedOp = 0;
     m_memberJoinedUser.clear();
@@ -444,7 +449,9 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
     const bool partial = snapshot.value(QStringLiteral("partial")).toBool();
     if (!partial)
         m_membersOp = 0;
-    if (!partial && m_membersRefetchOwed) {
+    if (!partial && !m_joinOrder.isEmpty())
+        requestJoinOrder();
+    if (!partial && m_membersRefetchOwed && !m_rosterHeld) {
         m_membersRefetchOwed = false;
         QMetaObject::invokeMethod(
             this,
@@ -488,6 +495,16 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
         m_invitedCount =
             snapshot.value(QStringLiteral("invitedCount")).toInt();
         m_truncated = snapshot.value(QStringLiteral("truncated")).toBool();
+        m_invites = snapshot.value(QStringLiteral("invites")).toList();
+        for (QVariant &value : m_invites) {
+            QVariantMap row = value.toMap();
+            for (const QString &key : { QStringLiteral("displayName"),
+                                        QStringLiteral("invitedByName") }) {
+                row.insert(key, matrix::presentable_name::withoutDirectionalControls(
+                                    row.value(key).toString()));
+            }
+            value = row;
+        }
     }
     m_canInvite = snapshot.value(QStringLiteral("canInvite")).toBool();
     m_canEditName = snapshot.value(QStringLiteral("canEditName")).toBool();
@@ -615,10 +632,120 @@ void RoomInfoController::onMembersChanged(const QString &roomId)
 {
     if (roomId != m_roomId || m_roomId.isEmpty())
         return;
-    if (m_membersOp == 0)
+    if (m_membersOp == 0 && !m_rosterHeld)
         refreshMembers();
     else
         m_membersRefetchOwed = true;
+}
+
+void RoomInfoController::setRosterHeld(bool held)
+{
+    if (m_rosterHeld == held)
+        return;
+    m_rosterHeld = held;
+    if (!held && m_membersRefetchOwed && m_membersOp == 0) {
+        m_membersRefetchOwed = false;
+        refreshMembers();
+    }
+}
+
+bool RoomInfoController::canWithdrawInvite(const QVariantMap &invite) const
+{
+    return m_client && supported() && !m_roomId.isEmpty() && m_canKick
+        && invite.contains(QStringLiteral("powerLevel"))
+        && invite.value(QStringLiteral("powerLevel")).toLongLong()
+               < m_ownPowerLevel;
+}
+
+void RoomInfoController::setJoinOrder(const QString &order)
+{
+    const bool known = order == QLatin1String("newest")
+        || order == QLatin1String("oldest");
+    if (!known) {
+        clearJoinOrder();
+        return;
+    }
+    if (m_joinOrder == order)
+        return;
+    m_joinOrder = order;
+    m_joinOrderOp = 0;
+    m_joinOrderOwed = false;
+    m_joinOrderFailed = false;
+    m_joinOrderRows.clear();
+    m_joinOrderTotal = 0;
+    // A roster still loading asks for the order itself once it is complete.
+    if (m_membersOp == 0)
+        requestJoinOrder();
+    Q_EMIT joinOrderChanged();
+}
+
+void RoomInfoController::clearJoinOrder()
+{
+    m_joinOrderOp = 0;
+    m_joinOrderOwed = false;
+    m_joinOrderFailed = false;
+    m_joinOrderRows.clear();
+    m_joinOrderTotal = 0;
+    if (m_joinOrder.isEmpty())
+        return;
+    m_joinOrder.clear();
+    Q_EMIT joinOrderChanged();
+}
+
+void RoomInfoController::requestJoinOrder()
+{
+    if (!m_client || m_roomId.isEmpty() || m_joinOrder.isEmpty())
+        return;
+    if (m_joinOrderOp != 0) {
+        m_joinOrderOwed = true;
+        return;
+    }
+    m_joinOrderOp = m_client->requestRoomMembersByJoin(
+        m_roomId, m_joinOrder == QLatin1String("newest"));
+    m_joinOrderFailed = m_joinOrderOp == 0;
+    Q_EMIT joinOrderChanged();
+}
+
+void RoomInfoController::onJoinOrderReceived(quint64 opId, const QString &roomId,
+                                             const QVariantMap &result)
+{
+    if (opId == 0 || opId != m_joinOrderOp || roomId != m_roomId)
+        return;
+    m_joinOrderOp = 0;
+    m_joinOrderFailed = !result.value(QStringLiteral("ok")).toBool();
+    if (!m_joinOrderFailed) {
+        m_joinOrderRows = result.value(QStringLiteral("members")).toList();
+        m_joinOrderTotal = result.value(QStringLiteral("total")).toInt();
+        for (QVariant &value : m_joinOrderRows) {
+            QVariantMap row = value.toMap();
+            row.insert(QStringLiteral("displayName"),
+                       matrix::presentable_name::withoutDirectionalControls(
+                           row.value(QStringLiteral("displayName")).toString()));
+            row.insert(QStringLiteral("kind"), QStringLiteral("member"));
+            row.insert(QStringLiteral("roleLabel"),
+                       roleLabelForLevel(
+                           row.value(QStringLiteral("powerLevel")).toLongLong()));
+            value = row;
+        }
+    }
+    if (std::exchange(m_joinOrderOwed, false))
+        requestJoinOrder();
+    Q_EMIT joinOrderChanged();
+}
+
+QVariantList RoomInfoController::joinOrderRows(const QString &needle) const
+{
+    const QString lc = needle.trimmed().toLower();
+    if (lc.isEmpty())
+        return m_joinOrderRows;
+    QVariantList out;
+    for (const QVariant &value : m_joinOrderRows) {
+        const QVariantMap row = value.toMap();
+        if (row.value(QStringLiteral("displayName")).toString().toLower().contains(lc)
+            || row.value(QStringLiteral("userId")).toString().toLower().contains(lc))
+            out.append(value);
+    }
+    return out;
 }
 
 void RoomInfoController::setRoomName(const QString &name)
@@ -1638,6 +1765,8 @@ void RoomInfoController::onLoggedOut()
     retireRoomOps();
     m_membersOp = 0;
     m_membersRefetchOwed = false;
+    m_rosterHeld = false;
+    clearJoinOrder();
     m_editOp = 0;
     m_leaveOp = 0;
     m_moderationOp = 0;

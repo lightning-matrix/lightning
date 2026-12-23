@@ -27,6 +27,16 @@ class RoomInfoController : public QObject
     Q_PROPERTY(int joinedCount READ joinedCount NOTIFY membersChanged)
     Q_PROPERTY(int invitedCount READ invitedCount NOTIFY membersChanged)
     Q_PROPERTY(bool truncated READ truncated NOTIFY membersChanged)
+    // "" for the usual roster, else "newest" or "oldest": the joined members
+    // by when they joined, in joinOrderRows().
+    Q_PROPERTY(QString joinOrder READ joinOrder WRITE setJoinOrder
+                   NOTIFY joinOrderChanged)
+    Q_PROPERTY(bool joinOrderLoading READ joinOrderLoading
+                   NOTIFY joinOrderChanged)
+    Q_PROPERTY(bool joinOrderFailed READ joinOrderFailed
+                   NOTIFY joinOrderChanged)
+    Q_PROPERTY(int joinOrderShown READ joinOrderShown NOTIFY joinOrderChanged)
+    Q_PROPERTY(int joinOrderTotal READ joinOrderTotal NOTIFY joinOrderChanged)
     Q_PROPERTY(bool canInvite READ canInvite NOTIFY membersChanged)
     Q_PROPERTY(bool canEditName READ canEditName NOTIFY membersChanged)
     Q_PROPERTY(bool canEditTopic READ canEditTopic NOTIFY membersChanged)
@@ -120,6 +130,21 @@ public:
     int joinedCount() const { return m_joinedCount; }
     int invitedCount() const { return m_invitedCount; }
     bool truncated() const { return m_truncated; }
+    QString joinOrder() const { return m_joinOrder; }
+    void setJoinOrder(const QString &order);
+    bool joinOrderLoading() const { return m_joinOrderOp != 0; }
+    bool joinOrderFailed() const { return m_joinOrderFailed; }
+    int joinOrderShown() const { return int(m_joinOrderRows.size()); }
+    int joinOrderTotal() const { return m_joinOrderTotal; }
+    Q_INVOKABLE QVariantList joinOrderRows(const QString &needle) const;
+
+    // Everyone invited, beyond the roster's cap too. Filled only for a viewer
+    // who may kick.
+    QVariantList invites() const { return m_invites; }
+    // canModerate(…, "kick") for a row of invites().
+    bool canWithdrawInvite(const QVariantMap &invite) const;
+    // Holds back the refetch each membership change causes, for a bulk action.
+    void setRosterHeld(bool held);
     bool canInvite() const { return m_canInvite; }
     bool canEditName() const { return m_canEditName; }
     bool canEditTopic() const { return m_canEditTopic; }
@@ -259,6 +284,7 @@ Q_SIGNALS:
     void memberJoinDateChanged();
     void mutualSummariesChanged();
     void roomIdChanged();
+    void joinOrderChanged();
     void membersChanged();
     // When the member rows or their derived levels change, unlike
     // membersChanged which also fires for loading-only transitions.
@@ -327,6 +353,10 @@ private:
     void storeMutualSummary(const QString &userId, const QVariantList &rooms,
                             bool complete);
     void clearMutualSummaries();
+    void requestJoinOrder();
+    void clearJoinOrder();
+    void onJoinOrderReceived(quint64 opId, const QString &roomId,
+                             const QVariantMap &result);
     void clearSnapshot();
     void clearPermissions();
     void moderate(const QString &userId, const QString &reason,
@@ -378,6 +408,14 @@ private:
     bool m_canRedactOthers = false;
     QString m_ownMembership;
     bool m_membersRefetchOwed = false;
+    bool m_rosterHeld = false;
+    QVariantList m_invites;
+    QString m_joinOrder;
+    QVariantList m_joinOrderRows;
+    int m_joinOrderTotal = 0;
+    quint64 m_joinOrderOp = 0;
+    bool m_joinOrderOwed = false;
+    bool m_joinOrderFailed = false;
     qlonglong m_ownPowerLevel = 0;
     bool m_canChangePowerLevels = false;
     bool m_canPinMessages = false;
