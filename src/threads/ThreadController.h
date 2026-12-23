@@ -103,6 +103,7 @@ public:
     bool roomMentionAllowed() const { return m_roomMentionAllowed; }
     void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
     void setDraftStore(class DraftStore *store);
+    void detachForRetirement();
     void discardAllAttachments();
 
     bool supported() const;

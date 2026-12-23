@@ -149,6 +149,17 @@ void MessageComposer::setDraftStore(DraftStore *store)
             });
 }
 
+void MessageComposer::detachForRetirement()
+{
+    if (m_draftDebounce.isActive()) {
+        m_draftDebounce.stop();
+        saveDraftNow();
+    }
+    m_typingEnabled = false;
+    stopTyping();
+    setDraftStore(nullptr);
+}
+
 void MessageComposer::saveDraftNow()
 {
     if (!m_drafts || m_roomId.isEmpty() || m_restoringDraft)

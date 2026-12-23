@@ -186,6 +186,15 @@ void ThreadController::setDraftStore(DraftStore *store)
             });
 }
 
+void ThreadController::detachForRetirement()
+{
+    if (m_draftDebounce.isActive()) {
+        m_draftDebounce.stop();
+        saveDraftNow();
+    }
+    setDraftStore(nullptr);
+}
+
 void ThreadController::saveDraftNow()
 {
     if (!m_drafts || m_restoringDraft || !m_editEventId.isEmpty())

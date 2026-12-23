@@ -3,6 +3,7 @@
 #include "app/AppController.h"
 #include "app/AutoMarkReadController.h"
 #include "app/ConversationPane.h"
+#include "app/DraftStore.h"
 #include "app/PaneManager.h"
 #include "app/ResourcePolicy.h"
 #include "app/SettingsManager.h"
@@ -40,6 +41,18 @@ public:
     bool start() override { return true; }
     void cancel() override { ++cancelCalls; }
     void stop() override {}
+};
+
+class TypingClient final : public MockMatrixClient
+{
+public:
+    QList<QPair<QString, bool>> typingCalls;
+    void sendTyping(const QString &roomId, bool isTyping,
+                    int timeoutMs) override
+    {
+        Q_UNUSED(timeoutMs);
+        typingCalls.append({roomId, isTyping});
+    }
 };
 
 const QString kRoomA = QStringLiteral("!general:mock.local");
@@ -2027,6 +2040,134 @@ private Q_SLOTS:
                              [](const TimelineEvent &event) {
                                  return event.body == QLatin1String("moved.ogg");
                              }));
+    }
+
+    void aRetiredPaneDoesNotTouchDraftsOrTyping()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        DraftStore *drafts = app.m_draftStore.get();
+        QVERIFY(drafts);
+        app.setCurrentRoomId(kRoomA);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        // 1. A retired pane with an empty composer must not clear an active
+        //    pane's draft when DraftStore emits aboutToReturnSend.
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QPointer<ConversationPane> pane = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(pane);
+        QString tag;
+        pane->composer()->attachments()->setPosterRequestHook(
+            [&tag](const QString &asked, const QString &) { tag = asked; });
+        const QString clip = dir.filePath(QStringLiteral("n3.mp4"));
+        {
+            QFile file(clip);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const QByteArray mp4 = QByteArray::fromHex(
+                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431");
+            QCOMPARE(file.write(mp4), qint64(mp4.size()));
+        }
+        pane->composer()->addAttachment(QUrl::fromLocalFile(clip));
+        QVERIFY(!tag.isEmpty());
+        pane->composer()->send();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(pane);
+
+        app.setCurrentRoomId(kRoomB);
+        QCOMPARE(app.primaryPane()->roomId(), kRoomB);
+        const quint64 sendId = drafts->noteSent(
+            kRoomB, kRoomB,
+            QVariantMap{{QStringLiteral("text"), QStringLiteral("refused")}});
+        QVERIFY(sendId != 0);
+        app.primaryPane()->composer()->setText(QStringLiteral("follow-up"));
+        Q_EMIT mock->textSendFailed(sendId);
+        QTRY_COMPARE_WITH_TIMEOUT(app.primaryPane()->composer()->text(),
+                                  QStringLiteral("refused\n\nfollow-up"), 3000);
+        pane->composer()->attachments()->applyPoster(tag, {}, {}, {}, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        // 2. Pending debounced text is saved on close and the retired pane's
+        //    debounce timer does not overwrite a newer draft.
+        app.workspaces()->openInNewPane(kRoomC);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        pane = app.panes()->paneForRoom(kRoomC);
+        QVERIFY(pane);
+        pane->composer()->setText(QStringLiteral("never lose this"));
+        pane->composer()->reserveVoicePlace();
+        QVERIFY(app.workspaces()->closePane(pane->paneId()));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(pane);
+        QCOMPARE(drafts->load(kRoomC).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("never lose this"));
+        drafts->save(kRoomC, kRoomC,
+                     QVariantMap{{QStringLiteral("text"),
+                                  QStringLiteral("newer draft")}});
+        QTest::qWait(1200);
+        QCOMPARE(drafts->load(kRoomC).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("newer draft"));
+        pane->composer()->releaseVoicePlace();
+        QTRY_VERIFY_WITH_TIMEOUT(!pane, 5000);
+
+        // 3. A retired pane stops typing immediately and sends no refreshes.
+        TypingClient typingClient;
+        typingClient.login(kHsOne, QStringLiteral("alice"),
+                           QStringLiteral("pw"));
+        QTRY_VERIFY_WITH_TIMEOUT(typingClient.isLoggedIn(), 3000);
+        ConversationPane primary;
+        primary.timeline()->setClient(&typingClient);
+        primary.composer()->setClient(&typingClient);
+        primary.thread()->setClient(&typingClient);
+        PaneManager panes;
+        panes.setPrimaryPane(&primary);
+        panes.setClient(&typingClient);
+        panes.setPaneFactory([&typingClient](const QString &id) {
+            auto *extra = new ConversationPane();
+            extra->setPaneId(id);
+            extra->timeline()->setClient(&typingClient);
+            extra->composer()->setClient(&typingClient);
+            extra->thread()->setClient(&typingClient);
+            return extra;
+        });
+        WorkspaceSet::Workspace two;
+        two.focus = QStringLiteral("p2");
+        WorkspaceSet::PaneRecord r1;
+        r1.id = QStringLiteral("p1");
+        r1.room = kRoomA;
+        r1.size = 0.5;
+        WorkspaceSet::PaneRecord r2;
+        r2.id = QStringLiteral("p2");
+        r2.room = kRoomB;
+        r2.size = 0.5;
+        two.panes = {r1, r2};
+        panes.applyWorkspace(two);
+
+        QPointer<ConversationPane> retired =
+            panes.paneForId(QStringLiteral("p2"));
+        QVERIFY(retired);
+        retired->composer()->setTypingNotificationsEnabled(true);
+        retired->composer()->setText(QStringLiteral("typing before close"));
+        QCOMPARE(typingClient.typingCalls.size(), 1);
+        QCOMPARE(typingClient.typingCalls.last(), qMakePair(kRoomB, true));
+        retired->composer()->reserveVoicePlace();
+
+        WorkspaceSet::Workspace one;
+        one.focus = QStringLiteral("p1");
+        one.panes = {r1};
+        panes.applyWorkspace(one);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(retired);
+        QCOMPARE(typingClient.typingCalls.size(), 2);
+        QCOMPARE(typingClient.typingCalls.last(), qMakePair(kRoomB, false));
+        QTest::qWait(3300);
+        QCOMPARE(typingClient.typingCalls.size(), 2);
+        retired->composer()->releaseVoicePlace();
+        QTRY_VERIFY_WITH_TIMEOUT(!retired, 3000);
     }
 
 private:

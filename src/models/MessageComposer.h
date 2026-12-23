@@ -95,6 +95,7 @@ public:
     // Injected by AppController. Without a store the composer wipes text on a
     // room switch.
     void setDraftStore(class DraftStore *store);
+    void detachForRetirement();
 
     QString text() const { return m_text; }
     void setText(const QString &t);

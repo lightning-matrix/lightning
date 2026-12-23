@@ -327,6 +327,12 @@ void PaneManager::syncThread(Entry &entry)
 void PaneManager::retirePane(ConversationPane *pane)
 {
     m_attached.remove(pane);
+    if (pane) {
+        if (pane->composer())
+            pane->composer()->detachForRetirement();
+        if (pane->thread())
+            pane->thread()->detachForRetirement();
+    }
     RetiredPane retired;
     retired.pane = pane;
     retired.age.start();
