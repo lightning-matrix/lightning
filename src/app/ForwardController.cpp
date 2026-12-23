@@ -289,6 +289,21 @@ void ForwardController::beginSelecting(const QString &sourceRoomId)
     Q_EMIT changed();
 }
 
+bool ForwardController::forwardSelectedAttachment()
+{
+    if (m_selectionSnapshots.size() != 1 || m_selectedIds.size() != 1)
+        return false;
+    const QVariantMap snapshot = m_selectionSnapshots.constFirst().toMap();
+    if (!snapshotIsMedia(snapshot)
+        || snapshot.value(QStringLiteral("mediaKey")).toString().isEmpty())
+        return false;
+    const QString roomId = m_sourceRoomId;
+    const QString eventId = m_selectedIds.constFirst();
+    cancelSelecting();
+    begin(roomId, eventId, snapshot);
+    return true;
+}
+
 void ForwardController::cancelSelecting()
 {
     if (!m_selecting && m_selectionSnapshots.isEmpty() && m_selectedIds.isEmpty())

@@ -1591,7 +1591,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+12770"/>
+        <location filename="../src/app/AppController.cpp" line="+12771"/>
         <source>Room invitation</source>
         <translation>Undangan ruang</translation>
     </message>
@@ -1713,7 +1713,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Panggilan masuk</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9611"/>
+        <location filename="../src/app/AppController.cpp" line="-9612"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Keluar dibatalkan karena akun berubah. Tidak ada yang diatur ulang.</translation>
     </message>
@@ -1765,13 +1765,13 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+7861"/>
+        <location line="+7862"/>
         <location line="+1318"/>
         <source>Not connected</source>
         <translation>Tidak terhubung</translation>
     </message>
     <message>
-        <location line="-9222"/>
+        <location line="-9223"/>
         <source>Connecting…</source>
         <translation>Menghubungkan…</translation>
     </message>
@@ -1857,12 +1857,12 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     <message>
         <location line="-6221"/>
         <location line="+6222"/>
-        <location line="+1378"/>
+        <location line="+1379"/>
         <source>Not signed in.</source>
         <translation>Belum masuk.</translation>
     </message>
     <message>
-        <location line="-7595"/>
+        <location line="-7596"/>
         <source>Room-key import failed.</source>
         <translation>Impor kunci ruang gagal.</translation>
     </message>
@@ -2331,7 +2331,7 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Menghapus data lokal perangkat ini tidak akan memperbaiki masalah ini, dan akan menghancurkan kunci enkripsi yang masih Anda perlukan.</translation>
     </message>
     <message>
-        <location line="+134"/>
+        <location line="+135"/>
         <source>Threads</source>
         <translation type="unfinished">Utas</translation>
     </message>
@@ -2401,8 +2401,8 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <translation>Nama tampilan dibatasi hingga %1 karakter.</translation>
     </message>
     <message>
-        <location line="-7402"/>
-        <location line="+7570"/>
+        <location line="-7403"/>
+        <location line="+7571"/>
         <location line="+991"/>
         <location line="+572"/>
         <source>That account is not signed in on this device.</source>
@@ -2467,9 +2467,9 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+446"/>
-        <location filename="../src/app/AppController.cpp" line="-3220"/>
+        <location filename="../src/app/AppController.cpp" line="-3221"/>
         <location line="+25"/>
-        <location line="+852"/>
+        <location line="+853"/>
         <location line="+573"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning tidak dapat membaca sesi masuk tersimpan di perangkat ini saat ini — gantungan kunci sistem terkunci atau tidak tersedia. Buka kuncinya dan coba lagi.</translation>
@@ -12265,7 +12265,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+4205"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+4214"/>
         <source>Voice message</source>
         <translation>Pesan suara</translation>
     </message>
@@ -14526,7 +14526,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7490"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7500"/>
         <source>Image %1 of %2</source>
         <translation>Gambar %1 dari %2</translation>
     </message>
@@ -19050,12 +19050,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Pengaturan keamanan</translation>
     </message>
     <message>
-        <location line="-2390"/>
+        <location line="-2400"/>
         <source>Link</source>
         <translation>Tautan</translation>
     </message>
     <message>
-        <location line="+3525"/>
+        <location line="+3535"/>
         <source>Open this thread</source>
         <translation>Buka utas ini</translation>
     </message>
@@ -19228,7 +19228,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Balas di utas</translation>
     </message>
     <message>
-        <location line="-5783"/>
+        <location line="-5793"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19321,18 +19321,18 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+2996"/>
+        <location line="+3006"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2210"/>
+        <location line="-2220"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1231"/>
+        <location line="+1241"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19870,7 +19870,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Sunting</translation>
     </message>
     <message>
-        <location line="-4881"/>
+        <location line="-4891"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -19904,24 +19904,24 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     <message>
         <location line="-751"/>
         <location line="+749"/>
-        <location line="+5030"/>
+        <location line="+5040"/>
         <location line="+478"/>
         <location line="+860"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-7117"/>
+        <location line="-7127"/>
         <location line="+56"/>
         <location line="+692"/>
-        <location line="+4344"/>
+        <location line="+4354"/>
         <location line="+1625"/>
         <location line="+199"/>
         <source>Image</source>
         <translation>Gambar</translation>
     </message>
     <message>
-        <location line="-6914"/>
+        <location line="-6924"/>
         <source>Attachment</source>
         <translation>Lampiran</translation>
     </message>
@@ -19940,7 +19940,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         </translation>
     </message>
     <message>
-        <location line="+456"/>
+        <location line="+466"/>
         <source>A reply in a thread is waiting for keys</source>
         <translation>Balasan di utas sedang menunggu kunci</translation>
     </message>
@@ -19955,8 +19955,8 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Kembali ke ruangan</translation>
     </message>
     <message>
-        <location line="-4053"/>
-        <location line="+4085"/>
+        <location line="-4063"/>
+        <location line="+4095"/>
         <source>in thread</source>
         <translation>di utas</translation>
     </message>
@@ -19981,8 +19981,8 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>%1 • tidak terkirim: server menolaknya</translation>
     </message>
     <message>
-        <location line="-3062"/>
-        <location line="+3088"/>
+        <location line="-3072"/>
+        <location line="+3098"/>
         <source>(edited)</source>
         <translation>(disunting)</translation>
     </message>
@@ -20244,10 +20244,10 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Stiker gagal dimuat — klik untuk mencoba lagi</translation>
     </message>
     <message>
-        <location line="-7559"/>
+        <location line="-7569"/>
         <location line="+60"/>
         <location line="+695"/>
-        <location line="+5967"/>
+        <location line="+5977"/>
         <location line="+1120"/>
         <location line="+97"/>
         <source>Video</source>
@@ -20260,9 +20260,9 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>video</translation>
     </message>
     <message>
-        <location line="-7950"/>
+        <location line="-7960"/>
         <location line="+751"/>
-        <location line="+6088"/>
+        <location line="+6098"/>
         <location line="+1310"/>
         <location line="+2"/>
         <location line="+30"/>
@@ -26053,12 +26053,12 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="-24"/>
-        <location line="+124"/>
+        <location line="+125"/>
         <source>Check again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-122"/>
         <source>Verify this session</source>
         <translation type="unfinished">Verifikasi sesi ini</translation>
     </message>
@@ -26128,7 +26128,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Checking…</source>
         <translation type="unfinished">Memeriksa…</translation>
     </message>
@@ -31177,7 +31177,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+201"/>
         <location line="+64"/>
         <location line="+164"/>
-        <location line="+7000"/>
+        <location line="+7008"/>
         <location line="+161"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -31186,15 +31186,15 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Belum masuk.</translation>
     </message>
     <message>
-        <location line="-7519"/>
+        <location line="-7527"/>
         <location line="+64"/>
         <location line="+164"/>
-        <location line="+7297"/>
+        <location line="+7305"/>
         <source>Unknown room: %1</source>
         <translation>Ruang tidak dikenal: %1</translation>
     </message>
     <message>
-        <location line="-7520"/>
+        <location line="-7528"/>
         <location line="+64"/>
         <location line="+164"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -31202,13 +31202,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+976"/>
-        <location line="+4332"/>
+        <location line="+4340"/>
         <location line="+103"/>
         <source>The sticker could not be sent.</source>
         <translation>Stiker tidak dapat dikirim.</translation>
     </message>
     <message>
-        <location line="-2632"/>
+        <location line="-2640"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning belum dapat mengirim itu.</translation>
     </message>
@@ -31269,7 +31269,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tindakan undangan gagal. Coba lagi.</translation>
     </message>
     <message>
-        <location line="+364"/>
+        <location line="+372"/>
         <location line="+75"/>
         <source>The reaction could not be applied.</source>
         <translation>Reaksi tidak dapat diterapkan.</translation>
@@ -31311,7 +31311,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tindakan jajak pendapat tidak dapat diselesaikan.</translation>
     </message>
     <message>
-        <location line="-8991"/>
+        <location line="-8999"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Data akun ini masih digunakan oleh sesi latar belakang. Tunggu sebentar lalu coba lagi.</translation>
     </message>
@@ -31351,7 +31351,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Masukkan kata sandi Anda.</translation>
     </message>
     <message>
-        <location line="+7773"/>
+        <location line="+7781"/>
         <source>The message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33273,36 +33273,36 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+4"/>
         <location line="+4"/>
         <location line="+3"/>
-        <location line="+1884"/>
+        <location line="+1887"/>
         <location line="+973"/>
-        <location line="+6441"/>
+        <location line="+6460"/>
         <source>Account</source>
         <translation>Akun</translation>
     </message>
     <message>
-        <location line="-9314"/>
+        <location line="-9336"/>
         <source>account profile</source>
         <translation>akun profil</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+10394"/>
+        <location line="+10416"/>
         <source>Homeserver</source>
         <translation>Homeserver</translation>
     </message>
     <message>
-        <location line="-10394"/>
+        <location line="-10416"/>
         <source>homeserver server url</source>
         <translation>homeserver url server</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10429"/>
+        <location line="+10451"/>
         <source>Start minimized</source>
         <translation>Mulai terminimalkan</translation>
     </message>
     <message>
-        <location line="-10429"/>
+        <location line="-10451"/>
         <source>startup minimized</source>
         <translation>mulai terminimalkan</translation>
     </message>
@@ -33313,13 +33313,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1143"/>
+        <location line="+1146"/>
         <location line="+1961"/>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
     <message>
-        <location line="-3103"/>
+        <location line="-3106"/>
         <source>theme moss indigo teal light dark graphite midnight nordic purple warm</source>
         <translation>tema moss indigo teal terang gelap graphite midnight nordic purple warm</translation>
     </message>
@@ -33331,22 +33331,22 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+3"/>
         <location line="+11"/>
         <location line="+806"/>
-        <location line="+970"/>
+        <location line="+973"/>
         <location line="+997"/>
         <location line="+203"/>
         <source>Appearance</source>
         <translation>Tampilan</translation>
     </message>
     <message>
-        <location line="-3075"/>
-        <location line="+2577"/>
-        <location line="+996"/>
+        <location line="-3078"/>
+        <location line="+2580"/>
+        <location line="+997"/>
         <location line="+43"/>
         <source>Match system light/dark</source>
         <translation>Ikuti terang/gelap sistem</translation>
     </message>
     <message>
-        <location line="-3615"/>
+        <location line="-3619"/>
         <source>match system auto theme</source>
         <translation>ikuti sistem tema otomatis</translation>
     </message>
@@ -33357,64 +33357,64 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4765"/>
+        <location line="+4772"/>
         <source>Message layout</source>
         <translation>Tata letak pesan</translation>
     </message>
     <message>
-        <location line="-4705"/>
-        <location line="+3578"/>
+        <location line="-4712"/>
+        <location line="+3582"/>
         <source>Text size</source>
         <translation>Ukuran teks</translation>
     </message>
     <message>
-        <location line="-3578"/>
+        <location line="-3582"/>
         <source>text size font scale</source>
         <translation>ukuran teks fon skala</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3670"/>
+        <location line="+3674"/>
         <location line="+29"/>
         <source>Interface zoom</source>
         <translation>Zoom antarmuka</translation>
     </message>
     <message>
-        <location line="-3698"/>
+        <location line="-3702"/>
         <source>interface zoom scale bigger ui size</source>
         <translation>zoom antarmuka skala ukuran ui lebih besar</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3755"/>
+        <location line="+3759"/>
         <location line="+36"/>
         <source>Text rendering</source>
         <translation>Rendering teks</translation>
     </message>
     <message>
-        <location line="-3790"/>
+        <location line="-3794"/>
         <source>text rendering anti-aliasing antialiasing aliasing smooth hinting font native blurry fuzzy sharp subpixel fontconfig</source>
         <translation>rendering teks anti-aliasing antialiasing aliasing halus hinting font asli buram kabur tajam subpixel fontconfig</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+3796"/>
+        <location line="+3800"/>
         <source>Font</source>
         <translation>Fon</translation>
     </message>
     <message>
-        <location line="-3796"/>
+        <location line="-3800"/>
         <source>font family typeface</source>
         <translation>fon keluarga huruf</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3934"/>
+        <location line="+3938"/>
         <source>Code font</source>
         <translation>Font kode</translation>
     </message>
     <message>
-        <location line="-3933"/>
+        <location line="-3937"/>
         <source>code font monospace mono fixed width typeface</source>
         <translation>kode font monospace mono jenis huruf dengan lebar tetap</translation>
     </message>
@@ -33426,80 +33426,80 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-2"/>
-        <location line="+4001"/>
+        <location line="+4005"/>
         <source>Your own fonts</source>
         <translation>Font Anda sendiri</translation>
     </message>
     <message>
-        <location line="-4000"/>
+        <location line="-4004"/>
         <source>import font file ttf otf install custom typeface</source>
         <translation>impor file font ttf otf instal jenis huruf khusus</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1048"/>
-        <location line="+3163"/>
+        <location line="+1051"/>
+        <location line="+3164"/>
         <source>Language</source>
         <translation>Bahasa</translation>
     </message>
     <message>
-        <location line="-4211"/>
+        <location line="-4215"/>
         <source>language locale</source>
         <translation>bahasa lokal</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2485"/>
-        <location line="+2767"/>
+        <location line="+2488"/>
+        <location line="+2786"/>
         <location line="+22"/>
         <location line="+12"/>
         <source>Show room activity</source>
         <translation>Tampilkan aktivitas ruang</translation>
     </message>
     <message>
-        <location line="-5281"/>
-        <location line="+5470"/>
+        <location line="-5303"/>
+        <location line="+5492"/>
         <source>Mouse-wheel speed</source>
         <translation>Kecepatan roda tetikus</translation>
     </message>
     <message>
-        <location line="-5469"/>
+        <location line="-5491"/>
         <source>wheel speed scroll timeline</source>
         <translation>kecepatan roda gulir linimasa</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+2485"/>
-        <location line="+2758"/>
+        <location line="+2488"/>
+        <location line="+2777"/>
         <source>Joins, leaves and invites</source>
         <translation>Bergabung, keluar, dan mengundang</translation>
     </message>
     <message>
-        <location line="-5242"/>
+        <location line="-5264"/>
         <source>membership join leave invite kick ban activity hide</source>
         <translation>keanggotaan gabung cuti undang tendangan larangan aktivitas sembunyikan</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2489"/>
-        <location line="+2761"/>
+        <location line="+2492"/>
+        <location line="+2780"/>
         <source>Display name and avatar changes</source>
         <translation>Tampilan nama dan perubahan avatar</translation>
     </message>
     <message>
-        <location line="-5249"/>
+        <location line="-5271"/>
         <source>profile change display name avatar activity hide</source>
         <translation>ubah profil nama tampilan aktivitas avatar sembunyikan</translation>
     </message>
     <message>
         <location line="+55"/>
-        <location line="+2497"/>
-        <location line="+1860"/>
+        <location line="+2500"/>
+        <location line="+1864"/>
         <source>Reduce motion</source>
         <translation>Kurangi gerakan</translation>
     </message>
     <message>
-        <location line="-4356"/>
+        <location line="-4363"/>
         <source>reduced motion animation accessibility vestibular</source>
         <translation>berkurangnya aksesibilitas animasi gerak vestibular</translation>
     </message>
@@ -33515,48 +33515,48 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-16"/>
-        <location line="+2469"/>
-        <location line="+1861"/>
+        <location line="+2472"/>
+        <location line="+1865"/>
         <source>Smooth scrolling</source>
         <translation>Pengguliran halus</translation>
     </message>
     <message>
-        <location line="-4329"/>
+        <location line="-4336"/>
         <source>smooth scrolling scroll wheel glide animation instant jumpy mouse</source>
         <translation>animasi luncuran roda gulir yang mulus dan mouse gelisah instan</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4381"/>
+        <location line="+4388"/>
         <source>Clock</source>
         <translation>Jam</translation>
     </message>
     <message>
-        <location line="-4380"/>
+        <location line="-4387"/>
         <source>clock 24 hour time format am pm timestamp</source>
         <translation>jam format waktu 24 jam am pm stempel waktu</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2467"/>
-        <location line="+2480"/>
+        <location line="+2470"/>
+        <location line="+2499"/>
         <location line="+12"/>
         <source>Show Space banners</source>
         <translation>Tampilkan spanduk Space</translation>
     </message>
     <message>
-        <location line="-4958"/>
+        <location line="-4980"/>
         <source>space banner header image hide show</source>
         <translation>tampilan sembunyikan gambar header spanduk spasi</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4896"/>
+        <location line="+4918"/>
         <source>Conversation list width</source>
         <translation>Lebar daftar percakapan</translation>
     </message>
     <message>
-        <location line="-4895"/>
+        <location line="-4917"/>
         <source>room list width panel size sidebar</source>
         <translation>sidebar ukuran panel lebar daftar ruangan</translation>
     </message>
@@ -33572,70 +33572,70 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4942"/>
+        <location line="+4964"/>
         <source>Side panel width</source>
         <translation>Lebar panel samping</translation>
     </message>
     <message>
-        <location line="-4941"/>
+        <location line="-4963"/>
         <source>side panel width members threads size</source>
         <translation>ukuran ulir anggota lebar panel samping</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2445"/>
-        <location line="+3009"/>
+        <location line="+2448"/>
+        <location line="+3028"/>
         <source>Enter starts a new line</source>
         <translation>Enter memulai baris baru</translation>
     </message>
     <message>
-        <location line="-5453"/>
+        <location line="-5475"/>
         <source>enter newline send composer message box return</source>
         <translation>masukkan baris baru, kirim kotak pesan komposer kembali</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+2450"/>
-        <location line="+3391"/>
+        <location line="+2453"/>
+        <location line="+3410"/>
         <source>Send text with an attachment as its caption</source>
         <translation>Kirim teks dengan lampiran sebagai keterangannya</translation>
     </message>
     <message>
-        <location line="-5840"/>
+        <location line="-5862"/>
         <source>caption attachment upload text description</source>
         <translation>deskripsi teks unggahan lampiran keterangan</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+5863"/>
+        <location line="+5885"/>
         <source>Message box buttons</source>
         <translation>Tombol kotak pesan</translation>
     </message>
     <message>
-        <location line="-5862"/>
+        <location line="-5884"/>
         <source>composer buttons hide show emoji gif sticker stickers voice microphone formatting schedule send later declutter simplify</source>
         <translation>tombol penyusun sembunyikan tampilkan emoji gif stiker stiker suara mikrofon pemformatan jadwal kirim nanti sederhanakan rapikan</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5508"/>
+        <location line="+5530"/>
         <source>Check spelling as you type</source>
         <translation>Periksa ejaan saat mengetik</translation>
     </message>
     <message>
-        <location line="-5507"/>
+        <location line="-5529"/>
         <source>spell spelling checker dictionary typo underline language</source>
         <translation>ejaan pemeriksa ejaan kamus salah ketik garis bawah bahasa</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5515"/>
+        <location line="+5537"/>
         <location line="+14"/>
         <source>Spelling language</source>
         <translation>Bahasa ejaan</translation>
     </message>
     <message>
-        <location line="-5528"/>
+        <location line="-5550"/>
         <source>spell spelling language dictionary automatic system</source>
         <translation>ejaan bahasa kamus otomatis sistem</translation>
     </message>
@@ -33648,25 +33648,25 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+18"/>
         <location line="+4"/>
         <location line="+519"/>
-        <location line="+955"/>
+        <location line="+958"/>
         <location line="+1012"/>
-        <location line="+3391"/>
+        <location line="+3410"/>
         <source>Keyboard shortcuts</source>
         <translation>Pintasan keyboard</translation>
     </message>
     <message>
-        <location line="-5908"/>
+        <location line="-5930"/>
         <source>keyboard shortcut shortcuts key keys binding rebind hotkey</source>
         <translation>pintasan keyboard pintasan tombol kunci yang mengikat tombol pintas rebind</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+6253"/>
+        <location line="+6275"/>
         <source>Reset all shortcuts</source>
         <translation>Setel ulang semua pintasan</translation>
     </message>
     <message>
-        <location line="-6252"/>
+        <location line="-6274"/>
         <source>reset shortcuts default keys</source>
         <translation>setel ulang pintasan tombol default</translation>
     </message>
@@ -33687,44 +33687,44 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+20"/>
-        <location line="+779"/>
+        <location line="+782"/>
         <source>Microphone</source>
         <translation>Mikrofon</translation>
     </message>
     <message>
-        <location line="-756"/>
+        <location line="-759"/>
         <source>Output device</source>
         <translation>Perangkat keluaran</translation>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+8479"/>
+        <location line="+8501"/>
         <location line="+10"/>
         <source>Album art</source>
         <translation>Sampul album</translation>
     </message>
     <message>
-        <location line="-8484"/>
-        <location line="+725"/>
+        <location line="-8506"/>
+        <location line="+728"/>
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
     <message>
-        <location line="-724"/>
+        <location line="-727"/>
         <source>camera webcam video device call</source>
         <translation>panggilan perangkat video webcam kamera</translation>
     </message>
     <message>
         <location line="+50"/>
-        <location line="+655"/>
+        <location line="+658"/>
         <location line="+1434"/>
-        <location line="+5699"/>
+        <location line="+5718"/>
         <location line="+204"/>
         <source>Desktop notifications</source>
         <translation>Notifikasi desktop</translation>
     </message>
     <message>
-        <location line="-7991"/>
+        <location line="-8013"/>
         <source>notifications desktop enable</source>
         <translation>notifikasi desktop aktifkan</translation>
     </message>
@@ -33738,50 +33738,50 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+4"/>
         <location line="+6"/>
         <location line="+5"/>
-        <location line="+1327"/>
+        <location line="+1330"/>
         <location line="+1023"/>
-        <location line="+5372"/>
+        <location line="+5391"/>
         <source>Notifications</source>
         <translation>Notifikasi</translation>
     </message>
     <message>
-        <location line="-7999"/>
-        <location line="+2458"/>
-        <location line="+2444"/>
+        <location line="-8021"/>
+        <location line="+2461"/>
+        <location line="+2463"/>
         <source>Keep the room list still while I use it</source>
         <translation>Jaga daftar ruang tetap diam saat saya memakainya</translation>
     </message>
     <message>
-        <location line="-4901"/>
+        <location line="-4923"/>
         <source>room list order sort reorder jump move still hold freeze stable recent activity conversation list sidebar channels new message</source>
         <translation>urutan daftar ruang sortir atur ulang lompat pindah tetap tahan bekukan stabil aktivitas terbaru daftar percakapan bilah sisi saluran pesan baru</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+5008"/>
+        <location line="+5030"/>
         <source>Keep running in the tray</source>
         <translation>Tetap berjalan di baki</translation>
     </message>
     <message>
-        <location line="-4955"/>
-        <location line="+2448"/>
-        <location line="+3400"/>
+        <location line="-4977"/>
+        <location line="+2451"/>
+        <location line="+3419"/>
         <source>Convert :shortcode: to emoji</source>
         <translation>Ubah :kode: menjadi emoji</translation>
     </message>
     <message>
-        <location line="-5847"/>
+        <location line="-5869"/>
         <source>emoji shortcode colon convert autoconvert auto-convert thumbsup smiley slack discord</source>
         <translation>emoji kode titik dua ubah otomatis thumbsup smiley slack discord</translation>
     </message>
     <message>
         <location line="+193"/>
-        <location line="+7782"/>
+        <location line="+7804"/>
         <source>Notification preview</source>
         <translation>Pratinjau notifikasi</translation>
     </message>
     <message>
-        <location line="-7781"/>
+        <location line="-7803"/>
         <source>notification preview privacy sender message</source>
         <translation>pratinjau notifikasi privasi pengirim pesan</translation>
     </message>
@@ -33797,23 +33797,23 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7837"/>
+        <location line="+7859"/>
         <source>Notification sound</source>
         <translation>Suara notifikasi</translation>
     </message>
     <message>
-        <location line="-7836"/>
+        <location line="-7858"/>
         <source>notification sound mute</source>
         <translation>suara notifikasi bisu</translation>
     </message>
     <message>
         <location line="+62"/>
-        <location line="+6156"/>
+        <location line="+6178"/>
         <source>Only exchange messages with verified devices</source>
         <translation>Hanya bertukar pesan dengan perangkat terverifikasi</translation>
     </message>
     <message>
-        <location line="-6155"/>
+        <location line="-6177"/>
         <source>invisible crypto msc4153 cross-signed verified device trust insecure exclude encryption</source>
         <translation>tak terlihat kripto msc4153 penandatanganan silang terverifikasi kepercayaan perangkat tidak aman kecualikan enkripsi</translation>
     </message>
@@ -33825,12 +33825,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-177"/>
-        <location line="+7378"/>
+        <location line="+7400"/>
         <source>Keep downloaded media on this device</source>
         <translation>Simpan media yang diunduh di perangkat ini</translation>
     </message>
     <message>
-        <location line="-7377"/>
+        <location line="-7399"/>
         <source>media cache video image picture file download offline storage disk keep clear</source>
         <translation>cache media video gambar foto berkas unduh luring penyimpanan disk simpan bersihkan</translation>
     </message>
@@ -33842,13 +33842,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     <message>
         <location line="-444"/>
         <location line="+467"/>
-        <location line="+4861"/>
+        <location line="+4883"/>
         <location line="+1383"/>
         <source>Read receipts</source>
         <translation>Tanda baca</translation>
     </message>
     <message>
-        <location line="-6243"/>
+        <location line="-6265"/>
         <source>read receipt receipts private seen ticks blue m.read.private privacy</source>
         <translation>tanda baca resi dibaca pribadi terlihat centang biru m.read.private privasi</translation>
     </message>
@@ -33860,23 +33860,23 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-4"/>
-        <location line="+6281"/>
+        <location line="+6303"/>
         <source>Let others see when I am typing</source>
         <translation>Biarkan orang lain melihat saat saya sedang mengetik</translation>
     </message>
     <message>
-        <location line="-6280"/>
+        <location line="-6302"/>
         <source>typing notice notification composing indicator privacy</source>
         <translation>pemberitahuan mengetik indikator menulis privasi</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+6320"/>
+        <location line="+6342"/>
         <source>Share my online status</source>
         <translation>Bagikan status daring saya</translation>
     </message>
     <message>
-        <location line="-6319"/>
+        <location line="-6341"/>
         <source>presence online idle offline status share</source>
         <translation>kehadiran daring menganggur luring status bagikan</translation>
     </message>
@@ -33888,13 +33888,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+3"/>
-        <location line="+538"/>
-        <location line="+5826"/>
+        <location line="+541"/>
+        <location line="+5845"/>
         <source>Ignored users</source>
         <translation>Pengguna yang diabaikan</translation>
     </message>
     <message>
-        <location line="-6363"/>
+        <location line="-6385"/>
         <source>ignore ignored block user mute person hide</source>
         <translation>abaikan diabaikan blokir pengguna sembunyikan orang</translation>
     </message>
@@ -33931,22 +33931,22 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+4"/>
         <location line="+5"/>
         <location line="+5"/>
-        <location line="+1102"/>
+        <location line="+1105"/>
         <location line="+977"/>
-        <location line="+8491"/>
+        <location line="+8510"/>
         <location line="+552"/>
         <source>Sessions</source>
         <translation>Sesi</translation>
     </message>
     <message>
-        <location line="-11218"/>
-        <location line="+1910"/>
-        <location line="+4927"/>
+        <location line="-11240"/>
+        <location line="+1913"/>
+        <location line="+4946"/>
         <source>Automatically load previews in unencrypted rooms</source>
         <translation>Muat pratinjau otomatis di ruang tanpa enkripsi</translation>
     </message>
     <message>
-        <location line="-6836"/>
+        <location line="-6858"/>
         <source>link preview privacy</source>
         <translation>pratinjau tautan privasi</translation>
     </message>
@@ -33959,12 +33959,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-7"/>
-        <location line="+6833"/>
+        <location line="+6855"/>
         <source>Load previews in encrypted rooms</source>
         <translation>Muat pratinjau di ruang terenkripsi</translation>
     </message>
     <message>
-        <location line="-6832"/>
+        <location line="-6854"/>
         <source>link preview encrypted</source>
         <translation>pratinjau tautan terenkripsi</translation>
     </message>
@@ -33978,12 +33978,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6975"/>
+        <location line="+6997"/>
         <source>GIF safe search</source>
         <translation>Pencarian aman GIF</translation>
     </message>
     <message>
-        <location line="-6974"/>
+        <location line="-6996"/>
         <source>gif safe search rating</source>
         <translation>gif pencarian aman peringkat</translation>
     </message>
@@ -33996,56 +33996,56 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-6"/>
-        <location line="+7004"/>
+        <location line="+7026"/>
         <location line="+15"/>
         <source>Preferred GIF provider</source>
         <translation>Penyedia GIF pilihan</translation>
     </message>
     <message>
-        <location line="-7018"/>
+        <location line="-7040"/>
         <source>gif provider giphy klipy</source>
         <translation>penyedia gif giphy klipy</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+7055"/>
+        <location line="+7077"/>
         <location line="+3"/>
         <source>Store recently used GIFs</source>
         <translation>Simpan GIF yang baru digunakan</translation>
     </message>
     <message>
-        <location line="-7057"/>
+        <location line="-7079"/>
         <source>gif recents store</source>
         <translation>gif terbaru simpan</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10270"/>
+        <location line="+10292"/>
         <source>Security status</source>
         <translation>Status keamanan</translation>
     </message>
     <message>
-        <location line="-10269"/>
+        <location line="-10291"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>e2ee enkripsi status penandatanganan silang cadangan</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1141"/>
+        <location line="+1144"/>
         <location line="+972"/>
-        <location line="+3821"/>
+        <location line="+3840"/>
         <source>Privacy &amp; security</source>
         <translation>Privasi &amp; keamanan</translation>
     </message>
     <message>
-        <location line="-5927"/>
-        <location line="+11058"/>
-        <location line="+651"/>
+        <location line="-5949"/>
+        <location line="+11080"/>
+        <location line="+654"/>
         <source>Recovery key or passphrase</source>
         <translation>Kunci pemulihan atau frasa sandi</translation>
     </message>
     <message>
-        <location line="-11708"/>
+        <location line="-11733"/>
         <source>recovery key passphrase backup restore</source>
         <translation>kunci pemulihan frasa sandi cadangan pulihkan</translation>
     </message>
@@ -34070,12 +34070,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+8"/>
-        <location line="+11898"/>
+        <location line="+11923"/>
         <source>Danger Zone</source>
         <translation>Zona Berbahaya</translation>
     </message>
     <message>
-        <location line="-11897"/>
+        <location line="-11922"/>
         <source>reset danger local session</source>
         <translation>reset bahaya sesi lokal</translation>
     </message>
@@ -34086,36 +34086,36 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11473"/>
+        <location line="+11498"/>
         <source>Current session</source>
         <translation>Sesi saat ini</translation>
     </message>
     <message>
-        <location line="-11472"/>
+        <location line="-11497"/>
         <source>device id session status</source>
         <translation>id perangkat status sesi</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10599"/>
+        <location line="+10621"/>
         <source>Sign in another device</source>
         <translation>Masuk di perangkat lain</translation>
     </message>
     <message>
-        <location line="-10598"/>
+        <location line="-10620"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>kode qr pindai masuk perangkat lain tautan ponsel msc4108 login</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+6056"/>
+        <location line="+6078"/>
         <location line="+3831"/>
-        <location line="+1638"/>
+        <location line="+1641"/>
         <source>Verify this session</source>
         <translation>Verifikasi sesi ini</translation>
     </message>
     <message>
-        <location line="-11524"/>
+        <location line="-11549"/>
         <source>verify verification sas cross-signing</source>
         <translation>verifikasi sas penandatanganan silang</translation>
     </message>
@@ -34142,14 +34142,14 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <location line="+3"/>
         <location line="+3"/>
         <location line="+4"/>
-        <location line="+1025"/>
+        <location line="+1028"/>
         <location line="+1031"/>
-        <location line="+9846"/>
+        <location line="+9868"/>
         <source>Labs</source>
         <translation>Labs</translation>
     </message>
     <message>
-        <location line="-11910"/>
+        <location line="-11935"/>
         <source>Sync mode</source>
         <translation>Mode sinkronisasi</translation>
     </message>
@@ -34170,40 +34170,40 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+3"/>
-        <location line="+12231"/>
+        <location line="+12256"/>
         <source>Refresh current room</source>
         <translation>Segarkan ruang saat ini</translation>
     </message>
     <message>
-        <location line="-12230"/>
+        <location line="-12255"/>
         <source>refresh reload timeline</source>
         <translation>segarkan muat ulang linimasa</translation>
     </message>
     <message>
         <location line="+22"/>
         <location line="+1"/>
-        <location line="+1005"/>
+        <location line="+1008"/>
         <location line="+1035"/>
         <location line="+11"/>
-        <location line="+10198"/>
+        <location line="+10220"/>
         <source>About</source>
         <translation>Tentang</translation>
     </message>
     <message>
-        <location line="-12250"/>
+        <location line="-12275"/>
         <source>about version license</source>
         <translation>tentang versi lisensi</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2"/>
-        <location line="+999"/>
+        <location line="+1002"/>
         <location line="+1042"/>
         <source>Updates</source>
         <translation>Pembaruan</translation>
     </message>
     <message>
-        <location line="-2042"/>
+        <location line="-2045"/>
         <source>update version upgrade check download install</source>
         <translation>pembaruan versi tingkatkan periksa unduh pasang</translation>
     </message>
@@ -34223,20 +34223,20 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Pembaruan · Pemeriksaan otomatis</translation>
     </message>
     <message>
-        <location line="+605"/>
+        <location line="+608"/>
         <source>Confirm</source>
         <translation>Konfirmasi</translation>
     </message>
     <message>
         <location line="+48"/>
-        <location line="+8005"/>
+        <location line="+8024"/>
         <location line="+181"/>
         <location line="+1975"/>
         <source>Cancel</source>
         <translation>Batal</translation>
     </message>
     <message>
-        <location line="-9899"/>
+        <location line="-9918"/>
         <source>Needs attention</source>
         <translation>Perlu perhatian</translation>
     </message>
@@ -34247,12 +34247,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+1"/>
-        <location line="+5123"/>
+        <location line="+5142"/>
         <source>Clear index</source>
         <translation>Hapus indeks</translation>
     </message>
     <message>
-        <location line="-5113"/>
+        <location line="-5132"/>
         <source>Searching your history stops working until Lightning has indexed it again, which it does on its own. No messages are deleted — the index is only a copy Lightning built so it can search.</source>
         <translation>Pencarian riwayat Anda berhenti berfungsi sampai Lightning mengindeksnya kembali, yang dilakukannya sendiri. Tidak ada pesan yang dihapus — indeks hanyalah salinan yang dibuat Lightning agar dapat mencari.</translation>
     </message>
@@ -34268,14 +34268,14 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+1"/>
-        <location line="+7354"/>
+        <location line="+7373"/>
         <location line="+382"/>
         <location line="+981"/>
         <source>Clear</source>
         <translation>Bersihkan</translation>
     </message>
     <message>
-        <location line="-8707"/>
+        <location line="-8726"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation>Hapus setiap GIF penyedia yang Anda simpan di perangkat ini? GIF yang Anda simpan dari obrolan tidak terpengaruh. Ini tidak dapat dibatalkan.</translation>
     </message>
@@ -34343,26 +34343,26 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+62"/>
-        <location line="+2253"/>
+        <location line="+2260"/>
         <source>Modern</source>
         <translation>Modern</translation>
     </message>
     <message>
-        <location line="-2252"/>
-        <location line="+2253"/>
+        <location line="-2259"/>
+        <location line="+2260"/>
         <source>Bubbles</source>
         <translation>Gelembung</translation>
     </message>
     <message>
-        <location line="-2252"/>
-        <location line="+2253"/>
-        <location line="+53"/>
-        <location line="+4111"/>
+        <location line="-2259"/>
+        <location line="+2260"/>
+        <location line="+56"/>
+        <location line="+4120"/>
         <source>Compact</source>
         <translation>Ringkas</translation>
     </message>
     <message>
-        <location line="-6148"/>
+        <location line="-6167"/>
         <source>theme</source>
         <translation>tema</translation>
     </message>
@@ -34387,7 +34387,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Storm</translation>
     </message>
     <message>
-        <location line="+3070"/>
+        <location line="+3089"/>
         <source>Typing a shortcode like &quot;:thumbsup:&quot; turns it into the emoji as soon as it is complete. Custom pack shortcodes are unaffected.</source>
         <translation>Mengetik kode seperti &quot;:thumbsup:&quot; akan mengubahnya menjadi emoji begitu lengkap. Kode paket kustom tidak terpengaruh.</translation>
     </message>
@@ -34422,14 +34422,14 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Opsi kirim</translation>
     </message>
     <message>
-        <location line="-5030"/>
-        <location line="+5490"/>
+        <location line="-5049"/>
+        <location line="+5509"/>
         <source>Device trust</source>
         <translation>Kepercayaan perangkat</translation>
     </message>
     <message>
-        <location line="-5489"/>
-        <location line="+5667"/>
+        <location line="-5508"/>
+        <location line="+5686"/>
         <source>Reading and typing</source>
         <translation>Membaca dan mengetik</translation>
     </message>
@@ -34580,8 +34580,8 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Gaya suara notifikasi</translation>
     </message>
     <message>
-        <location line="-3684"/>
-        <location line="+3707"/>
+        <location line="-3699"/>
+        <location line="+3722"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -34774,7 +34774,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+420"/>
+        <location line="+423"/>
         <source>Verify this session using another session already signed in to this Matrix account, or with your recovery key. Verifying with another session does not import room keys — key import is a separate action below.</source>
         <translation>Verifikasi sesi ini menggunakan sesi lain yang sudah masuk ke akun Matrix ini, atau dengan kunci pemulihan Anda. Memverifikasi dengan sesi lain tidak mengimpor kunci ruang — impor kunci adalah tindakan terpisah di bawah.</translation>
     </message>
@@ -34867,12 +34867,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Atur ulang hanya menghapus penyimpanan SDK Rust lokal milik Lightning untuk akun ini (juga tersedia dari terminal: lightning-matrix --reset-crypto-store). Ini tidak menyentuh pesan di server atau data Element. Anda perlu masuk lagi setelahnya.</translation>
     </message>
     <message>
-        <location line="-9548"/>
+        <location line="-9570"/>
         <source>Moss Light</source>
         <translation>Moss Light</translation>
     </message>
     <message>
-        <location line="-3135"/>
+        <location line="-3138"/>
         <source>Change password</source>
         <translation>Ubah kata sandi</translation>
     </message>
@@ -34883,24 +34883,24 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+85"/>
-        <location line="+5013"/>
+        <location line="+5032"/>
         <source>Spaces rail depth</source>
         <translation>Kedalaman rel Space</translation>
     </message>
     <message>
-        <location line="-5012"/>
+        <location line="-5031"/>
         <source>spaces rail depth space bar sidebar nesting regions classic old style flat tint indent</source>
         <translation>kedalaman rel space bilah spasi sidebar sarang wilayah klasik gaya lama datar tint lekukan</translation>
     </message>
     <message>
         <location line="+79"/>
-        <location line="+2506"/>
-        <location line="+2761"/>
+        <location line="+2509"/>
+        <location line="+2780"/>
         <source>Collapse media and link embeds</source>
         <translation>Ciutkan media dan tautan tersemat</translation>
     </message>
     <message>
-        <location line="-5266"/>
+        <location line="-5288"/>
         <source>embed embeds collapse collapsed compact single line clutter declutter media image picture gif sticker video audio voice file attachment link preview expand arrow</source>
         <translation>sematan tersemat ciutkan diciutkan ringkas satu baris berantakan rapikan media gambar foto gif stiker video audio suara berkas lampiran pratinjau tautan perluas panah</translation>
     </message>
@@ -34939,13 +34939,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8434"/>
+        <location line="+8456"/>
         <location line="+25"/>
         <source>Media playback volume</source>
         <translation>Volume pemutaran media</translation>
     </message>
     <message>
-        <location line="-8458"/>
+        <location line="-8480"/>
         <source>volume sound audio video voice message playback level media loud</source>
         <translation>volume suara audio video pesan suara level pemutaran media keras</translation>
     </message>
@@ -34962,13 +34962,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+23"/>
-        <location line="+703"/>
-        <location line="+7782"/>
+        <location line="+706"/>
+        <location line="+7801"/>
         <source>Call sounds</source>
         <translation>Suara panggilan</translation>
     </message>
     <message>
-        <location line="-8484"/>
+        <location line="-8506"/>
         <source>call sounds join leave mute deafen unmute screen share hand chime beep effects</source>
         <translation>suara panggilan gabung keluar bisukan tuli bisukan berbagi layar tangan nada efek</translation>
     </message>
@@ -34980,13 +34980,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-3"/>
-        <location line="+8581"/>
+        <location line="+8603"/>
         <location line="+28"/>
         <source>Ringer volume</source>
         <translation>Volume dering</translation>
     </message>
     <message>
-        <location line="-8608"/>
+        <location line="-8630"/>
         <source>ringer ringtone ring volume incoming call loud</source>
         <translation>dering nada dering volume dering panggilan masuk keras</translation>
     </message>
@@ -35012,30 +35012,30 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+192"/>
-        <location line="+6845"/>
+        <location line="+6867"/>
         <source>Show images and videos from links inline</source>
         <translation>Tampilkan gambar dan video dari tautan secara sebaris</translation>
     </message>
     <message>
-        <location line="-6844"/>
+        <location line="-6866"/>
         <source>link preview image video embed inline media player viewer</source>
         <translation>pratinjau tautan gambar video sematan sebaris media pemutar penampil</translation>
     </message>
     <message>
-        <location line="+1176"/>
+        <location line="+1179"/>
         <location line="+1028"/>
-        <location line="+5860"/>
+        <location line="+5879"/>
         <source>Sound &amp; video</source>
         <translation>Suara &amp; video</translation>
     </message>
     <message>
-        <location line="-6219"/>
-        <location line="+2552"/>
+        <location line="-6238"/>
+        <location line="+2571"/>
         <source>Regions</source>
         <translation>Wilayah</translation>
     </message>
     <message>
-        <location line="-1986"/>
+        <location line="-2005"/>
         <source>Indigo Night</source>
         <translation>Indigo Night</translation>
     </message>
@@ -35055,12 +35055,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tema lainnya</translation>
     </message>
     <message>
-        <location line="-3230"/>
+        <location line="-3233"/>
         <source>Custom theme</source>
         <translation>Tema kustom</translation>
     </message>
     <message>
-        <location line="+3376"/>
+        <location line="+3379"/>
         <source>Build your own theme</source>
         <translation>Buat tema Anda sendiri</translation>
     </message>
@@ -35086,7 +35086,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         </translation>
     </message>
     <message>
-        <location line="+228"/>
+        <location line="+229"/>
         <source>Message text size</source>
         <translation>Ukuran teks pesan</translation>
     </message>
@@ -35236,7 +35236,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Font (*.ttf *.otf)</translation>
     </message>
     <message>
-        <location line="+858"/>
+        <location line="+873"/>
         <source>Show the Spaces rail (Ctrl+Shift+B)</source>
         <translation>Tampilkan bilah Space (Ctrl+Shift+B)</translation>
     </message>
@@ -35261,18 +35261,18 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Seret garis di antara dua panel untuk mengubah ukurannya. Lebarnya diingat.</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+106"/>
         <source>Choose how the Spaces rail shows which Space contains which</source>
         <translation>Pilih cara rel Space menunjukkan Space mana yang berisi Space lain</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-23"/>
         <source>Regions tint the rail behind a Space and everything inside it. Classic is the flat rail from earlier versions, where a nested Space steps in instead. Both show the same Spaces.</source>
         <translation>Wilayah memberi warna pada rel di belakang sebuah Space beserta isinya. Klasik adalah rel datar dari versi sebelumnya, di mana Space bersarang masuk ke dalam sebagai gantinya. Keduanya menampilkan Space yang sama.</translation>
     </message>
     <message>
-        <location line="-3930"/>
-        <location line="+4084"/>
+        <location line="-3946"/>
+        <location line="+4103"/>
         <source>System tray</source>
         <translation>Baki sistem</translation>
     </message>
@@ -35282,13 +35282,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tetap berjalan di baki saat jendela ditutup</translation>
     </message>
     <message>
-        <location line="-4969"/>
-        <location line="+4999"/>
+        <location line="-4991"/>
+        <location line="+5021"/>
         <source>Start in the tray</source>
         <translation>Mulai di baki</translation>
     </message>
     <message>
-        <location line="-5243"/>
+        <location line="-5265"/>
         <source>Chat background</source>
         <translation>Latar belakang obrolan</translation>
     </message>
@@ -35309,12 +35309,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+85"/>
-        <location line="+7602"/>
+        <location line="+7624"/>
         <source>Always ask where to save files</source>
         <translation>Selalu tanyakan di mana menyimpan berkas</translation>
     </message>
     <message>
-        <location line="-7601"/>
+        <location line="-7623"/>
         <source>download downloads save folder location directory ask where file</source>
         <translation>unduh unduhan folder simpan lokasi direktori tanya di mana berkas</translation>
     </message>
@@ -35326,24 +35326,24 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+156"/>
-        <location line="+8024"/>
-        <location line="+3958"/>
+        <location line="+8046"/>
+        <location line="+3961"/>
         <source>Microphone noise suppression</source>
         <translation>Peredam derau mikrofon</translation>
     </message>
     <message>
-        <location line="-11981"/>
+        <location line="-12006"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>peredam derau pembatalan mikrofon latar belakang webrtc rnnoise deepfilternet hilangkan derau</translation>
     </message>
     <message>
-        <location line="+4488"/>
+        <location line="+4510"/>
         <source>Click the tray icon to bring the window back. Ctrl+Q quits.</source>
         <translation>Klik ikon baki untuk memunculkan jendela kembali. Ctrl+Q untuk keluar.</translation>
     </message>
     <message>
-        <location line="-4118"/>
-        <location line="+4172"/>
+        <location line="-4137"/>
+        <location line="+4191"/>
         <source>Timeline</source>
         <translation>Linimasa</translation>
     </message>
@@ -35403,9 +35403,9 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Seberapa jauh satu klik roda tetikus menggerakkan linimasa. Panel sentuh dan penggulir presisi tetap halus terlepas dari pengaturan ini.</translation>
     </message>
     <message>
-        <location line="-4678"/>
-        <location line="+242"/>
-        <location line="+3069"/>
+        <location line="-4700"/>
+        <location line="+245"/>
+        <location line="+3070"/>
         <source>Application icon</source>
         <translation>Ikon aplikasi</translation>
     </message>
@@ -35421,12 +35421,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+39"/>
-        <location line="+6012"/>
+        <location line="+6030"/>
         <source>Choose image…</source>
         <translation>Pilih gambar…</translation>
     </message>
     <message>
-        <location line="-6005"/>
+        <location line="-6023"/>
         <source>Reset to Lightning default</source>
         <translation>Kembalikan ke ikon bawaan Lightning</translation>
     </message>
@@ -35466,8 +35466,8 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Antarmuka berubah seketika. Beberapa teks yang sudah ada di layar diperbarui saat Anda membuka panelnya lagi.</translation>
     </message>
     <message>
-        <location line="-3167"/>
-        <location line="+3385"/>
+        <location line="-3168"/>
+        <location line="+3389"/>
         <source>Motion and time</source>
         <translation>Gerak dan waktu</translation>
     </message>
@@ -35507,7 +35507,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Format jam</translation>
     </message>
     <message>
-        <location line="+553"/>
+        <location line="+568"/>
         <source>Show the whole banner instead of a strip</source>
         <translation>Tampilkan seluruh spanduk, bukan satu strip</translation>
     </message>
@@ -35527,8 +35527,8 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Lebar panel samping: %1 piksel</translation>
     </message>
     <message>
-        <location line="-4058"/>
-        <location line="+4579"/>
+        <location line="-4077"/>
+        <location line="+4598"/>
         <source>Message box</source>
         <translation>Kotak pesan</translation>
     </message>
@@ -35840,8 +35840,8 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Privat</translation>
     </message>
     <message>
-        <location line="-3889"/>
-        <location line="+1317"/>
+        <location line="-3904"/>
+        <location line="+1332"/>
         <location line="+2603"/>
         <location line="+299"/>
         <location line="+1880"/>
@@ -35864,13 +35864,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Suara hanya berbunyi saat notifikasi ditampilkan, jadi ruang yang dibisukan dan sedang aktif tetap senyap. Ledakan notifikasi digabungkan menjadi satu peringatan.</translation>
     </message>
     <message>
-        <location line="+4393"/>
+        <location line="+4396"/>
         <source>Filters background noise out of your microphone in calls. One method runs at a time, and a change applies to a call in progress.</source>
         <translation>Menyaring derau latar belakang dari mikrofon Anda dalam panggilan. Hanya satu metode yang berjalan sekaligus, dan perubahan berlaku untuk panggilan yang sedang berlangsung.</translation>
     </message>
     <message>
-        <location line="-12265"/>
-        <location line="+7982"/>
+        <location line="-12290"/>
+        <location line="+8004"/>
         <source>Ring for incoming voice calls</source>
         <translation>Bunyikan dering untuk panggilan suara masuk</translation>
     </message>
@@ -35923,25 +35923,25 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Sunting</translation>
     </message>
     <message>
-        <location line="-5847"/>
+        <location line="-5865"/>
         <source>When on, Lightning follows the system scheme: Moss Light in light mode, Indigo Night in dark mode.</source>
         <translation>Saat menyala, Lightning mengikuti skema sistem: Moss Light dalam mode terang, Indigo Night dalam mode gelap.</translation>
     </message>
     <message>
-        <location line="-2742"/>
-        <location line="+4126"/>
+        <location line="-2746"/>
+        <location line="+4145"/>
         <source>Conversation list</source>
         <translation>Daftar percakapan</translation>
     </message>
     <message>
-        <location line="-2467"/>
-        <location line="+2478"/>
-        <location line="+74"/>
+        <location line="-2483"/>
+        <location line="+2494"/>
+        <location line="+77"/>
         <source>Classic</source>
         <translation>Klasik</translation>
     </message>
     <message>
-        <location line="-73"/>
+        <location line="-76"/>
         <source>One list, most recent first, with message previews.</source>
         <translation>Satu daftar, yang terbaru terlebih dahulu, dengan pratinjau pesan.</translation>
     </message>
@@ -35961,7 +35961,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Saluran mencantumkan setiap ruang tempat Anda berada sebagai folder, dengan ruangan yang ada di bawahnya. Ruangan tanpa ruang, dan pesan langsung Anda, tetap bersama di Ruangan.</translation>
     </message>
     <message>
-        <location line="+2484"/>
+        <location line="+2487"/>
         <source>Your homeserver loads the preview, so the linked site sees your server rather than you. If your server cannot — many have previews turned off — Lightning loads it directly instead, which may reveal your IP address and request timing to a site the sender chose. Asking your homeserver also tells it which link was previewed, which in an encrypted room it would not otherwise know. No JavaScript is executed. Both switches are off by default; leave them off and use the “Show” button on each message&apos;s link card to decide one at a time.</source>
         <translation>Server rumah Anda memuat pratinjau, sehingga situs tertaut melihat server Anda, bukan Anda. Jika server Anda tidak bisa — banyak pratinjau yang dinonaktifkan — Lightning akan memuatnya secara langsung, yang mungkin mengungkapkan alamat IP Anda dan meminta waktu ke situs yang dipilih pengirim. Menanyakan server rumah Anda juga memberi tahu tautan mana yang telah dipratinjau, yang mana di ruang terenkripsi tidak akan diketahui jika tidak. Tidak ada JavaScript yang dijalankan. Kedua sakelar dinonaktifkan secara default; biarkan saja dan gunakan tombol “Tampilkan” pada kartu tautan setiap pesan untuk memutuskan satu per satu.</translation>
     </message>
@@ -36019,9 +36019,9 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Pilih gambar profil</translation>
     </message>
     <message>
-        <location line="-9849"/>
-        <location line="+1157"/>
-        <location line="+8717"/>
+        <location line="-9871"/>
+        <location line="+1160"/>
+        <location line="+8736"/>
         <source>About you</source>
         <translation>Tentang kamu</translation>
     </message>
@@ -36066,14 +36066,14 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tidak ada banner</translation>
     </message>
     <message>
-        <location line="-6132"/>
-        <location line="+5672"/>
+        <location line="-6150"/>
+        <location line="+5690"/>
         <location line="+479"/>
         <source>Remove</source>
         <translation>Hapus</translation>
     </message>
     <message>
-        <location line="-10236"/>
+        <location line="-10258"/>
         <source>chat background wallpaper picture image photo backdrop room conversation own set custom others shared hide</source>
         <translation>latar belakang obrolan wallpaper gambar foto latar ruang percakapan milik sendiri atur kustom lain bagikan sembunyikan</translation>
     </message>
@@ -36141,12 +36141,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+42"/>
-        <location line="+6793"/>
+        <location line="+6815"/>
         <source>Index encrypted rooms</source>
         <translation>Indeks ruang terenkripsi</translation>
     </message>
     <message>
-        <location line="-4657"/>
+        <location line="-4676"/>
         <source>background</source>
         <translation>latar belakang</translation>
     </message>
@@ -36174,12 +36174,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     <message>
         <location line="+734"/>
         <location line="+1002"/>
-        <location line="+1805"/>
+        <location line="+1809"/>
         <source>Layout</source>
         <translation>Tata letak</translation>
     </message>
     <message>
-        <location line="-3539"/>
+        <location line="-3543"/>
         <source>Text and fonts</source>
         <translation>Teks dan font</translation>
     </message>
@@ -36189,7 +36189,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Pilih warna untuk bagian mana pun dari jendela, atau gradien untuk area besarnya, lalu lihat ruang contoh digambar ulang.</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+41"/>
         <source>Gradients: %1</source>
         <translation>Gradien: %1</translation>
     </message>
@@ -36219,7 +36219,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Gunakan tema ini</translation>
     </message>
     <message>
-        <location line="-3537"/>
+        <location line="-3541"/>
         <source>Network and proxy</source>
         <translation>Jaringan dan proxy</translation>
     </message>
@@ -36235,12 +36235,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+18"/>
-        <location line="+4712"/>
+        <location line="+4719"/>
         <source>Layout preset</source>
         <translation>Preset tata letak</translation>
     </message>
     <message>
-        <location line="-4711"/>
+        <location line="-4718"/>
         <source>layout preset nheko compact density dense lightning one click</source>
         <translation>tata letak preset nheko ringkas kepadatan padat lightning satu klik layout compact</translation>
     </message>
@@ -36251,58 +36251,58 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4782"/>
+        <location line="+4792"/>
         <location line="+29"/>
         <source>Use bubbles in</source>
         <translation>Gunakan gelembung di</translation>
     </message>
     <message>
-        <location line="-4810"/>
+        <location line="-4820"/>
         <source>bubbles bubble scope direct messages private public group rooms all rooms</source>
         <translation>bubbles bubble scope direct messages private public group rooms all rooms gelembung cakupan pesan langsung privat publik grup ruang semua ruang</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4857"/>
+        <location line="+4873"/>
         <source>Thread style</source>
         <translation>Gaya utas</translation>
     </message>
     <message>
-        <location line="-4856"/>
+        <location line="-4872"/>
         <source>thread threads style panel inline nheko element interleaved</source>
         <translation>utas gaya panel sebaris nheko element thread</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4831"/>
+        <location line="+4844"/>
         <source>Threads open in</source>
         <translation>Utas dibuka di</translation>
     </message>
     <message>
-        <location line="-4830"/>
+        <location line="-4843"/>
         <source>thread threads open placement main view side panel column full width nheko element</source>
         <translation>utas buka penempatan tampilan utama panel samping kolom lebar penuh nheko element thread</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2612"/>
-        <location line="+2252"/>
+        <location line="+2615"/>
+        <location line="+2268"/>
         <source>Collapse the thread&apos;s first message</source>
         <translation>Ciutkan pesan pertama utas</translation>
     </message>
     <message>
-        <location line="-4863"/>
+        <location line="-4882"/>
         <source>thread threads root first message original header card collapse collapsed compact one line expand</source>
         <translation>thread threads root first message original header card collapse collapsed compact one line expand utas akar pesan pertama asli kartu ciutkan ringkas satu baris bentangkan</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+4795"/>
+        <location line="+4805"/>
         <source>Message spacing</source>
         <translation>Jarak pesan</translation>
     </message>
     <message>
-        <location line="-4794"/>
+        <location line="-4804"/>
         <source>message spacing density compact cozy roomy gap padding</source>
         <translation>jarak pesan kepadatan ringkas nyaman lega celah bantalan</translation>
     </message>
@@ -36313,93 +36313,93 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+8"/>
-        <location line="+5508"/>
+        <location line="+5530"/>
         <source>When returning to a conversation</source>
         <translation>Saat kembali ke percakapan</translation>
     </message>
     <message>
-        <location line="-5507"/>
+        <location line="-5529"/>
         <source>return reopen room position latest selected message reading restore remember scroll</source>
         <translation>kembali buka ulang ruang posisi terbaru terpilih pesan membaca pulihkan ingat gulir</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5548"/>
+        <location line="+5570"/>
         <source>Show the message selection outline when returning</source>
         <translation>Tampilkan garis pilihan pesan saat kembali</translation>
     </message>
     <message>
-        <location line="-5547"/>
+        <location line="-5569"/>
         <source>selection outline highlight return reopen keyboard</source>
         <translation>pilihan garis sorot kembali buka ulang keyboard</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+2492"/>
-        <location line="+2763"/>
+        <location line="+2495"/>
+        <location line="+2782"/>
         <source>Show hidden events</source>
         <translation>Tampilkan peristiwa tersembunyi</translation>
     </message>
     <message>
-        <location line="-5254"/>
+        <location line="-5276"/>
         <source>hidden events unsupported unknown debug developer state</source>
         <translation>peristiwa tersembunyi tidak didukung tidak dikenal debug pengembang status</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2495"/>
-        <location line="+2764"/>
+        <location line="+2498"/>
+        <location line="+2783"/>
         <source>Show a placeholder for removed messages</source>
         <translation>Tampilkan penanda untuk pesan yang dihapus</translation>
     </message>
     <message>
-        <location line="-5258"/>
+        <location line="-5280"/>
         <source>removed deleted redacted redaction message placeholder hide</source>
         <translation>dihapus terhapus disunting redaksi pesan penanda sembunyikan</translation>
     </message>
     <message>
         <location line="+30"/>
-        <location line="+5351"/>
+        <location line="+5373"/>
         <source>Message actions on hover</source>
         <translation>Aksi pesan saat kursor di atasnya</translation>
     </message>
     <message>
-        <location line="-5350"/>
+        <location line="-5372"/>
         <source>message actions hover bar toolbar react reply thread popup hide declutter irc</source>
         <translation>message actions hover bar toolbar react reply thread popup hide declutter irc aksi pesan bilah alat reaksi balas utas sembunyikan</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+2494"/>
-        <location line="+2886"/>
+        <location line="+2497"/>
+        <location line="+2905"/>
         <source>Go to the newest message when I send</source>
         <translation>Lompat ke pesan terbaru saat saya mengirim</translation>
     </message>
     <message>
-        <location line="-5379"/>
+        <location line="-5401"/>
         <source>send jump scroll bottom latest newest stay place history</source>
         <translation>send jump scroll bottom latest newest stay place history kirim lompat gulir bawah terbaru posisi riwayat</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+4397"/>
+        <location line="+4404"/>
         <location line="+19"/>
         <source>Animated images</source>
         <translation>Gambar beranimasi</translation>
     </message>
     <message>
-        <location line="-4415"/>
+        <location line="-4422"/>
         <source>gif gifs autoplay animated animation avatar avatars banner sticker stickers emoji webp background play hover pause stop focus cpu battery resources</source>
         <translation>gif gifs putar otomatis animasi beranimasi avatar banner stiker sticker emoji webp latar belakang putar hover jeda berhenti fokus cpu baterai sumber daya</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4220"/>
+        <location line="+4224"/>
         <source>Increase contrast</source>
         <translation>Tingkatkan kontras</translation>
     </message>
     <message>
-        <location line="-4219"/>
+        <location line="-4223"/>
         <source>high contrast accessibility borders text readable vision</source>
         <translation>kontras tinggi aksesibilitas batas tepi teks terbaca penglihatan</translation>
     </message>
@@ -36415,45 +36415,45 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-13"/>
-        <location line="+4219"/>
+        <location line="+4223"/>
         <source>Always underline links</source>
         <translation>Selalu garis bawahi tautan</translation>
     </message>
     <message>
-        <location line="-4218"/>
+        <location line="-4222"/>
         <source>underline links mentions accessibility colour blind</source>
         <translation>garis bawahi tautan sebutan aksesibilitas buta warna</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4232"/>
+        <location line="+4236"/>
         <source>Name colour readability</source>
         <translation>Keterbacaan warna nama</translation>
     </message>
     <message>
-        <location line="-4231"/>
+        <location line="-4235"/>
         <source>name color colour contrast sender readable strong weak off</source>
         <translation>warna nama kontras pengirim terbaca kuat lemah mati</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4260"/>
+        <location line="+4267"/>
         <source>Show profile colours from other users</source>
         <translation>Tampilkan warna profil dari pengguna lain</translation>
     </message>
     <message>
-        <location line="-4259"/>
+        <location line="-4266"/>
         <source>profile card colour color background name sable theme</source>
         <translation>profile card colour color background name sable theme profil kartu warna latar belakang nama tema</translation>
     </message>
     <message>
         <location line="+32"/>
-        <location line="+4867"/>
+        <location line="+4889"/>
         <source>Show bridge badges in the room list</source>
         <translation>Tampilkan lencana jembatan di daftar ruang</translation>
     </message>
     <message>
-        <location line="-4866"/>
+        <location line="-4888"/>
         <source>bridge network badge chip tag whatsapp rcs sms telegram room list hide</source>
         <translation>jembatan bridge jaringan lencana chip label whatsapp rcs sms telegram daftar ruang sembunyikan</translation>
     </message>
@@ -36469,57 +36469,57 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+38"/>
-        <location line="+2443"/>
-        <location line="+3068"/>
+        <location line="+2446"/>
+        <location line="+3087"/>
         <source>Vim-style editing in the composer</source>
         <translation>Penyuntingan gaya Vim di penulis pesan</translation>
     </message>
     <message>
-        <location line="-5510"/>
+        <location line="-5532"/>
         <source>vim modal normal insert mode keys editor composer message box hjkl</source>
         <translation>vim modal normal insert mode keys editor composer message box hjkl mode tombol penyunting kotak pesan</translation>
     </message>
     <message>
         <location line="+22"/>
-        <location line="+836"/>
+        <location line="+839"/>
         <source>Emoji and sticker packs</source>
         <translation>Paket emoji dan stiker</translation>
     </message>
     <message>
-        <location line="-835"/>
+        <location line="-838"/>
         <source>emoji sticker pack custom emote use everywhere room space export import zip share</source>
         <translation>paket emoji stiker kustom emote gunakan di mana-mana ruang space ekspor impor zip bagikan</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+5598"/>
+        <location line="+5620"/>
         <source>Also check</source>
         <translation>Periksa juga</translation>
     </message>
     <message>
-        <location line="-5597"/>
+        <location line="-5619"/>
         <source>spell spelling languages several multiple second extra dictionary bilingual</source>
         <translation>ejaan periksa ejaan bahasa beberapa banyak kedua tambahan kamus dwibahasa</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5717"/>
+        <location line="+5739"/>
         <source>Correct obvious typos as you type</source>
         <translation>Perbaiki salah ketik yang jelas saat Anda mengetik</translation>
     </message>
     <message>
-        <location line="-5716"/>
+        <location line="-5738"/>
         <source>autocorrect auto correct autocorrection typo fix replace capital</source>
         <translation>koreksi otomatis autocorrect salah ketik perbaiki ganti kapital huruf besar</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5729"/>
+        <location line="+5751"/>
         <source>Personal dictionary</source>
         <translation>Kamus pribadi</translation>
     </message>
     <message>
-        <location line="-5728"/>
+        <location line="-5750"/>
         <source>spell spelling dictionary personal words added learned remove</source>
         <translation>ejaan kamus pribadi kata ditambahkan dipelajari hapus</translation>
     </message>
@@ -36562,46 +36562,46 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+58"/>
-        <location line="+656"/>
-        <location line="+7457"/>
+        <location line="+659"/>
+        <location line="+7476"/>
         <source>Unread dot</source>
         <translation>Titik belum dibaca</translation>
     </message>
     <message>
-        <location line="-8112"/>
+        <location line="-8134"/>
         <source>unread dot badge indicator room list bold muted mentions hide</source>
         <translation>unread dot badge indicator room list bold muted mentions hide belum dibaca titik lencana indikator daftar ruang tebal dibisukan sebutan sembunyikan</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+8140"/>
+        <location line="+8162"/>
         <source>Mark all rooms read automatically</source>
         <translation>Tandai semua ruang sudah dibaca secara otomatis</translation>
     </message>
     <message>
-        <location line="-8139"/>
+        <location line="-8161"/>
         <source>mark all read automatically auto timer interval minutes unread clear</source>
         <translation>mark all read automatically auto timer interval minutes unread clear tandai semua dibaca otomatis pengatur waktu menit belum dibaca</translation>
     </message>
     <message>
         <location line="+130"/>
-        <location line="+6334"/>
+        <location line="+6356"/>
         <source>Show online status dots</source>
         <translation>Tampilkan titik status daring</translation>
     </message>
     <message>
-        <location line="-6333"/>
+        <location line="-6355"/>
         <source>presence online idle offline status dot show hide matrix.org</source>
         <translation>presence online idle offline status dot show hide matrix.org kehadiran daring luring titik tampilkan sembunyikan</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+6655"/>
+        <location line="+6677"/>
         <source>Index older messages in the background</source>
         <translation>Indeks pesan lama di latar belakang</translation>
     </message>
     <message>
-        <location line="-6654"/>
+        <location line="-6676"/>
         <source>message search index background automatic startup older messages encrypted history</source>
         <translation>message search index background automatic startup older messages encrypted history pencarian pesan indeks latar belakang otomatis pesan lama terenkripsi riwayat</translation>
     </message>
@@ -36633,35 +36633,35 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+13"/>
-        <location line="+6871"/>
+        <location line="+6893"/>
         <location line="+3"/>
         <source>Preload videos and audio</source>
         <translation>Muat awal video dan audio</translation>
     </message>
     <message>
-        <location line="-6873"/>
+        <location line="-6895"/>
         <source>video audio voice preload prefetch download size megabytes data disk instant play</source>
         <translation>video audio suara muat awal prefetch unduh ukuran megabyte data disk putar instan</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+6941"/>
+        <location line="+6963"/>
         <source>Spoiler blur</source>
         <translation>Blur spoiler</translation>
     </message>
     <message>
-        <location line="-6940"/>
+        <location line="-6962"/>
         <source>spoiler blur hidden image video msc4193</source>
         <translation>spoiler blur hidden image video msc4193 tersembunyi gambar</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6957"/>
+        <location line="+6979"/>
         <source>Photo details when sending</source>
         <translation>Detail foto saat mengirim</translation>
     </message>
     <message>
-        <location line="-6956"/>
+        <location line="-6978"/>
         <source>photo image exif gps location metadata strip remove privacy upload picture camera</source>
         <translation>foto gambar exif gps lokasi metadata hapus privasi unggah gambar kamera</translation>
     </message>
@@ -36687,12 +36687,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+43"/>
-        <location line="+11985"/>
+        <location line="+12010"/>
         <source>Music activity</source>
         <translation>Aktivitas musik</translation>
     </message>
     <message>
-        <location line="-11984"/>
+        <location line="-12009"/>
         <source>listening music spotify song status presence activity</source>
         <translation>mendengarkan musik spotify lagu status kehadiran aktivitas</translation>
     </message>
@@ -36787,7 +36787,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>diam</translation>
     </message>
     <message>
-        <location line="+126"/>
+        <location line="+129"/>
         <source>Profile</source>
         <translation>Profil</translation>
     </message>
@@ -36803,12 +36803,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+11"/>
-        <location line="+3240"/>
+        <location line="+3241"/>
         <source>Accessibility</source>
         <translation>Aksesibilitas</translation>
     </message>
     <message>
-        <location line="-3216"/>
+        <location line="-3217"/>
         <source>Previews</source>
         <translation>Pratinjau</translation>
     </message>
@@ -36855,12 +36855,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+2"/>
-        <location line="+11224"/>
+        <location line="+11246"/>
         <source>Recovery key</source>
         <translation>Kunci pemulihan</translation>
     </message>
     <message>
-        <location line="-10679"/>
+        <location line="-10701"/>
         <source>Collapse %1</source>
         <translation>Ciutkan %1</translation>
     </message>
@@ -36914,12 +36914,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Perilaku</translation>
     </message>
     <message>
-        <location line="+760"/>
+        <location line="+761"/>
         <source>Scales message, list and Settings text, and the Spaces rail with it, so its nesting levels stay readable at any size. Icons and the window layout keep their size — Interface zoom below scales the whole window.</source>
         <translation>Menskalakan teks pesan, daftar, dan Pengaturan, serta rel Space bersamanya, agar tingkat susunannya tetap terbaca pada ukuran apa pun. Ikon dan tata letak jendela tetap pada ukurannya — Zoom antarmuka di bawah menskalakan seluruh jendela.</translation>
     </message>
     <message>
-        <location line="+837"/>
+        <location line="+840"/>
         <source>Use the card and name colours people set on their profile</source>
         <translation>Gunakan warna kartu dan nama yang diatur orang di profil mereka</translation>
     </message>
@@ -36954,12 +36954,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Pratinjau menggunakan font dan warna Anda saat ini. Prasetel mengubah tata letak pesan, spasi, dan lokasi pembukaan utas; reset hanya mengembalikan ketiga pilihan tersebut.</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+85"/>
         <source>Small avatars</source>
         <translation>Avatar kecil</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+108"/>
         <source>Thread panel</source>
         <translation>Panel utas</translation>
     </message>
@@ -36969,7 +36969,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Sebaris</translation>
     </message>
     <message>
-        <location line="-47"/>
+        <location line="-53"/>
         <source>Cozy</source>
         <translation>Nyaman</translation>
     </message>
@@ -36984,8 +36984,8 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Jarak antara pesan dan antara pengirim</translation>
     </message>
     <message>
-        <location line="-3951"/>
-        <location line="+4216"/>
+        <location line="-3964"/>
+        <location line="+4238"/>
         <source>Show the Spaces rail</source>
         <translation>Tampilkan rel Space</translation>
     </message>
@@ -37035,7 +37035,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Beri garis pada pesan yang terakhir dipilih tanpa memindahkan fokus keyboard</translation>
     </message>
     <message>
-        <location line="-1242"/>
+        <location line="-1260"/>
         <source>Make secondary text and borders stronger</source>
         <translation>Perkuat teks sekunder dan garis tepi</translation>
     </message>
@@ -37055,7 +37055,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tautan web dalam pesan selalu digarisbawahi. Ini menambahkan sebutan dan teks tautan di kartu dan pratinjau.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+29"/>
         <source>Strong</source>
         <translation>Kuat</translation>
     </message>
@@ -37070,12 +37070,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Seberapa kuat warna nama pengirim disesuaikan agar tetap terbaca</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-20"/>
         <source>Sender names are lightened or darkened until they read against the background: Strong aims for 4.5:1, Weak for 3:1, Off keeps the colour exactly as chosen.</source>
         <translation>Nama pengirim dicerahkan atau digelapkan sampai terbaca di atas latar: Kuat menargetkan 4,5:1, Lemah 3:1, Mati mempertahankan warna persis seperti yang dipilih.</translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+152"/>
         <source>Whether GIFs, stickers and animated avatars play on their own, only under the pointer, or not at all</source>
         <translation>Apakah GIF, stiker, dan avatar beranimasi diputar sendiri, hanya di bawah penunjuk, atau tidak sama sekali</translation>
     </message>
@@ -37100,7 +37100,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>GIF, stiker, avatar beranimasi, banner, dan latar belakang obrolan. Semuanya dijeda saat Lightning tidak difokuskan; dengan Kurangi gerakan aktif, semuanya hanya diputar di bawah penunjuk.</translation>
     </message>
     <message>
-        <location line="+536"/>
+        <location line="+551"/>
         <source>Show the network name, such as WhatsApp, beside bridged rooms</source>
         <translation>Tampilkan nama jaringan, seperti WhatsApp, di samping ruang yang dijembatani</translation>
     </message>
@@ -37322,19 +37322,19 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1202"/>
+        <location line="+1205"/>
         <source>Use recovery key instead</source>
         <translation>Gunakan kunci pemulihan saja</translation>
     </message>
     <message>
-        <location line="-1191"/>
+        <location line="-1194"/>
         <location line="+712"/>
-        <location line="+506"/>
+        <location line="+509"/>
         <source>Use recovery key</source>
         <translation>Gunakan kunci pemulihan</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1209"/>
         <source>Yes</source>
         <translation>Ya</translation>
     </message>
@@ -37344,14 +37344,14 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tidak</translation>
     </message>
     <message>
-        <location line="-10161"/>
+        <location line="-10183"/>
         <location line="+16"/>
-        <location line="+10145"/>
+        <location line="+10167"/>
         <source>Unknown</source>
         <translation>Tidak diketahui</translation>
     </message>
     <message>
-        <location line="-10583"/>
+        <location line="-10605"/>
         <source>Mute all notifications</source>
         <translation>Bisukan semua notifikasi</translation>
     </message>
@@ -37372,72 +37372,72 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="-28"/>
-        <location line="+617"/>
+        <location line="+620"/>
         <source>Default alerts</source>
         <translation>Peringatan bawaan</translation>
     </message>
     <message>
-        <location line="-616"/>
+        <location line="-619"/>
         <source>default alerts direct messages rooms all messages mentions only push rules</source>
         <translation>peringatan bawaan pesan langsung ruang semua pesan hanya sebutan aturan push</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+612"/>
+        <location line="+615"/>
         <source>Mentions</source>
         <translation>Sebutan</translation>
     </message>
     <message>
-        <location line="-611"/>
+        <location line="-614"/>
         <source>mention mentions @room user id display name username highlight alert</source>
         <translation>sebutan menyebut @room id pengguna nama tampilan nama pengguna sorot peringatan</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+607"/>
+        <location line="+610"/>
         <source>Keywords</source>
         <translation>Kata kunci</translation>
     </message>
     <message>
-        <location line="-606"/>
+        <location line="-609"/>
         <source>keyword keywords word notify when someone says push rules</source>
         <translation>kata kunci kata beri tahu saat seseorang mengatakan aturan push</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+602"/>
+        <location line="+605"/>
         <source>Other events</source>
         <translation>Peristiwa lain</translation>
     </message>
     <message>
-        <location line="-601"/>
+        <location line="-604"/>
         <source>other events reactions invitations invites bots bot notices</source>
         <translation>peristiwa lain reaksi undangan mengundang bot notifikasi bot</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+598"/>
+        <location line="+601"/>
         <source>Not getting notifications?</source>
         <translation>Tidak menerima notifikasi?</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-600"/>
         <source>troubleshoot troubleshooter not getting notifications missing no notification test check</source>
         <translation>pemecahan masalah pemecah masalah tidak menerima notifikasi hilang tidak ada notifikasi uji periksa</translation>
     </message>
     <message>
         <location line="+254"/>
-        <location line="+11979"/>
+        <location line="+12004"/>
         <source>Game activity</source>
         <translation>Aktivitas game</translation>
     </message>
     <message>
-        <location line="-11978"/>
+        <location line="-12003"/>
         <source>playing game status steam presence activity</source>
         <translation>bermain game status steam kehadiran aktivitas</translation>
     </message>
     <message>
-        <location line="+336"/>
+        <location line="+339"/>
         <source>Mute all</source>
         <translation>Bisukan semua</translation>
     </message>
@@ -37461,7 +37461,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         </translation>
     </message>
     <message>
-        <location line="+1400"/>
+        <location line="+1401"/>
         <source>Smooth (default)</source>
         <translation>Halus (bawaan)</translation>
     </message>
@@ -37476,7 +37476,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Mode asli menyerahkan teks ke perender font sistem Anda, sehingga mengikuti pengaturan hinting dan anti-aliasing-nya. Berlaku saat Lightning dimulai berikutnya.</translation>
     </message>
     <message>
-        <location line="+1424"/>
+        <location line="+1442"/>
         <source>Notifications need the menu bar icon</source>
         <translation>Notifikasi memerlukan ikon bilah menu</translation>
     </message>
@@ -37491,13 +37491,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Menutup jendela selalu menyembunyikannya, dan Lightning tetap berjalan. Klik ikon bilah menu untuk memunculkan jendela kembali. Cmd+Q untuk keluar.</translation>
     </message>
     <message>
-        <location line="-4899"/>
-        <location line="+6112"/>
+        <location line="-4921"/>
+        <location line="+6134"/>
         <source>Use call keys from any window</source>
         <translation>Gunakan tombol panggilan dari jendela mana pun</translation>
     </message>
     <message>
-        <location line="-1611"/>
+        <location line="-1617"/>
         <source>Thread panel keeps thread replies out of the room, like Element. Inline keeps them in the room in time order with a thread tag, like Nheko; click a tag to open that thread.</source>
         <translation>Panel utas menjaga balasan utas di luar ruangan, seperti Element. Sebaris menyimpannya di ruangan menurut urutan waktu dengan tag utas, seperti Nheko; klik tag untuk membuka utas itu.</translation>
     </message>
@@ -37507,7 +37507,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tampilan utama</translation>
     </message>
     <message>
-        <location line="-4857"/>
+        <location line="-4873"/>
         <location line="+5"/>
         <location line="+4"/>
         <location line="+6"/>
@@ -37606,31 +37606,31 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>application icon app icon window icon taskbar ikon aplikasi ikon jendela bilah tugas</translation>
     </message>
     <message>
-        <location line="+247"/>
-        <location line="+3550"/>
+        <location line="+250"/>
+        <location line="+3554"/>
         <source>Messages and threads</source>
         <translation>Pesan dan utas</translation>
     </message>
     <message>
-        <location line="-3546"/>
-        <location line="+3845"/>
+        <location line="-3550"/>
+        <location line="+3861"/>
         <source>Room list and panels</source>
         <translation>Daftar ruang dan panel</translation>
     </message>
     <message>
-        <location line="-3123"/>
+        <location line="-3139"/>
         <location line="+1007"/>
-        <location line="+2428"/>
+        <location line="+2447"/>
         <source>Chat</source>
         <translation>Obrolan</translation>
     </message>
     <message>
-        <location line="-2230"/>
+        <location line="-2249"/>
         <source>Theme, colours and gradients, chat background, text and fonts — per account. How the window is arranged is under Layout; the timeline and the message box are under Chat.</source>
         <translation>Tema, warna dan gradien, latar belakang obrolan, teks dan font — per akun. Susunan jendela ada di Tata letak; linimasa dan kotak pesan ada di Obrolan.</translation>
     </message>
     <message>
-        <location line="+1607"/>
+        <location line="+1611"/>
         <source>How the window is arranged: messages and threads, the room list, the Spaces rail and the panels — per account.</source>
         <translation>Susunan jendela: pesan dan utas, daftar ruang, rel Space, dan panel — per akun.</translation>
     </message>
@@ -37645,22 +37645,22 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tata letak bawaan Lightning. Nheko compact adalah tata letak yang lebih padat dan bisa Anda tinggalkan kapan saja. Preset menetapkan tiga pilihan tepat di bawahnya; pilihan yang ditetapkannya menyebutkan hal itu.</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+130"/>
         <source>Side panel</source>
         <translation>Panel samping</translation>
     </message>
     <message>
-        <location line="-10"/>
+        <location line="-13"/>
         <source>Where an opened thread is shown: in place of the room, with Back to return, or beside it. Either way it loads the thread&apos;s whole history and keeps its own draft.</source>
         <translation>Tempat utas yang dibuka ditampilkan: menggantikan ruangan, dengan Kembali untuk kembali, atau di sampingnya. Keduanya memuat seluruh riwayat utas dan menyimpan drafnya sendiri.</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+51"/>
         <source>Show the message a thread started from as one line at the top of the thread</source>
         <translation>Tampilkan pesan awal utas sebagai satu baris di bagian atas utas</translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+225"/>
         <source>Room list</source>
         <translation>Daftar ruang</translation>
     </message>
@@ -37720,8 +37720,8 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Ulangi suara panggilan selama panggilan suara masuk berdering. Ini tidak bergantung pada Suara notifikasi: dering hanya mengikuti pengaturan ini. Mematikannya tetap menampilkan panggilan — hanya dering yang dibisukan.</translation>
     </message>
     <message>
-        <location line="-3681"/>
-        <location line="+3834"/>
+        <location line="-3693"/>
+        <location line="+3846"/>
         <source>All rooms</source>
         <translation>Semua ruang</translation>
     </message>
@@ -37737,7 +37737,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Tidak pernah</translation>
     </message>
     <message>
-        <location line="-8838"/>
+        <location line="-8860"/>
         <source>Protected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37930,115 +37930,115 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+40"/>
-        <location line="+1144"/>
-        <location line="+3760"/>
+        <location line="+1147"/>
+        <location line="+3776"/>
         <source>Starter layouts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4903"/>
+        <location line="-4922"/>
         <source>starter layout goal preset compact chat community focused reading calls get started new</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+109"/>
-        <location line="+5604"/>
+        <location line="+5626"/>
         <source>Select the destination after keyboard reply jumps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5602"/>
+        <location line="-5624"/>
         <location line="+4"/>
         <source>Chat · Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-2"/>
-        <location line="+5607"/>
+        <location line="+5629"/>
         <source>Skip the replies popup when there is only one reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5575"/>
-        <location line="+2506"/>
-        <location line="+2776"/>
+        <location line="-5597"/>
+        <location line="+2509"/>
+        <location line="+2795"/>
         <source>Show image file names</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5281"/>
+        <location line="-5303"/>
         <source>image picture photo file name filename caption</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+50"/>
-        <location line="+2495"/>
-        <location line="+1698"/>
+        <location line="+2498"/>
+        <location line="+1699"/>
         <source>Low vision preset</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4196"/>
         <source>low vision accessibility large text scale contrast underlined links focus ring grayscale colour blind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+2480"/>
-        <location line="+1816"/>
+        <location line="+2483"/>
+        <location line="+1820"/>
         <source>Focus mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4295"/>
+        <location line="-4302"/>
         <source>focus mode calm distraction concentration one conversation pause notifications reduce motion accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+32"/>
-        <location line="+2471"/>
-        <location line="+1862"/>
+        <location line="+2474"/>
+        <location line="+1866"/>
         <source>Always show scrollbars</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4332"/>
+        <location line="-4339"/>
         <source>scrollbar scrollbars scroll bar always visible show hide overlay fade thin accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+54"/>
-        <location line="+5472"/>
+        <location line="+5494"/>
         <location line="+34"/>
         <source>Undo send delay</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5505"/>
+        <location line="-5527"/>
         <source>undo send grace delay cancel take back recall composer message box seconds</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+2446"/>
-        <location line="+3077"/>
+        <location line="+2449"/>
+        <location line="+3096"/>
         <source>Show the Vim mode badge</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5522"/>
+        <location line="-5544"/>
         <source>vim insert normal mode badge indicator cursor block bar message box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+2448"/>
-        <location line="+3082"/>
+        <location line="+2451"/>
+        <location line="+3101"/>
         <source>Show which account you&apos;re sending from</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5529"/>
+        <location line="-5551"/>
         <source>account cue avatar sending from identity signed in multiple accounts composer message box</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38173,13 +38173,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+51"/>
-        <location line="+625"/>
-        <location line="+7342"/>
+        <location line="+628"/>
+        <location line="+7361"/>
         <source>Muted people</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7966"/>
+        <location line="-7988"/>
         <source>mute muted people person users senders silence no notifications from user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38211,12 +38211,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+18"/>
-        <location line="+9867"/>
+        <location line="+9889"/>
         <source>Event cache retention</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9866"/>
+        <location line="-9888"/>
         <source>event cache history disk storage retention days cached messages clear vacuum</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38237,12 +38237,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+29"/>
-        <location line="+467"/>
+        <location line="+470"/>
         <source>Recovery center</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-466"/>
+        <location line="-469"/>
         <source>recovery center backup verify verification recovery key credentials keyring</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38253,25 +38253,25 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+11"/>
-        <location line="+12055"/>
+        <location line="+12080"/>
         <location line="+16"/>
         <source>Room tabs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12070"/>
+        <location line="-12095"/>
         <source>tabs tab rooms open restore remember session thread workspace</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+12103"/>
+        <location line="+12128"/>
         <location line="+27"/>
         <source>Protect storage for new accounts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12129"/>
+        <location line="-12154"/>
         <source>protect encrypted local storage new accounts fresh stores passphrase vault experimental</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38371,13 +38371,13 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+2"/>
-        <location line="+341"/>
-        <location line="+11283"/>
+        <location line="+344"/>
+        <location line="+11305"/>
         <source>Local storage passphrase</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11623"/>
+        <location line="-11648"/>
         <source>storage passphrase vault unlock enroll keyringless encrypted local</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38412,19 +38412,19 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+172"/>
-        <location line="+4517"/>
+        <location line="+175"/>
+        <location line="+4536"/>
         <source>Forwarding</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4516"/>
-        <location line="+4553"/>
+        <location line="-4535"/>
+        <location line="+4572"/>
         <source>Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4522"/>
+        <location line="-4541"/>
         <source>Sound files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38435,12 +38435,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
     </message>
     <message>
         <location line="+2"/>
-        <location line="+9252"/>
+        <location line="+9271"/>
         <source>Event cache</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9097"/>
+        <location line="-9116"/>
         <source>Compact chat</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38485,7 +38485,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+374"/>
+        <location line="+375"/>
         <location line="+47"/>
         <source>Applies after a restart.</source>
         <translation type="unfinished"></translation>
@@ -38506,7 +38506,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+107"/>
         <source>Calm the window and pause message notifications while you work</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38521,7 +38521,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+232"/>
+        <location line="+235"/>
         <source>Direct messages</source>
         <translation>Pesan langsung</translation>
     </message>
@@ -38531,12 +38531,12 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Pesan langsung dan ruang privat</translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-44"/>
         <source>Bubbles applies to the rooms chosen under “Use bubbles in”; other rooms keep the Modern rows. Compact tightens every timeline. Small avatars puts a small avatar beside each sender&apos;s name, above their messages.</source>
         <translation>Gelembung berlaku untuk ruang yang dipilih di “Gunakan gelembung di”; ruang lain tetap memakai baris Modern. Ringkas merapatkan setiap linimasa. Avatar kecil menempatkan avatar kecil di samping nama setiap pengirim, di atas pesannya.</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+155"/>
         <source>A starting point for a goal. Each one changes only the choices written under its button — never security, privacy, sync or anything else. Every control stays editable, and Revert puts back exactly what you had.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38556,7 +38556,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+413"/>
         <source>Also list events the timeline normally hides, such as unsupported event types</source>
         <translation>Tampilkan juga peristiwa yang biasanya disembunyikan linimasa, seperti jenis peristiwa yang tidak didukung</translation>
     </message>
@@ -39055,8 +39055,8 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9816"/>
-        <location line="+9838"/>
+        <location line="-9838"/>
+        <location line="+9860"/>
         <source>Get set up on this device</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39557,7 +39557,7 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation>Atur penandatanganan silang dan pemulihan…</translation>
     </message>
     <message>
-        <location line="+1286"/>
+        <location line="+1289"/>
         <source>Not available in this session. Protecting a new account&apos;s storage needs a secure credential store to keep its store keys; without one, Lightning cannot create a protected account here.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39567,7 +39567,7 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2502"/>
+        <location line="-2505"/>
         <location line="+958"/>
         <source>Set up recovery and backup</source>
         <translation>Atur pemulihan dan cadangan</translation>
@@ -39633,7 +39633,7 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation>Tekan Segarkan untuk memuat sesi akun ini.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+11"/>
         <source>All</source>
         <translation>Semua</translation>
     </message>
@@ -39653,17 +39653,17 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation>Sesi ini</translation>
     </message>
     <message>
-        <location line="-11078"/>
+        <location line="-11103"/>
         <location line="+10"/>
-        <location line="+10974"/>
+        <location line="+10999"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation>Terverifikasi</translation>
     </message>
     <message>
-        <location line="-11083"/>
+        <location line="-11108"/>
         <location line="+10"/>
-        <location line="+11075"/>
+        <location line="+11100"/>
         <source>Not verified</source>
         <translation>Belum terverifikasi</translation>
     </message>
@@ -39723,12 +39723,12 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation>Keluarkan semua sesi lain</translation>
     </message>
     <message>
-        <location line="-314"/>
+        <location line="-317"/>
         <source>Signing out a session may require your account password. Verification below always requires explicit confirmation on both sessions.</source>
         <translation>Mengeluarkan sebuah sesi mungkin memerlukan kata sandi akun Anda. Verifikasi di bawah selalu memerlukan konfirmasi eksplisit di kedua sesi.</translation>
     </message>
     <message>
-        <location line="+369"/>
+        <location line="+372"/>
         <source>Device ID: %1</source>
         <translation>ID perangkat: %1</translation>
     </message>
@@ -39778,15 +39778,15 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation>Verifikasi membangun kepercayaan pada sesi ini. Cadangan Aman dan impor kunci ruang menyediakan kunci dekripsi untuk riwayat pesan. Keduanya operasi yang terpisah.</translation>
     </message>
     <message>
-        <location line="-12499"/>
-        <location line="+12726"/>
+        <location line="-12524"/>
+        <location line="+12751"/>
         <source>Hide</source>
         <translation>Sembunyikan</translation>
     </message>
     <message>
-        <location line="-12728"/>
-        <location line="+7974"/>
-        <location line="+4754"/>
+        <location line="-12753"/>
+        <location line="+7996"/>
+        <location line="+4757"/>
         <source>Show</source>
         <translation>Tampilkan</translation>
     </message>
@@ -39911,51 +39911,51 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
         <translation>Lisensi: GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-12954"/>
-        <location line="+4326"/>
+        <location line="-12979"/>
+        <location line="+4333"/>
         <source>Disable cursor blinking</source>
         <translation>Nonaktifkan kedipan kursor</translation>
     </message>
     <message>
-        <location line="-4325"/>
+        <location line="-4332"/>
         <source>text cursor caret blink steady accessibility</source>
         <translation>kursor teks tanda sisip kedip tetap aksesibilitas</translation>
     </message>
     <message>
-        <location line="+4328"/>
+        <location line="+4335"/>
         <source>Keep text cursors steady in all text inputs. When off, follow the system cursor setting.</source>
         <translation>Jaga kursor teks tetap diam di semua kolom teks. Jika nonaktif, ikuti pengaturan kursor sistem.</translation>
     </message>
     <message>
-        <location line="-591"/>
+        <location line="-594"/>
         <location line="+67"/>
         <source>Search fonts</source>
         <translation>Cari font</translation>
     </message>
     <message>
-        <location line="-4093"/>
+        <location line="-4097"/>
         <source>On hover</source>
         <translation>Saat kursor di atasnya</translation>
     </message>
     <message>
         <location line="+213"/>
-        <location line="+5283"/>
+        <location line="+5305"/>
         <source>Avatars in messages</source>
         <translation>Avatar di pesan</translation>
     </message>
     <message>
-        <location line="-5282"/>
+        <location line="-5304"/>
         <source>avatar avatars picture profile sender hide hover gutter declutter</source>
         <translation>avatar avatars picture profile sender hide hover gutter declutter gambar profil pengirim sembunyikan</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5305"/>
+        <location line="+5327"/>
         <source>Reactions</source>
         <translation>Reaksi</translation>
     </message>
     <message>
-        <location line="-5304"/>
+        <location line="-5326"/>
         <source>reaction reactions emoji chips hide hover declutter</source>
         <translation>reaction reactions emoji chips hide hover declutter reaksi sembunyikan</translation>
     </message>
@@ -39966,18 +39966,18 @@ Escape dan beberapa tombol yang dipakai Lightning sendiri dicadangkan. Tombol ya
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2491"/>
-        <location line="+2885"/>
+        <location line="+2494"/>
+        <location line="+2904"/>
         <source>Show emoji-only messages large</source>
         <translation>Tampilkan pesan yang hanya berisi emoji dengan ukuran besar</translation>
     </message>
     <message>
-        <location line="-5375"/>
+        <location line="-5397"/>
         <source>big large emoji jumbo size</source>
         <translation>big large emoji jumbo size besar ukuran</translation>
     </message>
     <message>
-        <location line="+5287"/>
+        <location line="+5309"/>
         <source>Show sender pictures beside messages, only on the message under the pointer, or not at all</source>
         <translation>Tampilkan gambar pengirim di samping pesan, hanya pada pesan di bawah kursor, atau tidak sama sekali</translation>
     </message>
@@ -48501,7 +48501,7 @@ Audiens yang diusulkan
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2468"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2469"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 mengubah nama tampilannya dari “%2” menjadi “%3” dan mengubah avatarnya.</translation>
     </message>
@@ -48566,7 +48566,7 @@ Audiens yang diusulkan
         <translation>%1 orang sedang mengetik…</translation>
     </message>
     <message>
-        <location line="+276"/>
+        <location line="+277"/>
         <source>hidden spoiler</source>
         <translation type="unfinished"></translation>
     </message>

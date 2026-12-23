@@ -75,6 +75,9 @@ public:
     Q_INVOKABLE void toggleSelected(const QString &eventId,
                                     const QVariantMap &snapshot);
     Q_INVOKABLE bool isSelected(const QString &eventId) const;
+    // A selection of exactly one attachment opens the single-message forward,
+    // which can carry it. False: nothing was started, use the selection dialog.
+    Q_INVOKABLE bool forwardSelectedAttachment();
     Q_INVOKABLE QStringList selectedEventIds() const { return m_selectedIds; }
 
     Q_INVOKABLE void beginSelection(const QString &sourceRoomId,
