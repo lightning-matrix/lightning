@@ -1554,8 +1554,7 @@ Rectangle {
 
                     PresenceDot {
                         objectName: "roomHeaderPresenceDot"
-                        anchors.bottom: parent.bottom
-                        anchors.right: parent.right
+                        avatarSize: roomHeaderAvatar.size
                         dotSize: 12
                         ring: roomHeaderBand.color
                         hoverStatus: true

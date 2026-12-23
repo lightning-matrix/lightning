@@ -21,6 +21,17 @@ Rectangle {
     property string userId: ""
     property color ring: AppTheme.surface
     property int dotSize: 10
+    property int avatarSize: 0
+
+    // Puts the dot's centre on the rim of a round avatar.
+    function rimMargin(avatar, size, ringWidth) {
+        const r = avatar / 2
+        return r - (r + size / 2 - ringWidth) / Math.SQRT2 - size / 2
+    }
+    anchors.right: avatarSize > 0 ? parent.right : undefined
+    anchors.bottom: avatarSize > 0 ? parent.bottom : undefined
+    anchors.rightMargin: avatarSize > 0 ? rimMargin(avatarSize, dotSize, 2) : 0
+    anchors.bottomMargin: anchors.rightMargin
 
     readonly property string presenceState:
         userId !== "" && presenceService && presenceService.revision >= 0
@@ -101,12 +112,10 @@ Rectangle {
         readonly property bool _offline:
             dot.presenceState !== "online"
             && dot.presenceState !== "unavailable"
-        // Away keeps its hue but at half weight, so online/away survive
-        // grayscale; offline is the hollow ring below.
         color: dot.presenceState === "online"
                    ? AppTheme.presenceDot
                    : dot.presenceState === "unavailable"
-                     ? Qt.alpha(AppTheme.presenceAway, 0.55)
+                     ? AppTheme.presenceAway
                      : "transparent"
         border.width: _offline ? Math.max(1, Math.round(dot.dotSize * 0.2)) : 0
         border.color: AppTheme.presenceOffline

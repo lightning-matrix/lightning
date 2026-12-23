@@ -1520,10 +1520,7 @@ Rectangle {
                 userId: app.accounts ? (app.accounts.activeUserId || "") : ""
                 ring: AppTheme.rail
                 dotSize: root.selfDotSize
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: root.selfDotMargin
-                anchors.bottomMargin: root.selfDotMargin
+                avatarSize: root.railTileSize
                 Accessible.role: Accessible.Indicator
                 Accessible.name: statusText
             }

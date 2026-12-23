@@ -468,8 +468,10 @@ QtObject {
     readonly property color _infoInkDark:      "#73CEFC"
     readonly property color _dangerFillHover:  "#C81F1F"
     readonly property color _dangerFillPressed:"#A81919"
-    readonly property color _awayLight:        "#BA671B"
-    readonly property color _awayDark:         "#F59349"
+    readonly property color _awayLight:        "#B36C00"
+    readonly property color _awayDark:         "#FFC02E"
+    // Kept further from the bolt, which is yellow itself.
+    readonly property color _stoAway:          "#FFA800"
 
     readonly property color _lightReaction:    "#DCE9F8"
     readonly property color _dkReaction:       "#464C57"
@@ -653,7 +655,7 @@ QtObject {
         ownBubble: _stoOwnBubble, otherBubble: _stoPanel,
         reaction: _stoReaction,
         unreadBadge: _stoLink, mentionHighlight: _stoMention,
-        mention: _stoMention, online: _stoSuccess, link: _stoLink
+        mention: _stoMention, online: _stoSuccess, away: _stoAway, link: _stoLink
     })
     readonly property var themeList: [
         { id: 11, name: qsTr("Storm") },

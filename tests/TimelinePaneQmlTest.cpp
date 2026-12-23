@@ -830,24 +830,15 @@ QtObject {
         if (dot->width() <= 0 || dot->height() <= 0)
             return QStringLiteral("the dot has no size");
         const QRectF inAvatar(dot->mapToItem(avatar, QPointF(0, 0)), dot->size());
-        const QRectF avatarRect(0, 0, avatar->width(), avatar->height());
-        if (!avatarRect.adjusted(-0.5, -0.5, 0.5, 0.5).contains(inAvatar))
-            return QStringLiteral("dot %1,%2 %3x%4 is not inside its %5x%6 avatar")
-                .arg(inAvatar.x()).arg(inAvatar.y()).arg(inAvatar.width())
-                .arg(inAvatar.height()).arg(avatar->width()).arg(avatar->height());
-        const QPointF centre = inAvatar.center();
-        if (centre.x() <= avatar->width() / 2.0
-                || centre.y() <= avatar->height() / 2.0)
-            return QStringLiteral("dot centre %1,%2 is not in the bottom-right "
-                                  "quadrant of its %3x%4 avatar")
-                .arg(centre.x()).arg(centre.y())
-                .arg(avatar->width()).arg(avatar->height());
-        if (qAbs(inAvatar.bottom() - avatar->height()) > 0.5
-                || qAbs(inAvatar.right() - avatar->width()) > 0.5)
-            return QStringLiteral("dot %1,%2 %3x%4 is not at the bottom-right of "
-                                  "its %5x%6 avatar")
-                .arg(inAvatar.x()).arg(inAvatar.y()).arg(inAvatar.width())
-                .arg(inAvatar.height()).arg(avatar->width()).arg(avatar->height());
+        const QPointF fromCentre = inAvatar.center()
+            - QPointF(avatar->width() / 2.0, avatar->height() / 2.0);
+        const qreal onRim = avatar->width() / 2.0 + dot->width() / 2.0 - 2.0;
+        if (fromCentre.x() <= 0 || fromCentre.y() <= 0
+                || qAbs(fromCentre.x() - fromCentre.y()) > 0.75
+                || qAbs(std::hypot(fromCentre.x(), fromCentre.y()) - onRim) > 0.75)
+            return QStringLiteral("dot centre is %1,%2 from the avatar's centre, "
+                                  "not on its bottom-right rim (%3)")
+                .arg(fromCentre.x()).arg(fromCentre.y()).arg(onRim);
         const QRectF inContainer(dot->mapToItem(container, QPointF(0, 0)),
                                  dot->size());
         const QRectF containerRect(0, 0, container->width(), container->height());
@@ -6304,8 +6295,7 @@ false);
         reportPresence(fake, bob, QStringLiteral("unavailable"), 0);
         const QColor away = themeColor(root, QStringLiteral("presenceAway"));
         const QColor awayDisc = disc->property("color").value<QColor>();
-        QCOMPARE(awayDisc.rgb() & 0xffffff, away.rgb() & 0xffffff);
-        QCOMPARE(awayDisc.alpha(), qRound(0.55 * away.alpha()));
+        QCOMPARE(awayDisc, away);
         QCOMPARE(dot->property("statusText").toString(), QStringLiteral("Away"));
 
         reportPresence(fake, bob, QStringLiteral("offline"), 5 * 60000 + 1000);
