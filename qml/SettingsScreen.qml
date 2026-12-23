@@ -3778,76 +3778,12 @@ Item {
                         RowLayout {
                             Layout.topMargin: AppTheme.spacing8
                             spacing: AppTheme.spacing8
-                            AbstractButton {
-                                id: matchSystemSwitch
+                            SettingsSwitch {
                                 objectName: "matchSystemSwitch"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: Math.ceil(implicitWidth) + 1
-                                implicitWidth: matchRow.implicitWidth
-                                implicitHeight: 24
-                                hoverEnabled: true
-                                focusPolicy: Qt.TabFocus
-                                checkable: true
+                                text: qsTr("Match system light/dark")
                                 checked: app.settings.theme === 0
-                                Accessible.role: Accessible.CheckBox
-                                Accessible.name: qsTr("Match system light/dark")
-                                onClicked: app.settings.theme =
+                                onToggled: app.settings.theme =
                                     app.settings.theme === 0 ? AppTheme.effectiveTheme : 0
-                                contentItem: RowLayout {
-                                    id: matchRow
-                                    spacing: 10
-                                    Rectangle {
-                                        objectName: "matchSystemTrack"
-                                        readonly property bool hot:
-                                            matchSystemSwitch.hovered
-                                            || matchSystemSwitch.down
-                                        implicitWidth: 36
-                                        implicitHeight: 20
-                                        radius: AppTheme.radiusPill
-                                        color: {
-                                            if (app.settings.theme === 0)
-                                                return hot ? AppTheme.accentHover
-                                                           : AppTheme.bolt
-                                            return hot ? Qt.lighter(
-                                                             AppTheme.stormBorderStrong, 1.18)
-                                                       : AppTheme.stormBorderStrong
-                                        }
-                                        Behavior on color {
-                                            enabled: !AppTheme.reducedMotion
-                                            ColorAnimation { duration: 120 }
-                                        }
-                                        Rectangle {
-                                            width: 16; height: 16; radius: 8
-                                            scale: matchSystemSwitch.down ? 1.12 : 1.0
-                                            Behavior on scale {
-                                                enabled: !AppTheme.reducedMotion
-                                                NumberAnimation { duration: 90 }
-                                            }
-                                            color: app.settings.theme === 0
-                                                   ? AppTheme.boltInk : "#FFFFFF"
-                                            y: 2
-                                            x: app.settings.theme === 0 ? 18 : 2
-                                            Behavior on x {
-                                                NumberAnimation { duration: 150 }
-                                            }
-                                        }
-                                    }
-                                    Label {
-                                        text: qsTr("Match system light/dark")
-                                        color: AppTheme.stormTextSecondary
-                                        font.pixelSize: AppTheme.settingsOptionSize
-                                    }
-                                }
-                                background: Item {}
-                                Rectangle {
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    radius: AppTheme.radiusMd
-                                    color: "transparent"
-                                    border.width: 2
-                                    border.color: AppTheme.bolt
-                                    visible: matchSystemSwitch.visualFocus
-                                }
                             }
                             InfoTip {
                                 text: qsTr("When on, Lightning follows the system scheme: "
