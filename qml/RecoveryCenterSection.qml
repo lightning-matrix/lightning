@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "recoveryCenterSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property int minLabelColumn: AppTheme.scaled(160)
     readonly property var center: (typeof app !== "undefined" && app)
@@ -160,7 +160,7 @@ ColumnLayout {
     SettingsCard {
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             GridLayout {
                 Layout.fillWidth: true
@@ -184,7 +184,7 @@ ColumnLayout {
                     SettingsHeading {
                         id: headingLabel
                         objectName: "recoveryCenterHeading"
-                        Layout.bottomMargin: AppTheme.spacing8
+                        Layout.bottomMargin: AppTheme.settingsHeadingGap
                         text: qsTr("Recovery center")
                     }
                     InfoTip {
@@ -253,7 +253,7 @@ ColumnLayout {
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: 0
                             wrapMode: Text.WordWrap
-                            lineHeight: AppTheme.lineHeightBody
+                            lineHeight: AppTheme.lineHeightCompact
                             lineHeightMode: Text.ProportionalHeight
                             color: AppTheme.stormText
                             font.pixelSize: AppTheme.settingsOptionSize
@@ -326,11 +326,11 @@ ColumnLayout {
                          && root.readiness.observed === true
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
 
                 SettingsHeading {
                     level: 3
-                    Layout.topMargin: AppTheme.spacing16
+                    Layout.topMargin: AppTheme.settingsGroupGap
                     text: qsTr("Readiness")
                 }
 

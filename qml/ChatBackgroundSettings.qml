@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: section
     objectName: "chatBackgroundSettings"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     signal makeGradientRequested()
 
@@ -14,7 +14,7 @@ ColumnLayout {
                                       && !!app.backdrops
 
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             objectName: "chatBackgroundHeading"
@@ -28,7 +28,7 @@ ColumnLayout {
         }
     }
     SettingsHint {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("A picture behind every conversation. Only you see it.")
     }
     ChatBackgroundEditor {
@@ -273,7 +273,7 @@ ColumnLayout {
 
     SettingsSwitch {
         objectName: "showSharedBackgroundsSwitch"
-        Layout.topMargin: AppTheme.spacing8
+        Layout.topMargin: AppTheme.settingsLabelGap
         visible: section.available
         text: qsTr("Show backgrounds set by others")
         checked: section.available && app.backdrops.showShared
@@ -287,7 +287,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        Layout.topMargin: AppTheme.spacing8
+        Layout.topMargin: AppTheme.settingsLabelGap
         spacing: AppTheme.spacing8
         SettingsLabel {
             objectName: "surfaceDepthHeading"

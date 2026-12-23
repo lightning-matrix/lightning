@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "gameActivitySettings"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property bool sharing: !!app.settings && app.settings.sharePresence
     readonly property bool featureOn: !!app.settings && app.settings.gameActivityEnabled
@@ -156,11 +156,11 @@ ColumnLayout {
     ColumnLayout {
         Layout.fillWidth: true
         visible: root.featureOn
-        spacing: AppTheme.spacing8
+        spacing: AppTheme.settingsRowGap
 
         SettingsHeading {
             level: 3
-            Layout.topMargin: AppTheme.spacing16
+            Layout.topMargin: AppTheme.settingsGroupGap
             text: qsTr("Never show these games")
         }
         ListEditor {
@@ -173,7 +173,7 @@ ColumnLayout {
 
         SettingsHeading {
             level: 3
-            Layout.topMargin: AppTheme.spacing16
+            Layout.topMargin: AppTheme.settingsGroupGap
             text: qsTr("Programs to recognise")
         }
         SettingsHint {

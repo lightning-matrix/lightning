@@ -7,7 +7,7 @@ Slider {
     id: control
 
     property string fillName: ""
-    readonly property real _thumb: AppTheme.scaled(20)
+    readonly property real _thumb: AppTheme.scaled(18)
 
     Layout.fillWidth: true
     Layout.maximumWidth: 480

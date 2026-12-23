@@ -10,8 +10,8 @@ Label {
 
     visible: shown
     Layout.fillWidth: true
-    Layout.leftMargin: AppTheme.spacing12
-    Layout.topMargin: AppTheme.spacing12
+    Layout.leftMargin: AppTheme.spacing10
+    Layout.topMargin: AppTheme.spacing6
     elide: Label.ElideRight
     textFormat: Text.PlainText
     color: AppTheme.stormTextMuted

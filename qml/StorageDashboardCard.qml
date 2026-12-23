@@ -7,7 +7,7 @@ ColumnLayout {
     id: root
     objectName: "storageDashboardCard"
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var storageController:
         typeof storage !== "undefined" && storage ? storage
@@ -75,7 +75,7 @@ ColumnLayout {
 
     SettingsSeparator { }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             text: qsTr("Storage on this device")
@@ -91,7 +91,7 @@ ColumnLayout {
         objectName: "storageDashboardPane"
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing10
+            spacing: AppTheme.settingsRowGap
 
             RowLayout {
                 Layout.fillWidth: true

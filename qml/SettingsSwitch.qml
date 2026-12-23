@@ -16,7 +16,6 @@ CheckBox {
     verticalPadding: AppTheme.spacing4
     spacing: AppTheme.spacing12
     implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
-                             28 + topPadding + bottomPadding,
                              implicitIndicatorHeight + topPadding + bottomPadding,
                              AppTheme.settingsControlMinHeight)
 

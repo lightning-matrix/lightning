@@ -19,7 +19,6 @@ CheckBox {
     verticalPadding: AppTheme.spacing4
     // 28 is the stock indicator's height: the drawn box is smaller, the target is not.
     implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
-                             28 + topPadding + bottomPadding,
                              implicitIndicatorHeight + topPadding + bottomPadding,
                              AppTheme.settingsControlMinHeight)
     implicitWidth: Math.max(implicitContentWidth + leftPadding + rightPadding,
@@ -30,8 +29,8 @@ CheckBox {
         readonly property bool hot: control.enabled && (control.hovered || control.down)
 
         objectName: "tickBox"
-        implicitWidth: AppTheme.scaled(20)
-        implicitHeight: AppTheme.scaled(20)
+        implicitWidth: AppTheme.scaled(18)
+        implicitHeight: AppTheme.scaled(18)
         x: !control.text ? control.leftPadding + (control.availableWidth - width) / 2
            : control.mirrored ? control.width - width - control.rightPadding
                               : control.leftPadding

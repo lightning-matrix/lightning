@@ -25,14 +25,14 @@ AbstractButton {
     readonly property bool _filled: primary || dangerPrimary
     readonly property bool _link: pill && ghost
 
-    readonly property int _height: pill ? (size === "sm" ? AppTheme.settingsControlMinHeight
+    readonly property int _height: pill ? (size === "sm" ? AppTheme.settingsButtonHeightSm
                                                          : AppTheme.settingsButtonHeight)
                                 : size === "sm" ? AppTheme.buttonHeightSm
                                 : size === "lg" ? AppTheme.buttonHeightLg
                                 : AppTheme.buttonHeight
     readonly property int _padH: _link ? 0
-                               : pill ? (size === "sm" ? AppTheme.spacing14
-                                                       : AppTheme.spacing20)
+                               : pill ? (size === "sm" ? AppTheme.spacing12
+                                                       : AppTheme.spacing16)
                                : size === "sm" ? AppTheme.buttonPaddingHSm
                                                : AppTheme.buttonPaddingH
     readonly property int _radius: pill ? _height / 2 : AppTheme.buttonRadius

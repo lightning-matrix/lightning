@@ -11,11 +11,11 @@ ColumnLayout {
     readonly property bool masterOn: ai ? ai.enabled : false
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     SettingsSeparator { }
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             objectName: "localAiHeading"
@@ -40,7 +40,7 @@ ColumnLayout {
         visible: active
         sourceComponent: ColumnLayout {
             Layout.fillWidth: true
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             LocalAiCapabilityCard { capability: "transcription" }
             LocalAiCapabilityCard { capability: "ocr" }
             LocalAiCapabilityCard { capability: "translation" }

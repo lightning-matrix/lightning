@@ -8,9 +8,9 @@ SettingsCard {
 
     ColumnLayout {
         width: parent.width
-        spacing: AppTheme.spacing8
+        spacing: AppTheme.settingsRowGap
         RowLayout {
-            Layout.bottomMargin: AppTheme.spacing8
+            Layout.bottomMargin: AppTheme.settingsHeadingGap
             spacing: AppTheme.spacing8
             SettingsHeading {
                 Layout.fillWidth: true

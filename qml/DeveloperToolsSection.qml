@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "developerToolsSection"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var about: (typeof app !== "undefined" && app) ? app.about : null
     readonly property bool enabledTools:
@@ -28,9 +28,9 @@ ColumnLayout {
     SettingsCard {
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             SettingsHeading {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 text: qsTr("Developer")
             }
             RowLayout {
@@ -57,7 +57,7 @@ ColumnLayout {
             width: parent.width
             spacing: AppTheme.spacing4
             RowLayout {
-                Layout.topMargin: AppTheme.spacing16
+                Layout.topMargin: AppTheme.settingsGroupGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     level: 3
@@ -100,10 +100,10 @@ ColumnLayout {
         visible: root.enabledTools
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             SettingsHeading {
                 level: 3
-                Layout.topMargin: AppTheme.spacing16
+                Layout.topMargin: AppTheme.settingsGroupGap
                 text: qsTr("Homeserver features")
             }
             SettingsHint {
@@ -170,9 +170,9 @@ ColumnLayout {
         visible: root.enabledTools
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
-                Layout.topMargin: AppTheme.spacing16
+                Layout.topMargin: AppTheme.settingsGroupGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     level: 3

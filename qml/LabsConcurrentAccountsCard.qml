@@ -8,7 +8,7 @@ ColumnLayout {
     objectName: "labsConcurrentAccountsCard"
 
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property bool available: typeof app !== "undefined" && !!app
                                       && app.liveAccountsLabsAvailable === true
@@ -120,7 +120,7 @@ ColumnLayout {
     SettingsSeparator { }
     SettingsHeading {
         objectName: "labsConcurrentAccountsHeading"
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("Accounts")
     }
 
@@ -128,7 +128,7 @@ ColumnLayout {
         separated: false
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
 
             SettingsSwitchRow {
                 switchName: "labsConcurrentAccountsSwitch"
@@ -186,7 +186,7 @@ ColumnLayout {
                 objectName: "labsAlwaysSignedInHeading"
                 visible: root.active
                 level: 3
-                Layout.topMargin: AppTheme.spacing16
+                Layout.topMargin: AppTheme.settingsGroupGap
                 text: qsTr("Always signed in")
             }
             SettingsHint {

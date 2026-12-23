@@ -29,7 +29,7 @@ SettingsTextField {
 
     Layout.fillWidth: false
     implicitWidth: AppTheme.scaled(68)
-    implicitHeight: AppTheme.settingsControlMinHeight
+    implicitHeight: AppTheme.settingsButtonHeightSm
     leftPadding: AppTheme.spacing8
     rightPadding: AppTheme.spacing8 + suffixLabel.implicitWidth
     horizontalAlignment: TextInput.AlignRight

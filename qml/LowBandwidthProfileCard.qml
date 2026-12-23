@@ -7,7 +7,7 @@ ColumnLayout {
     id: root
     objectName: "lowBandwidthProfileCard"
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var settings: (typeof app !== "undefined" && app
                                      && app.settings) ? app.settings : null

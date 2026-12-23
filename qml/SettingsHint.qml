@@ -9,9 +9,9 @@ Label {
 
     Layout.fillWidth: true
     Layout.leftMargin: underSwitch ? AppTheme.settingsSwitchIndent : 0
-    Layout.topMargin: underSwitch ? -AppTheme.spacing6 : 0
+    Layout.topMargin: underSwitch ? -AppTheme.settingsRowGap : 0
     wrapMode: Text.WordWrap
-    lineHeight: AppTheme.lineHeightBody
+    lineHeight: AppTheme.lineHeightCompact
     lineHeightMode: Text.ProportionalHeight
     color: AppTheme.settingsText
     font.pixelSize: AppTheme.settingsHintSize

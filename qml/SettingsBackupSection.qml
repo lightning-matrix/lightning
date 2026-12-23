@@ -7,7 +7,7 @@ ColumnLayout {
     id: backup
     objectName: "settingsBackupSection"
     Layout.fillWidth: true
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var sync: (typeof app !== "undefined" && app)
                                 ? app.settingsSync : null
@@ -57,9 +57,9 @@ ColumnLayout {
         objectName: "settingsFileCard"
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     Layout.fillWidth: true
@@ -120,9 +120,9 @@ ColumnLayout {
         visible: !!backup.sync
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     Layout.fillWidth: true
@@ -218,9 +218,9 @@ ColumnLayout {
         visible: backup.syncAvailable
         ColumnLayout {
             width: parent.width
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             RowLayout {
-                Layout.bottomMargin: AppTheme.spacing8
+                Layout.bottomMargin: AppTheme.settingsHeadingGap
                 spacing: AppTheme.spacing8
                 SettingsHeading {
                     Layout.fillWidth: true
@@ -306,7 +306,7 @@ ColumnLayout {
                 objectName: "settingsSyncChoice"
                 Layout.fillWidth: true
                 visible: !!backup.sync && backup.sync.state === "choice"
-                spacing: AppTheme.spacing8
+                spacing: AppTheme.settingsRowGap
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
@@ -494,7 +494,7 @@ ColumnLayout {
         property bool importApplying: false
 
         contentItem: ColumnLayout {
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             Label {
                 objectName: "importPreviewSummary"
                 Layout.fillWidth: true
@@ -528,6 +528,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(contentHeight, 280)
                 clip: true
+                ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                 model: backup.preview.changes || []
                 section.property: "group"
                 section.delegate: Label {
@@ -636,7 +637,7 @@ ColumnLayout {
         parent: Overlay.overlay
         width: Math.min(560, parent ? parent.width - AppTheme.spacing24 * 2 : 560)
         contentItem: ColumnLayout {
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
@@ -655,6 +656,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(contentHeight, 260)
                 clip: true
+                ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                 model: backup.profilePreview.changes || []
                 delegate: SettingsHint {
                     width: ListView.view.width
@@ -714,7 +716,7 @@ ColumnLayout {
         parent: Overlay.overlay
         width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
         contentItem: ColumnLayout {
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap

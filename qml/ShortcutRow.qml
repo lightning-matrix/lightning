@@ -190,7 +190,7 @@ GridLayout {
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
             wrapMode: Text.WordWrap
-            lineHeight: AppTheme.lineHeightBody
+            lineHeight: AppTheme.lineHeightCompact
             lineHeightMode: Text.ProportionalHeight
         }
         Loader {

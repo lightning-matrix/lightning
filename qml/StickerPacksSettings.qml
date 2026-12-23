@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: section
     objectName: "stickerPacksSettings"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var stickers: typeof app !== "undefined" && app
                                     ? app.stickers : null
@@ -36,7 +36,7 @@ ColumnLayout {
     Component.onCompleted: if (visible && available) stickers.refreshIfStale()
 
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             text: qsTr("Emoji and sticker packs")

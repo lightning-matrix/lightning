@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
 
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     component QualityRow: ColumnLayout {
         id: row
@@ -43,7 +43,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         spacing: AppTheme.spacing8
         SettingsHeading {
             text: qsTr("Quality")
@@ -115,7 +115,7 @@ ColumnLayout {
 
     SettingsSeparator { }
     SettingsHeading {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("Microphone processing")
     }
     SettingsSwitch {

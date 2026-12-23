@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "emailAddressesSection"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property var ctl: (typeof app !== "undefined" && app)
                                ? app.accountManagement : null
@@ -60,7 +60,7 @@ ColumnLayout {
         text: qsTr("Email addresses")
     }
     SettingsHint {
-        Layout.bottomMargin: AppTheme.spacing8
+        Layout.bottomMargin: AppTheme.settingsHeadingGap
         text: qsTr("To change your email address, add the new one "
                    + "here, then remove the old one.")
     }
@@ -69,7 +69,7 @@ ColumnLayout {
         objectName: "emailAddressesForm"
         Layout.fillWidth: true
         visible: root.mode === "form"
-        spacing: AppTheme.spacing8
+        spacing: AppTheme.settingsRowGap
 
         Repeater {
             objectName: "emailRepeater"
@@ -115,7 +115,7 @@ ColumnLayout {
         ColumnLayout {
             Layout.fillWidth: true
             visible: !root.awaiting
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             SettingsTextField {
                 id: emailField
                 objectName: "emailAddressField"
@@ -141,11 +141,11 @@ ColumnLayout {
             objectName: "emailVerificationStep"
             Layout.fillWidth: true
             visible: root.awaiting
-            spacing: AppTheme.spacing8
+            spacing: AppTheme.settingsRowGap
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                lineHeight: AppTheme.lineHeightBody
+                lineHeight: AppTheme.lineHeightCompact
                 lineHeightMode: Text.ProportionalHeight
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textBody
@@ -181,7 +181,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.mode !== "form"
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.textBody
@@ -210,7 +210,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text.length > 0
         wrapMode: Text.WordWrap
-        lineHeight: AppTheme.lineHeightBody
+        lineHeight: AppTheme.lineHeightCompact
         lineHeightMode: Text.ProportionalHeight
         color: root.ctl && root.ctl.emailResultOk ? AppTheme.stormSuccess
                                                     : AppTheme.stormDanger

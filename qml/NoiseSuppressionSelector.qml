@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "noiseSuppressionSelector"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     property var choices: []
     property string selected: "webrtc"
@@ -163,7 +163,7 @@ ColumnLayout {
                         wrapMode: Text.WordWrap
                         color: AppTheme.settingsText
                         font.pixelSize: AppTheme.settingsHintSize
-                        lineHeight: AppTheme.lineHeightBody
+                        lineHeight: AppTheme.lineHeightCompact
                         lineHeightMode: Text.ProportionalHeight
                     }
                     Label {

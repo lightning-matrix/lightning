@@ -10,7 +10,7 @@ Item {
     property int activeIndex: -1
     property bool shown: false
     // Under the label of the row above: its padding, icon and gap.
-    readonly property int textInset: AppTheme.spacing12 + 20 + AppTheme.spacing12
+    readonly property int textInset: AppTheme.spacing10 + 18 + AppTheme.spacing10
 
     function focusEntry(index) {
         var entry = outlineRepeater.itemAt(index)
@@ -46,8 +46,8 @@ Item {
             id: heading
             width: parent.width
             leftPadding: outline.textInset
-            topPadding: AppTheme.spacing4
-            bottomPadding: AppTheme.spacing4
+            topPadding: AppTheme.spacing2
+            bottomPadding: AppTheme.spacing2
             text: qsTr("On this page")
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
@@ -68,7 +68,7 @@ Item {
                 readonly property bool current: outline.activeIndex === index
                 objectName: "settingsNavOutlineEntry_" + index
                 width: column.width
-                implicitHeight: Math.max(AppTheme.scaled(32), entryLabel.implicitHeight + AppTheme.spacing8)
+                implicitHeight: Math.max(AppTheme.scaled(26), entryLabel.implicitHeight + AppTheme.spacing4)
                 hoverEnabled: true
                 // Reached with the arrow keys: the sidebar is one Tab stop.
                 focusPolicy: Qt.NoFocus

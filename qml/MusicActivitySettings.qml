@@ -6,7 +6,7 @@ import MatrixClient
 ColumnLayout {
     id: root
     objectName: "musicActivitySettings"
-    spacing: AppTheme.spacing8
+    spacing: AppTheme.settingsRowGap
 
     readonly property bool sharing: !!app.settings && app.settings.sharePresence
     readonly property bool featureOn: !!app.settings && app.settings.musicActivityEnabled
