@@ -268,6 +268,35 @@ RoomsPanel { width: 380; height: 700 }
         QVERIFY(!bar->isVisible());
     }
 
+    void theSelectionBarStaysLowAndKeepsTheRestInAMenu()
+    {
+        Fixture f;
+        QVERIFY(load(f, R"QML(
+import QtQuick
+import MatrixClient
+RoomsPanel { width: 300; height: 700 }
+)QML", 300, 700));
+        const auto rows = rowsOf(f.item.get());
+        QVERIFY(!rows.isEmpty());
+        rows.first()->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&f.window, Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY(f.controller->roomBatch()->selecting());
+        auto *bar = byName(f.item.get(), QStringLiteral("roomBatchActionBar"));
+        auto *more = byName(f.item.get(), QStringLiteral("roomBatchMore"));
+        QVERIFY(bar && more);
+        QTRY_VERIFY(bar->height() > 0);
+        QVERIFY2(bar->height() <= 110, qPrintable(QString::number(bar->height())));
+        auto *menu = f.item->findChild<QObject *>(QStringLiteral("roomBatchMenu"));
+        QVERIFY(menu);
+        QVERIFY(more->isEnabled());
+        const QPoint at = more->mapToScene(
+            QPointF(more->width() / 2, more->height() / 2)).toPoint();
+        QTest::mouseClick(&f.window, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("count").toInt(), 11);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+    }
+
     void initTestCase()
     {
         QVERIFY(m_configHome.isValid());
