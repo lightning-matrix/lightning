@@ -1591,7 +1591,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13239"/>
+        <location filename="../src/app/AppController.cpp" line="+13243"/>
         <source>Room invitation</source>
         <translation>房间邀请</translation>
     </message>
@@ -1713,7 +1713,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>来电</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-10018"/>
+        <location filename="../src/app/AppController.cpp" line="-10022"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>因账号已变更，退出登录已取消。未重置任何内容。</translation>
     </message>
@@ -1743,7 +1743,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>房间已创建，但未能设置房间图片。</translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+154"/>
         <source>Could not switch accounts — returning to the previous account.</source>
         <translation>无法切换账号，已返回上一个账号。</translation>
     </message>
@@ -1765,13 +1765,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8214"/>
+        <location line="+8216"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>未连接</translation>
     </message>
     <message>
-        <location line="-9796"/>
+        <location line="-9798"/>
         <source>Connecting…</source>
         <translation>正在连接…</translation>
     </message>
@@ -1842,27 +1842,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6549"/>
+        <location line="+6551"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning 无法读取所选文件。</translation>
     </message>
     <message>
-        <location line="-6555"/>
+        <location line="-6557"/>
         <location line="+23"/>
-        <location line="+6547"/>
+        <location line="+6549"/>
         <source>A room-key import is already in progress.</source>
         <translation>已有房间密钥导入正在进行中。</translation>
     </message>
     <message>
-        <location line="-6567"/>
-        <location line="+6568"/>
+        <location line="-6569"/>
+        <location line="+6570"/>
         <location line="+1426"/>
         <source>Not signed in.</source>
         <translation>尚未登录。</translation>
     </message>
     <message>
-        <location line="-7989"/>
+        <location line="-7991"/>
         <source>Room-key import failed.</source>
         <translation>房间密钥导入失败。</translation>
     </message>
@@ -1877,7 +1877,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2672"/>
+        <location line="+2674"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1948,26 +1948,26 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>请使用真实日期，格式为 YYYY-MM-DD，且“从”不能晚于“到”。</translation>
     </message>
     <message>
-        <location line="-9046"/>
-        <location line="+3807"/>
+        <location line="-9050"/>
+        <location line="+3809"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-4811"/>
-        <location line="+8724"/>
+        <location line="-4813"/>
+        <location line="+8728"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8588"/>
-        <location line="+6486"/>
+        <location line="-8592"/>
+        <location line="+6490"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished">语音消息发送失败。</translation>
     </message>
     <message>
-        <location line="-6371"/>
+        <location line="-6375"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1997,12 +1997,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>已加入 %1</translation>
     </message>
     <message>
-        <location line="+842"/>
+        <location line="+844"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1036"/>
+        <location line="+1038"/>
         <source>No signed-in account can open this link.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2423,8 +2423,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>显示名称最多 %1 个字符。</translation>
     </message>
     <message>
-        <location line="-7796"/>
-        <location line="+7963"/>
+        <location line="-7798"/>
+        <location line="+7965"/>
         <location line="+1172"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
@@ -12994,7 +12994,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>ForwardController</name>
     <message>
-        <location filename="../src/app/ForwardController.cpp" line="+250"/>
+        <location filename="../src/app/ForwardController.cpp" line="+265"/>
         <source>Photo</source>
         <translation>图片</translation>
     </message>
@@ -13034,8 +13034,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="-194"/>
-        <location line="+204"/>
+        <location line="-196"/>
+        <location line="+208"/>
         <location line="+8"/>
         <location line="+12"/>
         <location line="+4"/>
@@ -13043,7 +13043,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>无法转发此消息。</translation>
     </message>
     <message>
-        <location line="-240"/>
+        <location line="-244"/>
         <source>This message was deleted.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13064,13 +13064,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+221"/>
-        <location line="+87"/>
+        <location line="+225"/>
+        <location line="+89"/>
         <source>Locations can&apos;t be forwarded yet.</source>
         <translation>暂不支持转发位置。</translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-312"/>
         <source>Albums can&apos;t be forwarded yet.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13080,15 +13080,17 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+2"/>
         <location line="+4"/>
-        <location line="+300"/>
-        <location line="+345"/>
+        <location line="+304"/>
+        <location line="+456"/>
+        <location line="+136"/>
         <source>Spoilers can&apos;t be forwarded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-341"/>
-        <location line="+26"/>
+        <location line="-588"/>
+        <location line="+30"/>
         <source>You can forward up to %1 messages at once.</source>
         <translation>一次最多可转发 %1 条消息。</translation>
     </message>
@@ -13098,7 +13100,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>没有选中要转发的内容。</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+26"/>
         <source>in %1</source>
         <translation>在 %1 中</translation>
     </message>
@@ -13108,37 +13110,56 @@ Signing out and signing in again is the only fix.</source>
         <translation>转发自 %1</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+69"/>
         <source>Not sent: forwarding was stopped.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+70"/>
+        <location line="+39"/>
+        <source>Another forward is still running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+38"/>
+        <source>%n message(s) could not be forwarded.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n copy(ies) not confirmed — check the room before sending again.</source>
+        <translation type="unfinished">
+            <numerusform>%n 份副本未确认 — 再次发送前请先查看房间。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <location line="+84"/>
         <source>Not signed in.</source>
         <translation>未登录。</translation>
     </message>
     <message>
-        <location line="-537"/>
+        <location line="-648"/>
         <source>Nothing to send.</source>
         <translation>没有可发送的内容。</translation>
     </message>
     <message>
-        <location line="+594"/>
+        <location line="+709"/>
         <location line="+21"/>
-        <location line="+231"/>
-        <location line="+36"/>
+        <location line="+237"/>
+        <location line="+38"/>
         <source>Couldn&apos;t send to this room.</source>
         <translation>无法发送到此房间。</translation>
     </message>
     <message>
-        <location line="-305"/>
-        <location line="+94"/>
+        <location line="-313"/>
+        <location line="+96"/>
         <source>Media isn&apos;t available right now.</source>
         <translation>当前无法获取该媒体。</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+64"/>
         <source>This media is no longer available.</source>
         <translation>该媒体已不可用。</translation>
     </message>
@@ -13153,7 +13174,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>无法转发该媒体。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>This spoiler can&apos;t be forwarded with its cover.</source>
         <translation>无法连同遮盖一起转发此剧透。</translation>
     </message>
@@ -13163,18 +13184,18 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+102"/>
         <source>You can&apos;t send messages in that room.</source>
         <translation>你无法在该房间发送消息。</translation>
     </message>
     <message>
-        <location line="-226"/>
-        <location line="+63"/>
+        <location line="-234"/>
+        <location line="+64"/>
         <source>Couldn&apos;t forward this message.</source>
         <translation>无法转发此消息。</translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+145"/>
         <source>That message could not be forwarded.</source>
         <translation>该消息转发失败。</translation>
     </message>
@@ -13261,14 +13282,36 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>ForwardSelectionDialog</name>
     <message numerus="yes">
-        <location filename="../qml/ForwardSelectionDialog.qml" line="+147"/>
+        <location filename="../qml/ForwardSelectionDialog.qml" line="+168"/>
         <source>Forward %n message(s)</source>
         <translation>
             <numerusform>转发 %n 条消息</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+39"/>
+        <source>None of these messages can be forwarded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n message(s) can&apos;t be forwarded</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Hide</source>
+        <translation type="unfinished">隐藏</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Show</source>
+        <translation type="unfinished">显示</translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>Just the message</source>
         <translation>仅消息</translation>
     </message>
@@ -13294,6 +13337,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+174"/>
+        <source>Finishing the copies already on their way…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Sending %1 of %2…</source>
         <translation>正在发送第 %1 项，共 %2 项…</translation>
     </message>
@@ -13324,7 +13372,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="-175"/>
+        <location line="-177"/>
         <source>%n room(s) selected</source>
         <translation>
             <numerusform>已选择 %n 个房间</numerusform>
@@ -13356,7 +13404,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">移除 %1</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+98"/>
+        <source>Close</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Done</source>
         <translation>完成</translation>
     </message>
@@ -13367,11 +13420,21 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+9"/>
+        <source>Stopping…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Stop</source>
+        <translation type="unfinished">停止</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Retry failed</source>
         <translation>重试失败项</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Send</source>
         <translation>发送</translation>
     </message>

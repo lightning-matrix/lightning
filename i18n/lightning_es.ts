@@ -1603,7 +1603,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13239"/>
+        <location filename="../src/app/AppController.cpp" line="+13243"/>
         <source>Room invitation</source>
         <translation>Invitación a una sala</translation>
     </message>
@@ -1726,7 +1726,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Llamada entrante</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-10018"/>
+        <location filename="../src/app/AppController.cpp" line="-10022"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>El cierre de sesión se canceló porque la cuenta cambió. No se restableció nada.</translation>
     </message>
@@ -1756,7 +1756,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>La sala se creó, pero no se pudo establecer su imagen.</translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+154"/>
         <source>Could not switch accounts — returning to the previous account.</source>
         <translation>No se pudo cambiar de cuenta; se vuelve a la cuenta anterior.</translation>
     </message>
@@ -1778,13 +1778,13 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8214"/>
+        <location line="+8216"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>Sin conexión</translation>
     </message>
     <message>
-        <location line="-9796"/>
+        <location line="-9798"/>
         <source>Connecting…</source>
         <translation>Conectando…</translation>
     </message>
@@ -1855,27 +1855,27 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6549"/>
+        <location line="+6551"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning no pudo leer el archivo seleccionado.</translation>
     </message>
     <message>
-        <location line="-6555"/>
+        <location line="-6557"/>
         <location line="+23"/>
-        <location line="+6547"/>
+        <location line="+6549"/>
         <source>A room-key import is already in progress.</source>
         <translation>Ya hay una importación de claves de sala en curso.</translation>
     </message>
     <message>
-        <location line="-6567"/>
-        <location line="+6568"/>
+        <location line="-6569"/>
+        <location line="+6570"/>
         <location line="+1426"/>
         <source>Not signed in.</source>
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-7989"/>
+        <location line="-7991"/>
         <source>Room-key import failed.</source>
         <translation>Falló la importación de claves de sala.</translation>
     </message>
@@ -1890,7 +1890,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2672"/>
+        <location line="+2674"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1961,26 +1961,26 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Usa fechas reales en formato YYYY-MM-DD, con «Desde» no posterior a «Hasta».</translation>
     </message>
     <message>
-        <location line="-9046"/>
-        <location line="+3807"/>
+        <location line="-9050"/>
+        <location line="+3809"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-4811"/>
-        <location line="+8724"/>
+        <location line="-4813"/>
+        <location line="+8728"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8588"/>
-        <location line="+6486"/>
+        <location line="-8592"/>
+        <location line="+6490"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6371"/>
+        <location line="-6375"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2010,12 +2010,12 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Te uniste a %1</translation>
     </message>
     <message>
-        <location line="+842"/>
+        <location line="+844"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1036"/>
+        <location line="+1038"/>
         <source>No signed-in account can open this link.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2436,8 +2436,8 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>El nombre visible no puede superar los %1 caracteres.</translation>
     </message>
     <message>
-        <location line="-7796"/>
-        <location line="+7963"/>
+        <location line="-7798"/>
+        <location line="+7965"/>
         <location line="+1172"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
@@ -13043,7 +13043,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>ForwardController</name>
     <message>
-        <location filename="../src/app/ForwardController.cpp" line="+250"/>
+        <location filename="../src/app/ForwardController.cpp" line="+265"/>
         <source>Photo</source>
         <translation>Foto</translation>
     </message>
@@ -13083,8 +13083,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="-194"/>
-        <location line="+204"/>
+        <location line="-196"/>
+        <location line="+208"/>
         <location line="+8"/>
         <location line="+12"/>
         <location line="+4"/>
@@ -13092,7 +13092,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Este mensaje no se puede reenviar.</translation>
     </message>
     <message>
-        <location line="-240"/>
+        <location line="-244"/>
         <source>This message was deleted.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13113,13 +13113,13 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+221"/>
-        <location line="+87"/>
+        <location line="+225"/>
+        <location line="+89"/>
         <source>Locations can&apos;t be forwarded yet.</source>
         <translation>Aún no se pueden reenviar ubicaciones.</translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-312"/>
         <source>Albums can&apos;t be forwarded yet.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13129,15 +13129,17 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+2"/>
         <location line="+4"/>
-        <location line="+300"/>
-        <location line="+345"/>
+        <location line="+304"/>
+        <location line="+456"/>
+        <location line="+136"/>
         <source>Spoilers can&apos;t be forwarded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-341"/>
-        <location line="+26"/>
+        <location line="-588"/>
+        <location line="+30"/>
         <source>You can forward up to %1 messages at once.</source>
         <translation>Puedes reenviar hasta %1 mensajes a la vez.</translation>
     </message>
@@ -13147,7 +13149,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>No se seleccionó nada para reenviar.</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+26"/>
         <source>in %1</source>
         <translation>en %1</translation>
     </message>
@@ -13157,37 +13159,58 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Reenviado desde %1</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+69"/>
         <source>Not sent: forwarding was stopped.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+70"/>
+        <location line="+39"/>
+        <source>Another forward is still running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+38"/>
+        <source>%n message(s) could not be forwarded.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n copy(ies) not confirmed — check the room before sending again.</source>
+        <translation type="unfinished">
+            <numerusform>%n copia sin confirmar: revisa la sala antes de volver a enviar.</numerusform>
+            <numerusform>%n copias sin confirmar: revisa la sala antes de volver a enviar.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <location line="+84"/>
         <source>Not signed in.</source>
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-537"/>
+        <location line="-648"/>
         <source>Nothing to send.</source>
         <translation>No hay nada que enviar.</translation>
     </message>
     <message>
-        <location line="+594"/>
+        <location line="+709"/>
         <location line="+21"/>
-        <location line="+231"/>
-        <location line="+36"/>
+        <location line="+237"/>
+        <location line="+38"/>
         <source>Couldn&apos;t send to this room.</source>
         <translation>No se pudo enviar a esta sala.</translation>
     </message>
     <message>
-        <location line="-305"/>
-        <location line="+94"/>
+        <location line="-313"/>
+        <location line="+96"/>
         <source>Media isn&apos;t available right now.</source>
         <translation>El contenido multimedia no está disponible ahora mismo.</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+64"/>
         <source>This media is no longer available.</source>
         <translation>Este contenido multimedia ya no está disponible.</translation>
     </message>
@@ -13202,7 +13225,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Este contenido multimedia no se puede reenviar.</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>This spoiler can&apos;t be forwarded with its cover.</source>
         <translation>Este spoiler no se puede reenviar con su cubierta.</translation>
     </message>
@@ -13212,18 +13235,18 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+102"/>
         <source>You can&apos;t send messages in that room.</source>
         <translation>No puedes enviar mensajes en esa sala.</translation>
     </message>
     <message>
-        <location line="-226"/>
-        <location line="+63"/>
+        <location line="-234"/>
+        <location line="+64"/>
         <source>Couldn&apos;t forward this message.</source>
         <translation>No se pudo reenviar este mensaje.</translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+145"/>
         <source>That message could not be forwarded.</source>
         <translation>No se pudo reenviar ese mensaje.</translation>
     </message>
@@ -13310,7 +13333,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>ForwardSelectionDialog</name>
     <message numerus="yes">
-        <location filename="../qml/ForwardSelectionDialog.qml" line="+147"/>
+        <location filename="../qml/ForwardSelectionDialog.qml" line="+168"/>
         <source>Forward %n message(s)</source>
         <translation>
             <numerusform>Reenviar %n mensaje</numerusform>
@@ -13318,7 +13341,30 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         </translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+39"/>
+        <source>None of these messages can be forwarded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n message(s) can&apos;t be forwarded</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Hide</source>
+        <translation type="unfinished">Ocultar</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Show</source>
+        <translation type="unfinished">Mostrar</translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>Just the message</source>
         <translation>Solo el mensaje</translation>
     </message>
@@ -13344,6 +13390,11 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+174"/>
+        <source>Finishing the copies already on their way…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Sending %1 of %2…</source>
         <translation>Enviando %1 de %2…</translation>
     </message>
@@ -13377,7 +13428,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="-175"/>
+        <location line="-177"/>
         <source>%n room(s) selected</source>
         <translation>
             <numerusform>%n sala seleccionada</numerusform>
@@ -13410,7 +13461,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished">Quitar a %1</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+98"/>
+        <source>Close</source>
+        <translation type="unfinished">Cerrar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Done</source>
         <translation>Listo</translation>
     </message>
@@ -13421,11 +13477,21 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+9"/>
+        <source>Stopping…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Stop</source>
+        <translation type="unfinished">Detener</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Retry failed</source>
         <translation>Reintentar los fallidos</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Send</source>
         <translation>Enviar</translation>
     </message>
