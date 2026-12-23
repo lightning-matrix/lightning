@@ -205,6 +205,24 @@ private Q_SLOTS:
         QCOMPARE(m_controller->spaces()->activeSpaceId(), kSpace);
     }
 
+    void theSearchFieldsButtonOpensTheQuickSwitcher()
+    {
+        openRoomWithComposerFocused();
+        QQuickItem *button = item("quickSwitcherButton");
+        QVERIFY(button);
+        QTRY_VERIFY(button->isVisible() && button->width() > 0);
+        QTest::mouseClick(m_window, Qt::LeftButton, {},
+                          button->mapToScene(QPointF(button->width() / 2,
+                                                     button->height() / 2)).toPoint());
+        QObject *switcher = item("mainScreen")->findChild<QObject *>(
+            QStringLiteral("quickSwitcher"));
+        QVERIFY(switcher);
+        QTRY_VERIFY(switcher->property("opened").toBool());
+        escape();
+        QTRY_VERIFY(!switcher->property("visible").toBool());
+        QCOMPARE(m_controller->currentRoomId(), kRoom);
+    }
+
     void escapeLeavesASpaceOverviewForHome()
     {
         m_controller->openSpaceHome(kSpace);

@@ -1129,6 +1129,7 @@ public Q_SLOTS:
     void clearRoomHistoryForTest() { m_roomHistory.clear(); }
     Q_INVOKABLE bool dismissPopupForEscape(QQuickItem *within);
     Q_INVOKABLE void requestComposerFocus(const QString &roomId);
+    Q_INVOKABLE void requestQuickSwitcher() { Q_EMIT quickSwitcherRequested(); }
     // Clears the launch focus request once QML has acted on it.
     Q_INVOKABLE void consumeStartupComposerFocus(const QString &roomId);
     // Creates a paused shared-playback invitation for a validated media row.
@@ -1451,6 +1452,7 @@ Q_SIGNALS:
     void roomTabsRestoreFailed();
     void focusedPaneChanged();
     void composerFocusRequested(const QString &roomId);
+    void quickSwitcherRequested();
     void startupComposerFocusRequested(const QString &roomId);
     void loggedInChanged();
     void quietHoursActiveChanged();

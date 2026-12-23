@@ -332,6 +332,13 @@ Item {
         }
         onActivated: quickSwitcher.open()
     }
+    Connections {
+        target: app
+        function onQuickSwitcherRequested() {
+            if (!app.appLock.locked)
+                quickSwitcher.open()
+        }
+    }
     Shortcut {
         enabled: !app.appLock.locked
         sequences: {

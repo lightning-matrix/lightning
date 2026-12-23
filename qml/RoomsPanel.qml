@@ -348,7 +348,14 @@ Rectangle {
                                   : AppTheme.searchFieldBorder
                     HoverHandler { id: searchCardHover }
                     TapHandler {
-                        onTapped: roomSearch.forceActiveFocus()
+                        // Focusing the field hides the button before its click lands.
+                        onTapped: (eventPoint) => {
+                            if (!quickSwitcherButton.visible
+                                    || !quickSwitcherButton.contains(
+                                        quickSwitcherButton.mapFromItem(
+                                            searchCard, eventPoint.position)))
+                                roomSearch.forceActiveFocus()
+                        }
                     }
 
                     RowLayout {
@@ -421,12 +428,12 @@ Rectangle {
                                 roomSearch.forceActiveFocus()
                             }
                         }
-                        MenuKeycap {
-                            keys: "Ctrl+K"
-                            storm: false
+                        QuickSwitcherKey {
+                            id: quickSwitcherButton
+                            objectName: "quickSwitcherButton"
+                            compact: searchCard.width < 220
                             visible: !roomSearch.activeFocus
                                      && roomSearch.text.length === 0
-                                     && searchCard.width >= 220
                         }
                     }
                 }

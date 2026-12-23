@@ -1706,6 +1706,7 @@ set(APP_QML_FILES
     qml/LinkMenuLogic.js
     qml/AppMenuSeparator.qml
     qml/MenuKeycap.qml
+    qml/QuickSwitcherKey.qml
     qml/MenuSectionLabel.qml
     qml/StatusChip.qml
     qml/PresenceDot.qml

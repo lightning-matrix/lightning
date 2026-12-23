@@ -348,9 +348,8 @@ Item {
                     font.family: AppTheme.uiFont
                     font.pixelSize: AppTheme.textMeta
                 }
-                MenuKeycap {
-                    keys: "Ctrl+K"
-                    storm: false
+                QuickSwitcherKey {
+                    objectName: "homeQuickSwitcherButton"
                 }
             }
 
