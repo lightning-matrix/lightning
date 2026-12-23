@@ -18238,6 +18238,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                 { QStringLiteral("effectiveContent"),
                   event.value(QStringLiteral("effective_content"))
                       .toObject().toVariantMap() },
+                { QStringLiteral("previousContent"),
+                  event.value(QStringLiteral("previous_content"))
+                      .toObject().toVariantMap() },
                 { QStringLiteral("editUnreadable"),
                   event.value(QStringLiteral("edit_unreadable")).toBool() },
                 { QStringLiteral("retryable"),

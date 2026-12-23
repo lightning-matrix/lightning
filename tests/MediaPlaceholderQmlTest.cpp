@@ -1137,7 +1137,8 @@ private Q_SLOTS:
         QTRY_VERIFY(card() != nullptr);
         QTRY_COMPARE(card()->property("fetchState").toString(),
                      QStringLiteral("failed"));
-        QCOMPARE(dispatchFailures() - blocked, qint64(0));
+        // Pressing Play is asking for it, so an earlier failure does not block it.
+        QCOMPARE(dispatchFailures() - blocked, qint64(1));
         QVERIFY(checkFailedPanel());
 
         // 3. Retry dispatches again (and fails again on the mock).
@@ -1145,7 +1146,7 @@ private Q_SLOTS:
             QStringLiteral("videoRetryButton"));
         QVERIFY(retry != nullptr);
         QVERIFY(QMetaObject::invokeMethod(retry, "clicked"));
-        QCOMPARE(dispatchFailures() - blocked, qint64(1));
+        QCOMPARE(dispatchFailures() - blocked, qint64(2));
         QTRY_COMPARE(card()->property("fetchState").toString(),
                      QStringLiteral("failed"));
         QCOMPARE(d.warnings, QStringList{});

@@ -2452,6 +2452,15 @@ advice) by `rust/src/profilefields.rs` and `ProfileFieldsManager`
   controller allows twelve consecutive empty pages (was two) so the fill can
   walk through such a run; the pane's row cap bounds what is inserted.
 
+### What a state event changed
+
+- The Event source window of a state event has "Show changes": one line per
+  added, removed or changed value against `unsigned.prev_content`. Lists are
+  compared as sets, so a 3000-line server ACL shows only the servers that came
+  or went, and power levels show the old and the new number.
+- When the server names the earlier event (`replaces_state`) without its
+  content, that event is fetched. With neither, the window says so.
+
 ### Show hidden events
 
 - Settings › Chat › Timeline › "Show hidden events" (`showHiddenEvents`), off
