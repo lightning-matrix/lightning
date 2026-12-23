@@ -4907,6 +4907,48 @@ true),
                  QSize(100, 100));
     }
 
+    void aTileShapeCropsAndRoundsOnlyTheNamedCorners()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        MediaImageProvider provider(&bridge);
+
+        QImage wide(400, 200, QImage::Format_RGB32);
+        wide.fill(Qt::red);
+        for (int y = 0; y < 200; ++y)
+            for (int x = 100; x < 300; ++x)
+                wide.setPixelColor(x, y, Qt::green);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(wide.save(&buffer, "PNG"));
+        buffer.close();
+
+        QSignalSpy cached(&bridge, &MediaBridge::mediaCached);
+        bridge.mediaSource(QStringLiteral("$tile"), QStringLiteral("full"));
+        QVERIFY(!client.fetches.isEmpty());
+        client.succeed(client.fetches.first().opId, png);
+        QCOMPARE(cached.count(), 1);
+        const QString id = cached.first().at(0).toString();
+
+        QSize reported;
+        for (int corner = 1; corner <= 8; corner *= 2) {
+            const QImage tile = provider.requestImage(
+                id + QStringLiteral("|shape:tile:1000:%1:100").arg(corner), &reported,
+                QSize(800, 0));
+            QCOMPARE(tile.size(), QSize(200, 200));
+            QCOMPARE(tile.pixelColor(100, 100).rgba(), QColor(Qt::green).rgba());
+            QCOMPARE(tile.pixelColor(0, 100).rgba(), QColor(Qt::green).rgba());
+            QCOMPARE(tile.pixelColor(0, 0).alpha() == 0, corner == 1);
+            QCOMPARE(tile.pixelColor(199, 0).alpha() == 0, corner == 2);
+            QCOMPARE(tile.pixelColor(199, 199).alpha() == 0, corner == 4);
+            QCOMPARE(tile.pixelColor(0, 199).alpha() == 0, corner == 8);
+        }
+        QCOMPARE(provider.requestImage(id + QStringLiteral("|shape:tile:1:99"), &reported,
+                                       QSize()).size(), QSize(400, 200));
+    }
+
     void theAnimationSniffCountsFramesAndReadsTheCanvas()
     {
         namespace sniff = lightning::animsniff;
