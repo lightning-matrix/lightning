@@ -1036,6 +1036,22 @@ Rectangle {
         onClosed: timeline.releaseTransientInteraction("viewer")
     }
 
+    function showReceiptList(model, readers, totalOthers, point, eventId) {
+        var list = readers || []
+        var total = totalOthers
+        if (eventId && model && model.cumulativeReadersForEvent) {
+            var c = model.cumulativeReadersForEvent(eventId)
+            if (c && c.readers && c.readers.length >= list.length) {
+                list = c.readers
+                total = Math.max(c.total, c.readers.length)
+            }
+        }
+        receiptListPopover.readers = list
+        receiptListPopover.totalOthers = total
+        receiptListPopover.anchorPoint = point
+        receiptListPopover.open()
+    }
+
     AnchoredPopup {
         id: receiptListPopover
         objectName: "receiptListPopover"
@@ -4710,20 +4726,8 @@ Rectangle {
                     pane.pagination.highlightedEventId
                 property var openReceiptList: function(readers, totalOthers,
                                                        point, eventId) {
-                    var list = readers || []
-                    var total = totalOthers
-                    if (eventId && timelineModel
-                            && timelineModel.cumulativeReadersForEvent) {
-                        var c = timelineModel.cumulativeReadersForEvent(eventId)
-                        if (c && c.readers && c.readers.length >= list.length) {
-                            list = c.readers
-                            total = Math.max(c.total, c.readers.length)
-                        }
-                    }
-                    receiptListPopover.readers = list
-                    receiptListPopover.totalOthers = total
-                    receiptListPopover.anchorPoint = point
-                    receiptListPopover.open()
+                    root.showReceiptList(timelineModel, readers, totalOthers,
+                                         point, eventId)
                 }
 
                 property var beginReplyForEvent: function(eventId) {
@@ -7494,6 +7498,7 @@ Rectangle {
         openArtwork: function(source, title) {
             imageViewer.openArtwork(source, title)
         }
+        openReceiptList: root.showReceiptList
         saveMedia: function(mediaKey, filename, mime, ask, msgtype) {
             root.startDownload(mediaKey, filename, mime, ask, "thread",
                                msgtype)

@@ -791,8 +791,8 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   is excluded** — a user's marker renders even on their own message, as in
   real Element; the earlier extra sender-exclusion made receipts vanish
   asymmetrically when the other side sent (docs/receipt-semantics.md).
-  Thread timeline builders deliberately keep receipt tracking **Disabled** —
-  SDK receipts are not thread-aware
+  An open thread tracks receipts too; the SDK keeps only those sent for that
+  thread (`thread_timeline_builder`)
 - Images, files, clipboard images, encrypted attachments, media
   viewing/saving, animated GIF attachments, validated direct-raster previews
 - Inline video/audio playback materializes the decrypted payload as a

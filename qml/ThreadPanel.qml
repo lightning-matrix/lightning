@@ -112,6 +112,9 @@ Rectangle {
         pane.thread.close()
     }
     readonly property int editorCornerReserve: 26
+    // Too narrow for the text box beside its buttons: it gets its own line.
+    readonly property bool composerStacked:
+        width > 0 && width < AppTheme.scaled(400)
     property string richTextAtLeave: ""
     // Vim-style editing: same keymap and Esc order as MessageComposerBar,
     // except that a final Esc in Normal still closes the panel.
@@ -305,6 +308,7 @@ Rectangle {
         onTriggered: panel.traceLayout()
     }
     property var openImage: function(mediaKey, httpUrl) {}
+    property var openReceiptList: null
     property var openArtwork: function(source, title) {}
     property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
 
@@ -312,9 +316,10 @@ Rectangle {
     function refreshRoot() { rootData = pane.thread.rootInfo() }
     readonly property bool rootCollapsed: app.settings.threadRootCollapsed === true
     // A long root grows to this, then scrolls: it must never be cut off unreadable.
-    // 260px is the header, composer and a minimal reply list.
+    // 260px is the header, a one-line composer and a minimal reply list.
     readonly property real rootBodyReplyBound:
-        Math.max(AppTheme.scaled(60), height - AppTheme.scaled(260))
+        Math.max(AppTheme.scaled(60), height - AppTheme.scaled(260)
+                 - Math.max(0, composerRow.implicitHeight - AppTheme.scaled(40)))
     readonly property real rootBodyContentHeight: rootBody.implicitHeight
     readonly property real rootBodyHeightFloor:
         Math.min(rootBodyContentHeight,
@@ -1852,6 +1857,12 @@ Rectangle {
                 property var openSenderProfile: function(member, anchor) {
                     threadSenderProfile.openFor(member, anchor)
                 }
+                property var openReceiptList: function(readers, totalOthers,
+                                                       point, eventId) {
+                    if (panel.openReceiptList)
+                        panel.openReceiptList(pane.thread.model, readers,
+                                              totalOthers, point, eventId)
+                }
                 property string navigationHighlightEventId:
                     pane.thread.navigationHighlightEventId
                 property string replySelectionTarget: ""
@@ -3192,7 +3203,7 @@ Rectangle {
                         pending: pane.composer.threadVim.pending
                     }
 
-                    RowLayout {
+                    GridLayout {
                         id: composerRow
                         objectName: "threadComposerRow"
                         anchors.left: parent.left
@@ -3201,11 +3212,14 @@ Rectangle {
                         anchors.bottomMargin: AppTheme.spacing8
                         anchors.leftMargin: AppTheme.spacing12
                         anchors.rightMargin: AppTheme.spacing8
-                        spacing: AppTheme.spacing8
+                        rowSpacing: AppTheme.spacing8
+                        columnSpacing: AppTheme.spacing8
 
                         IconButton {
                             objectName: "threadAttachButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: 0
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "add_circle"
@@ -3247,6 +3261,9 @@ Rectangle {
                             onContentYChanged: threadRichSpellTimer.restart()
                             objectName: "threadRichInputFlick"
                             visible: panel.richMode
+                            Layout.row: 0
+                            Layout.column: panel.composerStacked ? 0 : 1
+                            Layout.columnSpan: panel.composerStacked ? 10 : 1
                             Layout.fillWidth: true
                             Layout.maximumHeight: ComposerBehavior.editorHeight(
                                 panel.composerExpanded, AppTheme.scaled(140),
@@ -3469,6 +3486,9 @@ Rectangle {
                             id: threadInputFlick
                             visible: !panel.richMode
                             onContentYChanged: threadSpellTimer.restart()
+                            Layout.row: panel.composerStacked ? 1 : 0
+                            Layout.column: panel.composerStacked ? 0 : 2
+                            Layout.columnSpan: panel.composerStacked ? 10 : 1
                             Layout.fillWidth: true
                             ToolTip.visible: !panel.richMode
                                              && pane.thread.commandError.length > 0
@@ -3822,10 +3842,22 @@ Rectangle {
                             }
                             }
                         }
+                        Item {
+                            objectName: "threadComposerSpacer"
+                            visible: panel.composerStacked
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 10000
+                            Layout.row: 2
+                            Layout.column: 1
+                        }
                         IconButton {
                             id: threadEmojiButton
                             objectName: "threadEmojiButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            readonly property int stackedColumn: threadMediaButton.stackedColumn
+                                                 - (threadMediaButton.shown ? 1 : 0)
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: panel.composerStacked ? stackedColumn : 3
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "mood"
@@ -3842,11 +3874,16 @@ Rectangle {
                             id: threadMediaButton
                             objectName: "threadMediaButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            readonly property bool shown: panel.composerButtonShown("media")
+                            readonly property int stackedColumn: threadDictationButton.stackedColumn
+                                                 - (threadDictationButton.shown ? 1 : 0)
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: panel.composerStacked ? stackedColumn : 4
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "gif_box"
                             iconSize: 18
-                            visible: panel.composerButtonShown("media")
+                            visible: shown
                             enabled: pane.thread.state === ThreadController.Ready
                                      && (app.gif.available
                                          || app.stickers.available)
@@ -3866,11 +3903,16 @@ Rectangle {
                             id: threadDictationButton
                             objectName: "threadDictationButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            readonly property bool shown: panel.dictationAvailable && !panel.voiceActive
+                            readonly property int stackedColumn: threadMicButton.stackedColumn
+                                                 - (threadMicButton.shown ? 1 : 0)
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: panel.composerStacked ? stackedColumn : 5
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "graphic_eq"
                             iconSize: 18
-                            visible: panel.dictationAvailable && !panel.voiceActive
+                            visible: shown
                             enabled: pane.thread.state === ThreadController.Ready
                             checkable: true
                             active: panel.dictationActive
@@ -3892,14 +3934,20 @@ Rectangle {
                             onClicked: panel.toggleThreadDictation()
                         }
                         IconButton {
+                            id: threadMicButton
                             objectName: "threadMicButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            readonly property bool shown: !panel.voiceActive
+                                                          && panel.composerButtonShown("voice")
+                            readonly property int stackedColumn: threadVoicePill.stackedColumn
+                                                 - (panel.voiceActive ? 1 : 0)
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: panel.composerStacked ? stackedColumn : 6
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "mic"
                             iconSize: 18
-                            visible: !panel.voiceActive
-                                     && panel.composerButtonShown("voice")
+                            visible: shown
                             enabled: pane.thread.state === ThreadController.Ready
                                      && pane.thread.attachmentsSupported
                             Accessible.name: qsTr("Record a voice message")
@@ -3925,6 +3973,9 @@ Rectangle {
                                 panel.voiceActive ? app.voiceRecorder : null
                             visible: panel.voiceActive
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            readonly property int stackedColumn: panel.pendingVoice !== null ? 7 : 8
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: panel.composerStacked ? stackedColumn : 7
                             implicitHeight: 24
                             implicitWidth: threadVoiceRow.implicitWidth + 14
                             radius: AppTheme.radiusPill
@@ -4046,6 +4097,8 @@ Rectangle {
                             objectName: "threadVoicePreview"
                             compact: true
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: 8
                             visible: panel.pendingVoice !== null
                             filePath: panel.pendingVoice
                                       ? panel.pendingVoice.filePath : ""
@@ -4062,6 +4115,8 @@ Rectangle {
                         IconButton {
                             objectName: "threadSendButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: 9
                             implicitWidth: 28; implicitHeight: 28
                             radius: AppTheme.radiusControl
                             fill: true

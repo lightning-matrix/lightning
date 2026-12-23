@@ -821,6 +821,64 @@ private Q_SLOTS:
         QCOMPARE(scroll->property("contentY").toReal(), lastY);
     }
 
+    void aNarrowThreadGivesTheMessageBoxItsOwnLine()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const QString rootId = firstThreadRootId(*mock, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        controller.thread()->openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, kSignalTimeoutMs);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("ThreadPanel"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+        QQuickWindow window;
+        window.resize(600, 700);
+        root->setParentItem(window.contentItem());
+        root->setSize(QSizeF(300, 700));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window, kSignalTimeoutMs));
+
+        auto *input = root->findChild<QQuickItem *>(
+            QStringLiteral("threadComposerInput"));
+        auto *card = root->findChild<QQuickItem *>(
+            QStringLiteral("threadMiniComposer"));
+        auto *send = root->findChild<QQuickItem *>(
+            QStringLiteral("threadSendButton"));
+        auto *emoji = root->findChild<QQuickItem *>(
+            QStringLiteral("threadEmojiButton"));
+        QVERIFY(input && card && send && emoji);
+        input->setProperty("text", QStringLiteral(
+            "a reply that is long enough to need several lines in a narrow thread"));
+        const auto top = [card](QQuickItem *item) {
+            return item->mapToItem(card, QPointF(0, 0)).y();
+        };
+        QTRY_VERIFY2(input->width() > 240,
+                     qPrintable(QStringLiteral("the message box is %1 px wide")
+                                    .arg(input->width())));
+        QTRY_VERIFY(top(send) >= top(input) + 20);
+        QTRY_VERIFY(send->mapToItem(card, QPointF(send->width(), 0)).x()
+                    <= card->width());
+        QVERIFY(top(send) + send->height() <= card->height());
+        QVERIFY(emoji->mapToItem(card, QPointF(0, 0)).x() > card->width() / 3);
+
+        root->setWidth(560);
+        QTRY_VERIFY(top(input) + input->height() > top(send));
+        QTRY_VERIFY(input->mapToItem(card, QPointF(input->width(), 0)).x()
+                    <= emoji->mapToItem(card, QPointF(0, 0)).x() + 1);
+    }
+
     void theThreadRootTextCanBeSelectedByDragging_data()
     {
         QTest::addColumn<int>("lineCount");

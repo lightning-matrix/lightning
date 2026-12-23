@@ -300,6 +300,16 @@ pub(crate) fn lightning_timeline_builder(room: &matrix_sdk::Room) -> TimelineBui
     })
 }
 
+/// The SDK keeps only the receipts sent for this thread.
+fn thread_timeline_builder(
+    room: &matrix_sdk::Room,
+    root: matrix_sdk::ruma::OwnedEventId,
+) -> TimelineBuilder {
+    lightning_timeline_builder(room)
+        .with_focus(TimelineFocus::Thread { thread_id: root })
+        .track_read_marker_and_receipts(TimelineReadReceiptTracking::MessageLikeEvents)
+}
+
 fn is_poll_response_or_end(event: &AnySyncTimelineEvent) -> bool {
     use matrix_sdk::ruma::events::AnySyncMessageLikeEvent;
     matches!(
@@ -6818,8 +6828,7 @@ async fn open_thread_task(
         return;
     };
 
-    let timeline = match lightning_timeline_builder(&room)
-        .with_focus(TimelineFocus::Thread { thread_id: root_ref })
+    let timeline = match thread_timeline_builder(&room, root_ref)
         .build()
         .await
     {
@@ -15283,6 +15292,81 @@ mod thread_utd_tests {
         let mut plain = encrypted(Some(thread_relation(ROOT)));
         plain["type"] = json!("m.room.message");
         assert_eq!(cleartext_thread_root(&raw(plain)), None);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_thread_shows_who_read_its_replies_in_that_thread() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = room_id!("!DovneieKSTkdHKpIXy:morpheus.localhost");
+        let message = |id: &str, relation: Option<Value>| {
+            let mut content = json!({ "msgtype": "m.text", "body": id });
+            if let Some(relation) = relation {
+                content["m.relates_to"] = relation;
+            }
+            Raw::from_json_string(
+                json!({
+                    "event_id": id,
+                    "origin_server_ts": 1698579035927u64,
+                    "sender": "@example2:morpheus.localhost",
+                    "type": "m.room.message",
+                    "content": content,
+                })
+                .to_string(),
+            )
+            .unwrap()
+        };
+        let mut entry = v5::response::Room::default();
+        entry.timeline = vec![
+            message(ROOT, None),
+            message(REPLY, Some(thread_relation(ROOT))),
+        ];
+        let mut response = v5::Response::new("pos-1".to_owned());
+        response.rooms.insert(room.to_owned(), entry);
+        response.extensions.receipts.rooms.insert(
+            room.to_owned(),
+            Raw::from_json_string(
+                json!({
+                    "type": "m.receipt",
+                    "content": { REPLY: { "m.read": {
+                        "@inthread:morpheus.localhost":
+                            { "ts": 1698579036000u64, "thread_id": ROOT },
+                        "@inroom:morpheus.localhost":
+                            { "ts": 1698579036000u64, "thread_id": "main" },
+                    } } },
+                })
+                .to_string(),
+            )
+            .unwrap(),
+        );
+        client
+            .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+            .await
+            .expect("sync processed");
+
+        let room = client.get_room(room).expect("room known");
+        let root = matrix_sdk::ruma::EventId::parse(ROOT).unwrap();
+        let timeline = super::thread_timeline_builder(&room, root)
+            .build()
+            .await
+            .expect("timeline");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let readers = loop {
+            let readers = timeline.items().await.iter().find_map(|item| {
+                let event = item.as_event()?;
+                (event.event_id()?.as_str() == REPLY).then(|| {
+                    event.read_receipts().keys().map(ToString::to_string).collect::<Vec<_>>()
+                })
+            });
+            if let Some(readers) = &readers {
+                if readers.iter().any(|user| user.starts_with("@inthread")) {
+                    break readers.clone();
+                }
+            }
+            assert!(Instant::now() < deadline, "no thread receipt on the reply: {readers:?}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        assert!(!readers.iter().any(|user| user.starts_with("@inroom")), "{readers:?}");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
