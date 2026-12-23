@@ -1601,12 +1601,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13100"/>
+        <location filename="../src/app/AppController.cpp" line="+13134"/>
         <source>Room invitation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8938"/>
+        <location line="-8971"/>
         <source>Joined %1</source>
         <translation>Joined %1</translation>
     </message>
@@ -1786,13 +1786,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8163"/>
+        <location line="+8196"/>
         <location line="+1324"/>
         <source>Not connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9530"/>
+        <location line="-9563"/>
         <source>Connecting…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1863,27 +1863,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6503"/>
+        <location line="+6536"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6509"/>
+        <location line="-6542"/>
         <location line="+23"/>
-        <location line="+6501"/>
+        <location line="+6534"/>
         <source>A room-key import is already in progress.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6521"/>
-        <location line="+6522"/>
+        <location line="-6554"/>
+        <location line="+6555"/>
         <location line="+1380"/>
         <source>Not signed in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7897"/>
+        <location line="-7930"/>
         <source>Room-key import failed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1898,7 +1898,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2629"/>
+        <location line="+2662"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1969,26 +1969,26 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8989"/>
+        <location line="-9022"/>
         <location line="+3794"/>
         <source>Lightning</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-4798"/>
-        <location line="+8668"/>
+        <location line="+8701"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8532"/>
-        <location line="+6430"/>
+        <location line="-8565"/>
+        <location line="+6463"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6315"/>
+        <location line="-6348"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2013,7 +2013,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+994"/>
+        <location line="+1027"/>
         <source>No signed-in account can open this link.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2434,8 +2434,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7704"/>
-        <location line="+7872"/>
+        <location line="-7737"/>
+        <location line="+7905"/>
         <location line="+997"/>
         <location line="+572"/>
         <source>That account is not signed in on this device.</source>
@@ -12327,7 +12327,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+4214"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+4226"/>
         <source>Voice message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14593,7 +14593,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+7500"/>
+        <location filename="../qml/MessageDelegate.qml" line="+7504"/>
         <source>Image %1 of %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18302,17 +18302,17 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+28"/>
         <location line="+28"/>
-        <location line="+152"/>
+        <location line="+165"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-175"/>
+        <location line="-188"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+202"/>
+        <location line="+215"/>
         <location line="+77"/>
         <source>Upload failed. Retry or remove.</source>
         <translation type="unfinished"></translation>
@@ -18330,7 +18330,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+830"/>
-        <location filename="../src/threads/ThreadController.cpp" line="+811"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+824"/>
         <source>Part of this message is hidden as a spoiler, so it cannot be edited here.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19133,12 +19133,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2402"/>
+        <location line="-2406"/>
         <source>Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3537"/>
+        <location line="+3541"/>
         <source>Open this thread</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19175,13 +19175,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+15"/>
         <location line="+3515"/>
-        <location line="+1423"/>
-        <location line="+1402"/>
+        <location line="+1438"/>
+        <location line="+1404"/>
         <source>Retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6278"/>
+        <location line="-6295"/>
         <location line="+1846"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
@@ -19306,7 +19306,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5795"/>
+        <location line="-5799"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19399,18 +19399,18 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+126"/>
         <location line="+30"/>
-        <location line="+3008"/>
+        <location line="+3012"/>
         <source>Review identity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2220"/>
+        <location line="-2224"/>
         <location line="+10"/>
         <source>Copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1241"/>
+        <location line="+1245"/>
         <source>Your message, replied to by %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19510,12 +19510,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+328"/>
-        <location line="+5726"/>
+        <location line="+5743"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5714"/>
+        <location line="-5731"/>
         <location line="+1309"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -19812,7 +19812,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1208"/>
+        <location line="+1217"/>
         <source>Remove from the GIF picker</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19837,7 +19837,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+451"/>
+        <location line="+459"/>
         <source>Replay %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19943,13 +19943,13 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5430"/>
+        <location line="-5447"/>
         <location line="+1809"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4893"/>
+        <location line="-4897"/>
         <source>%1 B</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19983,24 +19983,24 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-753"/>
         <location line="+751"/>
-        <location line="+5038"/>
+        <location line="+5042"/>
         <location line="+478"/>
-        <location line="+868"/>
+        <location line="+877"/>
         <source>GIF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7135"/>
+        <location line="-7148"/>
         <location line="+56"/>
         <location line="+694"/>
-        <location line="+4385"/>
+        <location line="+4389"/>
         <location line="+1592"/>
         <location line="+199"/>
         <source>Image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6924"/>
+        <location line="-6928"/>
         <source>Attachment</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20021,7 +20021,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+466"/>
+        <location line="+470"/>
         <source>A reply in a thread is waiting for keys</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20036,8 +20036,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4065"/>
-        <location line="+4097"/>
+        <location line="-4069"/>
+        <location line="+4101"/>
         <source>in thread</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20062,8 +20062,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3074"/>
-        <location line="+3100"/>
+        <location line="-3078"/>
+        <location line="+3104"/>
         <source>(edited)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20297,20 +20297,20 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+697"/>
-        <location line="+1116"/>
+        <location line="+1133"/>
         <location line="+307"/>
         <source>Download %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1421"/>
-        <location line="+1116"/>
+        <location line="-1438"/>
+        <location line="+1133"/>
         <location line="+310"/>
         <source>Download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-915"/>
+        <location line="-923"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20320,17 +20320,17 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+182"/>
         <location line="+26"/>
         <source>Sticker failed to load — click to retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7593"/>
+        <location line="-7612"/>
         <location line="+60"/>
         <location line="+697"/>
-        <location line="+5975"/>
-        <location line="+1147"/>
+        <location line="+5979"/>
+        <location line="+1164"/>
         <location line="+97"/>
         <source>Video</source>
         <translation type="unfinished"></translation>
@@ -20342,10 +20342,10 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7987"/>
+        <location line="-8008"/>
         <location line="+753"/>
-        <location line="+6096"/>
-        <location line="+1337"/>
+        <location line="+6100"/>
+        <location line="+1354"/>
         <location line="+2"/>
         <location line="+30"/>
         <source>File</source>
@@ -20372,18 +20372,18 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1365"/>
-        <location line="+1423"/>
+        <location line="-1382"/>
+        <location line="+1440"/>
         <source>file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5674"/>
+        <location line="-5691"/>
         <source>%1 • not sent: could not be encrypted</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5699"/>
+        <location line="+5716"/>
         <source>Open file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30314,7 +30314,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+892"/>
+        <location line="+893"/>
         <source>Favourites changed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42555,7 +42555,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
 <context>
     <name>SpaceChannelModel</name>
     <message>
-        <location filename="../src/models/SpaceChannelModel.cpp" line="+892"/>
+        <location filename="../src/models/SpaceChannelModel.cpp" line="+893"/>
         <source>Create Room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -47882,7 +47882,7 @@ Proposed audience
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="-622"/>
+        <location filename="../src/threads/ThreadController.cpp" line="-635"/>
         <location line="+12"/>
         <location line="+18"/>
         <source>Attachments are not supported on this backend.</source>
@@ -47900,7 +47900,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+153"/>
+        <location line="+166"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48714,7 +48714,7 @@ Proposed audience
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2469"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2472"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48779,7 +48779,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+277"/>
+        <location line="+280"/>
         <source>hidden spoiler</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48847,12 +48847,12 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+8106"/>
+        <location filename="../qml/TimelinePane.qml" line="+8179"/>
         <source>Only Space admins can change this.</source>
         <translation>Only Space admins can change this.</translation>
     </message>
     <message>
-        <location line="-7034"/>
+        <location line="-7107"/>
         <source>Seen by 1 person</source>
         <translation type="unfinished"></translation>
     </message>
@@ -48872,12 +48872,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+402"/>
-        <location line="+6344"/>
+        <location line="+6417"/>
         <source>Space</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7332"/>
+        <location filename="../qml/TimelinePane.qml" line="-7405"/>
         <location line="+989"/>
         <source>Home</source>
         <translation type="unfinished"></translation>
@@ -48990,12 +48990,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4586"/>
+        <location line="+4659"/>
         <source>Room information</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4575"/>
+        <location line="-4648"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation type="unfinished"></translation>
@@ -49292,14 +49292,14 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3206"/>
+        <location line="+3275"/>
         <location line="+27"/>
-        <location line="+473"/>
+        <location line="+477"/>
         <source>Loading older messages…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-500"/>
+        <location line="-504"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49324,7 +49324,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+135"/>
         <source>Loading conversation…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49702,9 +49702,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7830"/>
+        <location filename="../qml/TimelinePane.qml" line="-7903"/>
         <location line="+5"/>
-        <location line="+8002"/>
+        <location line="+8075"/>
         <source>Room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49771,13 +49771,13 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6946"/>
+        <location line="-7019"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6163"/>
+        <location line="+6236"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49849,7 +49849,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6094"/>
+        <location line="-6167"/>
         <source>Join space</source>
         <translation type="unfinished"></translation>
     </message>
@@ -51709,12 +51709,17 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
+        <source>The system&apos;s package manager refused the update (code %1). Download the package for your distribution from the release page and install it by hand. On Ubuntu, that is the file with ubuntu in its name.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>The Windows installer refused the update (code %1). Installing the new version over the old one by hand usually works, and the code is worth reporting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>The downloaded update did not match the signed release, so it was discarded and nothing was changed. This is usually a corrupted download. Checking again is safe.</source>
         <translation type="unfinished"></translation>
     </message>

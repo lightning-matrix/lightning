@@ -2539,6 +2539,10 @@ void UpdateManagerStateTest::declinedElevationIsExplainedNotCalledARefusal()
     QVERIFY(declined.contains(QStringLiteral("administrator")));
     QVERIFY(declined != refused);
     QVERIFY(refused.contains(QStringLiteral("1603")));
+#ifdef Q_OS_LINUX
+    QVERIFY(!refused.contains(QStringLiteral("Windows")));
+    QVERIFY(refused.contains(QStringLiteral("package manager")));
+#endif
 }
 
 void UpdateManagerStateTest::theStagedHelperLandsOutsideTheInstallationWithItsLibraries()
