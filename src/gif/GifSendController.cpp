@@ -3,6 +3,7 @@
 #include "gif/GifRecentModel.h"
 #include "gif/GifStoredModel.h"
 #include "matrix/MatrixClient.h"
+#include "models/SendSerial.h"
 
 GifSendController::GifSendController(QObject *parent)
     : QObject(parent)
@@ -23,7 +24,17 @@ void GifSendController::setClient(MatrixClient *client)
                 &GifSendController::onGifDownloadFinished);
         connect(m_client, &MatrixClient::loggedOut, this,
                 &GifSendController::cancelAll);
+        connect(m_client, &MatrixClient::attachmentQueueFinished, this,
+                [this](quint64 opId) { m_sending.remove(opId); });
     }
+}
+
+QSet<quint64> GifSendController::unstoredSends() const
+{
+    QSet<quint64> serials(m_sending.cbegin(), m_sending.cend());
+    for (const Pending &pending : m_pending)
+        serials.insert(pending.serial);
+    return serials;
 }
 
 QString GifSendController::safeFilename(const gif::GifResult &r, const QString &ext)
@@ -88,6 +99,7 @@ bool GifSendController::hasIdenticalPending(const Pending &candidate) const
 
 void GifSendController::start(Pending pending)
 {
+    pending.serial = nextSendSerial();
     if (!m_client || pending.roomId.isEmpty()) {
         Q_EMIT sendFailed(QStringLiteral("unavailable"), pending.isThread);
         return;
@@ -147,6 +159,8 @@ void GifSendController::onGifDownloadFinished(quint64 opId, bool ok,
                 p.replyToEventId);
         }
     }
+    if (sendOp != 0)
+        m_sending.insert(sendOp, p.serial);
     Q_EMIT activeCountChanged();
 
     if (!ok) {
@@ -199,6 +213,7 @@ void GifSendController::startLocal(Pending pending)
         Q_EMIT sendFailed(QStringLiteral("send_failed"), pending.isThread);
         return;
     }
+    m_sending.insert(sendOp, pending.serial);
     // Not recorded in Recents: that store is global, while saved images are
     // account-scoped, and a "local:<hash>" reference must not cross accounts.
     Q_EMIT sendSucceeded(pending.isThread);
@@ -206,6 +221,7 @@ void GifSendController::startLocal(Pending pending)
 
 void GifSendController::cancelAll()
 {
+    m_sending.clear();
     if (m_pending.isEmpty())
         return;
     for (const Pending &pending : std::as_const(m_pending)) {

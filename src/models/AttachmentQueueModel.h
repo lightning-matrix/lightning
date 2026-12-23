@@ -9,6 +9,7 @@
 #include <QPromise>
 #include <QRunnable>
 #include <QSize>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -93,8 +94,9 @@ public:
         bool sendRequested = false;
         // Uploaded for "Send later": it has no part in the send order.
         bool forSchedule = false;
-        // Set together by takeSendTurn: rows go out by ascending turn, which is
-        // also the order of the places they hold with the backend.
+        // Set together by takeSendTurn: rows go out by ascending turn (a send
+        // serial), which is also the order of the places they hold with the
+        // backend. A scheduled row has a turn only to be named by it.
         quint64 sendTurn = 0;
         quint64 sendPlace = 0;
         // Stable across tray mutations; the size menu binds its async result
@@ -271,6 +273,8 @@ public:
     // The row to dispatch now, or -1. With `oneAtATime` a row in flight holds
     // the ones behind it; a row still being prepared always does.
     static int nextToSend(const QList<Entry> &entries, bool oneAtATime);
+    // The serials of the rows already sent that the backend has not stored.
+    static void addUnstored(const QList<Entry> &entries, QSet<quint64> &serials);
     // Dispatches the rows of one room or thread in turn until one has to be
     // waited for.
     void sendInTurn(QList<Entry> &entries, const QString &roomId,

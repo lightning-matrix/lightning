@@ -169,6 +169,7 @@ private Q_SLOTS:
     void nonGifMimeRejected();
     void rejectsNonProviderHost();
     void cancelAllDropsPending();
+    void aGifIsUnstoredUntilTheBackendAnswers();
     void theReservedPlaceEndsBeforeAnySignal();
     void logoutCancels();
     void aGifKeepsItsPlaceWhileItDownloads();
@@ -345,6 +346,33 @@ void GifSendControllerTest::cancelAllDropsPending()
     client->finishDownload(client->dlOp, true, realGif(),
                            QStringLiteral("image/gif"), 200, 150, QString());
     QVERIFY(client->sends.isEmpty());
+}
+
+void GifSendControllerTest::aGifIsUnstoredUntilTheBackendAnswers()
+{
+    setup();
+    send->sendToRoom(QStringLiteral("!room:hs"),
+                     gifMap("giphy", "x", "media.giphy.com"));
+    const QSet<quint64> downloading = send->unstoredSends();
+    QCOMPARE(downloading.size(), 1);
+    client->finishDownload(client->dlOp, true, realGif(),
+                           QStringLiteral("image/gif"), 200, 150, QString());
+    QCOMPARE(send->activeCount(), 0);
+    QCOMPARE(send->unstoredSends(), downloading);
+    Q_EMIT client->attachmentQueueFinished(41, QStringLiteral("!room:hs"), true,
+                                           QString(), true, QString());
+    QCOMPARE(send->unstoredSends(), downloading);
+    Q_EMIT client->attachmentQueueFinished(42, QStringLiteral("!room:hs"), true,
+                                           QString(), true, QString());
+    QVERIFY(send->unstoredSends().isEmpty());
+
+    send->sendToRoom(QStringLiteral("!room:hs"),
+                     gifMap("giphy", "x", "media.giphy.com"));
+    client->finishDownload(client->dlOp, true, realGif(),
+                           QStringLiteral("image/gif"), 200, 150, QString());
+    QCOMPARE(send->unstoredSends().size(), 1);
+    client->logout();
+    QVERIFY(send->unstoredSends().isEmpty());
 }
 
 void GifSendControllerTest::theReservedPlaceEndsBeforeAnySignal()

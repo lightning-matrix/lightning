@@ -300,7 +300,8 @@ public:
     // start, and would be lost with this object.
     bool hasUnfinishedSends() const;
     // The same, and what the backend has not yet stored in its queue.
-    bool hasUnstoredSends() const;
+    QSet<quint64> unstoredSends() const;
+    bool hasUnstoredSends() const { return !unstoredSends().isEmpty(); }
     bool hasAttachments() const { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
@@ -447,6 +448,7 @@ private:
         QString threadRootId;
         QString replyToEventId;
         quint64 sendPlace = 0;
+        quint64 serial = 0;
     };
     VoiceTarget m_reservedVoice;
     QString m_replyingToEventId;
@@ -491,6 +493,7 @@ private:
     struct VoiceOp {
         QString localPath;
         QString roomId;
+        quint64 serial = 0;
     };
     QHash<quint64, VoiceOp> m_voiceOps;
     bool    m_canSend = false;

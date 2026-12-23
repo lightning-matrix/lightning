@@ -16,6 +16,7 @@
 #include "media/ImageMetadata.h"
 #include "models/MarkdownFormat.h"
 #include "models/RichComposition.h"
+#include "models/SendSerial.h"
 
 #include <QBuffer>
 #include <QClipboard>
@@ -1013,6 +1014,7 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
                 continue;
             entry.sendRequested = true;
             entry.forSchedule = true;
+            entry.sendTurn = nextSendSerial();
             entry.threadRootId = threadRootId;
             entry.replyToEventId = replyToEventId;
             dispatchAttachment(row);
@@ -1204,7 +1206,8 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
     const bool reserved = voicePlaceReserved();
     const VoiceTarget target = reserved
         ? std::exchange(m_reservedVoice, {})
-        : VoiceTarget{m_roomId, sendThreadRootId(), m_replyingToEventId, 0};
+        : VoiceTarget{m_roomId, sendThreadRootId(), m_replyingToEventId, 0,
+                      nextSendSerial()};
     // Pressing Send while a text is held is accepting that text now; with a
     // reserved place it was pressed earlier.
     if (target.sendPlace == 0)
@@ -1245,7 +1248,7 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
                 QFile::remove(localPath);
                 rejection = tr("The voice message could not be sent.");
             } else {
-                m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom});
+                m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom, target.serial});
             }
         }
     }
@@ -1269,22 +1272,24 @@ void MessageComposer::reserveVoicePlace()
     if (m_client && !m_roomId.isEmpty())
         m_reservedVoice = {m_roomId, sendThreadRootId(), m_replyingToEventId,
                            m_client->reserveSendPlace(m_roomId,
-                                                      sendThreadRootId())};
+                                                      sendThreadRootId()),
+                           nextSendSerial()};
     if (voicePlaceReserved() != wasReserved)
         Q_EMIT voicePlaceReservedChanged();
 }
 
-bool MessageComposer::hasUnstoredSends() const
+QSet<quint64> MessageComposer::unstoredSends() const
 {
-    const auto dispatching = [](const QList<AttachmentQueueModel::Entry> &entries) {
-        return std::any_of(entries.cbegin(), entries.cend(),
-                           [](const AttachmentQueueModel::Entry &entry) {
-                               return entry.state == QLatin1String("dispatching");
-                           });
-    };
-    return hasUnfinishedSends() || dispatching(m_attachments->entries())
-        || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
-                       dispatching);
+    QSet<quint64> serials;
+    if (voicePlaceReserved())
+        serials.insert(m_reservedVoice.serial);
+    for (const VoiceOp &op : m_voiceOps)
+        serials.insert(op.serial);
+    m_pastes.addUnstored(serials);
+    AttachmentQueueModel::addUnstored(m_attachments->entries(), serials);
+    for (const auto &entries : m_parkedAttachments)
+        AttachmentQueueModel::addUnstored(entries, serials);
+    return serials;
 }
 
 bool MessageComposer::hasUnfinishedSends() const
