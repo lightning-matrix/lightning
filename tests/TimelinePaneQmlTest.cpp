@@ -3624,6 +3624,31 @@ false, rows, threshold));
         }
         QVERIFY2(editAt >= 0 && saveAt >= 0 && editAt < saveAt,
                  qPrintable(QStringLiteral("Edit at %1, Save message at %2").arg(editAt).arg(saveAt)));
+
+        // The window is too low for the whole menu: the three most used entries
+        // follow each other at the top, and the menu shows that it scrolls.
+        int forwardAt = -1, deleteAt = -1, copyAt = -1;
+        for (int i = 0; i < count; ++i) {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item),
+                                      Q_ARG(int, i));
+            const QString name = item ? item->objectName() : QString();
+            if (name == QLatin1String("forwardMessageMenuItem"))
+                forwardAt = i;
+            else if (name == QLatin1String("deleteMessageMenuItem"))
+                deleteAt = i;
+            else if (name == QLatin1String("copyTextMenuItem"))
+                copyAt = i;
+        }
+        QVERIFY2(forwardAt >= 0 && saveAt == forwardAt + 1 && deleteAt == saveAt + 1
+                     && deleteAt < copyAt,
+                 qPrintable(QStringLiteral("Forward %1, Save %2, Delete %3, Copy text %4")
+                                .arg(forwardAt).arg(saveAt).arg(deleteAt).arg(copyAt)));
+        auto *background = menu->property("background").value<QQuickItem *>();
+        QVERIFY(background);
+        auto *mark = background->findChild<QQuickItem *>(QStringLiteral("appMenuOverflowMark"));
+        QVERIFY(mark);
+        QVERIFY2(mark->isVisible(), "a cut-off menu does not show that it scrolls");
     }
 
     void anOwnMessageMenuStaysInsideTheWindowAtEveryWidth()

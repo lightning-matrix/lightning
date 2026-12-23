@@ -179,6 +179,23 @@ Menu {
             border.width: 1
             radius: AppTheme.menuRadius
 
+            // Always shown while rows are out of sight: the stock indicator fades
+            // away and leaves a cut-off menu looking complete.
+            Rectangle {
+                objectName: "appMenuOverflowMark"
+                readonly property Item list: root.contentItem
+                readonly property real range: list && list.contentHeight > 0
+                                              ? list.contentHeight : 1
+                visible: !!list && list.contentHeight > list.height + 1
+                x: parent.width - width - 3
+                y: list ? list.y + Math.max(0, list.contentY - list.originY)
+                                   / range * list.height : 0
+                width: 3
+                height: list ? Math.max(24, list.height / range * list.height) : 0
+                radius: 1.5
+                color: AppTheme.stormTextMuted
+            }
+
             Item {
                 visible: root.contextLabel.length > 0
                 anchors.top: parent.top

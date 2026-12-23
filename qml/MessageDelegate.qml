@@ -5895,6 +5895,37 @@ Item {
                 onTriggered: root.beginForward()
             }
             AppMenuItem {
+                id: saveMenuItem
+                objectName: "saveMessageMenuItem"
+                iconName: "bookmark"
+                readonly property string targetRoom:
+                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
+                readonly property bool alreadySaved:
+                    app.savedMessages && app.savedMessages.revision >= 0
+                    && app.savedMessages.isSaved(targetRoom, root.menuEventId)
+                text: alreadySaved ? qsTr("Remove from saved messages")
+                                   : qsTr("Save message")
+                accel: moreMenu.menuKeys.save
+                offered: !!app.savedMessages && app.savedMessages.loaded
+                         && model.redacted !== true && model.undecryptable !== true
+                         && model.isLocalEcho !== true && model.isVirtual !== true
+                         && model.isPoll !== true
+                         && targetRoom !== "" && root.menuEventId !== ""
+                enabled: offered && !app.savedMessages.busy
+                onTriggered: root.toggleSavedMessage()
+            }
+            AppMenuItem {
+                objectName: "deleteMessageMenuItem"
+                iconName: "delete"
+                text: qsTr("Delete")
+                danger: true
+                enabled: root.timelineModel.canRedactEvent(
+                             root.menuEventId, root.canRedactOthers)
+                offered: enabled
+                onTriggered: root.deleteThisMessage()
+            }
+            AppMenuSeparator {}
+            AppMenuItem {
                 id: copyTextMenuItem
                 objectName: "copyTextMenuItem"
                 iconName: "content_copy"
@@ -6487,26 +6518,6 @@ Item {
                 onTriggered: pane.pinned.unpin(root.menuEventId)
             }
             AppMenuItem {
-                id: saveMenuItem
-                objectName: "saveMessageMenuItem"
-                iconName: "bookmark"
-                readonly property string targetRoom:
-                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
-                readonly property bool alreadySaved:
-                    app.savedMessages && app.savedMessages.revision >= 0
-                    && app.savedMessages.isSaved(targetRoom, root.menuEventId)
-                text: alreadySaved ? qsTr("Remove from saved messages")
-                                   : qsTr("Save message")
-                accel: moreMenu.menuKeys.save
-                offered: !!app.savedMessages && app.savedMessages.loaded
-                         && model.redacted !== true && model.undecryptable !== true
-                         && model.isLocalEcho !== true && model.isVirtual !== true
-                         && model.isPoll !== true
-                         && targetRoom !== "" && root.menuEventId !== ""
-                enabled: offered && !app.savedMessages.busy
-                onTriggered: root.toggleSavedMessage()
-            }
-            AppMenuItem {
                 objectName: "selectMessagesMenuItem"
                 iconName: "check"
                 text: qsTr("Select messages")
@@ -6538,10 +6549,7 @@ Item {
                 }
             }
             AppMenuSeparator {
-                visible: root.timelineModel.canRedactEvent(
-                             root.menuEventId, root.canRedactOthers)
-                         || (app.moderation.reportSupported
-                             && model.isOwn !== true)
+                visible: app.moderation.reportSupported && model.isOwn !== true
             }
             AppMenuItem {
                 iconName: "flag"
@@ -6555,16 +6563,6 @@ Item {
                 onTriggered: app.moderation.beginReport(
                     root.timelineModel.realRoomIdForEvent(root.menuEventId),
                     root.menuEventId)
-            }
-            AppMenuItem {
-                objectName: "deleteMessageMenuItem"
-                iconName: "delete"
-                text: qsTr("Delete")
-                danger: true
-                enabled: root.timelineModel.canRedactEvent(
-                             root.menuEventId, root.canRedactOthers)
-                offered: enabled
-                onTriggered: root.deleteThisMessage()
             }
         }
     }
