@@ -17,6 +17,7 @@
 #include "notifications/NotificationContextBuilder.h"
 #include "threads/ThreadController.h"
 
+#include <QTimer>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QPointer>
@@ -1980,6 +1981,48 @@ private Q_SLOTS:
         QVERIFY(app.startVoiceRecording(QStringLiteral("room"), pane));
         QVERIFY(app.workspaces()->closePane(pane->paneId()));
         QVERIFY(app.voiceOwner().isEmpty());
+    }
+
+    void quittingWaitsForAMessageStillInPreparation()
+    {
+        AppController app(AppController::MockBackend, false,
+                          inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString clip = dir.filePath(QStringLiteral("quit.mp4"));
+        {
+            QFile file(clip);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray::fromHex(
+                "000000206674797069736f6d0000020069736f6d69736f32617663316d703431"));
+        }
+        AttachmentQueueModel *tray = app.primaryPane()->composer()->attachments();
+        QString tag;
+        tray->setPosterRequestHook(
+            [&tag](const QString &asked, const QString &) { tag = asked; });
+        app.primaryPane()->composer()->addAttachment(QUrl::fromLocalFile(clip));
+        QVERIFY(!tag.isEmpty());
+        app.primaryPane()->composer()->send();
+        const auto sent = [&] {
+            const auto events = mock->timeline(kRoomA);
+            return std::any_of(events.cbegin(), events.cend(),
+                               [](const TimelineEvent &event) {
+                                   return event.body == QLatin1String("quit.mp4");
+                               });
+        };
+        QVERIFY(!sent());
+        QTimer::singleShot(150, tray, [tray, &tag] {
+            tray->applyPoster(tag, {}, {}, {}, 1000);
+        });
+        QElapsedTimer quit;
+        quit.start();
+        app.prepareForShutdown();
+        QVERIFY2(sent(), "quitting dropped a message that was already sent");
+        QVERIFY(quit.elapsed() < 5000);
     }
 
     void signingOutSendsAHeldMessageFirst()

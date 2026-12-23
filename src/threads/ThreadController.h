@@ -147,6 +147,8 @@ public:
     // Something already sent still waits here for its preparation or upload to
     // start, and would be lost with this object.
     bool hasUnfinishedSends() const;
+    // The same, and what the backend has not yet stored in its queue.
+    bool hasUnstoredSends() const;
     bool hasAttachments() const
     { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;

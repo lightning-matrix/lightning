@@ -1702,6 +1702,7 @@ public:
     Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
     bool sendHeldMessages();
+    void finishPreparingSends();
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
     NotificationManager::Context notificationContextFor(

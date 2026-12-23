@@ -1274,6 +1274,19 @@ void MessageComposer::reserveVoicePlace()
         Q_EMIT voicePlaceReservedChanged();
 }
 
+bool MessageComposer::hasUnstoredSends() const
+{
+    const auto dispatching = [](const QList<AttachmentQueueModel::Entry> &entries) {
+        return std::any_of(entries.cbegin(), entries.cend(),
+                           [](const AttachmentQueueModel::Entry &entry) {
+                               return entry.state == QLatin1String("dispatching");
+                           });
+    };
+    return hasUnfinishedSends() || dispatching(m_attachments->entries())
+        || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
+                       dispatching);
+}
+
 bool MessageComposer::hasUnfinishedSends() const
 {
     const auto unfinished = [](const QList<AttachmentQueueModel::Entry> &entries) {
