@@ -46,6 +46,7 @@ bool paletteOnly(const QString &id)
     static const QStringList ids = {
         QStringLiteral("nav.threadsActivity"),
         QStringLiteral("view.toggleLayoutPreset"),
+        QStringLiteral("nav.closeRoom"),
         QStringLiteral("thread.togglePlacement"),
         QStringLiteral("thread.openRootInRoom"),
         QStringLiteral("tabs.next"),
@@ -1512,6 +1513,30 @@ private Q_SLOTS:
                      .isEmpty());
         QVERIFY(!registry.setBinding(QStringLiteral("composer.bold"), QStringLiteral("Alt+V"))
                      .isEmpty());
+    }
+
+    void onlyCloseRoomTakesPlainEscape()
+    {
+        SettingsManager settings;
+        const QString id = QStringLiteral("nav.closeRoom");
+        {
+            ShortcutRegistry registry(&settings);
+            QCOMPARE(registry.sequenceFor(id), QString());
+            QCOMPARE(registry.setBinding(id, QStringLiteral("Escape")), QString());
+            QCOMPARE(registry.sequenceFor(id), QStringLiteral("Esc"));
+            QCOMPARE(registry.conflictCount(), 0);
+            QVERIFY(!registry.setBinding(id, QStringLiteral("Home")).isEmpty());
+            QVERIFY(!registry.setBinding(id, QStringLiteral("Shift+Esc")).isEmpty());
+            for (int row = 0; row < registry.rowCount(); ++row) {
+                const QString other = registry.data(registry.index(row, 0),
+                                                    ShortcutRegistry::IdRole).toString();
+                QCOMPARE(registry.allowsEscape(other), other == id);
+            }
+        }
+        ShortcutRegistry reopened(&settings);
+        QCOMPARE(reopened.sequenceFor(id), QStringLiteral("Esc"));
+        QCOMPARE(reopened.resetToDefault(id), QString());
+        QCOMPARE(reopened.sequenceFor(id), QString());
     }
 
     void theHardReservedKeysAreStillRefused()

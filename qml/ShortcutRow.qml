@@ -283,7 +283,9 @@ GridLayout {
                 event.accepted = true
                 if (event.isAutoRepeat)
                     return
-                if (event.key === Qt.Key_Escape) {
+                if (event.key === Qt.Key_Escape
+                        && !(event.modifiers === Qt.NoModifier
+                             && app.shortcuts.allowsEscape(row.actionId))) {
                     row.finishCapture()
                     return
                 }

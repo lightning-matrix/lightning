@@ -471,6 +471,10 @@ Item {
           section: "appearance",
           breadcrumb: qsTr("Appearance · Motion and time"),
           anchor: "clockFormatCombo" },
+        { title: qsTr("Return to the last room in a Space"),
+          keywords: QT_TR_NOOP("space lobby home open last room reopen remember"),
+          section: "layout", breadcrumb: qsTr("Layout · Room list and panels"),
+          anchor: "reopenSpaceRoomCheck" },
         { title: qsTr("Show Space banners"),
           keywords: QT_TR_NOOP("space banner header image hide show"),
           section: "layout", breadcrumb: qsTr("Layout · Room list and panels"),
@@ -5339,10 +5343,24 @@ Item {
                                 width: parent.width
                                 spacing: AppTheme.spacing8
                                 Label {
-                                    text: qsTr("Banners and side panel")
+                                    text: qsTr("Spaces and side panel")
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     font.weight: AppTheme.weightStrong
+                                }
+                                RowLayout {
+                                    spacing: AppTheme.spacing8
+                                    SettingsSwitch {
+                                        objectName: "reopenSpaceRoomCheck"
+                                        text: qsTr("Return to the last room in a Space")
+                                        checked: app.settings.reopenSpaceRoom
+                                        onToggled: app.settings.reopenSpaceRoom = checked
+                                    }
+                                    InfoTip {
+                                        text: qsTr("Opening a Space or Home shows the room you "
+                                                   + "last had open there. Turn this off to "
+                                                   + "always start in the lobby.")
+                                    }
                                 }
                                 SettingsSwitch {
                                     objectName: "spaceBannersVisibleCheck"

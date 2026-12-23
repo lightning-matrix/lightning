@@ -137,6 +137,7 @@ private Q_SLOTS:
 
     void init()
     {
+        m_controller->shortcuts()->resetToDefault(QStringLiteral("nav.closeRoom"));
         m_controller->composer()->cancelReplyOrEdit();
     }
 
@@ -158,6 +159,50 @@ private Q_SLOTS:
         QTest::qWait(20);
         escape();
         QCOMPARE(m_controller->currentRoomId(), kRoom);
+    }
+
+    void closeRoomOnEscapeWaitsForEveryOtherOwner()
+    {
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("nav.closeRoom"), QStringLiteral("Esc")),
+                 QString());
+        openRoomWithComposerFocused();
+        m_controller->composer()->beginReply(QStringLiteral("$parent"),
+                                             QStringLiteral("@bob:mock.local"),
+                                             QStringLiteral("hello"));
+        escape();
+        QVERIFY(!m_controller->composer()->isReplying());
+        QCOMPARE(m_controller->currentRoomId(), kRoom);
+
+        QObject *dialog = item("mainScreen")->findChild<QObject *>(
+            QStringLiteral("leaveRoomConfirmDialog"));
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        escape();
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_controller->currentRoomId(), kRoom);
+
+        QVERIFY(QMetaObject::invokeMethod(item("messageComposer"), "focusEditor"));
+        escape();
+        QCOMPARE(m_controller->currentRoomId(), QString());
+        QCOMPARE(m_controller->spaces()->activeSpaceId(), kSpace);
+
+        escape();
+        QCOMPARE(m_controller->spaces()->activeSpaceId(), QString());
+    }
+
+    void closeRoomRunsFromAnOrdinaryKey()
+    {
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("nav.closeRoom"),
+                     QStringLiteral("Ctrl+Alt+Shift+F9")),
+                 QString());
+        openRoomWithComposerFocused();
+        QTest::keyClick(m_window, Qt::Key_F9,
+                        Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(m_controller->currentRoomId(), QString());
+        QCOMPARE(m_controller->spaces()->activeSpaceId(), kSpace);
     }
 
     void escapeLeavesASpaceOverviewForHome()

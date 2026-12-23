@@ -10263,6 +10263,13 @@ void AppController::openSpace(const QString &spaceId)
             openSpaceHome(spaceId);
         return;
     }
+    if (m_settings && !m_settings->reopenSpaceRoom()) {
+        if (spaceId.isEmpty() || SpaceManager::isRealSpaceId(spaceId))
+            openSpaceHome(spaceId);
+        else
+            m_spaces->setActiveSpaceId(spaceId);
+        return;
+    }
     m_spaces->setActiveSpaceId(spaceId);
     const QString remembered =
         m_settings && m_client && !m_accountSwitching && !m_screenshotDemo

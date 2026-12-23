@@ -4652,8 +4652,13 @@ live, and the server answers presence. Research and design: vault note
 
 ### Composer and navigation decisions from the 0.10.3 QA round
 
-- Escape never closes the open room, from the message box or anywhere else in
-  it (reversing GitHub #27 at Rokas's decision, as Element and Discord behave).
+- Escape does not close the open room by default, from the message box or
+  anywhere else in it (reversing GitHub #27 at Rokas's decision, as Element and
+  Discord behave). `nav.closeRoom` (unbound) is the one action that may take
+  plain Escape (#147); it runs from `MainScreen`'s key handler, after every
+  other Escape owner.
+- `reopenSpaceRoom` (on) returns to the last room of a Space or Home; off opens
+  the lobby (#146).
   It keeps its other jobs: completion popups, reply and edit, other popups, the
   find bar and panels, selection. With no room open, a Space overview still
   returns to Home.

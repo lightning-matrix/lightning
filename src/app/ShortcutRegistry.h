@@ -148,6 +148,9 @@ public:
     Q_INVOKABLE QStringList sequenceChords(const QString &sequence) const;
     /// True when this action accepts a two-key entry sequence.
     Q_INVOKABLE bool allowsTwoChordSequence(const QString &actionId) const;
+    /// Plain Escape reaches this action through MainScreen's key handler, not a
+    /// Shortcut, so every other Escape owner still comes first.
+    Q_INVOKABLE bool allowsEscape(const QString &actionId) const;
 
     Q_INVOKABLE static QString displayText(const QString &sequence);
 

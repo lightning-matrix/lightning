@@ -7,8 +7,7 @@ Item {
     id: shellRoot
 
     // Escape steps back: with no room open a Space returns to Home. An open
-    // room stays open, as in Element and Discord (this closed it from GitHub
-    // #27 until the 0.10.3 QA round, which reported it as a lost room).
+    // room stays open unless the user put "Close the room" on Escape.
     // A Keys handler, not a Shortcut: Escape is reserved in ShortcutRegistry
     // and a window Shortcut takes the key before the focused item, so the
     // composer (closing a completion, cancelling a reply or an edit) and every
@@ -33,7 +32,13 @@ Item {
             event.accepted = true
             return
         }
-        event.accepted = app.navigateBack()
+        if (app.currentRoomId !== "" && !event.isAutoRepeat
+                && app.shortcuts.sequenceFor("nav.closeRoom") === "Esc") {
+            app.openLobby()
+            event.accepted = true
+        } else {
+            event.accepted = app.navigateBack()
+        }
         if (event.accepted)
             shellRoot.forceActiveFocus()
     }
@@ -381,6 +386,21 @@ Item {
         enabled: !app.appLock.locked && app.loggedIn
                  && app.panes.count > 1 && !quickSwitcher.visible
         onActivated: timelinePane.focusPreviousPane()
+    }
+    Shortcut {
+        objectName: "closeRoomShortcut"
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            var seq = app.shortcuts.sequenceFor("nav.closeRoom")
+            // Two enabled Escape Shortcuts fire neither; shellRoot's handler has it.
+            return seq === "Esc" ? [] : [seq]
+        }
+        enabled: !app.appLock.locked && app.loggedIn && app.currentScreen === 1
+                 && app.currentRoomId !== "" && !quickSwitcher.visible
+        onActivated: {
+            app.openLobby()
+            shellRoot.forceActiveFocus()
+        }
     }
     Shortcut {
         sequences: {

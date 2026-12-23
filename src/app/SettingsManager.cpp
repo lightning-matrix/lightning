@@ -82,6 +82,7 @@ constexpr auto kSharePresence = "presence/shareOwn";
 constexpr auto kPresenceDisplay = "presence/display";
 constexpr auto kBackgroundIndexing = "search/backgroundIndexing";
 constexpr auto kSpacesRailVisible = "shell/spacesRailVisible";
+constexpr auto kReopenSpaceRoom     = "shell/reopenSpaceRoom";
 constexpr auto kSpaceBannersVisible = "shell/spaceBannersVisible";
 constexpr auto kSpaceBannerExpanded = "shell/spaceBannerExpanded";
 constexpr auto kKeepRoomListOrderStill = "shell/keepRoomListOrderStill";
@@ -4823,6 +4824,19 @@ void SettingsManager::setMusicActivityEnabled(bool v)
 bool SettingsManager::spacesRailVisible() const
 {
     return m_store->value(kSpacesRailVisible, true).toBool();
+}
+
+bool SettingsManager::reopenSpaceRoom() const
+{
+    return m_store->value(kReopenSpaceRoom, true).toBool();
+}
+
+void SettingsManager::setReopenSpaceRoom(bool v)
+{
+    if (reopenSpaceRoom() == v)
+        return;
+    m_store->setValue(kReopenSpaceRoom, v);
+    Q_EMIT reopenSpaceRoomChanged();
 }
 
 bool SettingsManager::spaceBannersVisible() const

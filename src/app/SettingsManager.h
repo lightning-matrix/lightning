@@ -205,6 +205,8 @@ class SettingsManager : public QObject
                    WRITE setMusicActivityEnabled NOTIFY musicActivityChanged)
     Q_PROPERTY(bool spacesRailVisible READ spacesRailVisible
                    WRITE setSpacesRailVisible NOTIFY spacesRailVisibleChanged)
+    Q_PROPERTY(bool reopenSpaceRoom READ reopenSpaceRoom
+                   WRITE setReopenSpaceRoom NOTIFY reopenSpaceRoomChanged)
     Q_PROPERTY(bool spaceBannersVisible READ spaceBannersVisible
                    WRITE setSpaceBannersVisible NOTIFY spaceBannersVisibleChanged)
     Q_PROPERTY(bool keepRoomListOrderStill READ keepRoomListOrderStill
@@ -770,6 +772,8 @@ public:
     bool musicActivityEnabled() const;
     void setMusicActivityEnabled(bool v);
     bool spacesRailVisible() const;
+    bool reopenSpaceRoom() const;
+    void setReopenSpaceRoom(bool v);
     bool spaceBannersVisible() const;
     bool keepRoomListOrderStill() const;
     void setKeepRoomListOrderStill(bool v);
@@ -1361,6 +1365,7 @@ Q_SIGNALS:
     void gameActivityChanged();
     void musicActivityChanged();
     void spacesRailVisibleChanged();
+    void reopenSpaceRoomChanged();
     void spaceBannersVisibleChanged();
     void keepRoomListOrderStillChanged();
     void roomListSortChanged();

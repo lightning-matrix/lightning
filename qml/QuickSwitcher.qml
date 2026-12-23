@@ -230,6 +230,16 @@ Popup {
             }
         })
         actions.push({
+            kind: "action", id: "close-room",
+            label: qsTr("Close room"),
+            subtitle: app.currentRoomId !== "" ? qsTr("Show the lobby")
+                                               : qsTr("Open a room first"),
+            sequence: keys("nav.closeRoom"),
+            iconName: "close", keywords: "close room leave view lobby home back",
+            enabled: app.currentRoomId !== "",
+            run: function() { app.openLobby() }
+        })
+        actions.push({
             kind: "action", id: "return-to-room",
             label: qsTr("Return to room"),
             subtitle: app.thread.active ? qsTr("Close the current thread")

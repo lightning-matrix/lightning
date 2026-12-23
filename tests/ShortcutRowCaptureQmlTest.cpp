@@ -265,6 +265,16 @@ private Q_SLOTS:
         QVERIFY(!row->property("capturing").toBool());
         QVERIFY(child(QStringLiteral("shortcutChange_app.quit"))->hasActiveFocus());
     }
+    void closeRoomCanCaptureEscapeItself()
+    {
+        row->setProperty("actionId", QStringLiteral("nav.closeRoom"));
+        QVERIFY(QMetaObject::invokeMethod(row, "beginCapture"));
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(!row->property("capturing").toBool());
+        QCOMPARE(row->property("captureError").toString(), QString());
+        QCOMPARE(registry->sequenceFor(QStringLiteral("nav.closeRoom")),
+                 QStringLiteral("Esc"));
+    }
 };
 
 QTEST_MAIN(ShortcutRowCaptureQmlTest)

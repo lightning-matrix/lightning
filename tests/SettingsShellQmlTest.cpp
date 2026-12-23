@@ -6740,6 +6740,7 @@ private slots:
             {"showSpacesRailCheck", "layout"}, {"showRoomListCheck", "layout"},
             {"spacesRailDepthControl", "layout"}, {"showBridgeBadgesCheck", "layout"},
             {"compactRoomListCheck", "layout"}, {"spaceBannersVisibleCheck", "layout"},
+            {"reopenSpaceRoomCheck", "layout"},
             {"roomListWidthSlider", "layout"}, {"keepRoomListOrderStillCheck", "layout"},
             {"sidePanelWidthSlider", "layout"}, {"closeToTrayCheck", "layout"},
             {"startInTrayCheck", "layout"},

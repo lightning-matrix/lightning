@@ -222,6 +222,8 @@ QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
     const QString owner = reservedOwner(portable);
     if (owner.isEmpty())
         return {};
+    if (portable == QStringLiteral("Esc") && allowsEscape(actionId))
+        return {};
     if (context == MessageSelectionContext
         && (portable == QStringLiteral("R") || portable == QStringLiteral("T")
             || portable == QStringLiteral("E")
@@ -601,6 +603,8 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("nav.newDirectMessage"), navCat,
           tr("Start a direct message"), QStringLiteral("Ctrl+N"),
           GlobalContext },
+        { QStringLiteral("nav.closeRoom"), navCat,
+          tr("Close the room and show the lobby"), {}, GlobalContext },
         { QStringLiteral("nav.historyBack"), navCat,
           tr("Go back to the previous conversation"), historyBack,
           GlobalContext },
@@ -1258,6 +1262,11 @@ QString ShortcutRegistry::reservedOwner(const QString &sequence) const
     return {};
 }
 
+bool ShortcutRegistry::allowsEscape(const QString &actionId) const
+{
+    return actionId == QStringLiteral("nav.closeRoom");
+}
+
 QString ShortcutRegistry::validationError(const QString &actionId,
                                           const QString &sequence) const
 {
@@ -1298,7 +1307,8 @@ QString ShortcutRegistry::validationError(const QString &actionId,
     if (menuOnly && seq.count() != 1)
         return tr("Use a single key combination for the message menu.");
     const bool globalKey = action->context == GlobalContext && isSingleBareKey(seq);
-    if (globalKey && isNavigationOrEditingKey(combo.key())) {
+    const bool ownsEscape = portable == QStringLiteral("Esc") && allowsEscape(actionId);
+    if (globalKey && !ownsEscape && isNavigationOrEditingKey(combo.key())) {
         return tr("%1 moves focus, navigates or edits text, so it cannot be a "
                   "shortcut on its own.")
             .arg(displayText(portable));
