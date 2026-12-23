@@ -1,5 +1,7 @@
 #include "models/AttachmentQueueModel.h"
 
+#include "models/SendSerial.h"
+
 #include "app/GuiStallTracer.h"
 #include "app/WorkPermits.h"
 #include "app/LogExport.h"
@@ -1339,10 +1341,8 @@ void AttachmentQueueModel::retainDispatchSource(const Entry &entry,
 
 void AttachmentQueueModel::takeSendTurn(Entry &entry, const QString &roomId)
 {
-    // Shared by every tray: rows of one can be parked beside another's.
-    static quint64 turns = 0;
     dropSendTurn(entry);
-    entry.sendTurn = ++turns;
+    entry.sendTurn = nextSendSerial();
     if (m_client)
         entry.sendPlace = m_client->reserveSendPlace(roomId, entry.threadRootId);
 }
@@ -1353,6 +1353,16 @@ void AttachmentQueueModel::dropSendTurn(Entry &entry)
         m_client->endSendPlace(entry.sendPlace);
     entry.sendPlace = 0;
     entry.sendTurn = 0;
+}
+
+void AttachmentQueueModel::addUnstored(const QList<Entry> &entries,
+                                       QSet<quint64> &serials)
+{
+    for (const Entry &entry : entries) {
+        if (entry.state == QLatin1String("dispatching")
+            || (entry.sendRequested && entry.state == QLatin1String("queued")))
+            serials.insert(entry.sendTurn);
+    }
 }
 
 int AttachmentQueueModel::nextToSend(const QList<Entry> &entries, bool oneAtATime)

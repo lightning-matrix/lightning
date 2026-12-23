@@ -460,6 +460,16 @@ Popup {
         var accountList = app.accountList
             ? (switcher.labsAccountRows || [])
             : (app.accounts ? app.accounts.accounts : [])
+        if (app.accountSwitchWaiting === true) {
+            actions.push({
+                kind: "action", id: "cancel-account-switch",
+                label: qsTr("Cancel switching account"),
+                subtitle: "", iconName: "close",
+                keywords: "cancel stay switch account",
+                enabled: true,
+                run: function() { app.cancelAccountSwitch() }
+            })
+        }
         for (var a = 0; a < accountList.length; ++a) {
             (function(acc) {
                 if (acc.isActive) return

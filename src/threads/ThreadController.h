@@ -5,6 +5,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -148,7 +149,8 @@ public:
     // start, and would be lost with this object.
     bool hasUnfinishedSends() const;
     // The same, and what the backend has not yet stored in its queue.
-    bool hasUnstoredSends() const;
+    QSet<quint64> unstoredSends() const;
+    bool hasUnstoredSends() const { return !unstoredSends().isEmpty(); }
     bool hasAttachments() const
     { return m_attachments && !m_attachments->isEmpty(); }
     bool attachmentsSupported() const;
@@ -300,6 +302,7 @@ private:
         QString localPath;
         QString roomId;
         QString rootEventId;
+        quint64 serial = 0;
     };
     QHash<quint64, VoiceOp> m_voiceOps;
     QString m_imageMetadataMode = QStringLiteral("location");
@@ -334,6 +337,7 @@ private:
         QString threadRootId;
         QString replyToEventId;
         quint64 sendPlace = 0;
+        quint64 serial = 0;
     };
     VoiceTarget m_reservedVoice;
     QString m_failureCategory;

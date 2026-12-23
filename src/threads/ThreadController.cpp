@@ -5,6 +5,7 @@
 #include "models/MessageHtml.h"
 #include "models/SlashCommands.h"
 #include "models/RichComposition.h"
+#include "models/SendSerial.h"
 
 #include "app/DraftStore.h"
 #include "app/JoinErrorText.h"
@@ -1280,22 +1281,24 @@ void ThreadController::reserveVoicePlace()
     if (m_client && m_state == Ready && !m_roomId.isEmpty()
         && !m_rootEventId.isEmpty())
         m_reservedVoice = {m_roomId, m_rootEventId, m_replyToEventId,
-                           m_client->reserveSendPlace(m_roomId, m_rootEventId)};
+                           m_client->reserveSendPlace(m_roomId, m_rootEventId),
+                           nextSendSerial()};
     if (voicePlaceReserved() != wasReserved)
         Q_EMIT voicePlaceReservedChanged();
 }
 
-bool ThreadController::hasUnstoredSends() const
+QSet<quint64> ThreadController::unstoredSends() const
 {
-    const auto dispatching = [](const QList<AttachmentQueueModel::Entry> &entries) {
-        return std::any_of(entries.cbegin(), entries.cend(),
-                           [](const AttachmentQueueModel::Entry &entry) {
-                               return entry.state == QLatin1String("dispatching");
-                           });
-    };
-    return hasUnfinishedSends() || dispatching(m_attachments->entries())
-        || std::any_of(m_parkedAttachments.cbegin(), m_parkedAttachments.cend(),
-                       dispatching);
+    QSet<quint64> serials;
+    if (voicePlaceReserved())
+        serials.insert(m_reservedVoice.serial);
+    for (const VoiceOp &op : m_voiceOps)
+        serials.insert(op.serial);
+    m_pastes.addUnstored(serials);
+    AttachmentQueueModel::addUnstored(m_attachments->entries(), serials);
+    for (const auto &entries : m_parkedAttachments)
+        AttachmentQueueModel::addUnstored(entries, serials);
+    return serials;
 }
 
 bool ThreadController::hasUnfinishedSends() const
@@ -1453,7 +1456,8 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
     const bool reserved = voicePlaceReserved();
     const VoiceTarget target = reserved
         ? std::exchange(m_reservedVoice, {})
-        : VoiceTarget{m_roomId, m_rootEventId, m_replyToEventId, 0};
+        : VoiceTarget{m_roomId, m_rootEventId, m_replyToEventId, 0,
+                      nextSendSerial()};
     QString rejection;
     {
         const SendPlaceScope place(m_client, target.sendPlace);
@@ -1488,7 +1492,8 @@ void ThreadController::sendVoiceMessage(const QString &localPath,
                 rejection = tr("The voice message could not be sent.");
             } else {
                 m_voiceOps.insert(opId,
-                                  VoiceOp{localPath, targetRoom, targetRoot});
+                                  VoiceOp{localPath, targetRoom, targetRoot,
+                                          target.serial});
             }
         }
     }

@@ -121,6 +121,18 @@ wait: the queue took the text, or the user cancelled it. Texts held for
 Undo are sent before a quit, an account switch or a sign-out; if the session
 ends without that, `saveOnLogout` keeps those of unencrypted rooms.
 
+An account switch does not start while something already sent is still being
+prepared (`AppController::sendsInPreparation`). The account in front stays live
+for up to five seconds and the switch then runs; a switch asked for meanwhile is
+queued behind it, and held back until the account reached first has run its
+notification actions or they expire (not when that account must first be
+released from the background: the action is then dropped with its notice). The user can cancel the wait. If the
+preparation takes longer the switch is refused with a message, and only a second
+switch by the user leaves behind the sends that message was about, never later
+ones: each send has a serial (`src/models/SendSerial.h`). Code that looks at the
+switch state right after asking for a switch must treat `accountSwitchWaiting`
+like `accountSwitching`.
+
 A text waiting behind a place is not in the SDK queue yet. The view shows it as
 a `sending` row with a `waiting:` transaction id after the SDK's rows
 (`drop_waiting` removes those rows before the SDK appends); cancelling it drops

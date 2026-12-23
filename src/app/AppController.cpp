@@ -272,14 +272,26 @@ public:
             for (const NotificationAction &action : expired)
                 if (m_fail)
                     m_fail(action);
+            if (m_changed)
+                m_changed();
         });
     }
 
+    // `changed` runs after actions may have been done, failed or expired.
     void setHandlers(std::function<void()> pump,
-                     std::function<void(const NotificationAction &)> fail)
+                     std::function<void(const NotificationAction &)> fail,
+                     std::function<void()> changed)
     {
         m_pump = std::move(pump);
         m_fail = std::move(fail);
+        m_changed = std::move(changed);
+    }
+
+    // Only the first action can run, so only that one is worth waiting for.
+    bool nextIsFor(const QString &accountUserId) const
+    {
+        return !m_actions.isEmpty()
+            && m_actions.constFirst().accountUserId == accountUserId;
     }
 
     void add(NotificationAction action, int timeoutMs)
@@ -318,6 +330,8 @@ public:
         m_pumping = false;
         if (m_actions.isEmpty())
             m_timeout.stop();
+        if (m_changed)
+            m_changed();
     }
 
     QList<NotificationAction> &actions() { return m_actions; }
@@ -333,9 +347,25 @@ public:
 
     void failFor(const QString &accountUserId)
     {
+        failWhere([&accountUserId](const NotificationAction &action) {
+            return action.accountUserId == accountUserId;
+        });
+    }
+
+    void failExceptFor(const QString &accountUserId)
+    {
+        failWhere([&accountUserId](const NotificationAction &action) {
+            return action.accountUserId != accountUserId;
+        });
+    }
+
+private:
+    template <typename Matches>
+    void failWhere(Matches matches)
+    {
         QList<NotificationAction> failed;
         for (int i = m_actions.size() - 1; i >= 0; --i) {
-            if (m_actions.at(i).accountUserId == accountUserId)
+            if (matches(m_actions.at(i)))
                 failed.prepend(m_actions.takeAt(i));
         }
         if (m_actions.isEmpty())
@@ -346,12 +376,15 @@ public:
         if (!m_actions.isEmpty())
             QMetaObject::invokeMethod(this, [this] { pumpNow(); },
                                       Qt::QueuedConnection);
+        if (m_changed)
+            m_changed();
     }
-private:
+
     QList<NotificationAction> m_actions;
     QTimer m_timeout;
     std::function<void()> m_pump;
     std::function<void(const NotificationAction &)> m_fail;
+    std::function<void()> m_changed;
     QSet<QString> m_knownSaved;
     bool m_pumping = false;
     bool m_pumpAgain = false;
@@ -1720,6 +1753,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         m_settings->setRoomListVisible(false);
         m_settings->setSpacesRailVisible(false);
     });
+    m_switchWaitTimer.setInterval(50);
+    connect(&m_switchWaitTimer, &QTimer::timeout, this,
+            &AppController::checkSwitchWait);
     m_quietHoursTimer.setInterval(30 * 1000);
     connect(&m_quietHoursTimer, &QTimer::timeout, this,
             &AppController::refreshQuietHours);
@@ -2277,7 +2313,12 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                       << "thread=" << !action.threadRootId.isEmpty();
         return true;
     };
-    const auto pumpActions = [this, actionQueue, failAction, performAction] {
+    const auto switchUnderway = [this] {
+        return m_accountSwitching || !m_liveSwitchTarget.isEmpty()
+            || !m_queuedSwitchTarget.isEmpty() || accountSwitchWaiting();
+    };
+    const auto pumpActions = [this, actionQueue, failAction, performAction,
+                              switchUnderway] {
         if (!m_client || !m_settings)
             return;
         while (!actionQueue->actions().isEmpty()) {
@@ -2318,8 +2359,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             if (m_liveAccountsStopping)
                 return;
             if (action.attempted) {
-                if (m_accountSwitching || !m_liveSwitchTarget.isEmpty()
-                    || !m_queuedSwitchTarget.isEmpty())
+                if (switchUnderway())
                     return;
                 actionQueue->drop(0);
                 failAction(action);
@@ -2327,18 +2367,21 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             }
             actionQueue->actions().first().attempted = true;
             const quint64 previousTicket = m_liveSwitchTicket;
-            switchToAccount(action.accountUserId);
+            switchToAccountImpl(action.accountUserId, nullptr,
+                                SwitchRequest::Automatic);
             if (m_liveSwitchTicket != 0 && m_liveSwitchTicket != previousTicket
                 && m_liveSwitchTarget == action.accountUserId
                 && !actionQueue->actions().isEmpty()
                 && actionQueue->actions().first().accountUserId == action.accountUserId)
                 actionQueue->actions().first().releaseTicket = m_liveSwitchTicket;
-            if (m_accountSwitching || !m_liveSwitchTarget.isEmpty()
-                || !m_queuedSwitchTarget.isEmpty())
+            if (switchUnderway())
                 return;
         }
     };
-    actionQueue->setHandlers(pumpActions, failAction);
+    actionQueue->setHandlers(pumpActions, failAction, [this] {
+        if (m_queuedSwitchHeld)
+            runQueuedAccountSwitch();
+    });
     connect(this, &AppController::accountSwitchingChanged, actionQueue,
             [actionQueue] { actionQueue->pumpNow(); });
     connect(m_auth.get(), &AuthManager::loginSucceeded, actionQueue,
@@ -4255,11 +4298,14 @@ true, ringSeconds, acceptOffered,
         if (m_auth->isLoggingIn()) {
             retireMatrixLinkNavigation();
             m_backgroundRestore = false;
+            cancelAccountSwitch();
         }
     });
     connect(m_auth.get(), &AuthManager::logoutPendingChanged, this, [this] {
-        if (m_auth->logoutPending())
-            retireMatrixLinkNavigation();
+        if (!m_auth->logoutPending())
+            return;
+        retireMatrixLinkNavigation();
+        cancelAccountSwitch();
     });
     connect(m_auth.get(), &AuthManager::loginFailed, this,
             [this](const QString &reason) {
@@ -5786,21 +5832,30 @@ bool AppController::sendHeldMessages()
 }
 
 // A picture, file or recording already sent reaches the stored queue only once
-// it is prepared; quitting before that would drop it.
-void AppController::finishPreparingSends()
+// it is prepared; ending the session before that would drop it.
+QSet<quint64> AppController::sendsInPreparation() const
 {
     if (!m_client || !m_client->isLoggedIn())
-        return;
-    const auto pending = [this] {
-        const auto panes = findChildren<ConversationPane *>();
-        const auto waits = [](ConversationPane *pane) {
-            return pane && ((pane->composer() && pane->composer()->hasUnstoredSends())
-                            || (pane->thread() && pane->thread()->hasUnstoredSends()));
-        };
-        return waits(primaryPane())
-            || std::any_of(panes.cbegin(), panes.cend(), waits);
+        return {};
+    QSet<quint64> serials;
+    if (m_gifSend)
+        serials = m_gifSend->unstoredSends();
+    const auto add = [&serials](ConversationPane *pane) {
+        if (pane && pane->composer())
+            serials.unite(pane->composer()->unstoredSends());
+        if (pane && pane->thread())
+            serials.unite(pane->thread()->unstoredSends());
     };
-    if (!pending())
+    const auto panes = findChildren<ConversationPane *>();
+    for (ConversationPane *pane : panes)
+        add(pane);
+    add(primaryPane());
+    return serials;
+}
+
+void AppController::finishPreparingSends()
+{
+    if (sendsInPreparation().isEmpty())
         return;
     constexpr int kQuitPreparationMs = 5000;
     QElapsedTimer waited;
@@ -5808,13 +5863,13 @@ void AppController::finishPreparingSends()
     QEventLoop loop;
     QTimer poll;
     connect(&poll, &QTimer::timeout, &loop, [&] {
-        if (!pending() || waited.hasExpired(kQuitPreparationMs))
+        if (sendsInPreparation().isEmpty() || waited.hasExpired(kQuitPreparationMs))
             loop.quit();
     });
     poll.start(20);
     loop.exec(QEventLoop::ExcludeUserInputEvents);
     qCInfo(lcApp) << "quit: waited for sends in preparation ms=" << waited.elapsed()
-                  << "left=" << pending();
+                  << "left=" << sendsInPreparation().size();
 }
 
 void AppController::prepareForShutdown()
@@ -6071,7 +6126,8 @@ void AppController::dispatchMatrixLink()
     const bool inFront = m_client && m_client->isLoggedIn()
         && m_client->currentUserId() == pending.userId
         && m_settings->activeAccountUserId() == pending.userId;
-    if (m_accountSwitching || m_liveSwitchTarget == pending.userId)
+    if (m_accountSwitching || (accountSwitchWaiting() && !inFront)
+        || m_liveSwitchTarget == pending.userId)
         return;
     if (!inFront) {
         if (m_matrixLinkSwitchAttempt == pending.request) {
@@ -6081,7 +6137,7 @@ void AppController::dispatchMatrixLink()
             return;
         }
         m_matrixLinkSwitchAttempt = pending.request;
-        switchToAccount(pending.userId);
+        switchToAccountImpl(pending.userId, nullptr, SwitchRequest::Automatic);
         QMetaObject::invokeMethod(this, [this, request = pending.request] {
             if (m_pendingMatrixLink && m_pendingMatrixLink->request == request)
                 dispatchMatrixLink();
@@ -9401,6 +9457,7 @@ void AppController::showLogin()
     retireMatrixLinkNavigation();
     if (m_client->isLoggedIn())
         m_addAccountReturnTo = m_settings->activeAccountUserId();
+    cancelAccountSwitch();
     clearQueuedAccountSwitch("add-account");
     if (m_groupCall && m_client->isLoggedIn())
         m_groupCall->leave();
@@ -10633,8 +10690,10 @@ bool AppController::switchToAdjacentAccount(bool backward)
 {
     if (!m_settings || !m_accounts || (m_auth && m_auth->logoutPending()))
         return false;
-    const QString current = m_queuedSwitchTarget.isEmpty()
-        ? m_settings->activeAccountUserId() : m_queuedSwitchTarget;
+    const QString current = !m_queuedSwitchTarget.isEmpty()
+        ? m_queuedSwitchTarget
+        : !m_switchWaitTarget.isEmpty() ? m_switchWaitTarget
+                                        : m_settings->activeAccountUserId();
     QStringList ids;
     for (const QString &id : m_settings->savedAccountUserIds()) {
         if (id == current || !m_accounts->needsSignIn(id))
@@ -12509,6 +12568,8 @@ void AppController::refreshTrayUnread()
 
 void AppController::onLoggedOut()
 {
+    m_leaveUnsent.clear();
+    m_leaveUnsentUntil = QDeadlineTimer();
     retireMatrixLinkNavigation();
     dropStoreProtectionState();
     cancelVoiceRecording();
@@ -12558,8 +12619,11 @@ void AppController::onLoggedOut()
         return;
     }
     if (m_revokedDetach) {
+        if (m_queuedSwitchHeld)
+            runQueuedAccountSwitch();
         return;
     }
+    endSwitchWait();
     clearQueuedAccountSwitch("sign-out");
     if (primaryPane()->pagination() && !m_lastSessionUserId.isEmpty())
         primaryPane()->pagination()->forgetAccount(m_lastSessionUserId);
@@ -12696,23 +12760,64 @@ void AppController::setAccountSwitching(bool switching)
     if (!switching && m_pendingMatrixLink && !m_pendingMatrixLink->choosing)
         QMetaObject::invokeMethod(this, [this] { dispatchMatrixLink(); },
                                   Qt::QueuedConnection);
-    if (!switching && !m_queuedSwitchTarget.isEmpty()) {
-        const QString next = std::exchange(m_queuedSwitchTarget, QString{});
-        const quint64 epoch = m_queuedSwitchEpoch;
-        const auto action = std::exchange(m_queuedAccountAction, std::nullopt);
-        QTimer::singleShot(0, this, [this, next, epoch, action] {
-            if (epoch != m_queuedSwitchEpoch)
-                return;
-            if (action)
-                dispatchAccountAction(*action);
-            else
-                switchToAccount(next);
-        });
+    if (!switching)
+        runQueuedAccountSwitch();
+}
+
+void AppController::runQueuedAccountSwitch()
+{
+    if (m_queuedSwitchTarget.isEmpty() || m_shuttingDown)
+        return;
+    const auto *actions = notificationActionQueue(this);
+    if (actions && m_client->isLoggedIn()
+        && actions->nextIsFor(m_client->currentUserId())) {
+        // The queued switch is the newer request.
+        if (!m_liveSwitchTarget.isEmpty())
+            cancelLiveSwitchRelease();
+        setQueuedSwitchHeld(true);
+        return;
     }
+    setQueuedSwitchHeld(false);
+    const QString next = std::exchange(m_queuedSwitchTarget, QString{});
+    const SwitchRequest request = m_queuedSwitchRequest;
+    const quint64 epoch = m_queuedSwitchEpoch;
+    const auto action = std::exchange(m_queuedAccountAction, std::nullopt);
+    QTimer::singleShot(0, this, [this, next, epoch, action, request] {
+        if (epoch != m_queuedSwitchEpoch || m_shuttingDown)
+            return;
+        if (action)
+            dispatchAccountAction(*action, request);
+        else
+            switchToAccountImpl(next, nullptr, request);
+    });
+}
+
+void AppController::queueAccountSwitch(const QString &target,
+                                       const ParkedOpen *action,
+                                       SwitchRequest request)
+{
+    if (action)
+        m_queuedAccountAction = *action;
+    else
+        m_queuedAccountAction.reset();
+    m_queuedSwitchTarget = target;
+    m_queuedSwitchRequest = request == SwitchRequest::Resumed
+        ? m_switchWaitRequest : request;
+    if (accountSwitchWaiting())
+        Q_EMIT accountSwitchWaitingChanged();
+}
+
+void AppController::setQueuedSwitchHeld(bool held)
+{
+    if (m_queuedSwitchHeld == held)
+        return;
+    m_queuedSwitchHeld = held;
+    Q_EMIT accountSwitchWaitingChanged();
 }
 
 void AppController::clearQueuedAccountSwitch(const char *reason)
 {
+    setQueuedSwitchHeld(false);
     ++m_queuedSwitchEpoch;
     m_queuedAccountAction.reset();
     if (m_queuedSwitchTarget.isEmpty())
@@ -13151,30 +13256,29 @@ void AppController::processInviteNotices()
 
 void AppController::switchToAccount(const QString &userId)
 {
-    switchToAccountImpl(userId, nullptr);
+    switchToAccountImpl(userId, nullptr, SwitchRequest::User);
 }
 
 void AppController::switchToAccountImpl(const QString &userId,
-                                        const ParkedOpen *action)
+                                        const ParkedOpen *action,
+                                        SwitchRequest request)
 {
     const QString target = userId.trimmed();
     if (target.isEmpty())
         return;
-    if (m_pendingMatrixLink
+    if (request != SwitchRequest::Resumed && m_pendingMatrixLink
         && (m_pendingMatrixLink->choosing
             || m_pendingMatrixLink->userId != target))
         clearPendingMatrixLink();
     lightning::switchtrace::noteIntent(target);
     if (m_accountSwitching) {
-        if (action)
-            m_queuedAccountAction = *action;
-        else
-            m_queuedAccountAction.reset();
-        m_queuedSwitchTarget = target;
+        queueAccountSwitch(target, action, request);
         qCInfo(lcApp) << "account switch queued behind the running one"
                       << "to=" << matrix::app_data::safeUserSlug(target);
         return;
     }
+    if (joinSwitchWait(target, action, request))
+        return;
     // A sign-out waiting for its call to be left acts on the client's
     // current session when it runs: switching now would sign out, and delete
     // the store of, the account switched to.
@@ -13194,9 +13298,21 @@ void AppController::switchToAccountImpl(const QString &userId,
                                 "its room. Switch again to leave without it."));
         return;
     }
+    const QSet<quint64> preparing = request == SwitchRequest::Resumed
+        ? QSet<quint64>{} : sendsInPreparation();
+    const bool leaveUnsent = request == SwitchRequest::User
+        && !m_leaveUnsentUntil.hasExpired()
+        && m_leaveUnsent.contains(preparing);
+    if (!preparing.isEmpty() && !leaveUnsent && m_liveSwitchTarget != target) {
+        if (!refuseUnusableSignIn(switchSignInState(target), target))
+            beginSwitchWait(target, action, request);
+        return;
+    }
     retireMatrixLinkNavigation();
     if (m_sessionPool
-        && beginLiveAccountSwitch(target, action ? action->request : 0))
+        && beginLiveAccountSwitch(target, action ? action->request : 0,
+                                  request == SwitchRequest::Resumed
+                                      ? m_switchWaitRequest : request))
         return;
     const bool adopting = std::exchange(m_adoptTarget, QString{}) == target
         && m_sessionPool && m_client->supportsLiveAdoption()
@@ -13211,31 +13327,8 @@ void AppController::switchToAccountImpl(const QString &userId,
     }();
     if (signIn != SignInState::Usable)
         trace::finish(trace::Outcome::Refused);
-    switch (signIn) {
-    case SignInState::Usable:
-        break;
-    case SignInState::Gone:
-        Q_EMIT errorReported(
-            tr("That account's sign-in has expired. Sign in to it again."));
+    if (refuseUnusableSignIn(signIn, target))
         return;
-    case SignInState::KeyringLost:
-        // Not "expired": the server session is most likely alive. The login
-        // screen's card explains, and a password sign-in continues as the
-        // same device (RustSdkMatrixClient::login()), keeping its keys.
-        if (!m_client->isLoggedIn())
-            noteKeyringLostSession(target);
-        Q_EMIT errorReported(
-            tr("Your system keyring no longer returns that account's saved "
-               "sign-in. Nothing was deleted: sign in to it again to continue "
-               "on this device."));
-        return;
-    case SignInState::Unreadable:
-        Q_EMIT errorReported(
-            tr("Lightning can't read this device's saved sign-ins right now — "
-               "the system keyring is locked or unavailable. Unlock it and "
-               "try again."));
-        return;
-    }
 
     qCInfo(lcApp) << "account switch begin"
                   << "from=" << matrix::app_data::safeUserSlug(
@@ -13319,6 +13412,188 @@ void AppController::switchToAccountImpl(const QString &userId,
         failAccountSwitch(tr("Could not activate the selected account."));
         return;
     }
+}
+
+// Usable while the pool holds the sign-in: it may be writing it, so the
+// keyring is not read meanwhile.
+AppController::SignInState
+AppController::switchSignInState(const QString &userId) const
+{
+    if (m_sessionPool
+        && (m_sessionPool->canAdopt(userId)
+            || m_sessionPool->holdsSignIn(userId)))
+        return SignInState::Usable;
+    return signInStateFor(userId);
+}
+
+bool AppController::refuseUnusableSignIn(SignInState state,
+                                         const QString &userId)
+{
+    switch (state) {
+    case SignInState::Usable:
+        return false;
+    case SignInState::Gone:
+        Q_EMIT errorReported(
+            tr("That account's sign-in has expired. Sign in to it again."));
+        return true;
+    case SignInState::KeyringLost:
+        // Not "expired": the server session is most likely alive. The login
+        // screen's card explains, and a password sign-in continues as the
+        // same device (RustSdkMatrixClient::login()), keeping its keys.
+        if (!m_client->isLoggedIn())
+            noteKeyringLostSession(userId);
+        Q_EMIT errorReported(
+            tr("Your system keyring no longer returns that account's saved "
+               "sign-in. Nothing was deleted: sign in to it again to continue "
+               "on this device."));
+        return true;
+    case SignInState::Unreadable:
+        Q_EMIT errorReported(
+            tr("Lightning can't read this device's saved sign-ins right now — "
+               "the system keyring is locked or unavailable. Unlock it and "
+               "try again."));
+        return true;
+    }
+    return false;
+}
+
+void AppController::beginSwitchWait(const QString &target,
+                                    const ParkedOpen *action,
+                                    SwitchRequest request)
+{
+    // This request is newer than a release still running for another account.
+    if (!m_liveSwitchTarget.isEmpty())
+        cancelLiveSwitchRelease();
+    m_switchWaitTarget = target;
+    m_switchWaitRequest = request;
+    m_switchWaitAction.reset();
+    if (action)
+        m_switchWaitAction = *action;
+    m_switchWaitDeadline.setRemainingTime(m_switchWaitMs);
+    m_switchWaitTimer.start();
+    qCInfo(lcApp) << "account switch waits for sends in preparation"
+                  << "to=" << matrix::app_data::safeUserSlug(target);
+    Q_EMIT accountSwitchWaitingChanged();
+}
+
+// A request made while a switch waits is handled as one made while a switch
+// runs: the latest is queued behind it. The queued one is held back until the
+// first account has run its notification actions, or they expire. Only the
+// user choosing the account in front takes the switch back.
+bool AppController::joinSwitchWait(const QString &target,
+                                   const ParkedOpen *action,
+                                   SwitchRequest request)
+{
+    if (!accountSwitchWaiting())
+        return false;
+    if (request == SwitchRequest::User && m_client->isLoggedIn()
+        && target == m_settings->activeAccountUserId()) {
+        cancelAccountSwitch();
+        return true;
+    }
+    if (target != m_switchWaitTarget) {
+        queueAccountSwitch(target, action, request);
+        return true;
+    }
+    if (request == SwitchRequest::User) {
+        m_switchWaitRequest = request;
+        m_queuedSwitchTarget.clear();
+        m_queuedAccountAction.reset();
+        Q_EMIT accountSwitchWaitingChanged();
+    }
+    // A manual switch is not contingent on a notification's lifetime.
+    if (!action)
+        m_switchWaitAction.reset();
+    else if (m_switchWaitAction)
+        m_switchWaitAction = *action;
+    return true;
+}
+
+// Whatever needed another account is told that it did not happen.
+void AppController::cancelAccountSwitch()
+{
+    if (!accountSwitchWaiting())
+        return;
+    const QString front = m_client->currentUserId();
+    endSwitchWait();
+    clearQueuedAccountSwitch("cancelled");
+    if (m_pendingMatrixLink && !m_pendingMatrixLink->choosing
+        && m_pendingMatrixLink->userId != front)
+        clearPendingMatrixLink();
+    if (m_sessionPool && m_parkedOpen && m_parkedOpen->userId != front)
+        cancelParkedOpenFor(m_parkedOpen->userId);
+    if (auto *queue = notificationActionQueue(this))
+        queue->failExceptFor(front);
+}
+
+void AppController::checkSwitchWait()
+{
+    if (m_switchWaitTarget.isEmpty() || m_shuttingDown) {
+        m_switchWaitTimer.stop();
+        return;
+    }
+    const QSet<quint64> preparing = sendsInPreparation();
+    if (!preparing.isEmpty() && !m_switchWaitDeadline.hasExpired())
+        return;
+    const QString target = m_switchWaitTarget;
+    const std::optional<ParkedOpen> action = m_switchWaitAction;
+    const bool askedByUser = m_switchWaitRequest == SwitchRequest::User
+        || (!m_queuedSwitchTarget.isEmpty()
+            && m_queuedSwitchRequest == SwitchRequest::User);
+    endSwitchWait();
+    if (!preparing.isEmpty()) {
+        constexpr int kLeaveUnsentMs = 60000;
+        qCWarning(lcApp) << "account switch refused: a sent message is still "
+                            "being prepared";
+        clearQueuedAccountSwitch("unsent-messages");
+        if (m_sessionPool && m_parkedOpen)
+            cancelParkedOpenFor(m_parkedOpen->userId);
+        if (m_pendingMatrixLink && !m_pendingMatrixLink->choosing
+            && m_pendingMatrixLink->userId == target)
+            clearPendingMatrixLink();
+        if (askedByUser) {
+            m_leaveUnsent = preparing;
+            m_leaveUnsentUntil.setRemainingTime(kLeaveUnsentMs);
+            Q_EMIT errorReported(
+                tr("A message you sent is still being prepared. Switch again "
+                   "to leave without sending it."));
+        } else {
+            Q_EMIT errorReported(
+                tr("A message you sent is still being prepared, so the "
+                   "account was not switched. Try again in a moment."));
+        }
+    } else if (action) {
+        dispatchAccountAction(*action, SwitchRequest::Resumed);
+    } else {
+        switchToAccountImpl(target, nullptr, SwitchRequest::Resumed);
+    }
+    settleAfterSwitchWait();
+}
+
+void AppController::endSwitchWait()
+{
+    m_switchWaitTimer.stop();
+    m_switchWaitAction.reset();
+    if (m_switchWaitTarget.isEmpty())
+        return;
+    m_switchWaitTarget.clear();
+    Q_EMIT accountSwitchWaitingChanged();
+}
+
+// A running switch settles what was asked for meanwhile when it ends; without
+// one that has to happen here.
+void AppController::settleAfterSwitchWait()
+{
+    if (m_accountSwitching || accountSwitchWaiting())
+        return;
+    runQueuedAccountSwitch();
+    // Posted after the queued switch, so the pump sees it underway.
+    QTimer::singleShot(0, this, [this] {
+        if (m_pendingMatrixLink && !m_pendingMatrixLink->choosing)
+            dispatchMatrixLink();
+        if (auto *queue = notificationActionQueue(this))
+            queue->pumpNow();
+    });
 }
 
 AppController::SignInState
@@ -13835,6 +14110,10 @@ void AppController::removeAccount(const QString &userId)
         clearPendingMatrixLink();
     if (!target.isEmpty() && target == m_queuedSwitchTarget)
         clearQueuedAccountSwitch("removed-target");
+    if (!target.isEmpty() && target == m_switchWaitTarget) {
+        endSwitchWait();
+        settleAfterSwitchWait();
+    }
     if (target.isEmpty() || m_accountSwitching) {
         if (!target.isEmpty() && m_appLock)
             m_appLock->accountRemovalFinished(target, false);
@@ -14464,7 +14743,8 @@ void AppController::refreshLiveAccountCount()
 }
 
 bool AppController::beginLiveAccountSwitch(const QString &target,
-                                           quint64 actionRequest)
+                                           quint64 actionRequest,
+                                           SwitchRequest request)
 {
     namespace la = lightning::accounts;
     if (m_liveSwitchReleased == target) {
@@ -14477,6 +14757,8 @@ bool AppController::beginLiveAccountSwitch(const QString &target,
             // A manual switch is not contingent on a notification's lifetime.
             if (m_liveSwitchActionRequest != 0)
                 m_liveSwitchActionRequest = actionRequest;
+            if (request == SwitchRequest::User)
+                m_liveSwitchRequest = request;
             return true;
         }
         cancelLiveSwitchRelease();
@@ -14500,6 +14782,7 @@ bool AppController::beginLiveAccountSwitch(const QString &target,
         return false;
     noteLiveAccountsStep(QStringLiteral("switch:release"), target);
     m_liveSwitchTarget = target;
+    m_liveSwitchRequest = request;
     m_liveSwitchActionRequest = actionRequest;
     QPointer<AppController> self(this);
     m_liveSwitchTicket = m_sessionPool->releaseForForeground(
@@ -14545,12 +14828,15 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
         m_liveSwitchReleased = target;
         if (actionRequest != 0) {
             const ParkedOpen action = *m_parkedOpen;
-            dispatchAccountAction(action);
+            dispatchAccountAction(action, m_liveSwitchRequest);
         } else {
-            switchToAccount(target);
+            switchToAccountImpl(target, nullptr, m_liveSwitchRequest);
         }
         m_liveSwitchReleased.clear();
-        if (m_sessionPool && !m_accountSwitching
+        if (m_switchWaitTarget == target) {
+            // Released again once the messages sent meanwhile are stored.
+            abandonLiveRelease(target);
+        } else if (m_sessionPool && !m_accountSwitching
             && m_settings->activeAccountUserId() != target) {
             cancelParkedOpenFor(target);
             abandonLiveRelease(target);
@@ -14716,7 +15002,8 @@ bool AppController::claimCrossAccountOpen(const QString &accountUserId,
     return true;
 }
 
-void AppController::dispatchAccountAction(const ParkedOpen &action)
+void AppController::dispatchAccountAction(const ParkedOpen &action,
+                                          SwitchRequest request)
 {
     // A newer action replaced this one, or its account was cancelled/removed.
     if (!m_sessionPool || action.request == 0
@@ -14724,8 +15011,9 @@ void AppController::dispatchAccountAction(const ParkedOpen &action)
         return;
     if (!m_parkedOpen || m_parkedOpen->request != action.request)
         return;
-    switchToAccountImpl(action.userId, &action);
-    if (m_accountSwitching || m_liveSwitchTarget == action.userId)
+    switchToAccountImpl(action.userId, &action, request);
+    if (m_accountSwitching || accountSwitchWaiting()
+        || m_liveSwitchTarget == action.userId)
         return;
     if (!m_client->isLoggedIn()
         || m_client->currentUserId() != action.userId
