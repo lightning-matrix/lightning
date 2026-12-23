@@ -3498,6 +3498,10 @@ The dialog stays open through the send and reports PER PAIR, with a retry for
 the failures. N×M sends can partially fail, and "sent" because one of twelve
 worked is a lie the user would act on. Capped at 50 messages.
 
+Neither forward dialog shows a room ID. A row's second line is the person,
+the alias or the parent Space; rooms that would still look alike get a short
+code from their ID (`ForwardRoomLabels.qml`).
+
 A text copy counts as SENT only when the server accepts it. Room and thread
 copies go through the SDK send queue (local echo, the SDK's own retries,
 queued while offline) and each pair waits for its own result, up to 600 s.

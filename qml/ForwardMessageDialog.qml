@@ -9,11 +9,14 @@ Dialog {
     property bool lockHidden: false
     objectName: "forwardMessageDialog"
     modal: true
+    Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
     closePolicy: Popup.CloseOnEscape
-    width: Math.min(440, parent ? parent.width - AppTheme.spacing24 * 2 : 440)
-    height: Math.min(520, parent ? parent.height - AppTheme.spacing24 * 2 : 520)
+    readonly property int wantedHeight: AppTheme.scaled(600)
+    width: Math.min(480, parent ? parent.width - AppTheme.spacing24 * 2 : 480)
+    height: Math.min(wantedHeight,
+                     parent ? parent.height - AppTheme.spacing24 * 2 : wantedHeight)
     anchors.centerIn: parent
     padding: AppTheme.spacing16
 
@@ -73,6 +76,11 @@ Dialog {
             app.forward.cancel()
     }
 
+    ForwardRoomLabels {
+        id: roomLabels
+        rooms: targetList.model
+    }
+
     background: Rectangle {
         radius: AppTheme.radiusLg
         color: AppTheme.stormPanel
@@ -119,7 +127,7 @@ Dialog {
                      ? (root.activeAccount.avatarUrl || "") : ""
                 name: root.activeAccount
                       ? (root.activeAccount.displayName || "") : ""
-                size: 22
+                size: 18
             }
             Label {
                 Layout.fillWidth: true
@@ -127,26 +135,45 @@ Dialog {
                 text: root.activeAccount === null
                           ? "" : qsTr("Forwarding from your account: %1")
                                      .arg(root.sendingAsLabel)
-                color: AppTheme.stormTextSecondary
+                color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
                 elide: Label.ElideMiddle
                 Accessible.name: text
             }
         }
 
-        Label {
-            textFormat: Text.PlainText
-            objectName: "forwardPreviewLabel"
+        Rectangle {
             Layout.fillWidth: true
-            text: app.forward.previewText
-            color: AppTheme.stormTextSecondary
-            font.pixelSize: AppTheme.textMeta
-            lineHeight: AppTheme.lineHeightBody
-            lineHeightMode: Text.ProportionalHeight
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-            maximumLineCount: 2
-            Accessible.name: qsTr("Forwarding: %1").arg(text)
+            implicitHeight: previewRow.implicitHeight + AppTheme.spacing8 * 2
+            visible: app.forward.previewText.length > 0
+            radius: AppTheme.radiusMd
+            color: AppTheme.stormInset
+
+            RowLayout {
+                id: previewRow
+                anchors.fill: parent
+                anchors.margins: AppTheme.spacing8
+                spacing: AppTheme.spacing8
+                Rectangle {
+                    Layout.fillHeight: true
+                    implicitWidth: 3
+                    radius: AppTheme.radiusPill
+                    color: AppTheme.bolt
+                }
+                Label {
+                    textFormat: Text.PlainText
+                    objectName: "forwardPreviewLabel"
+                    Layout.fillWidth: true
+                    text: app.forward.previewText
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textMeta
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideRight
+                    maximumLineCount: 2
+                    Accessible.name: qsTr("Forwarding: %1").arg(text)
+                }
+            }
         }
 
         Label {
@@ -154,7 +181,7 @@ Dialog {
             Layout.fillWidth: true
             visible: app.forward.error.length > 0
             text: app.forward.error
-            color: AppTheme.danger
+            color: AppTheme.stormDanger
             font.pixelSize: AppTheme.textMeta
             lineHeight: AppTheme.lineHeightBody
             lineHeightMode: Text.ProportionalHeight
@@ -188,7 +215,6 @@ Dialog {
                 keyNavigationEnabled: false
                 currentIndex: -1
                 Keys.forwardTo: [pickerKeys]
-                spacing: AppTheme.spacing4
                 model: RoomPickerModel {
                     sourceModel: app.allRooms
                     query: root.searchText
@@ -196,103 +222,32 @@ Dialog {
                 }
                 ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
-                delegate: Rectangle {
+                delegate: ForwardRoomRow {
                     id: targetRow
-                    required property string roomId
-                    required property string name
-                    required property string avatarUrl
-                    required property string canonicalAlias
-                    required property bool encrypted
-                    required property bool isSpace
-                    required property string membership
-                    required property int index
-
-                    readonly property string visibleName:
-                        name.length > 0 ? name : roomId
-                    // Two rooms can share a display name; the alias or the
-                    // room's own id tells them apart.
-                    readonly property string addressLine:
-                        (canonicalAlias || "").length > 0
-                        ? canonicalAlias : roomId
-
+                    labels: roomLabels
                     width: targetList.width
-                    height: 64
-                    radius: AppTheme.radiusMd
-                    color: pickerKeys.highlightedRoomId === roomId ? AppTheme.stormSelection
-                           : pickerKeys.pointerIsOn(index, roomId) ? AppTheme.hover : "transparent"
-
+                    focusPolicy: Qt.NoFocus
+                    pointed: pickerKeys.pointerIsOn(index, roomId)
+                    highlighted: pickerKeys.highlightedRoomId === roomId
                     Accessible.role: Accessible.ListItem
-                    Accessible.name:
-                        targetRow.addressLine === targetRow.visibleName
-                        ? targetRow.visibleName
-                        : qsTr("%1 (%2)")
-                              .arg(targetRow.visibleName)
-                              .arg(targetRow.addressLine)
-                    Accessible.onPressAction: root.sendTo(targetRow.roomId)
+                    Accessible.onPressAction: root.sendTo(roomId)
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: AppTheme.spacing8
-                        spacing: AppTheme.spacing8
-
-                        Avatar {
-                            mxc: targetRow.avatarUrl
-                            name: targetRow.visibleName
-                            size: 40
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Label {
-                                textFormat: Text.PlainText
-                                text: targetRow.visibleName
-                                color: AppTheme.stormText
-                                font.family: AppTheme.menuFont
-                                font.pixelSize: AppTheme.textBody
-                                font.weight: AppTheme.weightStrong
-                                elide: Label.ElideRight
-                                Layout.fillWidth: true
-                            }
-                            Label {
-                                textFormat: Text.PlainText
-                                objectName: "forwardTargetAddress"
-                                text: targetRow.addressLine
-                                color: AppTheme.stormTextMuted
-                                font.pixelSize: AppTheme.textMeta
-                                elide: Label.ElideMiddle
-                                Layout.fillWidth: true
-                            }
-                            RowLayout {
-                                visible: targetRow.encrypted
-                                spacing: AppTheme.spacing4
-                                Icon {
-                                    name: "lock"
-                                    size: 12
-                                    color: AppTheme.stormSuccess
-                                }
-                                Label {
-                                    text: qsTr("Encrypted")
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
-                                }
-                            }
-                        }
-                        AppButton {
-                            id: forwardButton
-                            objectName: "forwardToRoomButton"
-                            storm: true
-                            kind: "primary"
-                            enabled: !app.forward.busy
-                            text: qsTr("Send")
-                            Accessible.name: qsTr("Forward to %1")
-                                            .arg(targetRow.visibleName)
-                            Keys.forwardTo: [pickerKeys]
-                            onClicked: root.sendTo(targetRow.roomId)
-                            onActiveFocusChanged: {
-                                if (activeFocus) {
-                                    pickerKeys.highlight(index)
-                                    targetList.positionViewAtIndex(index, ListView.Contain)
-                                }
+                    AppButton {
+                        objectName: "forwardToRoomButton"
+                        storm: true
+                        size: "sm"
+                        kind: targetRow.highlighted || targetRow.pointed
+                              ? "primary" : "secondary"
+                        enabled: !app.forward.busy
+                        text: qsTr("Send")
+                        Accessible.name: qsTr("Forward to %1")
+                                        .arg(roomLabels.fullName(targetRow.name, targetRow.detail))
+                        Keys.forwardTo: [pickerKeys]
+                        onClicked: root.sendTo(targetRow.roomId)
+                        onActiveFocusChanged: {
+                            if (activeFocus) {
+                                pickerKeys.highlight(index)
+                                targetList.positionViewAtIndex(index, ListView.Contain)
                             }
                         }
                     }
@@ -301,8 +256,8 @@ Dialog {
                 Label {
                     anchors.centerIn: parent
                     visible: targetList.count === 0
-                             && root.searchText.trim().length === 0
-                    text: qsTr("No rooms")
+                    text: root.searchText.trim().length === 0
+                          ? qsTr("No rooms") : qsTr("No rooms match")
                     color: AppTheme.stormTextMuted
                     font.pixelSize: AppTheme.textBody
                 }

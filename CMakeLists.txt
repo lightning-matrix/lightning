@@ -1626,6 +1626,8 @@ set(APP_QML_FILES
     qml/EmojiCompletionPopup.qml
     qml/ForwardSelectionDialog.qml
     qml/ForwardRoomPickerKeys.qml
+    qml/ForwardRoomLabels.qml
+    qml/ForwardRoomRow.qml
     qml/BulkRedactionBar.qml
     qml/RemoveRecentMessagesDialog.qml
     qml/MediaBrowserTile.qml

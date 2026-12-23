@@ -187,6 +187,51 @@ private slots:
         QCOMPARE(ids(model), QStringList { QStringLiteral("!b:x") });
     }
 
+    void namesakesAreJoinedRoomsAndFollowARename()
+    {
+        RoomSource source;
+        source.rooms = {
+            { QStringLiteral("!a:x"), QStringLiteral("Café") },
+            { QStringLiteral("!b:x"), QStringLiteral(" cafe ") },
+            { QStringLiteral("!c:x"), QStringLiteral("Cafe"), false,
+              QStringLiteral("invited") },
+            { QStringLiteral("!d:x"), QStringLiteral("Other") },
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+        model.setQuery(QStringLiteral("other"));
+
+        QCOMPARE(model.roomsNamedLike(QStringLiteral("!a:x")),
+                 QStringList { QStringLiteral("!b:x") });
+        QVERIFY(model.roomsNamedLike(QStringLiteral("!c:x")).isEmpty());
+        QVERIFY(model.roomsNamedLike(QStringLiteral("!d:x")).isEmpty());
+        QTRY_COMPARE(model.revision(), 1);
+
+        source.setName(1, QStringLiteral("Bistro"));
+        source.setName(3, QStringLiteral("cafe"));
+        QCOMPARE(model.roomsNamedLike(QStringLiteral("!a:x")),
+                 QStringList { QStringLiteral("!d:x") });
+        QTRY_COMPARE(model.revision(), 2);
+    }
+
+    void aRoomIsDescribedWhileTheQueryHidesIt()
+    {
+        RoomSource source;
+        source.rooms = {
+            { QStringLiteral("!a:x"), QStringLiteral("Alpha") },
+            { QStringLiteral("!b:x"), QStringLiteral("Beta") },
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+        model.setQuery(QStringLiteral("beta"));
+
+        const QVariantMap room = model.room(QStringLiteral("!a:x"));
+        QCOMPARE(room.value(QStringLiteral("roomId")).toString(), QStringLiteral("!a:x"));
+        QCOMPARE(room.value(QStringLiteral("name")).toString(), QStringLiteral("Alpha"));
+        source.setMembership(0, QStringLiteral("left"));
+        QVERIFY(model.room(QStringLiteral("!a:x")).isEmpty());
+    }
+
     void forwardsTheSourceRoleNames()
     {
         RoomSource source;

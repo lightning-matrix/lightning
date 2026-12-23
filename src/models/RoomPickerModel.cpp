@@ -3,6 +3,7 @@
 #include <QAbstractItemModel>
 
 #include <algorithm>
+#include <utility>
 
 #include "TextFold.h"
 
@@ -38,7 +39,97 @@ void RoomPickerModel::setSourceModel(QAbstractItemModel *source)
     m_roomIdRole = roles.key("roomId", -1);
     m_isSpaceRole = roles.key("isSpace", -1);
     m_membershipRole = roles.key("membership", -1);
+    for (const auto &connection : std::as_const(m_sourceConnections))
+        disconnect(connection);
+    m_sourceConnections.clear();
     QSortFilterProxyModel::setSourceModel(source);
+    if (source) {
+        m_sourceConnections = {
+            connect(source, &QAbstractItemModel::dataChanged,
+                    this, &RoomPickerModel::onSourceDataChanged),
+            connect(source, &QAbstractItemModel::rowsInserted,
+                    this, &RoomPickerModel::noteRoomsChanged),
+            connect(source, &QAbstractItemModel::rowsRemoved,
+                    this, &RoomPickerModel::noteRoomsChanged),
+            connect(source, &QAbstractItemModel::modelReset,
+                    this, &RoomPickerModel::noteRoomsChanged),
+        };
+    }
+    noteRoomsChanged();
+}
+
+void RoomPickerModel::onSourceDataChanged(const QModelIndex &, const QModelIndex &,
+                                          const QList<int> &roles)
+{
+    static const QList<QByteArray> shown = {
+        "name", "avatarUrl", "canonicalAlias", "directUserId", "isDirect",
+        "identityColorKey", "isSpace", "membership",
+    };
+    const auto names = roleNames();
+    if (roles.isEmpty()
+        || std::any_of(roles.cbegin(), roles.cend(), [&names](int role) {
+               return shown.contains(names.value(role));
+           }))
+        noteRoomsChanged();
+}
+
+void RoomPickerModel::noteRoomsChanged()
+{
+    m_namesStale = true;
+    // One sync can touch every room; the rows on screen re-read once.
+    if (m_revisionPending)
+        return;
+    m_revisionPending = true;
+    QMetaObject::invokeMethod(this, [this] {
+        m_revisionPending = false;
+        ++m_revision;
+        Q_EMIT revisionChanged();
+    }, Qt::QueuedConnection);
+}
+
+QVariantMap RoomPickerModel::room(const QString &roomId) const
+{
+    const auto idx = sourceIndexOf(roomId);
+    if (!isJoinedRoom(idx))
+        return {};
+    static const QList<QByteArray> wanted = {
+        "roomId", "name", "avatarUrl", "canonicalAlias", "directUserId",
+        "isDirect", "identityColorKey",
+    };
+    QVariantMap out;
+    const auto names = roleNames();
+    for (auto it = names.cbegin(); it != names.cend(); ++it) {
+        if (wanted.contains(it.value()))
+            out.insert(QString::fromLatin1(it.value()), idx.data(it.key()));
+    }
+    return out;
+}
+
+QStringList RoomPickerModel::roomsNamedLike(const QString &roomId) const
+{
+    if (m_namesStale) {
+        m_namesStale = false;
+        m_foldedNames.clear();
+        m_roomsByName.clear();
+        const auto *source = sourceModel();
+        const int rows = source ? source->rowCount() : 0;
+        for (int row = 0; row < rows; ++row) {
+            const auto idx = source->index(row, 0);
+            if (!isJoinedRoom(idx))
+                continue;
+            const QString id = idx.data(m_roomIdRole).toString();
+            const QString name =
+                textfold::fold(idx.data(m_nameRole).toString()).simplified();
+            m_foldedNames.insert(id, name);
+            m_roomsByName[name].append(id);
+        }
+    }
+    const auto name = m_foldedNames.constFind(roomId);
+    if (name == m_foldedNames.cend())
+        return {};
+    QStringList others = m_roomsByName.value(*name);
+    others.removeAll(roomId);
+    return others;
 }
 
 QString RoomPickerModel::roomIdAt(int row) const
@@ -50,15 +141,20 @@ QString RoomPickerModel::roomIdAt(int row) const
 
 bool RoomPickerModel::canForwardTo(const QString &roomId) const
 {
+    return isJoinedRoom(sourceIndexOf(roomId));
+}
+
+QModelIndex RoomPickerModel::sourceIndexOf(const QString &roomId) const
+{
     const auto *source = sourceModel();
     if (!source || roomId.isEmpty())
-        return false;
+        return {};
     for (int row = 0; row < source->rowCount(); ++row) {
         const auto idx = source->index(row, 0);
         if (idx.data(m_roomIdRole).toString() == roomId)
-            return isJoinedRoom(idx);
+            return idx;
     }
-    return false;
+    return {};
 }
 
 bool RoomPickerModel::isJoinedRoom(const QModelIndex &index) const
