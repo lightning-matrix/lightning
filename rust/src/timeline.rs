@@ -9880,20 +9880,9 @@ fn event_item_to_json(
                         let wire = event
                             .original_json()
                             .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok());
-                        if let Some((_, primary)) = sources.first_mut() {
+                        if let (Some(wire), Some((_, primary))) = (wire, sources.first_mut()) {
                             if primary.thumbnail.is_none() {
-                                primary.thumbnail = wire
-                                    .as_ref()
-                                    .and_then(audio_thumbnail_from_wire)
-                                    .or_else(|| {
-                                        event.is_local_echo().then(|| {
-                                            let uri = match &primary.source {
-                                                MediaSource::Plain(m) => m.as_str(),
-                                                MediaSource::Encrypted(f) => f.url.as_str(),
-                                            };
-                                            crate::spoiler::local_audio_thumbnail(uri)
-                                        }).flatten()
-                                    });
+                                primary.thumbnail = audio_thumbnail_from_wire(&wire);
                             }
                         }
                     }
@@ -10458,10 +10447,8 @@ fn gallery_primary_index(gallery: &Gallery) -> usize {
         .unwrap_or(0)
 }
 
-pub(crate) fn audio_thumbnail_from_content(
-    content: &serde_json::Value,
-) -> Option<MediaSource> {
-    let info = content.get("info")?;
+pub(crate) fn audio_thumbnail_from_wire(wire: &serde_json::Value) -> Option<MediaSource> {
+    let info = wire.get("content")?.get("info")?;
     if let Some(file) = info.get("thumbnail_file").filter(|v| v.is_object()) {
         if let Ok(file) = serde_json::from_value::<
             matrix_sdk::ruma::events::room::EncryptedFile,
@@ -10476,10 +10463,6 @@ pub(crate) fn audio_thumbnail_from_content(
     }
     let mxc = matrix_sdk::ruma::OwnedMxcUri::from(url);
     mxc.is_valid().then(|| MediaSource::Plain(mxc))
-}
-
-pub(crate) fn audio_thumbnail_from_wire(wire: &serde_json::Value) -> Option<MediaSource> {
-    audio_thumbnail_from_content(wire.get("content")?)
 }
 
 fn fill_message_media(

@@ -1228,9 +1228,11 @@ void AttachmentQueueModel::applyPoster(const QString &tag,
         return;
     entry.posterPending = false;
     if (!poster.isEmpty() && posterSize.isValid() && !posterSize.isEmpty()) {
-        entry.poster = poster;
-        entry.posterWidth = posterSize.width();
-        entry.posterHeight = posterSize.height();
+        if (!entry.isAudio) {
+            entry.poster = poster;
+            entry.posterWidth = posterSize.width();
+            entry.posterHeight = posterSize.height();
+        }
         if (m_stagedImages && (entry.isVideo || entry.isAudio)) {
             if (!entry.stagedToken.isEmpty())
                 m_stagedImages->remove(entry.stagedToken);

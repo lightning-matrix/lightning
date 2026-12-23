@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **427** (378 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
-- Kinds: accepted 178, send 70, auth 37, sub 36, sync 61, control 31, job 14.
+- Exported declarations: **426** (377 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
+- Kinds: accepted 178, send 69, auth 37, sub 36, sync 61, control 31, job 14.
 - Asynchronous rows without a usable correlation key: **137** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **57**
   (32 legacy-contract, 25 fire-and-forget).
@@ -522,7 +522,6 @@ mx_rust_remove_room_from_space	accepted	removeRoomFromSpace	op_id	checked (error
 mx_rust_timeline_send_attachment	send	sendAttachment	op_id	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_send_video	send	sendVideo	op_id	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_send_spoiler_media	send	mediaUpload	op_id	checked (error string)	attachment_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
-mx_rust_send_audio_with_cover	send	sendAudio/sendThreadAudio	op_id	checked (error string)	attachment_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_send_image	send	sendImageWithThumbnail	op_id	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_thread_send_image	send	sendThreadImageWithThumbnail	op_id	checked (error string)	attachment_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_send_voice	send	sendVoiceMessage	op_id	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.

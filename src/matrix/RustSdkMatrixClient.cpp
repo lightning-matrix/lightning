@@ -15470,50 +15470,6 @@ quint64 RustSdkMatrixClient::sendVideo(const QString &roomId,
     return opId;
 }
 
-quint64 RustSdkMatrixClient::sendAudio(const QString &roomId,
-                                       const QString &localPath,
-                                       const QString &filename,
-                                       const QString &mime,
-                                       const QString &caption,
-                                       qint64 durationMs,
-                                       const QByteArray &thumbnail,
-                                       int thumbnailWidth,
-                                       int thumbnailHeight,
-                                       const QString &replyToEventId)
-{
-    if (thumbnail.isEmpty() || thumbnailWidth <= 0 || thumbnailHeight <= 0) {
-        return sendAttachment(roomId, localPath, filename, mime, caption,
-                              0, 0, false, durationMs, replyToEventId);
-    }
-    if (refuseIfStoreMaintenance())
-        return 0;
-    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || localPath.isEmpty()
-        || mime.isEmpty())
-        return 0;
-    const quint64 opId = nextOpId();
-    const QByteArray room = roomId.toUtf8();
-    const QByteArray path = localPath.toUtf8();
-    const QByteArray name = filename.toUtf8();
-    const QByteArray mimeBytes = mime.toUtf8();
-    const QByteArray captionBytes = caption.toUtf8();
-    const QByteArray replyBytes = replyToEventId.toUtf8();
-    const QString result = takeRustString(mx_rust_send_audio_with_cover(
-        m_rustHandle, room.constData(), "", path.constData(), name.constData(),
-        mimeBytes.constData(), captionBytes.constData(),
-        static_cast<unsigned long long>(qMax<qint64>(0, durationMs)),
-        reinterpret_cast<const unsigned char *>(thumbnail.constData()),
-        static_cast<size_t>(thumbnail.size()),
-        static_cast<unsigned long long>(thumbnailWidth),
-        static_cast<unsigned long long>(thumbnailHeight),
-        replyBytes.constData(), opId));
-    if (!result.isEmpty()) {
-        qCWarning(lcRust) << "audio cover send rejected";
-        return 0;
-    }
-    admitMaintenanceOp(opId, 1);
-    return opId;
-}
-
 quint64 RustSdkMatrixClient::sendSpoilerMedia(const QString &roomId,
                                               const QString &threadRootId,
                                               const QString &localPath,
@@ -15694,53 +15650,6 @@ quint64 RustSdkMatrixClient::sendThreadVideo(const QString &roomId,
         replyBytes.constData(), opId));
     if (!result.isEmpty()) {
         qCWarning(lcRust) << "thread video send rejected";
-        return 0;
-    }
-    admitMaintenanceOp(opId, 1);
-    return opId;
-}
-
-quint64 RustSdkMatrixClient::sendThreadAudio(const QString &roomId,
-                                             const QString &rootEventId,
-                                             const QString &localPath,
-                                             const QString &filename,
-                                             const QString &mime,
-                                             const QString &caption,
-                                             qint64 durationMs,
-                                             const QByteArray &thumbnail,
-                                             int thumbnailWidth,
-                                             int thumbnailHeight,
-                                             const QString &replyToEventId)
-{
-    if (thumbnail.isEmpty() || thumbnailWidth <= 0 || thumbnailHeight <= 0) {
-        return sendThreadAttachment(roomId, rootEventId, localPath, filename,
-                                    mime, caption, 0, 0, false, durationMs,
-                                    replyToEventId);
-    }
-    if (refuseIfStoreMaintenance())
-        return 0;
-    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
-        || rootEventId.isEmpty() || localPath.isEmpty() || mime.isEmpty())
-        return 0;
-    const quint64 opId = nextOpId();
-    const QByteArray room = roomId.toUtf8();
-    const QByteArray root = rootEventId.toUtf8();
-    const QByteArray path = localPath.toUtf8();
-    const QByteArray name = filename.toUtf8();
-    const QByteArray mimeBytes = mime.toUtf8();
-    const QByteArray captionBytes = caption.toUtf8();
-    const QByteArray replyBytes = replyToEventId.toUtf8();
-    const QString result = takeRustString(mx_rust_send_audio_with_cover(
-        m_rustHandle, room.constData(), root.constData(), path.constData(),
-        name.constData(), mimeBytes.constData(), captionBytes.constData(),
-        static_cast<unsigned long long>(qMax<qint64>(0, durationMs)),
-        reinterpret_cast<const unsigned char *>(thumbnail.constData()),
-        static_cast<size_t>(thumbnail.size()),
-        static_cast<unsigned long long>(thumbnailWidth),
-        static_cast<unsigned long long>(thumbnailHeight),
-        replyBytes.constData(), opId));
-    if (!result.isEmpty()) {
-        qCWarning(lcRust) << "thread audio cover send rejected";
         return 0;
     }
     admitMaintenanceOp(opId, 1);

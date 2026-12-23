@@ -2961,25 +2961,6 @@ char *mx_rust_send_spoiler_media(void *client,
                                  unsigned long long thumb_height,
                                  const char *in_reply_to,
                                  unsigned long long op_id);
-/* Send an audio file with an embedded cover thumbnail in `info`
- * (`thumbnail_url` in plain rooms, encrypted `thumbnail_file` in encrypted
- * rooms, plus `thumbnail_info`). ruma's AudioInfo has no thumbnail fields, so
- * this uploads through the SDK and queues raw `m.audio` content on the room's
- * ordered send lane. root_event_id "" sends to the room, else m.thread. */
-char *mx_rust_send_audio_with_cover(void *client,
-                                    const char *room_id,
-                                    const char *root_event_id,
-                                    const char *local_path,
-                                    const char *filename,
-                                    const char *mime,
-                                    const char *caption,
-                                    unsigned long long duration_ms,
-                                    const unsigned char *thumb_data,
-                                    size_t thumb_len,
-                                    unsigned long long thumb_width,
-                                    unsigned long long thumb_height,
-                                    const char *in_reply_to,
-                                    unsigned long long op_id);
 /* Send a still image WITH a raster thumbnail rendered from the user's own
  * file (an SVG's preview). thumb_data/thumb_len may be NULL/0. The thumbnail
  * is re-validated by magic sniffing on the Rust side and dropped, never

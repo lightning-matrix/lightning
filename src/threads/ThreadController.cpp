@@ -1387,12 +1387,6 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
             entry.caption, entry.width, entry.height, entry.durationMs,
             entry.poster, entry.posterWidth, entry.posterHeight,
             entry.replyToEventId);
-    } else if (entry.isAudio && !entry.poster.isEmpty()) {
-        opId = m_client->sendThreadAudio(
-            roomId, rootEventId, sendPath,
-            AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
-            entry.caption, entry.durationMs, entry.poster, entry.posterWidth,
-            entry.posterHeight, entry.replyToEventId);
     } else if (entry.isSvg) {
         opId = 0;
     } else {

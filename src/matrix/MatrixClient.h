@@ -1775,21 +1775,6 @@ public:
         return sendAttachment(roomId, localPath, filename, mime, caption,
                               width, height, false, 0, replyToEventId);
     }
-    virtual quint64 sendAudio(const QString &roomId,
-                              const QString &localPath,
-                              const QString &filename,
-                              const QString &mime,
-                              const QString &caption,
-                              qint64 durationMs,
-                              const QByteArray &thumbnail,
-                              int thumbnailWidth, int thumbnailHeight,
-                              const QString &replyToEventId)
-    {
-        Q_UNUSED(thumbnail); Q_UNUSED(thumbnailWidth);
-        Q_UNUSED(thumbnailHeight);
-        return sendAttachment(roomId, localPath, filename, mime, caption,
-                              0, 0, false, durationMs, replyToEventId);
-    }
     virtual quint64 sendImageWithThumbnail(const QString &roomId,
                                            const QString &localPath,
                                            const QString &mime,
@@ -1962,23 +1947,6 @@ public:
         Q_UNUSED(thumbnailWidth); Q_UNUSED(thumbnailHeight);
         return sendThreadAttachment(roomId, rootEventId, localPath, filename,
                                     mime, caption, width, height, false, 0,
-                                    replyToEventId);
-    }
-    virtual quint64 sendThreadAudio(const QString &roomId,
-                                    const QString &rootEventId,
-                                    const QString &localPath,
-                                    const QString &filename,
-                                    const QString &mime,
-                                    const QString &caption,
-                                    qint64 durationMs,
-                                    const QByteArray &thumbnail,
-                                    int thumbnailWidth, int thumbnailHeight,
-                                    const QString &replyToEventId)
-    {
-        Q_UNUSED(thumbnail); Q_UNUSED(thumbnailWidth);
-        Q_UNUSED(thumbnailHeight);
-        return sendThreadAttachment(roomId, rootEventId, localPath, filename,
-                                    mime, caption, 0, 0, false, durationMs,
                                     replyToEventId);
     }
     virtual quint64 sendThreadAttachmentBytes(const QString &roomId,
