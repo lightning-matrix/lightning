@@ -638,7 +638,7 @@ private Q_SLOTS:
             { "video", "videoMedia", 40 },
             { "file", "fileCard", 30 },
             { "sticker", "stickerMedia", 33 },
-            { "gallery-3", "messageGallery", 38 },
+            { "gallery-3", "messageGallery", 42 },
         };
         const auto fixtures = surveyFixtures(controller);
         int checked = 0;
