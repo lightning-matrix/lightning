@@ -1201,9 +1201,38 @@ void MediaBridge::cancelPrefetch(const QString &mediaKey)
     if (m_playableWanted.value(cacheKey, 0) > 0
         || m_animatedWanted.contains(cacheKey))
         return;
-    if (!m_prefetchWanted.contains(cacheKey))
+    if (!m_prefetchWanted.contains(cacheKey) || m_keptLoads.contains(mediaKey))
         return;
     abortFetch(cacheKey);
+}
+
+void MediaBridge::keepPlayableLoading(const QString &mediaKey)
+{
+    const QString cacheKey = mediaCacheKey(mediaKey, 0);
+    const auto wanted = m_playableWanted.find(cacheKey);
+    if (mediaKey.isEmpty() || wanted == m_playableWanted.end())
+        return;
+    if (--wanted.value() > 0)
+        return;
+    m_playableWanted.erase(wanted);
+    if (!alreadyPending(cacheKey))
+        return;
+    m_prefetchWanted.insert(cacheKey);
+    if (!m_keptLoads.contains(mediaKey)) {
+        m_keptLoads.append(mediaKey);
+        Q_EMIT keptLoadsChanged();
+    }
+}
+
+void MediaBridge::pruneKeptLoads()
+{
+    if (m_keptLoads.isEmpty())
+        return;
+    const auto removed = m_keptLoads.removeIf([this](const QString &key) {
+        return !alreadyPending(mediaCacheKey(key, 0));
+    });
+    if (removed > 0)
+        Q_EMIT keptLoadsChanged();
 }
 
 void MediaBridge::cancelPlayable(const QString &mediaKey)
@@ -1817,6 +1846,7 @@ quint64 MediaBridge::dispatchLinkMedia(Pending &request)
 
 void MediaBridge::pump()
 {
+    pruneKeptLoads();
     if (!m_client)
         return;
     while (!m_queue.isEmpty() && m_inflight.size() < m_maxConcurrent) {

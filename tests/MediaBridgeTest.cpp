@@ -2478,6 +2478,29 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 2);
     }
 
+    void startingAnotherFileLetsTheFirstFinishLoading()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy kept(&bridge, &MediaBridge::keptLoadsChanged);
+        bridge.playableSource(QStringLiteral("$a"));
+        bridge.keepPlayableLoading(QStringLiteral("$a"));
+        bridge.playableSource(QStringLiteral("$b"));
+        QCOMPARE(client.fetches.size(), 2);
+        QVERIFY(client.cancels.isEmpty());
+        QCOMPARE(bridge.keptLoads(), QStringList{ QStringLiteral("$a") });
+
+        bridge.cancelPrefetch(QStringLiteral("$a"));
+        QVERIFY(client.cancels.isEmpty());
+        QCOMPARE(bridge.inflightCountForTest(), 2);
+
+        client.fail(client.fetches.at(0).opId, QStringLiteral("server_error"));
+        QVERIFY(bridge.keptLoads().isEmpty());
+        QCOMPARE(kept.count(), 2);
+        QCOMPARE(bridge.inflightCountForTest(), 1);
+    }
+
     void dispatchCarriesTimeoutClasses()
     {
         FakeClient client;

@@ -22,6 +22,7 @@
 #include "app/RoomTabsController.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
+#include "models/RoomListModel.h"
 
 namespace {
 
@@ -449,6 +450,17 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kRoom, 5000);
         QVERIFY(!tabs()->newTabPending());
         QCOMPARE(tabs()->count(), 3);
+    }
+
+    void theTabColoursItsPictureLikeTheRoomList()
+    {
+        QQuickItem *avatar = findItem(m_quick->contentItem(),
+                                      QStringLiteral("roomTabAvatar_0"));
+        QVERIFY(avatar);
+        const QString key = m_controller->roomList()->findRoom(kRoom)
+                                .value(QStringLiteral("identityColorKey")).toString();
+        QVERIFY(!key.isEmpty());
+        QCOMPARE(avatar->property("colorKey").toString(), key);
     }
 
     void thePlusButtonOpensAnEmptyTab()

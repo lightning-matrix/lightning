@@ -53,6 +53,8 @@ QVariantList RoomTabsController::tabs() const
                          room.value(QStringLiteral("name")));
             entry.insert(QStringLiteral("avatarUrl"),
                          room.value(QStringLiteral("avatarUrl")));
+            entry.insert(QStringLiteral("identityColorKey"),
+                         room.value(QStringLiteral("identityColorKey")));
             entry.insert(QStringLiteral("unreadCount"),
                          room.value(QStringLiteral("unreadCount")));
             entry.insert(QStringLiteral("highlightCount"),

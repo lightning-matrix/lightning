@@ -127,6 +127,9 @@ public:
                                            const QVariant &artwork);
     Q_INVOKABLE void cancelPlayable(const QString &mediaKey);
     Q_INVOKABLE void cancelPrefetch(const QString &mediaKey);
+    /// Play moved on to another file: this one finishes loading for later.
+    void keepPlayableLoading(const QString &mediaKey);
+    QStringList keptLoads() const { return m_keptLoads; }
     Q_INVOKABLE bool hasPrefetch(const QString &mediaKey) const;
     static QString playableExtensionFor(const QByteArray &bytes,
                                         const QString &mimetype);
@@ -259,6 +262,7 @@ Q_SIGNALS:
     void saveFinished(bool ok, const QString &message,
                       const QString &mediaKey);
     void saveCompleted(const QString &mediaKey, const QString &path);
+    void keptLoadsChanged();
     void saveRequestFinished(quint64 saveId, bool ok, bool cancelled,
                              const QString &message, const QString &path);
     void saveCancelled(const QString &mediaKey);
@@ -428,6 +432,8 @@ private:
     qint64 m_burstBytes = 0;
     qint64 m_burstPeakQueued = 0;
     void noteMediaActivity();
+    void pruneKeptLoads();
+    QStringList m_keptLoads;
     qint64 m_inflightTimeoutMs = 45 * 1000;
     qint64 m_saveTimeoutMs = 5 * 60 * 1000;
     qint64 m_playableTimeoutMs = 100 * 1000;

@@ -102,6 +102,8 @@ class VoicePlaybackController : public QObject
                    NOTIFY metadataChanged)
     Q_PROPERTY(int clipInfoRevision READ clipInfoRevision
                    NOTIFY metadataChanged)
+    // Files whose loading goes on after play moved to another one.
+    Q_PROPERTY(QStringList keptLoads READ keptLoads NOTIFY keptLoadsChanged)
     Q_PROPERTY(bool rowOnScreen READ rowOnScreen NOTIFY rowOnScreenChanged)
     Q_PROPERTY(QObject *visibleRow READ visibleRow NOTIFY rowOnScreenChanged)
     // Briefly true after playback jumped over a detected silence, so the
@@ -169,6 +171,7 @@ public:
     QString trackArtist() const;
     QString artworkSource() const;
     int clipInfoRevision() const { return m_clipInfoRevision; }
+    QStringList keptLoads() const;
     bool rowOnScreen() const;
     QObject *visibleRow() const;
 
@@ -205,6 +208,7 @@ public:
     void handleRedaction(const QString &roomId, const QString &eventId);
 
 Q_SIGNALS:
+    void keptLoadsChanged();
     /// A clip played to its end on its own (not stopped, paused, replaced or
     /// redacted). Emitted after the player was cleared, so a listener may
     /// start the next clip. AppController uses it for auto-play-next.

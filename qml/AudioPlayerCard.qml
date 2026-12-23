@@ -44,8 +44,13 @@ Rectangle {
         && root.voice.eventId === root.eventId
     readonly property bool playing: root.isCurrent && root.voice.playing
     readonly property bool ready: root.isCurrent && root.voice.loaded
+    // Loading for later: another clip was started meanwhile.
+    readonly property bool loadingForLater:
+        !root.isCurrent && !!root.voice.keptLoads
+        && root.voice.keptLoads.indexOf(root.mediaKey) >= 0
     readonly property string fetchState:
-        root.isCurrent ? root.voice.fetchState : "idle"
+        root.isCurrent ? root.voice.fetchState
+                       : root.loadingForLater ? "fetching" : "idle"
     readonly property string failureReason:
         root.isCurrent ? (root.voice.failureReason || "") : ""
     readonly property bool failureRetryable:
@@ -407,7 +412,7 @@ Rectangle {
                             ? "schedule"
                             : (root.playing ? "pause" : "play_arrow")
                 iconSize: 17
-                enabled: root.fetchState !== "fetching"
+                enabled: (root.fetchState !== "fetching" || root.loadingForLater)
                          && !(root.fetchState === "failed" && !root.failureRetryable)
                 readonly property string what: root.isVoice
                     ? qsTr("voice message")

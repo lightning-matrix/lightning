@@ -241,6 +241,7 @@ Rectangle {
                 squareRadius: AppTheme.radiusSm
                 roomGlyph: modelData.isDirect !== true
                 name: tabItem.roomTitle
+                colorKey: modelData.identityColorKey || ""
                 mxc: modelData.avatarUrl || ""
             }
 

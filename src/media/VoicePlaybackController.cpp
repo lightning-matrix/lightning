@@ -137,6 +137,13 @@ void VoicePlaybackController::setMediaBridge(MediaBridge *bridge)
             &VoicePlaybackController::onPlayableReady);
     connect(m_bridge, &MediaBridge::mediaFetchFailed, this,
             &VoicePlaybackController::onFetchFailed);
+    connect(m_bridge, &MediaBridge::keptLoadsChanged, this,
+            &VoicePlaybackController::keptLoadsChanged);
+}
+
+QStringList VoicePlaybackController::keptLoads() const
+{
+    return m_bridge ? m_bridge->keptLoads() : QStringList();
 }
 
 void VoicePlaybackController::setAudibility(MediaPlaybackController *playback)
@@ -418,6 +425,10 @@ void VoicePlaybackController::play(const QString &eventId,
                .toString() == eventId)
         carried = m_upNext.mid(1);
 
+    if (m_bridge && !m_fetchingKey.isEmpty() && m_fetchingKey != mediaKey) {
+        m_bridge->keepPlayableLoading(m_fetchingKey);
+        m_fetchingKey.clear();
+    }
     stop();
     clearFailure();
 
