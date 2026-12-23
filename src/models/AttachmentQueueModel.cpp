@@ -1228,8 +1228,13 @@ void AttachmentQueueModel::applyPoster(const QString &tag,
         entry.poster = poster;
         entry.posterWidth = posterSize.width();
         entry.posterHeight = posterSize.height();
+        if (m_stagedImages && (entry.isVideo || entry.isAudio)) {
+            if (!entry.stagedToken.isEmpty())
+                m_stagedImages->remove(entry.stagedToken);
+            entry.stagedToken = m_stagedImages->add(poster);
+        }
     }
-    if (sourceSize.isValid() && !sourceSize.isEmpty()) {
+    if (!entry.isAudio && sourceSize.isValid() && !sourceSize.isEmpty()) {
         entry.width = sourceSize.width();
         entry.height = sourceSize.height();
     }
@@ -3005,9 +3010,14 @@ QVariant AttachmentQueueModel::data(const QModelIndex &index, int role) const
     case SizeLabelRole: return humanSize(e.sizeBytes);
     case IsImageRole:   return e.isImage;
     case PreviewSourceRole: {
-        if (!e.isImage && !e.isVideo)
-            return QString();
         if (e.isSvg)
+            return QString();
+        if (e.isVideo || e.isAudio) {
+            return e.stagedToken.isEmpty()
+                ? QString()
+                : QStringLiteral("image://lightning-staged/") + e.stagedToken;
+        }
+        if (!e.isImage)
             return QString();
         if (!e.artifactPath.isEmpty())
             return QUrl::fromLocalFile(e.artifactPath).toString();

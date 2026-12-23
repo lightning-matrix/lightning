@@ -2927,7 +2927,28 @@ Rectangle {
                                 id: threadChipRow
                                 anchors.centerIn: parent
                                 spacing: AppTheme.spacingXS
+                                readonly property string previewSource:
+                                    model.previewSource || ""
+                                Rectangle {
+                                    visible: threadChipRow.previewSource.length > 0
+                                    implicitWidth: 28
+                                    implicitHeight: 28
+                                    radius: AppTheme.radiusSm
+                                    color: AppTheme.surface
+                                    clip: true
+                                    Image {
+                                        objectName: "threadAttachmentChipImage"
+                                        anchors.fill: parent
+                                        source: parent.visible
+                                                ? threadChipRow.previewSource : ""
+                                        sourceSize.width: 56
+                                        autoTransform: true
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                    }
+                                }
                                 Icon {
+                                    visible: threadChipRow.previewSource.length === 0
                                     name: model.isImage ? "image" : "attach_file"
                                     size: 15
                                 }
