@@ -527,14 +527,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     // the stored language is applied, so rebuild them on every change.
     connect(m_localization.get(), &LocalizationManager::languageChanged,
             m_shortcuts.get(), &ShortcutRegistry::retranslate);
-    m_globalShortcuts =
-        std::make_unique<GlobalShortcutsPortal>(m_shortcuts.get(), this);
-    connect(m_settings.get(), &SettingsManager::globalShortcutsEnabledChanged,
-            this, [this] {
-                m_globalShortcuts->setEnabled(
-                    m_settings->globalShortcutsEnabled());
-            });
-    m_globalShortcuts->setEnabled(m_settings->globalShortcutsEnabled());
+    m_globalShortcuts = std::make_unique<GlobalShortcutController>(
+        m_settings.get(), m_shortcuts.get(),
+        createGlobalShortcutBackend(nullptr), this);
     connect(m_settings.get(), &SettingsManager::roomTabsEnabledChanged, this,
             [this] {
                 const bool on = m_settings->roomTabsEnabled();
@@ -857,6 +852,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             ? m_shortcuts->actionForSequence(sequence) : QString{};
         return action == QLatin1String("call.toggleMute")
             || action == QLatin1String("call.leave")
+            || action == QLatin1String("app.toggleWindow")
             || action == QLatin1String("app.lock")
             || action == QLatin1String("app.quit");
     });
@@ -864,6 +860,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             m_appLock.get(), &AppLockController::refreshAccountCount);
     m_notifications->setAppLocked(m_appLock->locked());
     m_tray.setLocked(m_appLock->locked());
+    m_globalShortcuts->setLocked(m_appLock->locked());
     connect(m_appLock.get(), &AppLockController::lockedChanged, this, [this] {
         const bool locked = m_appLock->locked();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
@@ -873,6 +870,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
 #endif
         m_notifications->setAppLocked(locked);
         m_tray.setLocked(locked);
+        m_globalShortcuts->setLocked(locked);
         if (m_mpris)
             m_mpris->refreshMetadata();
         if (locked) {
@@ -2987,6 +2985,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         connect(m_calls.get(), &CallController::stateChanged,
                 m_roomList.get(), applyCallRoom);
     }
+    wirePushToTalk();
     m_callDevices->setSettings(m_settings.get());
     m_audioTester->setDeviceController(m_callDevices.get());
     m_audioTester->setSettings(m_settings.get());
@@ -5250,6 +5249,7 @@ void AppController::refreshAnimationsSuspended()
 
 AppController::~AppController()
 {
+    m_globalShortcuts->shutdown();
     if (m_callCaptions)
         m_callCaptions->setEnabledForCall(false);
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
@@ -5876,11 +5876,49 @@ void AppController::finishPreparingSends()
                   << "left=" << sendsInPreparation().size();
 }
 
+void AppController::wirePushToTalk()
+{
+    GlobalShortcutController::Microphone microphone;
+    // The group call wins, as it does for the mute key.
+    microphone.openableCall = [this]() -> QString {
+        if (m_groupCall->active()) {
+            return m_groupCall->deafened() || m_groupCall->handoffPauseActive()
+                ? QString()
+                : QStringLiteral("group:") + m_groupCall->roomId();
+        }
+        const CallController::State state = m_calls->state();
+        const bool talking = state == CallController::State::Inviting
+            || state == CallController::State::Connecting
+            || state == CallController::State::Active;
+        if (!talking || m_calls->rtcSession() || m_calls->deafened()
+            || !m_calls->muteControlAvailable()
+            || m_calls->activeCallId().isEmpty())
+            return QString();
+        return QStringLiteral("direct:") + m_calls->activeCallId();
+    };
+    microphone.setMuted = [this](const QString &call, bool muted) {
+        if (call.startsWith(QLatin1String("group:")))
+            m_groupCall->setMicrophoneMuted(muted);
+        else
+            m_calls->setMicrophoneMuted(muted);
+    };
+    m_globalShortcuts->setMicrophone(std::move(microphone));
+    connect(m_groupCall.get(), &SfuCallController::stateChanged,
+            m_globalShortcuts.get(), &GlobalShortcutController::callChanged);
+    connect(m_groupCall.get(), &SfuCallController::mediaStateChanged,
+            m_globalShortcuts.get(), &GlobalShortcutController::callChanged);
+    connect(m_calls.get(), &CallController::stateChanged,
+            m_globalShortcuts.get(), &GlobalShortcutController::callChanged);
+    connect(m_calls.get(), &CallController::audioStateChanged,
+            m_globalShortcuts.get(), &GlobalShortcutController::callChanged);
+}
+
 void AppController::prepareForShutdown()
 {
     if (m_shuttingDown)
         return;
     m_shuttingDown = true;
+    m_globalShortcuts->shutdown();
     sendHeldMessages();
     if (m_roomTabs) {
         if (!m_currentRoomId.isEmpty())
@@ -12443,6 +12481,11 @@ bool AppController::closeHidesWindow(bool quitIntended) const
     return closebehavior::closeHidesWindow(
         closebehavior::kIsMac, m_settings && m_settings->closeToTray(),
         m_trayAvailable && m_tray.enabled(), quitIntended);
+}
+
+bool AppController::hiddenWindowCanReturn() const
+{
+    return closebehavior::kIsMac || (m_trayAvailable && m_tray.enabled());
 }
 
 bool AppController::activationRestoresWindow(bool hiddenByClose,

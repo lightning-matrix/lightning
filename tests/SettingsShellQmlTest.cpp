@@ -6275,17 +6275,13 @@ private slots:
         for (const QVariant &hit : hits) {
             found = found
                 || hit.toMap().value(QStringLiteral("anchor")).toString()
-                       == QStringLiteral("globalShortcutsCheck");
+                       == QStringLiteral("globalShortcutsHeading");
         }
         search->setProperty("text", QString());
         QCoreApplication::processEvents();
-#ifdef Q_OS_LINUX
         QVERIFY2(found, "searching Settings for \"call keys\" finds nothing");
-        QVERIFY2(item("globalShortcutsCheck"),
+        QVERIFY2(item("globalShortcutsHeading"),
                  "the call-keys search anchor is not a live control");
-#else
-        QVERIFY2(!found, "the Linux-only call-keys entry is offered elsewhere");
-#endif
     }
 
     void theLongestGermanNavLabelFitsItsRow()

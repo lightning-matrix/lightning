@@ -98,6 +98,8 @@ constexpr auto kSpacesRailDepthStyle = "shell/spacesRailDepthStyle";
 constexpr auto kSidePanelWidth    = "shell/sidePanelWidth";
 constexpr auto kCloseToTray       = "shell/closeToTray";
 constexpr auto kGlobalShortcuts   = "shell/globalShortcuts";
+constexpr auto kGlobalShortcutActions = "shell/globalShortcutActions";
+constexpr auto kGlobalShortcutsMigrated = "shell/globalShortcutsMigrated";
 constexpr auto kWindowGeometry    = "shell/windowGeometry";
 constexpr auto kWindowMaximized   = "shell/windowMaximized";
 constexpr auto kStartInTray       = "shell/startInTray";
@@ -578,6 +580,7 @@ SettingsManager::SettingsManager(QObject *parent)
     migrateLegacySessionRecord();
     migratePrefetchFromAnimation();
     migrateComposerModeToMarkdown();
+    migrateGlobalShortcuts();
     adoptDeviceCustomThemes();
     const QSettings::Status readStatus = m_store->status();
     const QSet<QString> unfinished = readStatus == QSettings::NoError
@@ -847,6 +850,19 @@ void SettingsManager::migrateComposerModeToMarkdown()
         return;
     m_store->setValue(kComposerMode, QStringLiteral("markdown"));
     m_store->setValue(kComposerMarkdownMarker, true);
+}
+
+void SettingsManager::migrateGlobalShortcuts()
+{
+    if (m_store->value(kGlobalShortcutsMigrated).toBool())
+        return;
+    if (m_store->value(kGlobalShortcuts, false).toBool()) {
+        m_store->setValue(kGlobalShortcutActions,
+                          QStringList{ QStringLiteral("call.toggleMute"),
+                                       QStringLiteral("call.toggleDeafen"),
+                                       QStringLiteral("call.leave") });
+    }
+    m_store->setValue(kGlobalShortcutsMigrated, true);
 }
 
 // Custom themes are read per account only, but a collection can exist solely
@@ -5144,17 +5160,20 @@ void SettingsManager::setSidePanelWidth(int px)
     Q_EMIT sidePanelWidthChanged();
 }
 
-bool SettingsManager::globalShortcutsEnabled() const
+QStringList SettingsManager::globalShortcutActions() const
 {
-    return m_store->value(kGlobalShortcuts, false).toBool();
+    return m_store->value(kGlobalShortcutActions).toStringList();
 }
 
-void SettingsManager::setGlobalShortcutsEnabled(bool v)
+void SettingsManager::setGlobalShortcutActions(const QStringList &actionIds)
 {
-    if (globalShortcutsEnabled() == v)
+    if (globalShortcutActions() == actionIds)
         return;
-    m_store->setValue(kGlobalShortcuts, v);
-    Q_EMIT globalShortcutsEnabledChanged();
+    if (actionIds.isEmpty())
+        m_store->remove(kGlobalShortcutActions);
+    else
+        m_store->setValue(kGlobalShortcutActions, actionIds);
+    Q_EMIT globalShortcutActionsChanged();
 }
 
 bool SettingsManager::closeToTray() const

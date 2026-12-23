@@ -44,7 +44,7 @@
 #include "spaces/RailEntryModel.h"
 #include "spaces/RailLayoutStore.h"
 #include "i18n/LocalizationManager.h"
-#include "app/GlobalShortcutsPortal.h"
+#include "app/GlobalShortcutController.h"
 #include "app/ShortcutRegistry.h"
 #include "auth/AccountManager.h"
 #include "auth/AuthManager.h"
@@ -371,7 +371,7 @@ class AppController : public QObject
 
     Q_PROPERTY(SettingsManager* settings READ settings CONSTANT)
     Q_PROPERTY(ShortcutRegistry* shortcuts READ shortcuts CONSTANT)
-    Q_PROPERTY(GlobalShortcutsPortal* globalShortcuts READ globalShortcuts CONSTANT)
+    Q_PROPERTY(GlobalShortcutController* globalShortcuts READ globalShortcuts CONSTANT)
     Q_PROPERTY(LocalizationManager* localization READ localization CONSTANT)
     Q_PROPERTY(CustomThemeStore* customTheme READ customTheme CONSTANT)
     Q_PROPERTY(NetworkRouteController* networkRoute READ networkRoute CONSTANT)
@@ -722,7 +722,7 @@ public:
     Q_INVOKABLE QString exportArchiveRoomText(const QUrl &fileUrl,
                                               bool allowPlaintext);
     ShortcutRegistry *shortcuts() const;
-    GlobalShortcutsPortal *globalShortcuts() const { return m_globalShortcuts.get(); }
+    GlobalShortcutController *globalShortcuts() const { return m_globalShortcuts.get(); }
     LocalizationManager *localization() const;
     CustomThemeStore *customTheme() const;
     NetworkRouteController *networkRoute() const;
@@ -1370,6 +1370,8 @@ public:
     bool trayAvailable() const { return m_trayAvailable; }
     Q_INVOKABLE bool closeHidesWindow(bool quitIntended) const;
     bool eventFilter(QObject *watched, QEvent *event) override;
+    /// Whether something (tray icon, Dock) can bring a hidden window back.
+    Q_INVOKABLE bool hiddenWindowCanReturn() const;
     Q_INVOKABLE bool activationRestoresWindow(bool hiddenByClose,
                                               bool windowHidden) const;
     Q_INVOKABLE QUrl defaultFileDialogFolder() const;
@@ -1847,7 +1849,7 @@ private:
     std::unique_ptr<SettingsManager> m_settings;
     std::unique_ptr<LocalizationManager> m_localization;
     std::unique_ptr<ShortcutRegistry> m_shortcuts;
-    std::unique_ptr<GlobalShortcutsPortal> m_globalShortcuts;
+    std::unique_ptr<GlobalShortcutController> m_globalShortcuts;
     std::unique_ptr<CustomThemeStore> m_customTheme;
     std::unique_ptr<NetworkRouteController> m_networkRoute;
     std::unique_ptr<RailLayoutStore> m_railLayout;
@@ -2246,6 +2248,7 @@ private:
     TrayIcon m_tray;
     SpellChecker m_spell;
     void applyTrayState();
+    void wirePushToTalk();
     void refreshTrayAccountLabel();
     int m_lastBadgeNumber = -1;
     void refreshTrayUnread();

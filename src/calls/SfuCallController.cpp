@@ -6614,8 +6614,17 @@ void SfuCallController::applyAudioState()
 
 void SfuCallController::setMicrophoneMuted(bool muted)
 {
-    if (m_handoffFence != HandoffFence::None && !muted)
-        return;
+    if (m_handoffFence != HandoffFence::None) {
+        if (!muted)
+            return;
+        // The microphone is off already, but a mute asked for now must still
+        // hold when the handoff restores what it interrupted.
+        m_handoffIntent.microphone = false;
+        m_targetLocalIntent.microphone = false;
+        m_targetPendingIntent.microphone = false;
+    }
+    if (muted && m_deafened)
+        m_micMutedBeforeDeafen = true;
     if (m_micMuted == muted)
         return;
     m_micMuted = muted;

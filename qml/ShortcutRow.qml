@@ -38,6 +38,22 @@ GridLayout {
     readonly property bool twoChordCapture: !!app.shortcuts
         && app.shortcuts.allowsTwoChordSequence(row.actionId)
 
+    readonly property bool canBeGlobal: !!app.globalShortcuts
+        && app.globalShortcuts.available
+        && app.globalShortcuts.eligible(row.actionId)
+    readonly property bool isGlobal: {
+        if (!row.canBeGlobal)
+            return false
+        var _rev = app.globalShortcuts.revision
+        return app.globalShortcuts.isGlobal(row.actionId)
+    }
+    readonly property string globalNote: {
+        if (!row.canBeGlobal)
+            return ""
+        var _rev = app.globalShortcuts.revision
+        return app.globalShortcuts.noteFor(row.actionId)
+    }
+
     objectName: "shortcutRow_" + actionId
 
     function beginCapture() {
@@ -214,6 +230,20 @@ GridLayout {
         }
         Loader {
             Layout.fillWidth: true
+            active: row.globalNote !== ""
+            visible: active
+            sourceComponent: Label {
+                objectName: "shortcutGlobalNote_" + row.actionId
+                width: parent ? parent.width : implicitWidth
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: row.globalNote
+                color: AppTheme.warning
+                font.pixelSize: AppTheme.textMeta
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
             active: row.captureError !== ""
             visible: active
             sourceComponent: Label {
@@ -232,6 +262,20 @@ GridLayout {
         spacing: AppTheme.spacing8
         Layout.alignment: row.compact ? Qt.AlignLeft | Qt.AlignVCenter
                                       : Qt.AlignRight | Qt.AlignVCenter
+
+        Loader {
+            active: row.canBeGlobal
+            visible: active
+            sourceComponent: SettingsSwitch {
+                objectName: "shortcutGlobal_" + row.actionId
+                text: qsTr("Global")
+                font.pixelSize: AppTheme.textMeta
+                checked: row.isGlobal
+                onToggled: app.globalShortcuts.setGlobal(row.actionId, checked)
+                Accessible.description:
+                    qsTr("Use %1 from any window").arg(row.description)
+            }
+        }
 
         Rectangle {
             id: chip

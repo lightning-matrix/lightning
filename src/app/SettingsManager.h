@@ -241,9 +241,6 @@ class SettingsManager : public QObject
     Q_PROPERTY(int spacesRailMaxWidth READ spacesRailMaxWidth CONSTANT)
     Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray
                    NOTIFY closeToTrayChanged)
-    Q_PROPERTY(bool globalShortcutsEnabled READ globalShortcutsEnabled
-                   WRITE setGlobalShortcutsEnabled
-                   NOTIFY globalShortcutsEnabledChanged)
     Q_PROPERTY(bool startInTray READ startInTray WRITE setStartInTray
                    NOTIFY startInTrayChanged)
     // Window size, position and maximized state from the previous launch.
@@ -807,8 +804,9 @@ public:
     void setSidePanelWidth(int px);
     bool closeToTray() const;
     void setCloseToTray(bool v);
-    bool globalShortcutsEnabled() const;
-    void setGlobalShortcutsEnabled(bool v);
+    /// Ids of the shortcuts that also work from other windows. Per device.
+    QStringList globalShortcutActions() const;
+    void setGlobalShortcutActions(const QStringList &actionIds);
     bool startInTray() const;
     void setStartInTray(bool v);
     QRect initialWindowGeometry() const { return m_initialWindowGeometry; }
@@ -1378,7 +1376,7 @@ Q_SIGNALS:
     void spacesRailDepthStyleChanged();
     void sidePanelWidthChanged();
     void closeToTrayChanged();
-    void globalShortcutsEnabledChanged();
+    void globalShortcutActionsChanged();
     void startInTrayChanged();
     void verificationWarningDismissedChanged();
     void dismissedSpaceBannersChanged();
@@ -1483,6 +1481,7 @@ private:
     void migrateLegacySessionRecord();
     void migratePrefetchFromAnimation();
     void migrateComposerModeToMarkdown();
+    void migrateGlobalShortcuts();
     void adoptDeviceCustomThemes();
     void applyLowBandwidthProfile();
     void restoreLowBandwidthSnapshot();

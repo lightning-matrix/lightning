@@ -6867,6 +6867,28 @@ true));
         QCOMPARE(backend.micMuted, true);
     }
 
+    void aMuteAskedForWhileDeafenedOutlastsTheDeafen()
+    {
+        RecordingCallClient client;
+        CallController calls;
+        MuteTrackingBackend backend;
+        calls.setClient(&client);
+        calls.setMediaBackend(&backend);
+        QVERIFY(calls.placeCall(QStringLiteral("!r:x")));
+        calls.setDeafened(true);
+        calls.setMicrophoneMuted(true);
+        calls.setDeafened(false);
+        QVERIFY2(calls.microphoneMuted(),
+                 "a push-to-talk release during a deafen must stay muted");
+        QVERIFY(backend.micMuted);
+
+        SfuCallController group;
+        group.setDeafened(true);
+        group.setMicrophoneMuted(true);
+        group.setDeafened(false);
+        QVERIFY(group.microphoneMuted());
+    }
+
     void aStandingMuteIsAppliedBeforeMediaCanFlow()
     {
         RecordingCallClient client;
@@ -17164,6 +17186,26 @@ false);
         QVERIFY(!call.microphoneMuted());
         QVERIFY(call.cameraOn());
         QVERIFY(!call.screenSharing());
+        call.leave();
+    }
+
+    void aMuteDuringAHandoffHoldsWhenTheHandoffIsUndone()
+    {
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!handoff:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setLocalMediaStateForTest(true, true);
+        call.setHandoffQuiesceHookForTest([] { return quint64(7); });
+
+        QVERIFY(call.pauseForHandoff());
+        call.setMicrophoneMuted(true);
+        call.restoreHandoffPublishing();
+        QVERIFY(!call.handoffPauseActive());
+        QVERIFY2(call.microphoneMuted(),
+                 "a push-to-talk release during a handoff must stay muted");
+        QVERIFY(call.cameraOn());
         call.leave();
     }
 

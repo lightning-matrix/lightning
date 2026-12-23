@@ -194,6 +194,14 @@ Item {
         else if (app.calls.activeRoomId !== "")
             app.calls.hangup()
     }
+    function toggleScreenShareAction() {
+        if (!app.groupCall.active)
+            return
+        if (app.groupCall.screenSharing)
+            app.groupCall.stopScreenShare()
+        else
+            app.groupCall.requestScreenShare()
+    }
     Connections {
         target: app.globalShortcuts
         function onActivated(actionId) {
@@ -203,6 +211,13 @@ Item {
                 shellRoot.toggleDeafenAction()
             else if (actionId === "call.leave")
                 shellRoot.leaveCallAction()
+            else if (actionId === "call.toggleScreenShare") {
+                // Off Linux the picker is part of this window.
+                if (Qt.platform.os !== "linux" && app.groupCall.active
+                        && !app.groupCall.screenSharing)
+                    app.trayShowRequested()
+                shellRoot.toggleScreenShareAction()
+            }
         }
     }
 
@@ -212,7 +227,11 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleMute")]
         }
-        onActivated: shellRoot.toggleMuteAction()
+        autoRepeat: false
+        onActivated: {
+            if (app.globalShortcuts.claimInApp("call.toggleMute"))
+                shellRoot.toggleMuteAction()
+        }
     }
     Shortcut {
         enabled: !app.appLock.locked
@@ -220,7 +239,11 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleDeafen")]
         }
-        onActivated: shellRoot.toggleDeafenAction()
+        autoRepeat: false
+        onActivated: {
+            if (app.globalShortcuts.claimInApp("call.toggleDeafen"))
+                shellRoot.toggleDeafenAction()
+        }
     }
     Shortcut {
         enabled: !app.appLock.locked
@@ -271,7 +294,11 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.leave")]
         }
-        onActivated: shellRoot.leaveCallAction()
+        autoRepeat: false
+        onActivated: {
+            if (app.globalShortcuts.claimInApp("call.leave"))
+                shellRoot.leaveCallAction()
+        }
     }
     Shortcut {
         enabled: !app.appLock.locked
@@ -279,13 +306,10 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("call.toggleScreenShare")]
         }
+        autoRepeat: false
         onActivated: {
-            if (!app.groupCall.active)
-                return
-            if (app.groupCall.screenSharing)
-                app.groupCall.stopScreenShare()
-            else
-                app.groupCall.requestScreenShare()
+            if (app.globalShortcuts.claimInApp("call.toggleScreenShare"))
+                shellRoot.toggleScreenShareAction()
         }
     }
     Shortcut {

@@ -1,57 +1,37 @@
 #pragma once
 
-#include <QObject>
+#include "app/GlobalShortcutBackend.h"
+
+#include <QHash>
 #include <QString>
-#include <QStringList>
 #include <QVariantMap>
 
 #ifdef HAVE_QT_DBUS
 #include <QDBusObjectPath>
 #endif
 
-class ShortcutRegistry;
 #ifdef HAVE_QT_DBUS
 class QDBusServiceWatcher;
 #endif
 
-class GlobalShortcutsPortal : public QObject
+class GlobalShortcutsPortal : public GlobalShortcutBackend
 {
     Q_OBJECT
-    Q_PROPERTY(State state READ state NOTIFY stateChanged)
-    Q_PROPERTY(QString statusText READ statusText NOTIFY stateChanged)
-    Q_PROPERTY(bool canConfigure READ canConfigure NOTIFY stateChanged)
 
 public:
-    enum State {
-        Off = 0,
-        Unavailable = 1,
-        Connecting = 2,
-        Active = 3,
-        Failed = 4,
-    };
-    Q_ENUM(State)
-
-    static QStringList actionIds();
-
     static QString portalTrigger(const QString &portableText);
 
-    explicit GlobalShortcutsPortal(ShortcutRegistry *registry,
-                                   QObject *parent = nullptr);
+    explicit GlobalShortcutsPortal(QObject *parent = nullptr);
     ~GlobalShortcutsPortal() override;
 
-    State state() const { return m_state; }
-    QString statusText() const;
-    bool canConfigure() const;
-    bool enabled() const { return m_enabled; }
-
-    void setEnabled(bool enabled);
-
-    Q_INVOKABLE void configure();
-
-Q_SIGNALS:
-    void stateChanged();
-    void activated(const QString &actionId);
-    void deactivated(const QString &actionId);
+    State state() const override { return m_state; }
+    QString statusText() const override;
+    void setBindings(const QList<Binding> &bindings) override;
+    void refresh() override;
+    QString problemFor(const QString &actionId) const override;
+    bool desktopOwnsKeys() const override { return true; }
+    bool canConfigure() const override;
+    void configure() override;
 
 #ifdef HAVE_QT_DBUS
 private Q_SLOTS:
@@ -67,6 +47,13 @@ private Q_SLOTS:
 #endif
 
 private:
+#ifdef HAVE_QT_DBUS
+    static QString noBusText();
+#else
+    static QString noDbusText();
+#endif
+    bool enabled() const { return !m_bindings.isEmpty(); }
+    bool wants(const QString &actionId) const;
     void start();
     void stop();
     void teardown();
@@ -80,8 +67,9 @@ private:
     void subscribeSession();
     void unsubscribeSession();
 
-    ShortcutRegistry *m_registry = nullptr;
-    bool m_enabled = false;
+    QList<Binding> m_bindings;
+    /// What the desktop bound: action id to its own name for the key.
+    QHash<QString, QString> m_bound;
     State m_state = Off;
     QString m_detail;
     int m_version = 0;
