@@ -3298,7 +3298,8 @@ async fn members_snapshot_json(
                         .map(|a| a.to_string())
                         .unwrap_or_default(),
                     "invite_event_id": member.event().event_id()
-                        .filter(|_| *member.membership() == MembershipState::Invite),
+                        .filter(|_| *member.membership() == MembershipState::Invite)
+                        .map(|id| id.as_str()),
                     "membership": match member.membership() {
                         MembershipState::Join => "joined",
                         MembershipState::Invite => "invited",

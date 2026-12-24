@@ -28931,6 +28931,7 @@ mod event_lookup_outcome_tests {
 
     #[test]
     fn checked_removal_requires_the_selected_invite_and_stops_during_a_read() {
+        use serde_json::json;
         use wiremock::{matchers::{method, path_regex, query_param}, Mock, ResponseTemplate};
         let (handle, dir) = bridge("ffi-checked-removal");
         let bridge = state(handle);
