@@ -250,6 +250,13 @@ class RoomInfoKeyboardQmlTest : public QObject
         m_mock->checkedRemovals.clear();
         m_mock->kicks = 0;
         m_controller->openRoom(kRoom);
+        const auto paneRoom = [&] {
+            auto *pane = m_controller->property("focusedPane").value<QObject *>();
+            return pane ? pane->property("roomId").toString() : QString();
+        };
+        if (!QTest::qWaitFor([&] { return paneRoom() == kRoom; }, 3000))
+            return nullptr;
+        settle();
         reopen();
         auto *info = m_controller->roomInfo();
         if (!QTest::qWaitFor([&] {

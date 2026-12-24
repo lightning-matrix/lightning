@@ -243,7 +243,7 @@ ColumnLayout {
             required property var modelData
             required property int index
             readonly property string name: modelData.displayName || modelData.userId
-            readonly property string inviter: modelData.invitedByName || modelData.invitedBy
+            readonly property string inviter: modelData.invitedByName || modelData.invitedBy || ""
             readonly property string detail: {
                 const clock = root.clockRevision
                 if (!inviter && !modelData.invitedAtMs)

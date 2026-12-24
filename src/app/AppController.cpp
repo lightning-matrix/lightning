@@ -9176,7 +9176,11 @@ void AppController::syncFocusedPaneFlags()
 void AppController::applyRoomGlobals(const QString &roomId)
 {
     const QString previousRoom = m_currentRoomId;
-    if (!m_roomInfo->roomId().isEmpty() && roomId != m_roomInfo->roomId())
+    // A Space page has no current room, but shows its own members.
+    const QString infoRoom = m_roomInfo->roomId();
+    const bool spacePage = roomId.isEmpty() && m_spaces
+        && infoRoom == m_spaces->activeSpaceId();
+    if (!infoRoom.isEmpty() && roomId != infoRoom && !spacePage)
         m_roomInfo->setRoomId({});
     m_currentRoomId = roomId;
     retireDateJumps();
