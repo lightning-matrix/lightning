@@ -1,15 +1,7 @@
-// A room opened by clicking it is ready to type in (GitHub #29), in the real
-// shell on the mock backend:
-//   * a mouse click on a room-list row (Channels and Classic layouts) puts the
-//     keyboard in the message box;
-//   * a room opened without a pointer (a notification, app.openRoom) leaves
-//     the keyboard where it was, so someone typing elsewhere keeps typing;
-//   * keyboard activation of a row (Space) opens the room without moving the
-//     keyboard out of the list;
-//   * a request for a room that is not the open one does nothing.
-
 #include <QtTest/QtTest>
 
+#include <QInputMethodEvent>
+#include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -39,6 +31,17 @@ ApplicationWindow {
         objectName: "mainScreen"
         anchors.fill: parent
     }
+
+    Popup {
+        id: popup
+        width: 120
+        height: 80
+        focus: false
+    }
+
+    function showPopup() { popup.open() }
+    function hidePopup() { popup.close() }
+    property alias popupVisible: popup.visible
 }
 )QML";
 
@@ -57,6 +60,11 @@ private:
     QQmlEngine *m_engine = nullptr;
     QObject *m_root = nullptr;
     QQuickWindow *m_window = nullptr;
+
+    QQuickItem *item(const QString &name) const
+    {
+        return findItem(m_window->contentItem(), name);
+    }
 
     static QQuickItem *findItem(QQuickItem *parent, const QString &name)
     {
@@ -77,10 +85,11 @@ private:
         QList<QQuickItem *> stack{ m_window->contentItem() };
         while (!stack.isEmpty()) {
             QQuickItem *it = stack.takeLast();
-            const bool isRow = it->metaObject()->indexOfProperty("channelName") >= 0
+            const bool compact = it->objectName() == QLatin1String("compactRoomRow");
+            const bool isRow = compact || it->metaObject()->indexOfProperty("channelName") >= 0
                 || it->metaObject()->indexOfProperty("showGroupDivider") >= 0;
             if (isRow && it->isVisible() && it->width() > 0
-                && it->property("roomId").toString() == roomId)
+                && it->property(compact ? "rowId" : "roomId").toString() == roomId)
                 return it;
             stack.append(it->childItems());
         }
@@ -89,8 +98,7 @@ private:
 
     bool composerHasFocus() const
     {
-        QQuickItem *composer = findItem(m_window->contentItem(),
-                                        QStringLiteral("messageComposer"));
+        QQuickItem *composer = item(QStringLiteral("messageComposer"));
         QQuickItem *focused = m_window->activeFocusItem();
         for (QQuickItem *it = focused; it; it = it->parentItem()) {
             if (it == composer)
@@ -112,26 +120,27 @@ private:
         return nullptr;
     }
 
-    void reset(int layout)
+    void reset(int layout, bool compact = false)
     {
+        m_controller->settings()->setRoomTabsEnabled(false);
         m_controller->settings()->setRoomNavigationLayout(layout);
+        m_controller->settings()->setRoomListWidth(
+            compact ? SettingsManager::roomListMinWidth() : 300);
         m_controller->openSpaceHome(QString());
         QTest::qWait(120);
-        QQuickItem *shell = findItem(m_window->contentItem(), QStringLiteral("mainScreen"));
+        QQuickItem *shell = item(QStringLiteral("mainScreen"));
         QVERIFY(shell);
         shell->forceActiveFocus();
         QTest::qWait(20);
         QVERIFY(!composerHasFocus());
     }
 
-    void clickRow(const QString &roomId)
+    void clickItem(QQuickItem *target)
     {
-        QQuickItem *target = row(roomId);
-        QVERIFY2(target, qPrintable(QStringLiteral("no visible row for ") + roomId));
+        QVERIFY(target);
         const QPointF centre = target->mapToScene(
             QPointF(target->width() / 2, target->height() / 2));
         QTest::mouseClick(m_window, Qt::LeftButton, {}, centre.toPoint());
-        QTest::qWait(60);
     }
 
 private Q_SLOTS:
@@ -162,7 +171,7 @@ private Q_SLOTS:
         QVERIFY(m_window);
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
-        QTest::qWait(80);
+        QTRY_VERIFY(m_window->isActive());
     }
 
     void cleanupTestCase()
@@ -174,22 +183,79 @@ private Q_SLOTS:
     void aClickedRowFocusesTheMessageBox_data()
     {
         QTest::addColumn<int>("layout");
-        QTest::newRow("channels") << 1;
-        QTest::newRow("classic") << 0;
+        QTest::addColumn<bool>("compact");
+        QTest::newRow("channels") << 1 << false;
+        QTest::newRow("classic") << 0 << false;
+        QTest::newRow("compact-channels") << 1 << true;
+        QTest::newRow("compact-classic") << 0 << true;
     }
 
     void aClickedRowFocusesTheMessageBox()
     {
         QFETCH(int, layout);
-        reset(layout);
-        clickRow(kRoom);
+        QFETCH(bool, compact);
+        reset(layout, compact);
+        QTRY_VERIFY(row(kRoom));
+        QCOMPARE(row(kRoom)->objectName() == QLatin1String("compactRoomRow"), compact);
+        clickItem(row(kRoom));
         QCOMPARE(m_controller->currentRoomId(), kRoom);
-        QVERIFY2(composerHasFocus(),
-                 "a room opened by a click does not put the keyboard in the "
-                 "message box");
+        QTRY_VERIFY(composerHasFocus());
     }
 
-    void aRoomOpenedWithoutAPointerLeavesTheKeyboardAlone()
+    void switchingTabsFocusesTheMessageBox()
+    {
+        reset(1);
+        m_controller->settings()->setRoomTabsEnabled(true);
+        m_controller->openRoom(kRoom);
+        QVERIFY(m_controller->openRoomInNewTab(kOther));
+        QCOMPARE(m_controller->currentRoomId(), kOther);
+        QTRY_VERIFY(item(QStringLiteral("roomTab_0")));
+        item(QStringLiteral("mainScreen"))->forceActiveFocus();
+        QVERIFY(!composerHasFocus());
+
+        clickItem(item(QStringLiteral("roomTab_0")));
+        QTRY_COMPARE(m_controller->currentRoomId(), kRoom);
+        QTRY_VERIFY(composerHasFocus());
+    }
+
+    void typingOutsideAnEditorKeepsTheFirstCharacter()
+    {
+        reset(1);
+        m_controller->openRoom(kRoom, false);
+        auto *editor = item(QStringLiteral("composerInput"));
+        QTRY_VERIFY(editor && editor->isVisible());
+        editor->setProperty("text", QString());
+        QVERIFY(!composerHasFocus());
+
+        QTest::keyClick(m_window, Qt::Key_H);
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(editor->property("text").toString(), QStringLiteral("h"));
+        QTest::keyClick(m_window, Qt::Key_I);
+        QCOMPARE(editor->property("text").toString(), QStringLiteral("hi"));
+        editor->setProperty("text", QString());
+    }
+
+    void deadKeyHandsOffToTheInputMethod()
+    {
+        reset(1);
+        m_controller->openRoom(kRoom, false);
+        auto *editor = item(QStringLiteral("composerInput"));
+        QTRY_VERIFY(editor && editor->isVisible());
+        editor->setProperty("text", QString());
+        QVERIFY(!composerHasFocus());
+
+        QKeyEvent deadKey(QEvent::KeyPress, Qt::Key_Dead_Acute, Qt::NoModifier);
+        QCoreApplication::sendEvent(m_window, &deadKey);
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(editor->property("text").toString(), QString());
+        QInputMethodEvent commit;
+        commit.setCommitString(QStringLiteral("é"));
+        QCoreApplication::sendEvent(editor, &commit);
+        QCOMPARE(editor->property("text").toString(), QStringLiteral("é"));
+        editor->setProperty("text", QString());
+    }
+
+    void openingAndTypingLeaveRoomSearchFocused()
     {
         reset(1);
         QQuickItem *field = roomSearchField();
@@ -202,11 +268,23 @@ private Q_SLOTS:
         QTest::qWait(400);
         QCOMPARE(m_controller->currentRoomId(), kOther);
         QCOMPARE(m_window->activeFocusItem(), field);
+        QTest::keyClick(m_window, Qt::Key_X);
+        QCOMPARE(field->property("text").toString(), QStringLiteral("x"));
+        QCOMPARE(m_window->activeFocusItem(), field);
+        field->setProperty("text", QString());
+    }
+
+    void keyboardActivationKeepsTheKeyboardInTheList_data()
+    {
+        QTest::addColumn<bool>("compact");
+        QTest::newRow("wide") << false;
+        QTest::newRow("compact") << true;
     }
 
     void keyboardActivationKeepsTheKeyboardInTheList()
     {
-        reset(1);
+        QFETCH(bool, compact);
+        reset(1, compact);
         QQuickItem *target = row(kRoom);
         QVERIFY(target);
         target->forceActiveFocus();
@@ -219,10 +297,30 @@ private Q_SLOTS:
                  "keyboard activation moved the keyboard into the message box");
     }
 
+    void anOpenPopupBlocksNavigationFocusAndTyping()
+    {
+        reset(1);
+        QVERIFY(QMetaObject::invokeMethod(m_root, "showPopup"));
+        QTRY_VERIFY(m_root->property("popupVisible").toBool());
+        auto *shell = item(QStringLiteral("mainScreen"));
+        shell->forceActiveFocus();
+        QVERIFY(shell->hasActiveFocus());
+
+        m_controller->openRoom(kRoom);
+        QTest::qWait(50);
+        QCOMPARE(m_controller->currentRoomId(), kRoom);
+        QVERIFY(shell->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_H);
+        QVERIFY(shell->hasActiveFocus());
+
+        QVERIFY(QMetaObject::invokeMethod(m_root, "hidePopup"));
+        QTRY_VERIFY(!m_root->property("popupVisible").toBool());
+    }
+
     void aRequestForAnotherRoomDoesNothing()
     {
         reset(1);
-        m_controller->openRoom(kRoom);
+        m_controller->openRoom(kRoom, false);
         QTest::qWait(60);
         QSignalSpy requested(m_controller, &AppController::composerFocusRequested);
         m_controller->requestComposerFocus(kOther);

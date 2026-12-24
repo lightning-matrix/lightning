@@ -65,6 +65,7 @@ public:
 Q_SIGNALS:
     void workspacesChanged();
     void canOpenPaneChanged();
+    void conversationOpened();
 
 private:
     void applyActive();

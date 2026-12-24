@@ -1143,7 +1143,7 @@ Rectangle {
                 visible: active
                 sourceComponent: RoomListClassicPresenter {
                     currentRoomId: app.currentRoomId
-                    onRoomActivated: (roomId) => app.openRoom(roomId)
+                    onRoomActivated: (roomId) => app.openRoom(roomId, false)
                     onRoomOpenedByPointer: (roomId) => app.requestComposerFocus(roomId)
                     onCreateRequested: newConversationDialog.openDialog()
                     onDiscoverRequested: discoverJoinDialog.openDialog()
@@ -1168,7 +1168,7 @@ Rectangle {
                 visible: active
                 sourceComponent: RoomChannelsPresenter {
                     currentRoomId: app.currentRoomId
-                    onRoomActivated: (roomId) => app.openRoom(roomId)
+                    onRoomActivated: (roomId) => app.openRoom(roomId, false)
                     onRoomOpenedByPointer: (roomId) => app.requestComposerFocus(roomId)
                     onLobbyActivated: app.openLobby()
                     onMessageSearchRequested: root.messageSearchRequested()
@@ -1317,7 +1317,8 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             sourceComponent: RoomListCompactPresenter {
-                onRoomActivated: (roomId) => app.openRoom(roomId)
+                onRoomActivated: (roomId) => app.openRoom(roomId, false)
+                onRoomOpenedByPointer: (roomId) => app.requestComposerFocus(roomId)
                 onLobbyActivated: app.openLobby()
                 onMessageSearchRequested: root.messageSearchRequested()
                 onExpandRequested: root.expand()

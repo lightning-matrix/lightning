@@ -242,6 +242,7 @@ bool WorkspaceController::switchWorkspace(const QString &id)
         markDirty();
         Q_EMIT workspacesChanged();
         Q_EMIT canOpenPaneChanged();
+        Q_EMIT conversationOpened();
     });
     return true;
 }
@@ -264,14 +265,18 @@ void WorkspaceController::openInNewPane(const QString &room,
         markDirty();
         Q_EMIT workspacesChanged();
         Q_EMIT canOpenPaneChanged();
+        Q_EMIT conversationOpened();
     });
 }
 
 bool WorkspaceController::closePane(const QString &paneId)
 {
+    const bool wasFocused = m_set.activeWorkspace().focus == paneId;
     if (!m_set.closePane(paneId))
         return false;
     afterMutation(false);
+    if (wasFocused)
+        Q_EMIT conversationOpened();
     return true;
 }
 
@@ -304,6 +309,7 @@ bool WorkspaceController::replacePaneTarget(const QString &paneId,
     if (m_set.retarget(paneId, room, threadRoot).isEmpty())
         return false;
     afterMutation(false);
+    Q_EMIT conversationOpened();
     return true;
 }
 

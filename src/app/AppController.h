@@ -1083,7 +1083,7 @@ public Q_SLOTS:
     void showLogin();
     bool showMain();
     void showSettings();
-    void openRoom(const QString &roomId);
+    void openRoom(const QString &roomId, bool focusComposer = true);
     void openMatrixLink(const QString &link);
     // From argv or a second launch: held until a signed-in MainScreen takes it.
     void queueExternalMatrixLink(const QString &link)
@@ -1129,6 +1129,7 @@ public Q_SLOTS:
     void clearRoomHistoryForTest() { m_roomHistory.clear(); }
     Q_INVOKABLE bool dismissPopupForEscape(QQuickItem *within);
     Q_INVOKABLE void requestComposerFocus(const QString &roomId);
+    Q_INVOKABLE void commitComposerInput(QQuickItem *editor, const QString &text);
     Q_INVOKABLE void requestQuickSwitcher() { Q_EMIT quickSwitcherRequested(); }
     // Clears the launch focus request once QML has acted on it.
     Q_INVOKABLE void consumeStartupComposerFocus(const QString &roomId);

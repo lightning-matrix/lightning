@@ -75,29 +75,24 @@ Item {
         var requested = typeof app !== "undefined" && app && app.settings
                         && app.settings.labsProtectFreshStores === true
         if (state === "protected")
-            return qsTr("This account's local storage is protected. "
-                        + "An unlocked running app, the operating system, "
-                        + "backups and snapshots remain outside this protection.")
+            return qsTr("Local storage is protected. The unlocked app, OS, "
+                        + "backups and snapshots are outside this protection.")
         if (state === "partial")
             return qsTr("Some of this account's local stores are protected "
                         + "and some are not.")
         if (state === "protected_with_plaintext_copy")
-            return qsTr("The encrypted copy is in use, but the old unprotected "
-                        + "copy is still on this device. Remove it from "
-                        + "Protect storage to finish.")
+            return qsTr("The old unprotected copy is still on this device. "
+                        + "Remove it from Protect storage to finish.")
         if (state === "locked")
-            return qsTr("This account's protected local storage is locked. "
-                        + "It is not missing and nothing was changed. "
-                        + "Unlock it to use it again; you do not need to sign in again.")
+            return qsTr("Protected storage is locked, not lost. Unlock it to "
+                        + "go on; you do not need to sign in again.")
         if (state === "needs_inspection")
-            return qsTr("Lightning could not classify this account's local "
-                        + "storage safely. Nothing was created or changed, "
-                        + "and no sign-in is needed. Check again after an update.")
+            return qsTr("Lightning could not classify storage safely. "
+                        + "Nothing changed. Check again after an update.")
         if (state === "unprotected") {
             if (requested)
-                return qsTr("This account's local storage is not protected. "
-                            + "Protection is requested for newly created accounts; "
-                            + "this existing account is unchanged.")
+                return qsTr("Protection is set for new accounts. "
+                            + "This existing account is unchanged and unprotected.")
             return qsTr("This account's local storage is not protected, and "
                         + "anyone who can copy the account folder can read it.")
         }
@@ -5255,15 +5250,11 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "collapseEmbedsHint"
-                                        text: qsTr("Pictures, GIFs, stickers, video, audio, "
-                                                   + "voice messages, files and loaded link "
-                                                   + "previews each become one line naming what "
-                                                   + "they are. Click the arrow, or focus the "
-                                                   + "line and press Enter, to show one. Reply "
-                                                   + "quotes, thread cards, polls and shared "
-                                                   + "places are not affected. A collapsed "
-                                                   + "attachment is not downloaded until you "
-                                                   + "expand it.")
+                                        text: qsTr("Pictures, GIFs, stickers, video, audio, voice "
+                                                 + "messages, files and loaded link previews take one "
+                                                 + "line each. Click the arrow or press Enter on the "
+                                                 + "line to show it. Attachments download when "
+                                                 + "expanded.")
                                     }
                                 }
                                 SettingsSwitch {
@@ -5427,13 +5418,11 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "conversationReturnHint"
-                                        text: qsTr("Previous position puts you back where you were "
-                                                   + "reading, or at the newest messages if you "
-                                                   + "were following them. Selected message opens "
-                                                   + "at the message you last selected with the "
-                                                   + "keyboard, and otherwise at your previous "
-                                                   + "position. Opening a link or a notification "
-                                                   + "always goes to its message.")
+                                        text: qsTr("Previous position returns to where you were "
+                                                 + "reading. Selected message returns to your last "
+                                                 + "keyboard selection, or your previous position. "
+                                                 + "Links and notifications always go to their "
+                                                 + "message.")
                                     }
                                 }
                                 SettingsComboBox {
@@ -6272,13 +6261,11 @@ Item {
                                             objectName: shortcutCategoryCard.isDialogCategory
                                                 ? "shortcutDialogsScopeHelp" : ""
                                             visible: shortcutCategoryCard.isDialogCategory
-                                            text: qsTr("Shared shortcuts are available in Activity and its options menu, "
-                                                       + "Quick Switcher, Settings, Forward, Replies, the message menu, "
-                                                       + "single-message Delete/Remove confirmation, emoji suggestions, "
-                                                       + "reaction pickers, and the Select messages bar. Each surface "
-                                                       + "only uses the actions it supports. Enter keeps its usual behavior "
-                                                       + "without a binding and can do something different from Activate. "
-                                                       + "In a field with selected text, Copy and Cut take priority over Dismiss.")
+                                            text: qsTr("Each dialog, picker or menu uses the shortcuts "
+                                                       + "it supports. Enter keeps its usual behavior "
+                                                       + "and can do something different from Activate. "
+                                                       + "Copy and Cut take priority over Dismiss when "
+                                                       + "text is selected.")
                                         }
                                     }
                                     Repeater {
@@ -6329,25 +6316,11 @@ Item {
                                         onClicked: app.shortcuts.resetAll()
                                     }
                                     InfoTip {
-                                        text: qsTr("A global shortcut can be one key on "
-                                                   + "its own, such as a letter, F5 or a "
-                                                   + "numpad key; the numpad counts "
-                                                   + "separately from the main keyboard. "
-                                                   + "A lone letter, digit or symbol works "
-                                                   + "only while you are not typing in a "
-                                                   + "text field, so typing always wins.\n\n"
-                                                   + "Settings page actions also accept Tab "
-                                                   + "and Shift+Tab; those bindings replace "
-                                                   + "normal focus traversal only in Settings.\n\n"
-                                                   + "Message formatting keys apply only "
-                                                   + "while the message box has focus. "
-                                                   + "Everywhere else, the same key still "
-                                                   + "does its usual job.\n\n"
-                                                   + "Escape and a few keys Lightning uses "
-                                                   + "itself are reserved. A key another "
-                                                   + "action has by default can be taken: "
-                                                   + "that action then has no key until you "
-                                                   + "give it one.")
+                                        text: qsTr("Single-key global shortcuts work outside text "
+                                                 + "fields. Settings can rebind Tab and Shift+Tab. "
+                                                 + "Formatting shortcuts work in the message box. "
+                                                 + "Assigning a default key elsewhere leaves its old "
+                                                 + "action unbound.")
                                     }
                                 }
                             }
@@ -6378,28 +6351,10 @@ Item {
                             }
                             InfoTip {
                                 objectName: "strictDeviceTrustInfo"
-                                text: qsTr("Room keys are not shared with "
-                                           + "devices their owner has not "
-                                           + "cross-signed, and messages "
-                                           + "from unsigned devices are not "
-                                           + "decrypted. Messages already "
-                                           + "readable through a legacy "
-                                           + "session stay readable. Calls "
-                                           + "follow the same rule, so a "
-                                           + "call can be silent in one "
-                                           + "direction. Anyone who has "
-                                           + "not cross-signed their own "
-                                           + "devices becomes unreadable "
-                                           + "to you, and you to them.")
-                                    + "\n\n"
-                                    + qsTr("Devices in past conversations "
-                                           + "that are not verified may stop "
-                                           + "being readable. This setting "
-                                           + "does not guarantee that "
-                                           + "existing history stays "
-                                           + "readable. Verification is a "
-                                           + "separate step and never starts "
-                                           + "by itself.")
+                                text: qsTr("Devices their owner has not confirmed do not get "
+                                           + "your room keys, and you may not be able to read "
+                                           + "them. Messages you can already read stay readable. "
+                                           + "Calls can be silent in one direction.")
                             }
                         }
                         SettingsCard {
@@ -6834,18 +6789,10 @@ Item {
                             }
                             InfoTip {
                                 objectName: "searchIndexInfo"
-                                text: qsTr("Lightning keeps its own index "
-                                    + "of the messages it has seen, so "
-                                    + "you can search rooms your "
-                                    + "homeserver cannot — encrypted ones "
-                                    + "included. It stores the message "
-                                    + "text on this device only, in this "
-                                    + "account's own folder, and it is "
-                                    + "deleted when the account is "
-                                    + "removed. Until the index is encrypted, "
-                                    + "its on-disk message text may remain "
-                                    + "readable. Device disk encryption is "
-                                    + "still recommended.")
+                                text: qsTr("Search includes encrypted rooms, using an index "
+                                           + "stored only on this device. Unless storage is "
+                                           + "protected, the message text in it is not encrypted. "
+                                           + "Removing this account deletes it.")
                             }
                         }
                         SettingsCard {
@@ -6900,25 +6847,10 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "indexAllInfo"
-                                        text: qsTr("Index encrypted rooms fetches "
-                                            + "older history for every encrypted room "
-                                            + "you are in, one room at a time and up "
-                                            + "to the same per-room limit as "
-                                            + "Index this room, so you can "
-                                            + "search it here. It can "
-                                            + "take a long time and uses "
-                                            + "bandwidth, and like the rest of "
-                                            + "the index it stores the decrypted "
-                                            + "message text on this device. "
-                                            + "Messages that cannot be decrypted "
-                                            + "yet are skipped until their keys "
-                                            + "arrive — run it again then and "
-                                            + "they are added. It pauses during "
-                                            + "calls and continues after a "
-                                            + "restart. With background indexing "
-                                            + "on, it runs by itself shortly "
-                                            + "after start-up and walks only "
-                                            + "rooms not yet indexed.")
+                                        text: qsTr("Fetch older history for every encrypted room. This "
+                                                   + "uses bandwidth and stores decrypted text here. "
+                                                   + "Messages that cannot be decrypted are skipped. "
+                                                   + "Indexing pauses during calls and resumes on restart.")
                                     }
                                 }
                                 SettingsHint {
@@ -7054,19 +6986,10 @@ Item {
                                 text: qsTr("Link previews & media")
                             }
                             InfoTip {
-                                text: qsTr("Your homeserver loads the preview, so the "
-                                           + "linked site sees your server rather than "
-                                           + "you. If your server cannot — many have "
-                                           + "previews turned off — Lightning loads it "
-                                           + "directly instead, which may reveal your IP "
-                                           + "address and request timing to a site the "
-                                           + "sender chose. Asking your homeserver also "
-                                           + "tells it which link was previewed, which in "
-                                           + "an encrypted room it would not otherwise "
-                                           + "know. No JavaScript is executed. Both "
-                                           + "switches are off by default; leave them off "
-                                           + "and use the “Show” button on each message's "
-                                           + "link card to decide one at a time.")
+                                text: qsTr("Your homeserver sees the link even in encrypted rooms. "
+                                           + "If it can't load a preview, the site may see your IP "
+                                           + "address and when it loads. Both switches start off. "
+                                           + "Use Show to preview a link once.")
                             }
                         }
                         SettingsCard {
@@ -7224,18 +7147,11 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "imageMetadataInfo"
-                                        text: qsTr("Remove location strips GPS "
-                                                   + "position and any named "
-                                                   + "place (city, country, "
-                                                   + "location) from JPEG, PNG, "
-                                                   + "WebP and HEIC photos "
-                                                   + "before sending; camera "
-                                                   + "and time stay. Remove all "
-                                                   + "details strips every "
-                                                   + "metadata field. Neither "
-                                                   + "re-encodes the picture or "
-                                                   + "changes your own file, and "
-                                                   + "both keep its rotation.")
+                                        text: qsTr("Remove location strips GPS and place names from "
+                                                 + "JPEG, PNG, WebP and HEIC photos. Remove all "
+                                                 + "details also strips camera and time. Both keep "
+                                                 + "the picture's rotation and leave your original "
+                                                 + "file alone.")
                                     }
                                 }
                                 PhotoMetadataSetting { Layout.fillWidth: true }
@@ -7441,38 +7357,11 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "keepMediaOnDeviceInfo"
-                                        text: qsTr("Pictures, videos and files you "
-                                                   + "open are kept in this account's "
-                                                   + "folder, so they open again "
-                                                   + "without downloading: up to about "
-                                                   + "2 GB, for 60 days after you "
-                                                   + "last open them, and removed when "
-                                                   + "you sign out. They are kept "
-                                                   + "encrypted, and the key is kept "
-                                                   + "in your system keyring. Media you "
-                                                   + "open in encrypted rooms is kept "
-                                                   + "only then; on macOS, in a "
-                                                   + "portable install and on a "
-                                                   + "desktop with no system keyring "
-                                                   + "the key is kept on this disk "
-                                                   + "instead, and media you open in "
-                                                   + "encrypted rooms is not kept. "
-                                                   + "While the keyring is locked, "
-                                                   + "and in an account's first "
-                                                   + "session, nothing is kept. Files "
-                                                   + "over 100 MB from unencrypted "
-                                                   + "rooms are kept unencrypted; "
-                                                   + "files over 100 MB from "
-                                                   + "encrypted rooms are downloaded "
-                                                   + "again each session. "
-                                                   + "Attachments you "
-                                                   + "send, from any room, are kept "
-                                                   + "the same way until they are "
-                                                   + "uploaded and then for up to 60 "
-                                                   + "days, whatever this setting "
-                                                   + "says. Turning it off stops "
-                                                   + "keeping media you open; Clear "
-                                                   + "removes what is already kept.")
+                                        text: qsTr("Opened pictures and files stay on this device for "
+                                                 + "up to 60 days, about 2 GB. They're encrypted, "
+                                                 + "except files over 100 MB from unencrypted rooms. "
+                                                 + "If your system has no keyring, media from "
+                                                 + "encrypted rooms isn't kept.")
                                     }
                                 }
                                 SettingsSwitch {
@@ -7562,17 +7451,10 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "clearStoredMediaInfo"
-                                        text: qsTr("Clearing removes media you have "
-                                                   + "downloaded, so it downloads "
-                                                   + "again when you open it. "
-                                                   + "Attachments that have not "
-                                                   + "been uploaded yet are kept.")
-                                            + "\n\n"
-                                            + qsTr("Protected pending data: "
-                                                   + "attachments that have not been "
-                                                   + "uploaded yet are kept. This "
-                                                   + "screen cannot show how much "
-                                                   + "space they use.")
+                                        text: qsTr("Clearing removes downloaded media. It downloads "
+                                                   + "again when opened. Attachments that have not "
+                                                   + "been uploaded stay. This screen cannot show "
+                                                   + "how much space they use.")
                                     }
                                 }
                                 SettingsHint {
@@ -7741,18 +7623,12 @@ Item {
                             }
                             InfoTip {
                                 text: (app.serverRoomNotificationModes
-                                       ? qsTr("Per-room notification modes (set "
-                                              + "from Room information) are saved "
+                                       ? qsTr("Room notification modes are saved "
                                               + "to your account's notification "
                                               + "settings (server push rules). ")
-                                       : qsTr("Per-room notification modes (set "
-                                              + "from Room information) apply to "
-                                              + "this device only — they are not "
-                                              + "server push rules. "))
-                                      + qsTr("Lightning does not register for "
-                                             + "push, so its notifications arrive "
-                                             + "only while it is running, in the "
-                                             + "window or the tray.")
+                                       : qsTr("Room notification modes apply to this device only. "))
+                                      + qsTr("Lightning does not register for push. Notifications "
+                                             + "arrive only while it is running in a window or the tray.")
                             }
                         }
                         SettingsCard {
@@ -7774,17 +7650,10 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "notificationPreviewHelp"
-                                        text: qsTr("Sender and message is the default: "
-                                                   + "a notification carries the message "
-                                                   + "text. Sender only shows who wrote "
-                                                   + "and never what they wrote, and "
-                                                   + "Private withholds the sender and "
-                                                   + "the room as well. "
-                                                   + "Encrypted messages that cannot be "
-                                                   + "decrypted always show a generic "
-                                                   + "notification. Notifications are "
-                                                   + "suppressed while the room is open, "
-                                                   + "focused, and at the latest message.")
+                                        text: qsTr("Notifications show the sender and message by "
+                                                 + "default. Sender only hides the text. Private also "
+                                                 + "hides the sender and room. Messages that can't be "
+                                                 + "decrypted always show a generic notification.")
                                     }
                                 }
                                 SettingsComboBox {
@@ -7853,14 +7722,11 @@ Item {
                                         text: qsTr("Notification sound style")
                                     }
                                     InfoTip {
-                                        text: qsTr("Lightning plays its own chime, and "
-                                                   + "mentions get a slightly more urgent "
-                                                   + "one; the desktop's notification sound "
-                                                   + "is turned off. It stays quiet during "
-                                                   + "calls. Choose System default to let the "
-                                                   + "desktop play its own, where the desktop "
-                                                   + "can; on macOS it cannot, and Lightning's "
-                                                   + "chime plays instead.")
+                                        text: qsTr("Lightning plays its own chime, with a different "
+                                                 + "one for mentions, and stays quiet during calls. "
+                                                 + "System default uses the desktop sound where "
+                                                 + "supported. On macOS, Lightning's chime plays "
+                                                 + "instead.")
                                     }
                                 }
                                 SettingsComboBox {
@@ -9372,16 +9238,10 @@ Item {
                                         text: qsTr("Profile banner")
                                     }
                                     InfoTip {
-                                        text: qsTr("A wide image shown behind your profile card, "
-                                                   + "about 3:1. It is part of your public profile, "
-                                                   + "so anyone who can see your account can see it. "
-                                                   + "Saved under both the standard and the Commet "
-                                                   + "field names, so clients that already show "
-                                                   + "banners will show yours.")
-                                            + "\n\n"
-                                            + qsTr("Banners require extended profile fields "
-                                                   + "(MSC4133), which most servers have not "
-                                                   + "enabled yet.")
+                                        text: qsTr("A wide image, about 3:1, on your public profile. "
+                                                   + "Anyone who can see your profile can see it. "
+                                                   + "Servers need extended profile fields (MSC4133). "
+                                                   + "Lightning saves standard and Commet fields.")
                                     }
                                 }
                                 SettingsHint {
@@ -9856,17 +9716,10 @@ Item {
                                         text: qsTr("Pause activity sharing")
                                     }
                                     InfoTip {
-                                        text: qsTr("For a meeting or a screen share: "
-                                                   + "stop the selected activity for a "
-                                                   + "set time without changing your "
-                                                   + "long-term preferences.")
-                                            + "\n\n" + qsTr("Presence, typing, receipts and "
-                                                       + "game/music are device settings, "
-                                                       + "so a pause covers this device. "
-                                                       + "A custom status is paused only "
-                                                       + "for the account it was started "
-                                                       + "on and comes back when you "
-                                                       + "return to that account.")
+                                        text: qsTr("Pause selected activity for a set time. Presence, "
+                                                   + "typing, receipts and game or music activity pause "
+                                                   + "on this device. A custom status pauses for this "
+                                                   + "account only. Your preferences stay saved.")
                                     }
                                 }
                                 Label {
@@ -11508,17 +11361,10 @@ Item {
                                         text: qsTr("Recovery key")
                                     }
                                     InfoTip {
-                                        text: qsTr(
-                                            "Entering your recovery key or passphrase restores your " +
-                                            "message keys and verifies this session, with no second " +
-                                            "device needed, when your account's cross-signing keys " +
-                                            "are stored with them. Without it, some old messages may show " +
-                                            "\"[unable to decrypt yet]\" until another verified device " +
-                                            "shares the room keys.")
-                                            + "\n\n" + qsTr(
-                                                "Verification establishes trust in this session. " +
-                                                "Secure Backup and room-key imports provide decryption keys " +
-                                                "for message history. These are separate operations.")
+                                        text: qsTr("Your recovery key or passphrase restores message keys "
+                                                   + "and can verify this session if it unlocks your "
+                                                   + "verification keys. Verification alone gives no "
+                                                   + "history. A verified device can share missing keys.")
                                     }
                                 }
 
@@ -11569,10 +11415,7 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "storeUnlockInfo"
-                                        text: qsTr("If your system has a secure credential store "
-                                                   + "(keyring), using it is recommended; a "
-                                                   + "passphrase vault is the alternative for "
-                                                   + "systems without one.")
+                                        text: qsTr("Use a system keyring if available, or a passphrase vault.")
                                             + "\n\n" + root.storeProtectionFullDetailText()
                                     }
                                 }
@@ -11916,13 +11759,7 @@ Item {
                                         !(app.settings.labsProtectFreshStores === true)
                                     InfoTip {
                                         objectName: "labsProtectFreshStoresHelp"
-                                        text: qsTr("When on, a newly created account opens its "
-                                                   + "local stores with per-account keys. "
-                                                   + "This request does not protect, migrate or "
-                                                   + "sign in again any existing account, and "
-                                                   + "turning it off does not unprotect a store "
-                                                   + "that was created protected.")
-                                            + (root.storeProtectionAvailable ? "" : "\n\n" + qsTr("Not available in this session. Protecting a new account's storage needs a secure credential store to keep its store keys; without one, Lightning cannot create a protected account here."))
+                                        text: qsTr("Encrypts local storage for new accounts. Turning it off keeps protected stores encrypted.")
                                             + "\n\n" + root.storeProtectionFullDetailText()
                                     }
                                 }

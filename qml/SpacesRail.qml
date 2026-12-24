@@ -1296,8 +1296,6 @@ Rectangle {
                                             spaceItem.spaceId
                                     app.openRoom(
                                         expansionRoomRow.modelData.roomId)
-                                    app.requestComposerFocus(
-                                        expansionRoomRow.modelData.roomId)
                                 }
                             }
                             Item {

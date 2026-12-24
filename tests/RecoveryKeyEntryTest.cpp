@@ -360,12 +360,14 @@ private slots:
         QVERIFY2(seen >= 4, "the scan found almost no recovery-key buttons");
     }
 
-    void theRecoveryBoxSaysItAlsoVerifiesThisSession()
+    void theRecoveryBoxExplainsWhenItCanVerifyThisSession()
     {
         const QString settings = readFile(QStringLiteral(QML_DIR "/SettingsScreen.qml"));
         const QString flat = QString(settings).replace(QRegularExpression(
             QStringLiteral("\"\\s*\\+\\s*\\n\\s*\"")), QString());
-        QVERIFY(flat.contains(QStringLiteral("and verifies this session")));
+        QVERIFY(flat.contains(QStringLiteral(
+            "can verify this session if it unlocks your verification keys")));
+        QVERIFY(flat.contains(QStringLiteral("Verification alone gives no history.")));
         QVERIFY(settings.contains(QStringLiteral("fieldObjectName: \"recoveryInputField\"")));
     }
 

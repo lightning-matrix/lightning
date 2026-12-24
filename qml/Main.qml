@@ -308,7 +308,15 @@ ApplicationWindow {
 
     // GNOME keeps reporting the only window as active after it is minimised.
     property bool minimizedByToggle: false
-    onActiveChanged: window.minimizedByToggle = false
+    property string notificationFocusRoom: ""
+    onActiveChanged: {
+        window.minimizedByToggle = false
+        if (window.active && window.notificationFocusRoom !== "") {
+            const roomId = window.notificationFocusRoom
+            window.notificationFocusRoom = ""
+            app.requestComposerFocus(roomId)
+        }
+    }
     function toggleShown() {
         if (!window.active || window.minimizedByToggle
                 || window.visibility === Window.Hidden
@@ -390,7 +398,10 @@ ApplicationWindow {
 
     Connections {
         target: app
+        function onCurrentRoomIdChanged() { window.notificationFocusRoom = "" }
+        function onCurrentScreenChanged() { window.notificationFocusRoom = "" }
         function onNotificationOpenRequested(roomId, eventId, threadRootId) {
+            window.notificationFocusRoom = ""
             window.raiseIntoView()
             app.activateMainWindowForNotificationClick()
             if (roomId === "")
@@ -420,6 +431,12 @@ ApplicationWindow {
                         app.pagination.jumpToEvent(eventId)
                     })
                 }
+            }
+            if (!inThread) {
+                if (window.active)
+                    app.requestComposerFocus(roomId)
+                else
+                    window.notificationFocusRoom = roomId
             }
         }
     }

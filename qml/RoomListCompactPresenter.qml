@@ -10,6 +10,7 @@ Item {
         function onRoomNotificationModeChanged() { root.notificationRevision++ }
     }
     signal roomActivated(string roomId)
+    signal roomOpenedByPointer(string roomId)
     signal lobbyActivated()
     signal messageSearchRequested()
     signal actionRequested(string actionId)
@@ -118,8 +119,14 @@ Item {
                 return app.settings.roomNotificationMode(model.roomId) === 2
             }
             onClicked: {
-                if (model.membership === "joined" || model.membership === "invited") root.roomActivated(model.roomId)
-                else root.expandRequested()
+                const byPointer = pointerActivation
+                pointerActivation = false
+                if (model.membership === "joined" || model.membership === "invited") {
+                    root.roomActivated(model.roomId)
+                    if (byPointer)
+                        root.roomOpenedByPointer(model.roomId)
+                } else
+                    root.expandRequested()
             }
             onContextMenuRequested: root.openRoomMenu(model, model.rawUnread === true)
         }
@@ -174,8 +181,12 @@ Item {
             onHoveredChanged: if (kind === "room")
                 app.spaceChannels.setRoomHovered(model.roomId, hovered)
             onClicked: {
+                const byPointer = pointerActivation
+                pointerActivation = false
                 if (kind === "room") {
                     root.roomActivated(model.roomId)
+                    if (byPointer)
+                        root.roomOpenedByPointer(model.roomId)
                 }
                 else if (folder) app.spaceChannels.toggleCollapsed(model.roomId)
                 else if (kind === "lobby") root.lobbyActivated()
