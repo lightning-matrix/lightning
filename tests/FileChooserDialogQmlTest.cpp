@@ -876,7 +876,8 @@ private Q_SLOTS:
                  {QStringLiteral("currentName"), QStringLiteral("x.txt")},
                  {QStringLiteral("folder"), QUrl::fromLocalFile(dir.path())}});
         auto *background =
-            m_dialog->property("background").value<QQuickItem *>();
+            m_dialog->property("background").value<QQuickItem *>()
+                ->findChild<QQuickItem *>(QStringLiteral("dialogPanel"));
         QVERIFY(background);
         QObject *title = child("fileChooserTitle");
         QObject *pathBar = child("fileChooserPathBar");

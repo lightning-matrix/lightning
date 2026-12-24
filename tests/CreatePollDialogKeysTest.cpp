@@ -979,7 +979,7 @@ private Q_SLOTS:
         settle();
         assertPreviewStackedBelowEditor();
         checkNothingLeavesTheBody();
-        window->setWidth(680);
+        window->setWidth(650);
         settle();
         assertPreviewStackedBelowEditor();
         window->setWidth(900);
