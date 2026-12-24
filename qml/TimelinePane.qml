@@ -2537,10 +2537,8 @@ Rectangle {
         Rectangle {
             id: identityWarningBanner
             objectName: "identityWarningBanner"
-            readonly property int warningsRevision:
-                app.identityChanges.warningsRevision
             readonly property int warningCount:
-                warningsRevision >= 0 && root.pane
+                app.identityChanges.bannerRevision >= 0 && root.pane
                 && root.pane.roomId.length > 0
                 ? app.identityChanges.bannerCount(root.pane.roomId) : 0
             Layout.fillWidth: true

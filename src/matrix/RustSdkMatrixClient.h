@@ -556,6 +556,10 @@ public:
     quint64 createRoom(const QVariantMap &options) override;
     quint64 inviteUsers(const QString &roomId, const QStringList &userIds) override;
     quint64 requestRoomMembers(const QString &roomId) override;
+    quint64 requestRoomMembersByJoin(const QString &roomId, bool newest) override;
+    quint64 withdrawInvites(const QString &roomId,
+                            const QVariantList &targets) override;
+    void stopWithdrawingInvites(quint64 opId) override;
     quint64 requestRoomMemberCheck(const QString &roomId,
                                    const QStringList &userIds) override;
     quint64 requestRoomOwnPermissions(const QString &roomId) override;
@@ -566,6 +570,8 @@ public:
     quint64 leaveRoom(const QString &roomId) override;
     quint64 kickUser(const QString &roomId, const QString &userId,
                      const QString &reason) override;
+    quint64 withdrawInvite(const QString &roomId, const QString &userId,
+                           const QString &reason, const QString &eventId) override;
     quint64 banUser(const QString &roomId, const QString &userId,
                     const QString &reason) override;
     quint64 unbanUser(const QString &roomId, const QString &userId,
@@ -1573,7 +1579,7 @@ private:
     quint64 viewGenerationHighWater(const QString &viewId) const;
     void clearViewGenerationMemory();
     quint64 moderateUser(const QString &roomId, const QString &userId,
-                         const QString &reason, int op);
+                         const QString &reason, int op, const QString &eventId = {});
 
     calls::SdpStore m_callSdpStore;
     bool m_callMediaCapable = false;

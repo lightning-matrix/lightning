@@ -180,6 +180,7 @@ mod playback;
 mod productevents;
 mod push_verdict;
 mod rooms;
+mod roster;
 mod route;
 mod roomaction;
 mod roomexport;
@@ -1281,6 +1282,7 @@ impl RustClient {
 
     fn shutdown_managed_tasks(&self)
         -> (bool, bool, usize, usize, u64, u64, u64) {
+        roster::stop_all(self.bridge_id);
         let total = std::time::Instant::now();
         self.document_events.clear();
         self.token_ledger.stop_waiting();
@@ -2783,6 +2785,7 @@ fn retire_bridge_tagged(
     bridge: Box<RustClient>,
     close_token: Option<u64>,
 ) -> storeclose::Released {
+    roster::stop_all(bridge.bridge_id);
     bridge.timelines.stop_attachment_reads();
     if let Ok(mut jobs) = bridge.index_jobs.lock() {
         for guard in jobs.retire() {
@@ -3377,6 +3380,7 @@ pub unsafe extern "C" fn mx_rust_logout(ptr: *mut c_void) {
         let Ok(bridge) = (unsafe { bridge(ptr) }) else {
             return;
         };
+        roster::stop_all(bridge.bridge_id);
         bridge.abandon_uia();
         bridge.stop_sync_and_wait();
         bridge.stop_outbox();
@@ -10929,6 +10933,46 @@ pub unsafe extern "C" fn mx_rust_room_members(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_room_members_by_join(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    newest: c_int,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        roster::members_by_join(bridge, room_id, newest != 0, op_id).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_withdraw_invites(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    users_json: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let users = unsafe { cstr_arg(users_json) }?;
+        roster::withdraw_invites(bridge, room_id, users, op_id).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_withdraw_invites_stop(
+    ptr: *mut c_void,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        roster::withdraw_invites_stop(unsafe { bridge(ptr)? }, op_id);
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_room_member_check(
     ptr: *mut c_void,
     room_id: *const c_char,
@@ -11033,6 +11077,7 @@ pub unsafe extern "C" fn mx_rust_moderate_user(
     room_id: *const c_char,
     user_id: *const c_char,
     reason: *const c_char,
+    invite_event_id: *const c_char,
     op: u8,
     op_id: u64,
 ) -> *mut c_char {
@@ -11041,7 +11086,8 @@ pub unsafe extern "C" fn mx_rust_moderate_user(
         let room_id = unsafe { cstr_arg(room_id) }?;
         let user_id = unsafe { cstr_arg(user_id) }?;
         let reason = unsafe { cstr_arg(reason) }?;
-        rooms::moderate_member(bridge, room_id, user_id, reason, op, op_id)
+        let event_id = unsafe { cstr_arg(invite_event_id) }?;
+        rooms::moderate_member(bridge, room_id, user_id, reason, event_id, op, op_id)
             .map(|_| String::new())
     })
 }
@@ -28651,7 +28697,7 @@ mod event_lookup_outcome_tests {
                 handle, room.as_ptr(), 9104))
                 .contains("no active Matrix session"));
             assert!(take(super::mx_rust_moderate_user(
-                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9105))
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), c"".as_ptr(), 0, 9105))
                 .contains("no active Matrix session"));
             assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
             assert!(drain(handle, false).is_empty(), "a refusal queued an event");
@@ -28684,7 +28730,7 @@ mod event_lookup_outcome_tests {
             );
             assert_eq!(
                 take(super::mx_rust_moderate_user(
-                    handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9203)),
+                    handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), c"".as_ptr(), 0, 9203)),
                 "error: invalid user id",
             );
             assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
@@ -28868,7 +28914,7 @@ mod event_lookup_outcome_tests {
         let reason = CString::new("spam").unwrap();
         unsafe {
             let err = take(super::mx_rust_moderate_user(
-                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9801));
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), c"".as_ptr(), 0, 9801));
             assert!(err.is_empty(), "kick refused: {err}");
             let found = wait_room_metadata_terminal(
                 handle, 9801, "room_moderation_result");
@@ -28878,6 +28924,71 @@ mod event_lookup_outcome_tests {
             assert_eq!(found["op"], "kick");
             assert_eq!(found["ok"], true);
             wait_settled(bridge, 9801, lifecycle);
+            bridge.runtime.block_on(server.server().verify());
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn checked_removal_requires_the_selected_invite_and_stops_during_a_read() {
+        use serde_json::json;
+        use wiremock::{matchers::{method, path_regex, query_param}, Mock, ResponseTemplate};
+        let (handle, dir) = bridge("ffi-checked-removal");
+        let bridge = state(handle);
+        let server = attach_mock_joined(bridge, room_id!("!check:localhost"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        bridge.runtime.block_on(async {
+            for (name, state) in [
+                ("invited", json!("invite")), ("joined", json!("join")),
+                ("missing", json!(null)), ("malformed", json!(7)),
+                ("replaced", json!("invite")), ("waiting", json!("invite")),
+            ] {
+                let mut event = json!({
+                    "type": "m.room.member", "state_key": format!("@{name}:localhost"),
+                    "room_id": "!check:localhost",
+                    "event_id": if name == "replaced" { "$other" } else { "$invite" },
+                    "content": {},
+                });
+                if !state.is_null() {
+                    event["content"]["membership"] = state;
+                }
+                let sender = tx.clone();
+                Mock::given(method("GET")).and(path_regex(format!("/state/m.room.member/.*{name}")))
+                    .and(query_param("format", "event"))
+                    .respond_with(move |_: &wiremock::Request| {
+                        let response = ResponseTemplate::new(200).set_body_json(event.clone());
+                        if name == "waiting" {
+                            sender.send(()).unwrap();
+                            response.set_delay(std::time::Duration::from_secs(2))
+                        } else {
+                            response
+                        }
+                    }).expect(1).mount(server.server()).await;
+            }
+            server.mock_kick_user().ok().expect(1).mount().await;
+        });
+        unsafe {
+            for (op, name, category) in [
+                (1, "invited", ""), (2, "joined", "not_invited"), (3, "missing", "unknown"),
+                (4, "malformed", "unknown"), (5, "replaced", "not_invited"),
+                (6, "waiting", "cancelled"),
+            ] {
+                let user = CString::new(format!("@{name}:localhost")).unwrap();
+                let result = take(super::mx_rust_moderate_user(
+                    handle, c"!check:localhost".as_ptr(), user.as_ptr(), c"".as_ptr(),
+                    c"$invite".as_ptr(), 3, op));
+                assert!(result.is_empty(), "{result}");
+                if name == "waiting" {
+                    rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+                    assert!(crate::roster::withdraw_invites(bridge, "!check:localhost".into(),
+                        json!([{ "user_id": "@waiting:localhost", "event_id": "$invite" }]).to_string(),
+                        77).is_err());
+                    crate::roster::stop_all(bridge.bridge_id);
+                }
+                let answer = wait_room_metadata_terminal(handle, op, "room_moderation_result");
+                assert_eq!(answer["ok"], category.is_empty(), "{name}");
+                assert_eq!(answer["category"], category, "{name}");
+            }
             bridge.runtime.block_on(server.server().verify());
             finish(handle, dir);
         }
@@ -28894,7 +29005,7 @@ mod event_lookup_outcome_tests {
         let reason = CString::new("").unwrap();
         unsafe {
             let err = take(super::mx_rust_moderate_user(
-                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 0, 9901));
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), c"".as_ptr(), 0, 9901));
             assert!(err.is_empty(), "kick refused before the backend: {err}");
             let found = wait_room_metadata_terminal(
                 handle, 9901, "room_moderation_result");
@@ -29410,7 +29521,7 @@ mod event_lookup_outcome_tests {
             );
             assert_eq!(
                 take(super::mx_rust_moderate_user(
-                    handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 3, 11104)),
+                    handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), c"".as_ptr(), 255, 11104)),
                 "error: invalid moderation op",
             );
             assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
@@ -29611,7 +29722,7 @@ mod event_lookup_outcome_tests {
         let reason = CString::new("spam").unwrap();
         unsafe {
             let err = take(super::mx_rust_moderate_user(
-                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 1, 11501));
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), c"".as_ptr(), 1, 11501));
             assert!(err.is_empty(), "ban refused: {err}");
             let found = one_mutation_terminal(handle, 11501, "room_moderation_result");
             assert_eq!(found["op"], "ban");
@@ -29633,7 +29744,7 @@ mod event_lookup_outcome_tests {
         let reason = CString::new("").unwrap();
         unsafe {
             let err = take(super::mx_rust_moderate_user(
-                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), 2, 11601));
+                handle, room.as_ptr(), user.as_ptr(), reason.as_ptr(), c"".as_ptr(), 2, 11601));
             assert!(err.is_empty(), "unban refused early: {err}");
             let found = one_mutation_terminal(handle, 11601, "room_moderation_result");
             assert_eq!(found["op"], "unban");

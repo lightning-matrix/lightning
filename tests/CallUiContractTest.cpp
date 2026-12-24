@@ -10229,6 +10229,12 @@ Item {
         }
         QVERIFY2(!chrome.contains(QStringLiteral("text: qsTr(\"A to Z\")")),
                  "the sort control went back to a text button");
+        const int sortAt = panel.indexOf(QStringLiteral("id: memberSortMenu"));
+        const int sortEnd = panel.indexOf(QStringLiteral("id: memberMenu"), sortAt);
+        QVERIFY(sortAt >= 0 && sortEnd > sortAt);
+        const QString sortMenu = panel.mid(sortAt, sortEnd - sortAt);
+        QCOMPARE(sortMenu.count(QStringLiteral("radio: true")), 4);
+        QVERIFY(chrome.contains(QStringLiteral("memberSortMenu.popup(")));
 
         const QString list = panel.mid(listAt);
         QVERIFY2(list.contains(QStringLiteral("font.pixelSize: AppTheme.textTitle")),

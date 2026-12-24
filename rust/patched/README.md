@@ -32,6 +32,10 @@ wait, `Exhausted` after the last attempt), waited out (`Retry-After` or
 `OAuth::cancel_rate_limit_retry` stops the wait and returns the 429
 instead. Without a listener nothing changes.
 
+Invite withdrawal uses `RequestConfig::without_token_refresh_retry` so an
+expired token cannot cause the SDK to replay a kick without a fresh server
+membership check.
+
 The 0.18 package also carried upstream commit 83e14bf13 ("The EventCache
 receives RoomUpdates from the sync flow"); 0.19 and later include it, so it is
 no longer patched.
@@ -55,8 +59,8 @@ trust check, and `src/machine/mod.rs` line 1734 scopes the receipt and lines
 Remove the local changes and the `[patch.crates-io]` entries in
 `rust/Cargo.toml` when a matrix-sdk release includes the pagination change,
 the event-send abort, the HTTP retry hook, the login `request_config`
-override, the OAuth rate-limit listener/retry, and the call-key receipt
-hook.
+override, the OAuth rate-limit listener/retry, the token-refresh replay
+opt-out, and the call-key receipt hook.
 
 `matrix-sdk-sqlite-0.20.0-lightning/` is the crates.io `matrix-sdk-sqlite`
 0.20.0 package with local changes, ported from the 0.18 patch (see its

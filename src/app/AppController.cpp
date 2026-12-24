@@ -1538,6 +1538,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         return m_spaces ? m_spaces->moderationScopeRoomIds(spaceId)
                         : QStringList{};
     });
+    m_inviteWithdraw =
+        std::make_unique<InviteWithdrawController>(m_roomInfo.get(), this);
     m_roomClosure = std::make_unique<RoomClosureController>(this);
     m_roomClosure->setScopeResolver([this](const QString &spaceId) {
         return m_spaces ? m_spaces->moderationScopeRoomIds(spaceId)
@@ -3965,6 +3967,7 @@ true, ringSeconds, acceptOffered,
     });
 #endif
     m_spaceModeration->setClient(m_client.get());
+    m_inviteWithdraw->setClient(m_client.get());
     m_roomClosure->setClient(m_client.get());
     m_mediaBridge->setClient(m_client.get());
     primaryPane()->pagination()->setAnchorStore(m_primaryAnchorStore.get());
@@ -4314,6 +4317,7 @@ true, ringSeconds, acceptOffered,
         }
     });
     connect(m_auth.get(), &AuthManager::logoutPendingChanged, this, [this] {
+        m_roomInfo->setLogoutPending(m_auth->logoutPending());
         if (!m_auth->logoutPending())
             return;
         retireMatrixLinkNavigation();
@@ -9172,6 +9176,8 @@ void AppController::syncFocusedPaneFlags()
 void AppController::applyRoomGlobals(const QString &roomId)
 {
     const QString previousRoom = m_currentRoomId;
+    if (!m_roomInfo->roomId().isEmpty() && roomId != m_roomInfo->roomId())
+        m_roomInfo->setRoomId({});
     m_currentRoomId = roomId;
     retireDateJumps();
     ++m_currentRoomOpenSerial;
@@ -12393,6 +12399,8 @@ void AppController::onLoginSucceeded()
 #endif
         if (m_pushRules)
             m_pushRules->resetForAccountChange();
+        if (m_inviteWithdraw)
+            m_inviteWithdraw->resetForAccountChange();
         if (m_roomClosure)
             m_roomClosure->resetForAccountChange();
         if (m_spaceModeration)

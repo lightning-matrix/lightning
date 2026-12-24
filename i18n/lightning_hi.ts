@@ -1598,7 +1598,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13358"/>
+        <location filename="../src/app/AppController.cpp" line="+13366"/>
         <source>Room invitation</source>
         <translation>रूम का आमंत्रण</translation>
     </message>
@@ -1721,7 +1721,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>आने वाली कॉल</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-10132"/>
+        <location filename="../src/app/AppController.cpp" line="-10138"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>खाता बदलने के कारण साइन-आउट रद्द कर दिया गया। कुछ भी रीसेट नहीं हुआ।</translation>
     </message>
@@ -1741,7 +1741,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>%1 में आपसे एक वॉइस कॉल छूट गई</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+851"/>
+        <location filename="../src/app/AppController.cpp" line="+852"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>रूम बन गया, लेकिन उसे स्पेस में जोड़ा नहीं जा सका।</translation>
     </message>
@@ -1751,7 +1751,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>रूम बन गया, लेकिन उसकी तस्वीर सेट नहीं की जा सकी।</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+155"/>
         <source>Could not switch accounts — returning to the previous account.</source>
         <translation>खाता बदला नहीं जा सका — पिछले खाते पर लौटा जा रहा है।</translation>
     </message>
@@ -1773,13 +1773,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8321"/>
+        <location line="+8325"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>कनेक्ट नहीं है</translation>
     </message>
     <message>
-        <location line="-9903"/>
+        <location line="-9907"/>
         <source>Connecting…</source>
         <translation>कनेक्ट हो रहा है…</translation>
     </message>
@@ -1850,27 +1850,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6640"/>
+        <location line="+6642"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning चुनी गई फ़ाइल पढ़ नहीं सका।</translation>
     </message>
     <message>
-        <location line="-6646"/>
+        <location line="-6648"/>
         <location line="+23"/>
-        <location line="+6638"/>
+        <location line="+6640"/>
         <source>A room-key import is already in progress.</source>
         <translation>रूम-कुंजी आयात पहले से चल रहा है।</translation>
     </message>
     <message>
-        <location line="-6658"/>
-        <location line="+6659"/>
-        <location line="+1442"/>
+        <location line="-6660"/>
+        <location line="+6661"/>
+        <location line="+1444"/>
         <source>Not signed in.</source>
         <translation>साइन इन नहीं है।</translation>
     </message>
     <message>
-        <location line="-8096"/>
+        <location line="-8100"/>
         <source>Room-key import failed.</source>
         <translation>रूम-कुंजी आयात विफल रहा।</translation>
     </message>
@@ -1935,7 +1935,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1711"/>
+        <location line="+1713"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>छवि बहुत बड़ी है — अधिकतम %1×%1।</translation>
     </message>
@@ -1956,26 +1956,26 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>YYYY-MM-DD प्रारूप में वास्तविक तिथियाँ दें, जहाँ “से” तिथि “तक” तिथि के बाद की न हो।</translation>
     </message>
     <message>
-        <location line="-9132"/>
-        <location line="+3816"/>
+        <location line="-9138"/>
+        <location line="+3820"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-4820"/>
-        <location line="+8800"/>
+        <location line="-4824"/>
+        <location line="+8806"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8669"/>
-        <location line="+6540"/>
+        <location line="-8675"/>
+        <location line="+6544"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6427"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1985,7 +1985,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>यह एक टेस्ट सूचना है। यदि आप इसे पढ़ पा रहे हैं, तो डेस्कटॉप सूचनाएँ काम कर रही हैं।</translation>
     </message>
     <message>
-        <location line="+749"/>
+        <location line="+751"/>
         <source>New mentions</source>
         <translation>नए मेंशन</translation>
     </message>
@@ -1995,7 +1995,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>कॉल शुरू हुई</translation>
     </message>
     <message>
-        <location line="+1139"/>
+        <location line="+1140"/>
         <source>Joined the space</source>
         <translation>स्पेस में शामिल हुए</translation>
     </message>
@@ -2005,7 +2005,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>%1 में शामिल हुए</translation>
     </message>
     <message>
-        <location line="+844"/>
+        <location line="+845"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2164,7 +2164,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2705"/>
+        <location line="+2707"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2396,7 +2396,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+691"/>
+        <location line="+693"/>
         <location line="+1518"/>
         <location line="+968"/>
         <location line="+24"/>
@@ -2431,8 +2431,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>प्रदर्शित नाम अधिकतम %1 वर्णों का हो सकता है।</translation>
     </message>
     <message>
-        <location line="-7902"/>
-        <location line="+8069"/>
+        <location line="-7906"/>
+        <location line="+8073"/>
         <location line="+1176"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
@@ -2512,9 +2512,9 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+439"/>
-        <location filename="../src/app/AppController.cpp" line="-3478"/>
+        <location filename="../src/app/AppController.cpp" line="-3480"/>
         <location line="+25"/>
-        <location line="+876"/>
+        <location line="+878"/>
         <location line="+732"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning अभी इस डिवाइस के सहेजे हुए साइन-इन नहीं पढ़ सकता — सिस्टम कीरिंग लॉक है या उपलब्ध नहीं है। उसे अनलॉक करें और फिर कोशिश करें।</translation>
@@ -14740,6 +14740,19 @@ Signing out and signing in again is the only fix.</source>
     </message>
 </context>
 <context>
+    <name>IdentityWarningChip</name>
+    <message>
+        <location filename="../qml/IdentityWarningChip.qml" line="+22"/>
+        <source>Identity changed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verification warning</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ImageCropDialog</name>
     <message>
         <location filename="../qml/ImageCropDialog.qml" line="+91"/>
@@ -15389,6 +15402,163 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+1"/>
         <source>Report this room to your server&apos;s administrators</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>InviteWithdrawList</name>
+    <message>
+        <location filename="../qml/InviteWithdrawList.qml" line="+46"/>
+        <source>just now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n minute(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>%n मिनट पहले</numerusform>
+            <numerusform>%n मिनट पहले</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n hour(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>%n घंटा पहले</numerusform>
+            <numerusform>%n घंटे पहले</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n day(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>%n दिन पहले</numerusform>
+            <numerusform>%n दिन पहले</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+34"/>
+        <location line="+303"/>
+        <source>%n selected</source>
+        <translation type="unfinished">
+            <numerusform>%n चयनित</numerusform>
+            <numerusform>%n चयनित</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="-302"/>
+        <source>Select all</source>
+        <translation type="unfinished">सभी का चयन करें</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Select all matching invites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Withdraw…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Stopping…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdrawing %1 of %2…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Result unknown. Check the invite list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 withdrawn · %2 skipped · %3 failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source> · %1 not sure</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source> · %1 not tried</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stopped. %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Showing the newest %1 invites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No invites match this search.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>No invited members.</source>
+        <translation type="unfinished">कोई आमंत्रित सदस्य नहीं।</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Invite details unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Invited %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+16"/>
+        <source>Invited by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-15"/>
+        <source>Invited by %1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cannot withdraw this invite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+104"/>
+        <source>Withdraw invites?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdraw</source>
+        <translation type="unfinished">वापस लें</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>People the server shows as joined are skipped. Leaving this room stops the rest.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -18059,7 +18229,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MemberProfilePopover</name>
     <message>
-        <location filename="../qml/MemberProfilePopover.qml" line="+593"/>
+        <location filename="../qml/MemberProfilePopover.qml" line="+642"/>
         <source>Profile for %1</source>
         <translation>%1 की प्रोफ़ाइल</translation>
     </message>
@@ -18131,12 +18301,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>साझा रूम</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+38"/>
         <source>Copy user ID</source>
         <translation>उपयोगकर्ता आईडी कॉपी करें</translation>
     </message>
     <message>
-        <location line="-387"/>
+        <location line="-390"/>
         <source>Message</source>
         <translation>संदेश भेजें</translation>
     </message>
@@ -18256,12 +18426,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>निर्माता</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+78"/>
         <source>Joined this room %1</source>
         <translation>%1 को इस रूम में शामिल हुए</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+1"/>
+        <source>Joined this room by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Copy Matrix ID %1</source>
         <translation>Matrix ID %1 कॉपी करें</translation>
     </message>
@@ -18386,25 +18561,25 @@ Signing out and signing in again is the only fix.</source>
         <translation>भूमिका बदलें</translation>
     </message>
     <message>
-        <location line="+32"/>
-        <location line="+159"/>
+        <location line="+33"/>
+        <location line="+161"/>
         <source>Remove</source>
         <translation>हटाएं</translation>
     </message>
     <message>
-        <location line="-156"/>
-        <location line="+157"/>
+        <location line="-158"/>
+        <location line="+159"/>
         <source>Ban</source>
         <translation>प्रतिबंधित करें</translation>
     </message>
     <message>
-        <location line="-154"/>
-        <location line="+155"/>
+        <location line="-156"/>
+        <location line="+157"/>
         <source>Unban</source>
         <translation>प्रतिबंध हटाएं</translation>
     </message>
     <message>
-        <location line="-137"/>
+        <location line="-139"/>
         <source>Remove %1 from the room</source>
         <translation>%1 को रूम से हटाएं</translation>
     </message>
@@ -18430,6 +18605,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+31"/>
+        <source>Withdraw the invite for %1?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Remove %1 from this room?</source>
         <translation>%1 को इस रूम से हटाएं?</translation>
     </message>
@@ -18455,13 +18635,23 @@ Signing out and signing in again is the only fix.</source>
         <translation>प्रतिबंध हटाने के बाद दोबारा आमंत्रित करें</translation>
     </message>
     <message>
-        <location line="-181"/>
-        <location line="+224"/>
+        <location line="+20"/>
+        <source>Withdraw invite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Membership changed. Reopen the profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-217"/>
+        <location line="+222"/>
         <source>Cancel</source>
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-1398"/>
+        <location line="-1399"/>
         <source>Matrix ID copied</source>
         <translation>Matrix ID कॉपी हो गई</translation>
     </message>
@@ -28601,22 +28791,22 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomInfoController</name>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="+112"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+116"/>
         <source>The server did not accept the change.</source>
         <translation>सर्वर ने बदलाव स्वीकार नहीं किया।</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+179"/>
         <source>The server has not answered. Your room profile may or may not have changed; reload the room info to check before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>The server has not answered. The action may or may not have happened; check the member list before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+593"/>
         <source>You do not have permission to change that.</source>
         <translation>आपको यह बदलने की अनुमति नहीं है।</translation>
     </message>
@@ -28641,7 +28831,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location filename="../src/app/OpenRoomPermissions.cpp" line="+77"/>
-        <location filename="../src/app/RoomInfoController.cpp" line="-363"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="-504"/>
         <source>You are not in this room.</source>
         <translation>आप इस रूम में नहीं हैं।</translation>
     </message>
@@ -28652,19 +28842,29 @@ Signing out and signing in again is the only fix.</source>
         <translation>आपको इस रूम में पोस्ट करने की अनुमति नहीं है।</translation>
     </message>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="+451"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+630"/>
         <source>The action could not be sent.</source>
         <translation>कार्रवाई भेजी नहीं जा सकी।</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>The action could not be tracked. Check the member list before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
+        <source>Not sure the invite was withdrawn. Check the list before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>You do not have permission to do that.</source>
         <translation>आपको ऐसा करने की अनुमति नहीं है।</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This person is no longer invited.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
@@ -28673,7 +28873,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+429"/>
+        <location line="+433"/>
         <source>The invite could not be sent.</source>
         <translation>निमंत्रण भेजा नहीं जा सका।</translation>
     </message>
@@ -28782,7 +28982,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomInfoPanel</name>
     <message>
-        <location filename="../qml/RoomInfoPanel.qml" line="+300"/>
+        <location filename="../qml/RoomInfoPanel.qml" line="+351"/>
         <source>Choose room avatar</source>
         <translation>रूम अवतार चुनें</translation>
     </message>
@@ -28812,7 +29012,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>रूम की जानकारी बंद करें</translation>
     </message>
     <message>
-        <location line="-321"/>
+        <location line="-372"/>
         <source>Overview</source>
         <translation>अवलोकन</translation>
     </message>
@@ -28832,7 +29032,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>मीडिया</translation>
     </message>
     <message>
-        <location line="+651"/>
+        <location line="+702"/>
         <source>Notifications</source>
         <translation>सूचनाएँ</translation>
     </message>
@@ -28895,27 +29095,27 @@ Signing out and signing in again is the only fix.</source>
         <translation>एन्क्रिप्टेड नहीं</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-555"/>
         <source>Widgets</source>
         <translation>विजेट</translation>
     </message>
     <message>
-        <location line="+2373"/>
+        <location line="+2519"/>
         <source>Open</source>
         <translation>खोलें</translation>
     </message>
     <message>
-        <location line="-1760"/>
+        <location line="-1855"/>
         <source>Export room…</source>
         <translation>रूम निर्यात करें…</translation>
     </message>
     <message>
-        <location line="-617"/>
+        <location line="-668"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+106"/>
         <source>Anyone can read this room&apos;s history without joining, even though not everyone can join it.</source>
         <translation>कोई भी इस रूम में शामिल हुए बिना इसका इतिहास पढ़ सकता है, हालाँकि हर कोई इसमें शामिल नहीं हो सकता।</translation>
     </message>
@@ -28925,7 +29125,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>यह रूम रूम डायरेक्टरी में सूचीबद्ध है, लेकिन केवल आमंत्रित लोग ही इसमें शामिल हो सकते हैं।</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+108"/>
         <source>View profile</source>
         <translation>प्रोफ़ाइल देखें</translation>
     </message>
@@ -28950,7 +29150,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Remove from room…</source>
         <translation>रूम से हटाएँ…</translation>
     </message>
@@ -28996,7 +29196,27 @@ Signing out and signing in again is the only fix.</source>
         <translation>रूम का पता कॉपी करें</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-371"/>
+        <source>By role</source>
+        <translation type="unfinished">भूमिका के अनुसार</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>A to Z</source>
+        <translation type="unfinished">ए से ज़ेड</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Newest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Oldest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+406"/>
         <source>Show less</source>
         <translation>कम दिखाएँ</translation>
     </message>
@@ -29186,13 +29406,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1040"/>
+        <location line="+1135"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>हटाएँ</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1176"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29396,22 +29616,22 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+519"/>
+        <location line="+614"/>
         <source>End poll</source>
         <translation type="unfinished">पोल समाप्त करें</translation>
     </message>
     <message>
-        <location line="-505"/>
+        <location line="-600"/>
         <source>Look further back</source>
         <translation type="unfinished">और पीछे देखें</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+55"/>
         <source>Type name…</source>
         <translation>नाम टाइप करें...</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Filter members by membership</source>
         <translation>सदस्यों को सदस्यता के आधार पर फ़िल्टर करें</translation>
     </message>
@@ -29436,22 +29656,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>सभी को दिखा रहा है - शामिल होने के लिए क्लिक करें</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Sort members alphabetically</source>
-        <translation>सदस्यों को वर्णानुक्रम में क्रमबद्ध करें</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sorted A to Z — click for role order</source>
-        <translation>A से Z तक क्रमबद्ध - भूमिका क्रम के लिए क्लिक करें</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Sorted by role — click for A to Z</source>
-        <translation>भूमिका के अनुसार क्रमबद्ध - ए से ज़ेड के लिए क्लिक करें</translation>
-    </message>
-    <message>
-        <location line="+51"/>
+        <location line="+109"/>
         <source>No members match this name.</source>
         <translation>इस नाम से कोई सदस्य मेल नहीं खाता।</translation>
     </message>
@@ -29471,17 +29676,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>दिखाने के लिए कोई सदस्य नहीं।</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+55"/>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+37"/>
         <source>%1 (%2), %3</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+311"/>
+        <location line="+319"/>
         <source>End poll?</source>
         <translation type="unfinished">पोल समाप्त करें?</translation>
     </message>
@@ -29491,12 +29696,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">इससे मतदान बंद हो जाता है और परिणाम प्रकाशित होता है। पोल दोबारा खोला नहीं जा सकता।</translation>
     </message>
     <message>
-        <location line="-423"/>
+        <location line="-498"/>
         <source>Invite people to this room</source>
         <translation>इस रूम में लोगों को आमंत्रित करें</translation>
     </message>
     <message>
-        <location line="-999"/>
+        <location line="-1019"/>
         <source>Members of selected spaces can join</source>
         <translation>चुने गए स्पेस के सदस्य शामिल हो सकते हैं</translation>
     </message>
@@ -29576,14 +29781,38 @@ Signing out and signing in again is the only fix.</source>
         <translation>रूम अपग्रेड करें…</translation>
     </message>
     <message>
-        <location line="+804"/>
+        <location line="+813"/>
+        <location line="+1"/>
+        <source>Sort members</source>
+        <translation type="unfinished">सदस्यों को क्रमबद्ध करें</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Invite people</source>
         <translation>लोगों को आमंत्रित करें</translation>
     </message>
+    <message numerus="yes">
+        <location line="+21"/>
+        <source>%n changed identities</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+12"/>
+        <location line="+1"/>
+        <source>Opens the list of members whose identity changed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Loading members…</source>
         <translation>सदस्य लोड हो रहे हैं…</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Not all members could be loaded. This list is incomplete.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+13"/>
@@ -29591,7 +29820,33 @@ Signing out and signing in again is the only fix.</source>
         <translation>%2 में से पहले %1 सदस्य दिखाए जा रहे हैं।</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+19"/>
+        <source>Could not load join dates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+84"/>
+        <location line="+3"/>
+        <source>Date unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>by %1</source>
+        <translation type="unfinished">%1 द्वारा</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>A later name or picture change can hide the exact join date.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>%1, %2</source>
+        <translation type="unfinished">%1, %2</translation>
+    </message>
+    <message>
+        <location line="+93"/>
         <source>Invited</source>
         <translation>आमंत्रित</translation>
     </message>
@@ -29601,17 +29856,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>प्रतिबंधित</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Identity changed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Verification warning</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+45"/>
+        <location line="+57"/>
         <source>Widgets are not supported by this build.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31639,12 +31884,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1104"/>
-        <location line="+5635"/>
+        <location line="+5643"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>यह साइन-इन इस कंप्यूटर पर Lightning की किसी दूसरी कॉपी का है। फिर से साइन इन करें।</translation>
     </message>
     <message>
-        <location line="-5624"/>
+        <location line="-5632"/>
         <source>Lightning could not open this account.</source>
         <translation>Lightning यह खाता नहीं खोल सका।</translation>
     </message>
@@ -31720,7 +31965,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+201"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7010"/>
+        <location line="+7018"/>
         <location line="+161"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -31729,15 +31974,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन इन नहीं हैं।</translation>
     </message>
     <message>
-        <location line="-7538"/>
+        <location line="-7546"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7307"/>
+        <location line="+7315"/>
         <source>Unknown room: %1</source>
         <translation>अज्ञात रूम: %1</translation>
     </message>
     <message>
-        <location line="-7539"/>
+        <location line="-7547"/>
         <location line="+72"/>
         <location line="+165"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -31745,13 +31990,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+977"/>
-        <location line="+4340"/>
+        <location line="+4348"/>
         <location line="+105"/>
         <source>The sticker could not be sent.</source>
         <translation>स्टीकर नहीं भेजा जा सका.</translation>
     </message>
     <message>
-        <location line="-2642"/>
+        <location line="-2650"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning अभी वह भेज नहीं सकता।</translation>
     </message>
@@ -31777,7 +32022,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>स्थानीय Lightning सेशन रीसेट कर दिया गया। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
     <message>
-        <location line="+1237"/>
+        <location line="+1245"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 इस डिवाइस पर पहले से मौजूद है, इसलिए यह साइन इन सहेजा नहीं गया और सहेजे गए खाते में कोई बदलाव नहीं हुआ। खाता मेन्यू से उस खाते पर जाएँ या पूरी Matrix ID %1 से साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
@@ -31854,7 +32099,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>पोल की कार्रवाई पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-9011"/>
+        <location line="-9019"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>इस खाते का डेटा अभी किसी बैकग्राउंड सेशन में उपयोग में है। थोड़ी देर रुककर दोबारा कोशिश करें।</translation>
     </message>
@@ -31895,7 +32140,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2149"/>
-        <location line="+5644"/>
+        <location line="+5652"/>
         <source>The message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49449,12 +49694,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6531"/>
+        <location line="+6529"/>
         <source>Space</source>
         <translation>स्पेस</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7546"/>
+        <location filename="../qml/TimelinePane.qml" line="-7544"/>
         <location line="+1016"/>
         <source>Home</source>
         <translation>होम</translation>
@@ -49567,12 +49812,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4731"/>
+        <location line="+4729"/>
         <source>Room information</source>
         <translation>कक्ष जानकारी</translation>
     </message>
     <message>
-        <location line="-4720"/>
+        <location line="-4718"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>रूम की और कार्रवाइयाँ</translation>
@@ -49659,7 +49904,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+41"/>
         <source>One member&apos;s identity changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50279,9 +50524,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7994"/>
+        <location filename="../qml/TimelinePane.qml" line="-7992"/>
         <location line="+5"/>
-        <location line="+8132"/>
+        <location line="+8130"/>
         <source>Room</source>
         <translation>कक्ष</translation>
     </message>
@@ -50346,13 +50591,13 @@ Proposed audience
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-7064"/>
+        <location line="-7062"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>प्रोफ़ाइल देखें</translation>
     </message>
     <message>
-        <location line="+6350"/>
+        <location line="+6348"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>तस्वीरें (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50434,8 +50679,8 @@ Proposed audience
         <translation>स्पेस में शामिल हों</translation>
     </message>
     <message>
-        <location line="-289"/>
-        <location line="+305"/>
+        <location line="-287"/>
+        <location line="+303"/>
         <source>Dismiss</source>
         <translation>खारिज करें</translation>
     </message>

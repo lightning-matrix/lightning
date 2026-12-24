@@ -329,12 +329,18 @@ private slots:
         auto *info = m_controller->roomInfo();
         auto *original = m_controller->findChild<MockMatrixClient *>();
         QVERIFY(original);
-        const QString originalRoom = info->roomId();
+        const QString originalRoom = m_controller->currentRoomId();
         const auto restore = qScopeGuard([&] {
+            QMetaObject::invokeMethod(m_dialog, "close");
             info->setClient(original);
-            info->setRoomId(originalRoom);
+            m_controller->setCurrentRoomId(originalRoom);
         });
+        // The card closes when its room changes, so the room comes first.
+        const QString room = QStringLiteral("!general:mock.local");
+        m_controller->setCurrentRoomId(room);
         info->setClient(&client);
+        info->setRoomId(room);
+        QCOMPARE(info->roomId(), room);
         QVariantMap member;
         member.insert(QStringLiteral("userId"),
                       QStringLiteral("@bob:mock.local"));
@@ -342,9 +348,6 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(m_dialog, "openFor",
                                           Q_ARG(QVariant, QVariant(member)),
                                           Q_ARG(QVariant, QVariant())));
-        if (info->roomId().isEmpty())
-            info->setRoomId(QStringLiteral("!joined:mock.local"));
-        const QString room = info->roomId();
         auto *known = m_dialog->findChild<QObject *>(
             QStringLiteral("profileJoinedInfo"));
         QVERIFY(known);
@@ -360,7 +363,7 @@ private slots:
 
         Q_EMIT client.memberJoinDateReceived(
             client.lastOp, room, QStringLiteral("@bob:mock.local"),
-            1700000000000);
+            1700000000000, true);
         QCoreApplication::processEvents();
         QVERIFY(known->property("visible").toBool());
         QVERIFY(!known->property("enabled").toBool());
@@ -372,7 +375,17 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(more, "clicked"));
         QVERIFY(!known->property("visible").toBool());
         Q_EMIT client.memberJoinDateReceived(
-            client.lastOp, room, QStringLiteral("@bob:mock.local"), 0);
+            client.lastOp, room, QStringLiteral("@bob:mock.local"),
+            1700000000000, false);
+        QCoreApplication::processEvents();
+        QVERIFY2(known->property("text").toString().startsWith(
+                     QStringLiteral("Joined this room by ")),
+                 qPrintable(known->property("text").toString()));
+
+        QVERIFY(QMetaObject::invokeMethod(more, "clicked"));
+        QVERIFY(!known->property("visible").toBool());
+        Q_EMIT client.memberJoinDateReceived(
+            client.lastOp, room, QStringLiteral("@bob:mock.local"), 0, false);
         QCoreApplication::processEvents();
         QVERIFY(!known->property("visible").toBool());
     }

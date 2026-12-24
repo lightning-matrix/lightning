@@ -1137,7 +1137,7 @@ char *mx_rust_mutual_rooms(void *client,
  * When a joined member's current stay began, from their member event chain.
  *
  * Result: {"type":"member_join_date_result","op_id",…,"room_id","user_id",
- *          "joined_at_ms": number or null}
+ *          "joined_at_ms": number or null, "joined_exact": bool}
  */
 char *mx_rust_member_join_date(void *client,
                                const char *room_id,
@@ -1843,6 +1843,26 @@ char *mx_rust_invite_users(void *client,
 char *mx_rust_room_members(void *client,
                            const char *room_id,
                            unsigned long long op_id);
+/* The joined members by when they joined, from the local store, at most 500.
+ * Result: room_members_by_join { op_id, room_id, ok, newest, total, members:
+ * [room_members row + joined_at_ms, joined_exact], complete };
+ * joined_exact false means the join was at that time or earlier, complete
+ * false that the member list was never fully loaded. */
+char *mx_rust_room_members_by_join(void *client,
+                                   const char *room_id,
+                                   int newest,
+                                   unsigned long long op_id);
+/* Withdraws the JSON array of { user_id, event_id } invites in order,
+ * each only if the server still has the person as invited. Results:
+ * invite_withdraw_progress { op_id, room_id, done, total },
+ * invite_withdraw_result { op_id, room_id, withdrawn, skipped, uncertain, untried, failed:
+ * [{ user_id, category }], stopped }. */
+char *mx_rust_withdraw_invites(void *client,
+                               const char *room_id,
+                               const char *users_json,
+                               unsigned long long op_id);
+/* Starts no further withdrawal of that run; its result still comes. */
+char *mx_rust_withdraw_invites_stop(void *client, unsigned long long op_id);
 /* Asks whether each user in the JSON array is a member of the room, by store
  * or targeted state request; answered as `room_member_check`. */
 char *mx_rust_room_member_check(void *client,
@@ -1873,13 +1893,14 @@ char *mx_rust_remove_room_avatar(void *client,
 char *mx_rust_leave_room(void *client,
                          const char *room_id,
                          unsigned long long op_id);
-/* Moderation: kick (op = 0), ban (op = 1) or unban (op = 2) one user
- * through the SDK's own moderation calls; `reason` may be empty. Result:
+/* Moderation: kick (0), ban (1), unban (2), or kick only if invited (3).
+ * The reason may be empty. Result:
  * room_moderation_result { op_id, room_id, user_id, op, ok, category }. */
 char *mx_rust_moderate_user(void *client,
                             const char *room_id,
                             const char *user_id,
                             const char *reason,
+                            const char *invite_event_id,
                             unsigned char op,
                             unsigned long long op_id);
 /* Moderation plan: for each room in `room_ids_json` (a JSON array), whether

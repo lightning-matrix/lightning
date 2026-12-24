@@ -1598,7 +1598,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13358"/>
+        <location filename="../src/app/AppController.cpp" line="+13366"/>
         <source>Room invitation</source>
         <translation>Покана за стая</translation>
     </message>
@@ -1721,7 +1721,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Входящо обаждане</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-10132"/>
+        <location filename="../src/app/AppController.cpp" line="-10138"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Изходът беше отменен, защото акаунтът се промени. Нищо не беше нулирано.</translation>
     </message>
@@ -1741,7 +1741,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Пропуснахте гласово обаждане в %1</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+851"/>
+        <location filename="../src/app/AppController.cpp" line="+852"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>Стаята беше създадена, но добавянето ѝ към пространството се провали.</translation>
     </message>
@@ -1751,7 +1751,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Стаята беше създадена, но задаването на снимката ѝ се провали.</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+155"/>
         <source>Could not switch accounts — returning to the previous account.</source>
         <translation>Неуспешна смяна на акаунтите — връщане към предишния акаунт.</translation>
     </message>
@@ -1773,13 +1773,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8321"/>
+        <location line="+8325"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>Не е свързан</translation>
     </message>
     <message>
-        <location line="-9903"/>
+        <location line="-9907"/>
         <source>Connecting…</source>
         <translation>Свързване…</translation>
     </message>
@@ -1850,27 +1850,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6640"/>
+        <location line="+6642"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning не успя да прочете избрания файл.</translation>
     </message>
     <message>
-        <location line="-6646"/>
+        <location line="-6648"/>
         <location line="+23"/>
-        <location line="+6638"/>
+        <location line="+6640"/>
         <source>A room-key import is already in progress.</source>
         <translation>Вече се извършва импортиране на ключове за стаи.</translation>
     </message>
     <message>
-        <location line="-6658"/>
-        <location line="+6659"/>
-        <location line="+1442"/>
+        <location line="-6660"/>
+        <location line="+6661"/>
+        <location line="+1444"/>
         <source>Not signed in.</source>
         <translation>Не сте влезли.</translation>
     </message>
     <message>
-        <location line="-8096"/>
+        <location line="-8100"/>
         <source>Room-key import failed.</source>
         <translation>Импортирането на ключове за стаи се провали.</translation>
     </message>
@@ -1935,7 +1935,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Това обаждане беше заменено от друго обаждане.</translation>
     </message>
     <message>
-        <location line="+1711"/>
+        <location line="+1713"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>Изображението е твърде голямо — максимум %1×%1.</translation>
     </message>
@@ -1956,26 +1956,26 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Използвайте реални дати във формат YYYY-MM-DD, като От не е след До.</translation>
     </message>
     <message>
-        <location line="-9132"/>
-        <location line="+3816"/>
+        <location line="-9138"/>
+        <location line="+3820"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-4820"/>
-        <location line="+8800"/>
+        <location line="-4824"/>
+        <location line="+8806"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation>Всички слотове за раздели са заети. Затворете раздел, преди да отворите друг.</translation>
     </message>
     <message>
-        <location line="-8669"/>
-        <location line="+6540"/>
+        <location line="-8675"/>
+        <location line="+6544"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished">Гласовото съобщение не можа да бъде изпратено.</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6427"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1985,7 +1985,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Това е тестово известие. Ако можете да го прочетете, известията за настолния компютър работят.</translation>
     </message>
     <message>
-        <location line="+749"/>
+        <location line="+751"/>
         <source>New mentions</source>
         <translation>Нови споменавания</translation>
     </message>
@@ -1995,7 +1995,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Обаждането започна</translation>
     </message>
     <message>
-        <location line="+1139"/>
+        <location line="+1140"/>
         <source>Joined the space</source>
         <translation>Влезе в пространството</translation>
     </message>
@@ -2005,7 +2005,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Влезе в %1</translation>
     </message>
     <message>
-        <location line="+844"/>
+        <location line="+845"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation>Импортирането на ключове за стаи спря, защото акаунтът се промени.</translation>
     </message>
@@ -2164,7 +2164,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2705"/>
+        <location line="+2707"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2396,7 +2396,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Биографии в профила</translation>
     </message>
     <message>
-        <location line="+691"/>
+        <location line="+693"/>
         <location line="+1518"/>
         <location line="+968"/>
         <location line="+24"/>
@@ -2431,8 +2431,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Показваните имена са ограничени до %1 символа.</translation>
     </message>
     <message>
-        <location line="-7902"/>
-        <location line="+8069"/>
+        <location line="-7906"/>
+        <location line="+8073"/>
         <location line="+1176"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
@@ -2512,9 +2512,9 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+439"/>
-        <location filename="../src/app/AppController.cpp" line="-3478"/>
+        <location filename="../src/app/AppController.cpp" line="-3480"/>
         <location line="+25"/>
-        <location line="+876"/>
+        <location line="+878"/>
         <location line="+732"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning в момента не може да прочете запазените сесии на това устройство — системното хранилище на ключове е заключено или недостъпно. Отключете го и опитайте отново.</translation>
@@ -14744,6 +14744,19 @@ Signing out and signing in again is the only fix.</source>
     </message>
 </context>
 <context>
+    <name>IdentityWarningChip</name>
+    <message>
+        <location filename="../qml/IdentityWarningChip.qml" line="+22"/>
+        <source>Identity changed</source>
+        <translation type="unfinished">Самоличността се промени</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verification warning</source>
+        <translation type="unfinished">Предупреждение за проверка</translation>
+    </message>
+</context>
+<context>
     <name>ImageCropDialog</name>
     <message>
         <location filename="../qml/ImageCropDialog.qml" line="+91"/>
@@ -15394,6 +15407,163 @@ Signing out and signing in again is the only fix.</source>
         <location line="+1"/>
         <source>Report this room to your server&apos;s administrators</source>
         <translation>Докладване на тази стая до администраторите на вашия сървър</translation>
+    </message>
+</context>
+<context>
+    <name>InviteWithdrawList</name>
+    <message>
+        <location filename="../qml/InviteWithdrawList.qml" line="+46"/>
+        <source>just now</source>
+        <translation type="unfinished">току-що</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n minute(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>преди %n минута</numerusform>
+            <numerusform>преди %n минути</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n hour(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>преди %n час</numerusform>
+            <numerusform>преди %n часа</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n day(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>преди %n ден</numerusform>
+            <numerusform>преди %n дни</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+34"/>
+        <location line="+303"/>
+        <source>%n selected</source>
+        <translation type="unfinished">
+            <numerusform>%n избрано</numerusform>
+            <numerusform>%n избрани</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="-302"/>
+        <source>Select all</source>
+        <translation type="unfinished">Избиране на всичко</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Select all matching invites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Withdraw…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Stopping…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdrawing %1 of %2…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Stop</source>
+        <translation type="unfinished">Спиране</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Result unknown. Check the invite list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 withdrawn · %2 skipped · %3 failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source> · %1 not sure</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source> · %1 not tried</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stopped. %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Retry</source>
+        <translation type="unfinished">Повторен опит</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Showing the newest %1 invites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No invites match this search.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>No invited members.</source>
+        <translation type="unfinished">Няма поканени членове.</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Invite details unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Invited %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+16"/>
+        <source>Invited by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-15"/>
+        <source>Invited by %1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cannot withdraw this invite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+104"/>
+        <source>Withdraw invites?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdraw</source>
+        <translation type="unfinished">Оттегляне</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>People the server shows as joined are skipped. Leaving this room stops the rest.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -18063,7 +18233,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MemberProfilePopover</name>
     <message>
-        <location filename="../qml/MemberProfilePopover.qml" line="+593"/>
+        <location filename="../qml/MemberProfilePopover.qml" line="+642"/>
         <source>Profile for %1</source>
         <translation>Профил за %1</translation>
     </message>
@@ -18135,12 +18305,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Общи стаи</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+38"/>
         <source>Copy user ID</source>
         <translation>Копиране на потребителското ID</translation>
     </message>
     <message>
-        <location line="-387"/>
+        <location line="-390"/>
         <source>Message</source>
         <translation>Съобщение</translation>
     </message>
@@ -18260,12 +18430,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Създател</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+78"/>
         <source>Joined this room %1</source>
         <translation>Влезе в тази стая %1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+1"/>
+        <source>Joined this room by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Copy Matrix ID %1</source>
         <translation>Копиране на Matrix ID %1</translation>
     </message>
@@ -18390,25 +18565,25 @@ Signing out and signing in again is the only fix.</source>
         <translation>Промяна на ролята</translation>
     </message>
     <message>
-        <location line="+32"/>
-        <location line="+159"/>
+        <location line="+33"/>
+        <location line="+161"/>
         <source>Remove</source>
         <translation>Премахване</translation>
     </message>
     <message>
-        <location line="-156"/>
-        <location line="+157"/>
+        <location line="-158"/>
+        <location line="+159"/>
         <source>Ban</source>
         <translation>Блокиране</translation>
     </message>
     <message>
-        <location line="-154"/>
-        <location line="+155"/>
+        <location line="-156"/>
+        <location line="+157"/>
         <source>Unban</source>
         <translation>Разблокиране</translation>
     </message>
     <message>
-        <location line="-137"/>
+        <location line="-139"/>
         <source>Remove %1 from the room</source>
         <translation>Премахване на %1 от стаята</translation>
     </message>
@@ -18434,6 +18609,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+31"/>
+        <source>Withdraw the invite for %1?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Remove %1 from this room?</source>
         <translation>Премахване на %1 от тази стая?</translation>
     </message>
@@ -18459,13 +18639,23 @@ Signing out and signing in again is the only fix.</source>
         <translation>Покана обратно след разблокиране</translation>
     </message>
     <message>
-        <location line="-181"/>
-        <location line="+224"/>
+        <location line="+20"/>
+        <source>Withdraw invite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Membership changed. Reopen the profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-217"/>
+        <location line="+222"/>
         <source>Cancel</source>
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-1398"/>
+        <location line="-1399"/>
         <source>Matrix ID copied</source>
         <translation>Matrix ID е копирано</translation>
     </message>
@@ -28605,22 +28795,22 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomInfoController</name>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="+112"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+116"/>
         <source>The server did not accept the change.</source>
         <translation>Сървърът не прие промяната.</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+179"/>
         <source>The server has not answered. Your room profile may or may not have changed; reload the room info to check before trying again.</source>
         <translation>Сървърът не е отговорил. Профилът ви за стаята може или може да не е се променил; опреснете информацията за стаята, за да проверите, преди да опитате отново.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>The server has not answered. The action may or may not have happened; check the member list before trying again.</source>
         <translation>Сървърът не е отговорил. Действието може или може да не се е случило; проверете списъка със членове, преди да опитате отново.</translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+593"/>
         <source>You do not have permission to change that.</source>
         <translation>Нямате разрешение да променяте това.</translation>
     </message>
@@ -28645,7 +28835,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location filename="../src/app/OpenRoomPermissions.cpp" line="+77"/>
-        <location filename="../src/app/RoomInfoController.cpp" line="-363"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="-504"/>
         <source>You are not in this room.</source>
         <translation>Вие не сте в тази стая.</translation>
     </message>
@@ -28656,19 +28846,29 @@ Signing out and signing in again is the only fix.</source>
         <translation>Нямате разрешение да публикувате в тази стая.</translation>
     </message>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="+451"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+630"/>
         <source>The action could not be sent.</source>
         <translation>Действието не можа да бъде изпратено.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>The action could not be tracked. Check the member list before trying again.</source>
         <translation>Действието не можа да бъде проследено. Проверете списъка със членове, преди да опитате отново.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
+        <source>Not sure the invite was withdrawn. Check the list before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>You do not have permission to do that.</source>
         <translation>Нямате разрешение да правите това.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This person is no longer invited.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
@@ -28677,7 +28877,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+429"/>
+        <location line="+433"/>
         <source>The invite could not be sent.</source>
         <translation>Поканата не можа да бъде изпратена.</translation>
     </message>
@@ -28786,7 +28986,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomInfoPanel</name>
     <message>
-        <location filename="../qml/RoomInfoPanel.qml" line="+300"/>
+        <location filename="../qml/RoomInfoPanel.qml" line="+351"/>
         <source>Choose room avatar</source>
         <translation>Избор на аватар на стаята</translation>
     </message>
@@ -28816,7 +29016,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Затваряне на информацията за стаята</translation>
     </message>
     <message>
-        <location line="-321"/>
+        <location line="-372"/>
         <source>Overview</source>
         <translation>Общ преглед</translation>
     </message>
@@ -28836,7 +29036,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Медия</translation>
     </message>
     <message>
-        <location line="+651"/>
+        <location line="+702"/>
         <source>Notifications</source>
         <translation>Известия</translation>
     </message>
@@ -28899,27 +29099,27 @@ Signing out and signing in again is the only fix.</source>
         <translation>Не е криптирано</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-555"/>
         <source>Widgets</source>
         <translation>Джаджи</translation>
     </message>
     <message>
-        <location line="+2373"/>
+        <location line="+2519"/>
         <source>Open</source>
         <translation>Отваряне</translation>
     </message>
     <message>
-        <location line="-1760"/>
+        <location line="-1855"/>
         <source>Export room…</source>
         <translation>Експорт на стаята…</translation>
     </message>
     <message>
-        <location line="-617"/>
+        <location line="-668"/>
         <source>Polls</source>
         <translation>Анкети</translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+106"/>
         <source>Anyone can read this room&apos;s history without joining, even though not everyone can join it.</source>
         <translation>Всеки може да чете историята на тази стая, без да се присъединява, въпреки че не всеки може да се присъедини към нея.</translation>
     </message>
@@ -28929,7 +29129,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Тази стая е изброена в директорията на стаите, но само поканени хора могат да се присъединят към нея.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+108"/>
         <source>View profile</source>
         <translation>Преглед на профила</translation>
     </message>
@@ -28954,7 +29154,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Няма известия от %1, във всяка стая на този акаунт</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Remove from room…</source>
         <translation>Премахване от стаята…</translation>
     </message>
@@ -29000,7 +29200,27 @@ Signing out and signing in again is the only fix.</source>
         <translation>Копиране на адреса на стаята</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-371"/>
+        <source>By role</source>
+        <translation type="unfinished">По роля</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>A to Z</source>
+        <translation type="unfinished">А до Я</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Newest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Oldest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+406"/>
         <source>Show less</source>
         <translation>Показване на по-малко</translation>
     </message>
@@ -29190,13 +29410,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1040"/>
+        <location line="+1135"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>Премахване</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1176"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29400,22 +29620,22 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+519"/>
+        <location line="+614"/>
         <source>End poll</source>
         <translation>Приключване на анкетата</translation>
     </message>
     <message>
-        <location line="-505"/>
+        <location line="-600"/>
         <source>Look further back</source>
         <translation>Търсене по-надалеч назад</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+55"/>
         <source>Type name…</source>
         <translation>Въведете име…</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Filter members by membership</source>
         <translation>Филтриране на членове по членство</translation>
     </message>
@@ -29440,22 +29660,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Показване на всички — щракнете за влезли</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Sort members alphabetically</source>
-        <translation>Сортиране на членовете по азбучен ред</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sorted A to Z — click for role order</source>
-        <translation>Сортирано А до Я — щракнете за ред по роля</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Sorted by role — click for A to Z</source>
-        <translation>Сортирано по роля — щракнете за А до Я</translation>
-    </message>
-    <message>
-        <location line="+51"/>
+        <location line="+109"/>
         <source>No members match this name.</source>
         <translation>Нито един член не съвпада с това име.</translation>
     </message>
@@ -29475,17 +29680,17 @@ Signing out and signing in again is the only fix.</source>
         <translation>Няма членове за показване.</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+55"/>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+37"/>
         <source>%1 (%2), %3</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+311"/>
+        <location line="+319"/>
         <source>End poll?</source>
         <translation>Приключване на анкетата?</translation>
     </message>
@@ -29495,12 +29700,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>Това затваря гласуването и публикува резултата. Анкета не може да бъде отворена отново.</translation>
     </message>
     <message>
-        <location line="-423"/>
+        <location line="-498"/>
         <source>Invite people to this room</source>
         <translation>Поканване на хора в тази стая</translation>
     </message>
     <message>
-        <location line="-999"/>
+        <location line="-1019"/>
         <source>Members of selected spaces can join</source>
         <translation>Членове на избрани пространства могат да се присъединяват</translation>
     </message>
@@ -29580,14 +29785,38 @@ Signing out and signing in again is the only fix.</source>
         <translation>Надграждане на стаята…</translation>
     </message>
     <message>
-        <location line="+804"/>
+        <location line="+813"/>
+        <location line="+1"/>
+        <source>Sort members</source>
+        <translation type="unfinished">Сортиране на членовете</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Invite people</source>
         <translation>Поканване на хора</translation>
     </message>
+    <message numerus="yes">
+        <location line="+21"/>
+        <source>%n changed identities</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+12"/>
+        <location line="+1"/>
+        <source>Opens the list of members whose identity changed.</source>
+        <translation type="unfinished">Отваря списъка със членове, чиято идентичност се промени.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Loading members…</source>
         <translation>Зареждане на членовете…</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Not all members could be loaded. This list is incomplete.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+13"/>
@@ -29595,7 +29824,33 @@ Signing out and signing in again is the only fix.</source>
         <translation>Показване на първите %1 членове от %2.</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+19"/>
+        <source>Could not load join dates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+84"/>
+        <location line="+3"/>
+        <source>Date unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>by %1</source>
+        <translation type="unfinished">от %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>A later name or picture change can hide the exact join date.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>%1, %2</source>
+        <translation type="unfinished">%1, %2</translation>
+    </message>
+    <message>
+        <location line="+93"/>
         <source>Invited</source>
         <translation>Поканен</translation>
     </message>
@@ -29605,17 +29860,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Блокиран</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Identity changed</source>
-        <translation>Самоличността се промени</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Verification warning</source>
-        <translation>Предупреждение за проверка</translation>
-    </message>
-    <message>
-        <location line="+45"/>
+        <location line="+57"/>
         <source>Widgets are not supported by this build.</source>
         <translation>Джаджите не се поддържат от тази версия.</translation>
     </message>
@@ -31643,12 +31888,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1104"/>
-        <location line="+5635"/>
+        <location line="+5643"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>Това влизане принадлежи на друго копие на Lightning на този компютър. Влезте отново.</translation>
     </message>
     <message>
-        <location line="-5624"/>
+        <location line="-5632"/>
         <source>Lightning could not open this account.</source>
         <translation>Lightning не успя да отвори този акаунт.</translation>
     </message>
@@ -31724,7 +31969,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+201"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7010"/>
+        <location line="+7018"/>
         <location line="+161"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -31733,15 +31978,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Не сте влезли.</translation>
     </message>
     <message>
-        <location line="-7538"/>
+        <location line="-7546"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7307"/>
+        <location line="+7315"/>
         <source>Unknown room: %1</source>
         <translation>Неизвестна стая: %1</translation>
     </message>
     <message>
-        <location line="-7539"/>
+        <location line="-7547"/>
         <location line="+72"/>
         <location line="+165"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -31749,13 +31994,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+977"/>
-        <location line="+4340"/>
+        <location line="+4348"/>
         <location line="+105"/>
         <source>The sticker could not be sent.</source>
         <translation>Стикерът не можа да бъде изпратен.</translation>
     </message>
     <message>
-        <location line="-2642"/>
+        <location line="-2650"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning все още не може да изпраща това.</translation>
     </message>
@@ -31781,7 +32026,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Локалната сесия на Lightning е нулирана. Можете да влезете отново.</translation>
     </message>
     <message>
-        <location line="+1237"/>
+        <location line="+1245"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 вече е на това устройство, така че това влизане не беше запазено и запазеният акаунт не беше променен. Превключете към него от менюто на акаунтите или влезте с пълното Matrix ID %1. Сървърът сега изброява неизползвана сесия от този опит; можете да я излезете под Сесии.</translation>
     </message>
@@ -31858,7 +32103,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Действието на анкетата не можа да бъде завършено.</translation>
     </message>
     <message>
-        <location line="-9011"/>
+        <location line="-9019"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Данните на този акаунт все още се използват от фонова сесия. Изчакайте малко и опитайте отново.</translation>
     </message>
@@ -31899,7 +32144,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2149"/>
-        <location line="+5644"/>
+        <location line="+5652"/>
         <source>The message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49454,12 +49699,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-510"/>
         <location filename="../qml/TimelinePane.qml" line="+401"/>
-        <location line="+6531"/>
+        <location line="+6529"/>
         <source>Space</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7546"/>
+        <location filename="../qml/TimelinePane.qml" line="-7544"/>
         <location line="+1016"/>
         <source>Home</source>
         <translation>Начало</translation>
@@ -49572,12 +49817,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4731"/>
+        <location line="+4729"/>
         <source>Room information</source>
         <translation>Информация за стаята</translation>
     </message>
     <message>
-        <location line="-4720"/>
+        <location line="-4718"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Още действия за стаята</translation>
@@ -49664,7 +49909,7 @@ Proposed audience
         <translation>Отхвърляне на това известие за обаждане</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+41"/>
         <source>One member&apos;s identity changed.</source>
         <translation>Идентичността на един член се промени.</translation>
     </message>
@@ -50284,9 +50529,9 @@ Proposed audience
     </message>
     <message>
         <location line="+294"/>
-        <location filename="../qml/TimelinePane.qml" line="-7994"/>
+        <location filename="../qml/TimelinePane.qml" line="-7992"/>
         <location line="+5"/>
-        <location line="+8132"/>
+        <location line="+8130"/>
         <source>Room</source>
         <translation>Стая</translation>
     </message>
@@ -50351,13 +50596,13 @@ Proposed audience
         <translation>Отказ</translation>
     </message>
     <message>
-        <location line="-7064"/>
+        <location line="-7062"/>
         <location line="+64"/>
         <source>View profile</source>
         <translation>Преглед на профила</translation>
     </message>
     <message>
-        <location line="+6350"/>
+        <location line="+6348"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Изображения (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -50439,8 +50684,8 @@ Proposed audience
         <translation>Присъединяване към пространството</translation>
     </message>
     <message>
-        <location line="-289"/>
-        <location line="+305"/>
+        <location line="-287"/>
+        <location line="+303"/>
         <source>Dismiss</source>
         <translation>Отхвърляне</translation>
     </message>

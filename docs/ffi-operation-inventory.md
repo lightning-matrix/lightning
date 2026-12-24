@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **426** (377 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
-- Kinds: accepted 178, send 69, auth 37, sub 36, sync 61, control 31, job 14.
+- Exported declarations: **429** (380 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
+- Kinds: accepted 179, send 69, auth 37, sub 36, sync 61, control 32, job 15.
 - Asynchronous rows without a usable correlation key: **137** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **57**
   (32 legacy-contract, 25 fire-and-forget).
@@ -371,6 +371,9 @@ mx_rust_create_dm	accepted	createDirectChat	op_id	checked (error string)	dm_crea
 mx_rust_create_room	accepted	createRoom	op_id	checked (error string)	room_create_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_invite_users	accepted	inviteUsers	op_id	checked (error string)	room_invite_result, room_invite_done	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_room_members	accepted	requestRoomMembers	op_id	checked (error string)	room_members	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_room_members_by_join	accepted	requestRoomMembersByJoin	op_id	checked (error string)	room_members_by_join	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_withdraw_invites	job	withdrawInvites	op_id	checked (error string)	invite_withdraw_progress, invite_withdraw_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
+mx_rust_withdraw_invites_stop	control	stopWithdrawingInvites	op_id	checked (error string)	invite_withdraw_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Stops a run by its op_id; that run still sends its result.
 mx_rust_room_member_check	accepted	requestRoomMemberCheck	op_id	checked (error string)	room_member_check	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_room_own_permissions	accepted	requestRoomOwnPermissions	op_id	checked (error string)	room_own_permissions	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_set_room_name	accepted	setRoomName	op_id	checked (error string)	room_edit_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
