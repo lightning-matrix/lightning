@@ -49,6 +49,7 @@ pub struct RequestConfig {
     pub(crate) max_concurrent_requests: Option<NonZeroUsize>,
     pub(crate) force_auth: bool,
     pub(crate) skip_auth: bool,
+    pub(crate) retry_after_token_refresh: bool,
 }
 
 #[cfg(not(tarpaulin_include))]
@@ -62,6 +63,7 @@ impl Debug for RequestConfig {
             force_auth,
             max_concurrent_requests,
             skip_auth: skip_optional_auth,
+            retry_after_token_refresh,
         } = self;
 
         let mut res = fmt.debug_struct("RequestConfig");
@@ -70,6 +72,7 @@ impl Debug for RequestConfig {
             .maybe_field("retry_limit", retry_limit)
             .maybe_field("max_retry_time", retry_timeout)
             .maybe_field("max_concurrent_requests", max_concurrent_requests);
+        res.field("retry_after_token_refresh", retry_after_token_refresh);
 
         if *force_auth {
             res.field("force_auth", &true);
@@ -93,6 +96,7 @@ impl Default for RequestConfig {
             max_concurrent_requests: Default::default(),
             force_auth: false,
             skip_auth: false,
+            retry_after_token_refresh: true,
         }
     }
 }
@@ -116,6 +120,13 @@ impl RequestConfig {
     #[must_use]
     pub fn disable_retry(mut self) -> Self {
         self.retry_limit = Some(0);
+        self
+    }
+
+    /// Return an expired-token error without replaying the request after a refresh.
+    #[must_use]
+    pub fn without_token_refresh_retry(mut self) -> Self {
+        self.retry_after_token_refresh = false;
         self
     }
 

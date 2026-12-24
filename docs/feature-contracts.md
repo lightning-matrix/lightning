@@ -4306,6 +4306,15 @@ server name before deleting a server. Lightning offers the two honest pieces.
   `org.lightning_matrix.moderation_cases`: room id, user id, status, time,
   newest 500 kept. Reports sent with "Report" go to the homeserver's admins
   and do not reach this queue.
+- **People** (Room information). Moderators can select from the newest 2,000
+  pending invites and confirm a single withdrawal run. Each kick follows a
+  fresh server response of `invite`, including after rate limits. Matrix
+  offers no conditional kick, so a join between the check and the kick can
+  still race. Changing rooms or sessions stops further work after any
+  request already in flight. Join-date order uses local membership events
+  for joined members and displays and searches the first 500. A date is exact
+  when the stored event shows a transition into `join`. Other stored dates
+  are upper bounds. Members without dates sort last in either direction.
 
 ### SVG images (rasterised on send)
 

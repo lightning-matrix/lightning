@@ -84,6 +84,7 @@ Popup {
     property bool withholdMedia: false
 
     property string modAction: ""
+    property bool inviteOnly: false
     property string modError: ""
     property bool inviteBackChecked: true
     property bool showKick: false
@@ -124,7 +125,8 @@ Popup {
         var scoped = root.roomScoped && app.roomInfo
                      && app.roomInfo.roomId === pane.roomId
                      && userId.length > 0
-        showKick = scoped ? app.roomInfo.canModerate(userId, "kick") : false
+        showKick = scoped && app.roomInfo.canModerate(userId, "kick")
+                   && !(root.inviteOnly && app.inviteWithdraw.running)
         showBan = scoped ? app.roomInfo.canModerate(userId, "ban") : false
         showUnban = scoped ? app.roomInfo.canModerate(userId, "unban") : false
         _refreshRole(scoped)
@@ -240,6 +242,7 @@ Popup {
         sourceEventId = member.eventId || ""
         if (roomScoped)
             _fillFromRoster()
+        inviteOnly = member.membership === "invited" || membership === "invited"
         _fillFromServer()
         modAction = ""
         modError = ""
@@ -1869,9 +1872,14 @@ Popup {
                         storm: true
                         enabled: app.roomInfo
                                  && !app.roomInfo.moderationPending
+                                 && !(root.modAction === "kick" && root.inviteOnly
+                                      && app.inviteWithdraw.running)
                         onClicked: {
                             root.modError = ""
-                            if (root.modAction === "kick")
+                            if (root.modAction === "kick" && root.inviteOnly)
+                                app.roomInfo.withdrawInvite(root.userId,
+                                                            modReasonField.text)
+                            else if (root.modAction === "kick")
                                 app.roomInfo.kickMember(root.userId,
                                                         modReasonField.text)
                             else if (root.modAction === "ban")

@@ -989,6 +989,9 @@ public:
     virtual quint64 kickUser(const QString &roomId, const QString &userId,
                              const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
+    virtual quint64 withdrawInvite(const QString &roomId, const QString &userId,
+                                    const QString &reason)
+    { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
     virtual quint64 banUser(const QString &roomId, const QString &userId,
                             const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }

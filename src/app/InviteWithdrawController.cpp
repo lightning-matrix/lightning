@@ -3,6 +3,8 @@
 #include "app/RoomInfoController.h"
 #include "matrix/MatrixClient.h"
 
+#include <utility>
+
 InviteWithdrawController::InviteWithdrawController(RoomInfoController *roomInfo,
                                                    QObject *parent)
     : QObject(parent)
@@ -49,37 +51,57 @@ void InviteWithdrawController::reset()
     m_done = m_total = m_withdrawn = m_skipped = 0;
     m_outcome.clear();
     m_failed.clear();
+    m_retryable.clear();
     m_gone.clear();
     m_selected.clear();
+    m_rows.clear();
+    m_withdrawable.clear();
+    ++m_revision;
     ++m_selectionRevision;
-    onRowsReplaced();
+    Q_EMIT rowsChanged();
     Q_EMIT selectionChanged();
     Q_EMIT runChanged();
 }
 
 void InviteWithdrawController::onRowsReplaced()
 {
-    if (!m_roomInfo->loading() && m_op == 0)
-        m_gone.clear();
     m_rows.clear();
-    QSet<QString> present;
+    m_withdrawable.clear();
+    QHash<QString, QString> stillGone;
     for (const QVariant &value : m_roomInfo->invites()) {
-        const QVariantMap row = value.toMap();
+        QVariantMap row = value.toMap();
         const QString userId = row.value(QStringLiteral("userId")).toString();
-        if (m_gone.contains(userId) || !m_roomInfo->canWithdrawInvite(row))
+        if (userId.isEmpty())
             continue;
-        present.insert(userId);
-        m_rows.append(value);
+        const QString eventId = row.value(QStringLiteral("inviteEventId")).toString();
+        const auto gone = m_gone.constFind(userId);
+        if (gone != m_gone.cend()
+            && (running() || m_roomInfo->loading() || (!eventId.isEmpty() && eventId == *gone))) {
+            stillGone.insert(userId, *gone);
+            continue;
+        }
+        const bool canWithdraw = m_client && m_roomInfo->canWithdrawInvite(row);
+        row.insert(QStringLiteral("canWithdraw"), canWithdraw);
+        if (canWithdraw)
+            m_withdrawable.insert(userId);
+        m_rows.append(row);
     }
-    m_available = !m_rows.isEmpty();
+    m_gone = std::move(stillGone);
+    const auto selectedBefore = m_selected.size();
+    m_selected.intersect(m_withdrawable);
+    const auto previousRetryable = std::exchange(m_retryable, {});
+    for (const QString &userId : std::as_const(m_failed)) {
+        if (m_withdrawable.contains(userId))
+            m_retryable.append(userId);
+    }
     ++m_revision;
     Q_EMIT rowsChanged();
-    const auto before = m_selected.size();
-    m_selected.intersect(present);
-    if (m_selected.size() != before) {
+    if (m_selected.size() != selectedBefore) {
         ++m_selectionRevision;
         Q_EMIT selectionChanged();
     }
+    if (previousRetryable != m_retryable)
+        Q_EMIT runChanged();
 }
 
 QVariantList InviteWithdrawController::rows(const QString &needle) const
@@ -105,16 +127,10 @@ QVariantList InviteWithdrawController::rows(const QString &needle) const
 
 void InviteWithdrawController::toggle(const QString &userId)
 {
-    if (running())
+    if (running() || !m_withdrawable.contains(userId))
         return;
-    if (!m_selected.remove(userId)) {
-        for (const QVariant &value : std::as_const(m_rows)) {
-            if (value.toMap().value(QStringLiteral("userId")).toString() == userId) {
-                m_selected.insert(userId);
-                break;
-            }
-        }
-    }
+    if (!m_selected.remove(userId))
+        m_selected.insert(userId);
     ++m_selectionRevision;
     Q_EMIT selectionChanged();
 }
@@ -122,26 +138,36 @@ void InviteWithdrawController::toggle(const QString &userId)
 bool InviteWithdrawController::allSelected(const QString &needle) const
 {
     const QVariantList shown = rows(needle);
+    bool found = false;
     for (const QVariant &value : shown) {
-        if (!isSelected(value.toMap().value(QStringLiteral("userId")).toString()))
+        const QString userId = value.toMap().value(QStringLiteral("userId")).toString();
+        if (!m_withdrawable.contains(userId))
+            continue;
+        if (!isSelected(userId))
             return false;
+        found = true;
     }
-    return !shown.isEmpty();
+    return found;
 }
 
 void InviteWithdrawController::selectAll(const QString &needle, bool selected)
 {
     if (running())
         return;
+    const auto before = m_selected.size();
     const QVariantList shown = rows(needle);
     for (const QVariant &value : shown) {
         const QString userId =
             value.toMap().value(QStringLiteral("userId")).toString();
+        if (!m_withdrawable.contains(userId))
+            continue;
         if (selected)
             m_selected.insert(userId);
         else
             m_selected.remove(userId);
     }
+    if (m_selected.size() == before)
+        return;
     ++m_selectionRevision;
     Q_EMIT selectionChanged();
 }
@@ -160,7 +186,7 @@ void InviteWithdrawController::withdrawSelected()
 
 void InviteWithdrawController::retryFailed()
 {
-    start(m_failed);
+    start(m_retryable);
 }
 
 void InviteWithdrawController::start(const QStringList &userIds)
@@ -174,10 +200,12 @@ void InviteWithdrawController::start(const QStringList &userIds)
     if (op == 0) {
         m_outcome = QStringLiteral("done");
         m_failed = userIds;
+        m_retryable = userIds;
     } else {
         m_op = op;
         m_outcome.clear();
         m_failed.clear();
+        m_retryable.clear();
         m_roomInfo->setRosterHeld(true);
     }
     Q_EMIT runChanged();
@@ -220,10 +248,18 @@ void InviteWithdrawController::onFinished(quint64 opId, const QString &roomId,
         : result.value(QStringLiteral("stopped")).toBool()
             ? QStringLiteral("stopped")
             : QStringLiteral("done");
+    if (m_outcome == QLatin1String("unknown"))
+        m_client->stopWithdrawingInvites(m_op);
     m_stopping = false;
-    for (const QString &userId : withdrawn + skipped)
-        m_gone.insert(userId);
-    // Before the run is over, so that the rows drop out while they are gone.
+    QSet<QString> processed(withdrawn.begin(), withdrawn.end());
+    for (const QString &userId : skipped)
+        processed.insert(userId);
+    for (const QVariant &value : std::as_const(m_rows)) {
+        const QVariantMap row = value.toMap();
+        const QString userId = row.value(QStringLiteral("userId")).toString();
+        if (processed.contains(userId))
+            m_gone.insert(userId, row.value(QStringLiteral("inviteEventId")).toString());
+    }
     onRowsReplaced();
     m_op = 0;
     m_roomInfo->setRosterHeld(false);

@@ -1367,6 +1367,87 @@ private Q_SLOTS:
         QCOMPARE(created.count(), 1);
     }
 
+    void joinOrderSettlesOnlyTheMatchingRoomAndReportsFailure()
+    {
+        using matrix::operations::Family;
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!roster:example.org");
+        const QString kind = QStringLiteral("room_members_by_join");
+        QCOMPARE(client.admitOperationForTest(801, Family::Rooms, kind, room), 801ull);
+        QSignalSpy answers(&client, &MatrixClient::roomMembersByJoinReceived);
+        auto event = typedRoomResult(kind, 801, true, QStringLiteral("!other:example.org"));
+        event.insert(QStringLiteral("total"), 501);
+        event.insert(QStringLiteral("members"), QJsonArray{QJsonObject{
+            { QStringLiteral("user_id"), QStringLiteral("@alice:example.org") },
+            { QStringLiteral("joined_at_ms"), 1000 },
+            { QStringLiteral("joined_exact"), true },
+        }});
+        deliver(client, event);
+        QCOMPARE(answers.count(), 0);
+        event.insert(QStringLiteral("room_id"), room);
+        deliver(client, event);
+        deliver(client, event);
+        QCOMPARE(answers.count(), 1);
+        const QVariantMap result = answers.first().at(2).toMap();
+        QCOMPARE(result.value(QStringLiteral("total")).toInt(), 501);
+        const QVariantMap first = result.value(QStringLiteral("members")).toList().first().toMap();
+        QCOMPARE(first.value(QStringLiteral("joinedAtMs")).toLongLong(), 1000);
+        QVERIFY(first.value(QStringLiteral("joinedExact")).toBool());
+
+        QCOMPARE(client.admitOperationForTest(802, Family::Rooms, kind, room), 802ull);
+        deliver(client, genericOutcome(802, QStringLiteral("rooms"), QStringLiteral("panicked")));
+        QCOMPARE(answers.count(), 2);
+        QVERIFY(!answers.last().at(2).toMap().value(QStringLiteral("ok")).toBool());
+    }
+
+    void inviteWithdrawalProgressAndResultsFollowTheLedger()
+    {
+        using matrix::operations::Family;
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!roster:example.org");
+        const QString kind = QStringLiteral("invite_withdraw");
+        const QString alice = QStringLiteral("@alice:example.org");
+        QCOMPARE(client.admitOperationForTest(811, Family::Rooms, kind, room), 811ull);
+        QSignalSpy progress(&client, &MatrixClient::inviteWithdrawProgress);
+        QSignalSpy finished(&client, &MatrixClient::inviteWithdrawFinished);
+        auto update = typedRoomResult(QStringLiteral("invite_withdraw_progress"), 811, true,
+                                      QStringLiteral("!other:example.org"));
+        update.insert(QStringLiteral("done"), 1);
+        update.insert(QStringLiteral("total"), 2);
+        deliver(client, update);
+        QCOMPARE(progress.count(), 0);
+        update.insert(QStringLiteral("room_id"), room);
+        deliver(client, update);
+        QCOMPARE(progress.count(), 1);
+        QCOMPARE(progress.first().at(2).toInt(), 1);
+
+        auto result = typedRoomResult(QStringLiteral("invite_withdraw_result"), 811, true, room);
+        result.insert(QStringLiteral("failed"), QJsonArray{QJsonObject{
+            { QStringLiteral("user_id"), alice },
+            { QStringLiteral("category"), QStringLiteral("forbidden") },
+        }});
+        result.insert(QStringLiteral("stopped"), true);
+        deliver(client, result);
+        deliver(client, result);
+        deliver(client, update);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(progress.count(), 1);
+        QCOMPARE(finished.first().at(2).toMap().value(QStringLiteral("failed")).toStringList(),
+                 QStringList{alice});
+        QVERIFY(finished.first().at(2).toMap().value(QStringLiteral("stopped")).toBool());
+
+        QCOMPARE(client.admitOperationForTest(812, Family::Rooms, kind, room), 812ull);
+        deliver(client, genericOutcome(812, QStringLiteral("rooms"), QStringLiteral("panicked")));
+        result.insert(QStringLiteral("op_id"), 812);
+        deliver(client, result);
+        QCOMPARE(finished.count(), 2);
+        QVERIFY(finished.last().at(2).toMap().value(QStringLiteral("unknown")).toBool());
+    }
+
     void roomMutationsRefuseWithoutAHandle()
     {
         SettingsManager settings;

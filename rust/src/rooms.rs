@@ -3517,6 +3517,7 @@ fn invite_rows(members: &[matrix_sdk::room::RoomMember]) -> Vec<serde_json::Valu
                 "invited_by": inviter.to_string(),
                 "invited_by_name": names.get(inviter).copied().unwrap_or(inviter.as_str()),
                 "invited_at_ms": at,
+                "invite_event_id": member.event().event_id().map(|id| id.as_str()),
             })
         })
         .collect()
@@ -3582,11 +3583,13 @@ pub(crate) fn moderate_member(
         Kick,
         Ban,
         Unban,
+        WithdrawInvite,
     }
     let (mod_op, op_name) = match op {
         0 => (ModOp::Kick, "kick"),
         1 => (ModOp::Ban, "ban"),
         2 => (ModOp::Unban, "unban"),
+        3 => (ModOp::WithdrawInvite, "kick"),
         _ => return Err("invalid moderation op".to_owned()),
     };
     let client = require_client(bridge)?;
@@ -3598,9 +3601,15 @@ pub(crate) fn moderate_member(
     let action = async move {
         let reason_opt = (!reason.is_empty()).then_some(reason.as_str());
         let result = match mod_op {
-            ModOp::Kick => room.kick_user(&uid, reason_opt).await,
-            ModOp::Ban => room.ban_user(&uid, reason_opt).await,
-            ModOp::Unban => room.unban_user(&uid, reason_opt).await,
+            ModOp::Kick => room.kick_user(&uid, reason_opt).await
+                .map_err(|err| classify_room_error(&err.to_string())),
+            ModOp::Ban => room.ban_user(&uid, reason_opt).await
+                .map_err(|err| classify_room_error(&err.to_string())),
+            ModOp::Unban => room.unban_user(&uid, reason_opt).await
+                .map_err(|err| classify_room_error(&err.to_string())),
+            ModOp::WithdrawInvite => crate::roster::withdraw_single_invite(
+                &room, &uid, reason_opt, || timelines.lifecycle_current(lifecycle),
+            ).await,
         };
         if !timelines.lifecycle_current(lifecycle) {
             return;
@@ -3613,10 +3622,7 @@ pub(crate) fn moderate_member(
             "user_id": user_id,
             "op": op_name,
             "ok": result.is_ok(),
-            "category": result
-                .err()
-                .map(|err| classify_room_error(&err.to_string()))
-                .unwrap_or(""),
+            "category": result.err().unwrap_or(""),
         }));
     };
     if !bridge.spawn_correlated_action_emitting(
@@ -9315,11 +9321,19 @@ mod member_freshness_tests {
     }
 
     fn final_snapshot(bridge: &crate::RustClient, op_id: u64) -> serde_json::Value {
+        member_snapshot_result(bridge, op_id, "room_members")
+    }
+
+    fn member_snapshot_result(
+        bridge: &crate::RustClient,
+        op_id: u64,
+        result_type: &str,
+    ) -> serde_json::Value {
         let started = std::time::Instant::now();
         loop {
             let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
-                (value["type"] == "room_members"
+                (value["type"] == result_type
                     && value["op_id"] == json!(op_id)
                     && value["partial"] != json!(true))
                     .then_some(value)
@@ -9506,6 +9520,56 @@ mod member_freshness_tests {
             (json!("@new:example.org"), json!("@gone:example.org"), json!(2_000)),
             (json!("@old:example.org"), json!("Alice"), json!(1_000)),
         ]);
+    }
+
+    #[test]
+    fn join_order_reads_the_local_client_and_caps_the_result() {
+        let room = room_id!("!join-order:example.org");
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-join-order-{}", std::process::id()));
+        let bridge = crate::RustClient::new(dir).expect("bridge");
+        let server = bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            let own = client.user_id().unwrap().to_string();
+            let mut state = vec![
+                json!({
+                    "type": "m.room.create", "state_key": "", "sender": own,
+                    "event_id": "$create", "origin_server_ts": 1,
+                    "content": { "room_version": "11" },
+                }),
+                member(&own, "join", "Me", "$me"),
+                member("@invited:example.org", "invite", "Invited", "$invited"),
+            ];
+            for index in 1..=501 {
+                let mut event = member(
+                    &format!("@member{index}:example.org"), "join", "Member", &format!("$m{index}"),
+                );
+                event["origin_server_ts"] = json!(index);
+                event["unsigned"] = json!({
+                    "prev_content": { "membership": if index == 1 { "invite" } else { "join" } },
+                });
+                state.push(event);
+            }
+            sync(&client, room, "local-join-order", state, vec![]).await;
+            server.mock_get_members().ok(vec![]).expect(0).mount().await;
+            *bridge.client.lock().unwrap() = Some(client);
+            server
+        });
+
+        let own = bridge.client.lock().unwrap().as_ref().unwrap().user_id().unwrap().to_string();
+        for (op, newest, first) in [(1, true, own), (2, false, "@member1:example.org".to_owned())] {
+            crate::roster::members_by_join(&bridge, room.to_string(), newest, op).unwrap();
+            let result = member_snapshot_result(&bridge, op, "room_members_by_join");
+            let rows = result["members"].as_array().unwrap();
+            assert_eq!(result["ok"], true);
+            assert_eq!(result["total"], 502);
+            assert_eq!(rows.len(), 500);
+            assert_eq!(rows[0]["user_id"], first);
+            assert_eq!(rows[0]["joined_exact"], !newest);
+            assert!(rows.iter().all(|row| row["membership"] == "joined"));
+        }
+        bridge.runtime.block_on(server.server().verify());
     }
 
     #[test]

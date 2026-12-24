@@ -1,6 +1,6 @@
 //! Work over a whole roster: withdrawing many invites, and the join-date order.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -10,11 +10,14 @@ use matrix_sdk::{
     config::RequestConfig,
     deserialized_responses::RawAnySyncOrStrippedState,
     ruma::{
-        api::client::{membership::kick_user, state::get_state_event_for_key},
+        api::{
+            client::{membership::kick_user, state::get_state_event_for_key},
+            error::ErrorKind,
+        },
         events::StateEventType,
         OwnedUserId, UserId,
     },
-    HttpError, RoomMemberships,
+    HttpError, RoomMemberships, RoomState,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -67,6 +70,7 @@ enum One {
     Withdrawn,
     Skipped,
     Failed(&'static str),
+    RateLimitTooLong,
     Stopped,
 }
 
@@ -92,10 +96,13 @@ async fn withdraw_one<I: Invites>(invites: &I, user: &UserId) -> One {
             }
         };
         let ms = wait.unwrap_or(DEFAULT_WAIT_MS * u64::from(attempt));
-        if attempt == MAX_ATTEMPTS || ms > MAX_WAIT_MS {
-            break;
+        if ms > MAX_WAIT_MS {
+            return One::RateLimitTooLong;
         }
         invites.wait(ms).await;
+        if invites.stopped() {
+            return One::Stopped;
+        }
     }
     One::Failed("rate_limited")
 }
@@ -116,6 +123,10 @@ pub(crate) async fn withdraw_all<I: Invites>(invites: &I, users: &[OwnedUserId])
             One::Failed(category) => {
                 network_failures = if category == "network" { network_failures + 1 } else { 0 };
                 out.failed.push((user.clone(), category));
+            }
+            One::RateLimitTooLong => {
+                out.failed.extend(users[index..].iter().map(|u| (u.clone(), "rate_limited")));
+                break;
             }
             One::Stopped => {
                 out.stopped = true;
@@ -152,45 +163,18 @@ fn invited_only(content: &str) -> Check {
         .and_then(|value| value.get("membership")?.as_str().map(str::to_owned));
     match membership.as_deref() {
         Some("invite") => Check::Invited,
-        Some(_) => Check::NotInvited,
-        None => Check::Failed("unknown"),
+        Some("join" | "leave" | "ban" | "knock") => Check::NotInvited,
+        _ => Check::Failed("unknown"),
     }
 }
 
 impl Invites for RoomInvites {
     async fn check(&self, user: &UserId) -> Check {
-        let request = get_state_event_for_key::v3::Request::new(
-            self.room.room_id().to_owned(),
-            StateEventType::RoomMember,
-            user.to_string(),
-        );
-        let config = RequestConfig::new().disable_retry().timeout(STEP_TIMEOUT);
-        match self.room.client().send(request).with_request_config(config).await {
-            Ok(response) => invited_only(response.event_or_content.get()),
-            Err(err) => {
-                if let Some(ms) = rate_limit(&err) {
-                    return Check::RateLimited(ms);
-                }
-                if err.as_client_api_error().is_some_and(|e| e.status_code.as_u16() == 404) {
-                    return Check::NotInvited;
-                }
-                Check::Failed(classify_room_error(&err.to_string()))
-            }
-        }
+        check_invite(&self.room, user).await
     }
 
     async fn kick(&self, user: &UserId) -> Kick {
-        // Not `Room::kick_user`: that retries by itself, without a new check.
-        let request =
-            kick_user::v3::Request::new(self.room.room_id().to_owned(), user.to_owned());
-        let config = RequestConfig::new().disable_retry().timeout(STEP_TIMEOUT);
-        match self.room.client().send(request).with_request_config(config).await {
-            Ok(_) => Kick::Done,
-            Err(err) => match rate_limit(&err) {
-                Some(ms) => Kick::RateLimited(ms),
-                None => Kick::Failed(classify_room_error(&err.to_string())),
-            },
-        }
+        kick_invite(&self.room, user, None).await
     }
 
     async fn wait(&self, ms: u64) {
@@ -205,7 +189,9 @@ impl Invites for RoomInvites {
     }
 
     fn stopped(&self) -> bool {
-        self.stop.load(Ordering::SeqCst) || !self.timelines.lifecycle_current(self.lifecycle)
+        self.stop.load(Ordering::SeqCst)
+            || !self.timelines.lifecycle_current(self.lifecycle)
+            || self.room.state() != RoomState::Joined
     }
 
     fn progress(&self, done: usize, total: usize) {
@@ -219,6 +205,68 @@ impl Invites for RoomInvites {
                 "total": total,
             }));
         }
+    }
+}
+
+async fn check_invite(room: &matrix_sdk::Room, user: &UserId) -> Check {
+    let request = get_state_event_for_key::v3::Request::new(
+        room.room_id().to_owned(),
+        StateEventType::RoomMember,
+        user.to_string(),
+    );
+    let config = RequestConfig::new().disable_retry().timeout(STEP_TIMEOUT);
+    match room.client().send(request).with_request_config(config).await {
+        Ok(response) => invited_only(response.event_or_content.get()),
+        Err(err) => {
+            if let Some(ms) = rate_limit(&err) {
+                return Check::RateLimited(ms);
+            }
+            if matches!(err.client_api_error_kind(), Some(ErrorKind::NotFound)) {
+                return Check::NotInvited;
+            }
+            Check::Failed(classify_room_error(&err.to_string()))
+        }
+    }
+}
+
+async fn kick_invite(room: &matrix_sdk::Room, user: &UserId, reason: Option<&str>) -> Kick {
+    // Every POST needs its own fresh membership check, even after a token refresh.
+    let mut request = kick_user::v3::Request::new(room.room_id().to_owned(), user.to_owned());
+    request.reason = reason.map(str::to_owned);
+    let config = RequestConfig::new()
+        .disable_retry()
+        .without_token_refresh_retry()
+        .timeout(STEP_TIMEOUT);
+    match room.client().send(request).with_request_config(config).await {
+        Ok(_) => Kick::Done,
+        Err(err) => match rate_limit(&err) {
+            Some(ms) => Kick::RateLimited(ms),
+            None => Kick::Failed(classify_room_error(&err.to_string())),
+        },
+    }
+}
+
+pub(crate) async fn withdraw_single_invite(
+    room: &matrix_sdk::Room,
+    user: &UserId,
+    reason: Option<&str>,
+    lifecycle_current: impl Fn() -> bool,
+) -> Result<(), &'static str> {
+    if !lifecycle_current() || room.state() != RoomState::Joined {
+        return Err("cancelled");
+    }
+    match check_invite(room, user).await {
+        Check::NotInvited => Err("not_invited"),
+        Check::Failed(category) => Err(category),
+        Check::RateLimited(_) => Err("rate_limited"),
+        Check::Invited if lifecycle_current() && room.state() == RoomState::Joined => {
+            match kick_invite(room, user, reason).await {
+                Kick::Done => Ok(()),
+                Kick::Failed(category) => Err(category),
+                Kick::RateLimited(_) => Err("rate_limited"),
+            }
+        }
+        Check::Invited => Err("cancelled"),
     }
 }
 
@@ -249,11 +297,12 @@ pub(crate) fn withdraw_invites(
     let room = joined_room(&client, &room_id)?;
     let own_id = client.user_id().map(|u| u.to_owned());
     let mut users: Vec<OwnedUserId> = Vec::new();
+    let mut seen = HashSet::new();
     for user in serde_json::from_str::<Vec<String>>(&users_json)
         .map_err(|_| "invalid user list".to_owned())?
     {
         let user = UserId::parse(user).map_err(|_| "invalid user id".to_owned())?;
-        if !users.contains(&user) {
+        if seen.insert(user.clone()) {
             users.push(user);
         }
     }
@@ -265,10 +314,13 @@ pub(crate) fn withdraw_invites(
     let lifecycle = timelines.lifecycle();
     let stop = Arc::new(AtomicBool::new(false));
     let key = (bridge.bridge_id, op_id);
-    stops()
-        .lock()
-        .map_err(|_| "the operation queue is busy".to_owned())?
-        .insert(key, Arc::clone(&stop));
+    {
+        let mut stops = stops().lock().map_err(|_| "the operation queue is busy".to_owned())?;
+        if stops.contains_key(&key) {
+            return Err("the operation is already running".to_owned());
+        }
+        stops.insert(key, Arc::clone(&stop));
+    }
     let entry = StopEntry(key);
     let invites = RoomInvites {
         room: room.clone(),
@@ -284,7 +336,7 @@ pub(crate) fn withdraw_invites(
             Some(own) => room.get_member_no_sync(own).await.ok().flatten(),
             None => None,
         };
-        let out = if own.is_some_and(|m| !m.can_kick()) {
+        let out = if !own.is_some_and(|m| m.can_kick()) {
             Outcome {
                 failed: users.iter().map(|u| (u.clone(), "forbidden")).collect(),
                 ..Outcome::default()
@@ -329,51 +381,31 @@ const JOIN_ORDER_CAP: usize = 500;
 struct MemberFacts {
     state_key: String,
     origin_server_ts: u64,
-    #[serde(default)]
+    content: MembershipFacts,
     unsigned: Option<UnsignedFacts>,
 }
 
 #[derive(Deserialize)]
 struct UnsignedFacts {
-    #[serde(default)]
-    replaces_state: Option<serde_json::Value>,
-    #[serde(default)]
-    prev_content: Option<serde_json::Value>,
+    prev_content: Option<MembershipFacts>,
 }
 
-impl MemberFacts {
-    fn previous(&self) -> Option<&str> {
-        self.unsigned.as_ref()?.prev_content.as_ref()?.get("membership")?.as_str()
-    }
-
-    fn names_a_previous_event(&self) -> bool {
-        self.unsigned
-            .as_ref()
-            .is_some_and(|u| u.replaces_state.is_some() || u.prev_content.is_some())
-    }
+#[derive(Deserialize)]
+struct MembershipFacts {
+    membership: Option<String>,
 }
 
-/// When a joined member joined, from the stored event alone: the time, and
-/// whether it is the join itself. A name or picture change writes a new event,
-/// so otherwise the join was at that time or earlier.
-///
-/// `server_tells`: some member event of the room names the one it replaced, so
-/// an event that names none is the first.
-fn join_time(facts: &MemberFacts, server_tells: bool) -> (u64, bool) {
-    let exact = match facts.previous() {
-        Some(previous) => previous != "join",
-        None => server_tells && !facts.names_a_previous_event(),
-    };
-    (facts.origin_server_ts, exact)
-}
-
-fn join_times(events: impl Iterator<Item = String>) -> HashMap<String, (u64, bool)> {
-    let facts: Vec<MemberFacts> =
-        events.filter_map(|raw| serde_json::from_str(&raw).ok()).collect();
-    let server_tells = facts.iter().any(MemberFacts::names_a_previous_event);
-    facts
-        .iter()
-        .map(|f| (f.state_key.clone(), join_time(f, server_tells)))
+fn join_times<'a>(events: impl Iterator<Item = &'a str>) -> HashMap<String, (u64, bool)> {
+    events
+        .filter_map(|raw| serde_json::from_str::<MemberFacts>(raw).ok())
+        .filter(|f| f.content.membership.as_deref() == Some("join") && f.origin_server_ts > 0)
+        .map(|f| {
+            let previous = f.unsigned
+                .and_then(|u| u.prev_content)
+                .and_then(|p| p.membership);
+            let exact = matches!(previous.as_deref(), Some("invite" | "leave" | "ban" | "knock"));
+            (f.state_key, (f.origin_server_ts, exact))
+        })
         .collect()
 }
 
@@ -404,18 +436,20 @@ pub(crate) fn members_by_join(
     let lifecycle = timelines.lifecycle();
     let action = async move {
         let members = room.members_no_sync(RoomMemberships::JOIN).await;
-        let events = room.get_state_events(StateEventType::RoomMember).await;
+        let members_ok = members.is_ok();
+        let members = members.unwrap_or_default();
+        let keys: Vec<_> = members.iter().map(|member| member.user_id().as_str()).collect();
+        let events = room.get_state_events_for_keys(StateEventType::RoomMember, &keys).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        let ok = members.is_ok() && events.is_ok();
-        let times = join_times(events.unwrap_or_default().into_iter().filter_map(|ev| match ev {
-            RawAnySyncOrStrippedState::Sync(ev) => Some(ev.json().get().to_owned()),
+        let ok = members_ok && events.is_ok();
+        let events = events.unwrap_or_default();
+        let times = join_times(events.iter().filter_map(|ev| match ev {
+            RawAnySyncOrStrippedState::Sync(ev) => Some(ev.json().get()),
             RawAnySyncOrStrippedState::Stripped(_) => None,
         }));
-        let mut rows: Vec<_> = members
-            .unwrap_or_default()
-            .into_iter()
+        let mut rows: Vec<_> = members.into_iter()
             .map(|member| {
                 let user = member.user_id().to_string();
                 (times.get(&user).map(|t| t.0), user, member)
@@ -535,11 +569,11 @@ mod tests {
     #[test]
     fn only_the_invite_membership_may_be_withdrawn() {
         assert_eq!(invited_only(r#"{"membership":"invite"}"#), Check::Invited);
-        for other in ["join", "leave", "ban", "knock", "something"] {
+        for other in ["join", "leave", "ban", "knock"] {
             let content = format!(r#"{{"membership":"{other}"}}"#);
             assert_eq!(invited_only(&content), Check::NotInvited, "{other}");
         }
-        for unknown in ["", "{}", r#"{"membership":7}"#] {
+        for unknown in ["", "{}", r#"{"membership":7}"#, r#"{"membership":"something"}"#] {
             assert_eq!(invited_only(unknown), Check::Failed("unknown"), "{unknown}");
         }
     }
@@ -591,8 +625,9 @@ mod tests {
         let fake = Fake::default()
             .kicks("alice", &vec![Kick::RateLimited(Some(1)); 50])
             .kicks("bob", &[Kick::RateLimited(Some(MAX_WAIT_MS + 1))]);
-        let out = run(&fake, &["alice", "bob"]);
-        assert_eq!(out.failed.iter().map(|f| f.1).collect::<Vec<_>>(), ["rate_limited"; 2]);
+        let out = run(&fake, &["alice", "bob", "carol"]);
+        assert_eq!(out.failed.iter().map(|f| f.1).collect::<Vec<_>>(), ["rate_limited"; 3]);
+        assert!(!fake.log().iter().any(|entry| entry == "check carol"));
         let kicks = fake.log().iter().filter(|l| *l == "kick alice").count();
         assert_eq!(kicks, MAX_ATTEMPTS as usize);
     }
@@ -624,10 +659,47 @@ mod tests {
         assert_eq!(fake.log(), ["check a", "check b", "check c"]);
     }
 
+    #[tokio::test]
+    async fn a_retired_lifecycle_does_not_kick_after_the_check() {
+        use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
+        use wiremock::{matchers::{method, path_regex}, Mock, ResponseTemplate};
+
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = server.sync_joined_room(&client, room_id!("!retired:example.org")).await;
+        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let timelines = Arc::new(crate::timeline::TimelineRegistry::new(Arc::clone(&events)));
+        let lifecycle = timelines.lifecycle();
+        let retire = Arc::clone(&timelines);
+        Mock::given(method("GET")).and(path_regex("/state/m.room.member/.*alice"))
+            .respond_with(move |_: &wiremock::Request| {
+                retire.advance_lifecycle();
+                ResponseTemplate::new(200).set_body_json(json!({ "membership": "invite" }))
+            })
+            .expect(1).mount(server.server()).await;
+        Mock::given(method("GET")).and(path_regex("/state/m.room.member/.*bob"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0).mount(server.server()).await;
+        Mock::given(method("POST")).and(path_regex("/kick$"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0).mount(server.server()).await;
+
+        let invites = RoomInvites {
+            room, timelines, lifecycle, events, stop: Arc::new(AtomicBool::new(false)), op_id: 1,
+        };
+        assert_eq!(
+            withdraw_all(&invites, &users(&["alice", "bob"])).await,
+            Outcome { stopped: true, ..Outcome::default() },
+        );
+        assert!(invites.events.lock().unwrap().is_empty());
+        server.server().verify().await;
+    }
+
     #[test]
     fn a_run_over_the_client_checks_waits_and_kicks_only_the_invited() {
-        use matrix_sdk::ruma::room_id;
+        use matrix_sdk::ruma::{api::client::sync::sync_events::msc4186 as v5, room_id, serde::Raw};
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk_base::RequestedRequiredStates;
         use wiremock::matchers::{body_partial_json, method, path_regex};
         use wiremock::{Mock, ResponseTemplate};
 
@@ -638,7 +710,29 @@ mod tests {
         let server = bridge.runtime.block_on(async {
             let server = MatrixMockServer::new().await;
             let client = server.client_builder().build().await;
-            server.sync_joined_room(&client, room).await;
+            let own = client.user_id().unwrap().as_str();
+            let mut sync_room = v5::response::Room::default();
+            sync_room.required_state = [
+                json!({
+                    "type": "m.room.create", "state_key": "", "sender": own,
+                    "event_id": "$create", "origin_server_ts": 1,
+                    "content": { "room_version": "11" },
+                }),
+                json!({
+                    "type": "m.room.member", "state_key": own, "sender": own,
+                    "event_id": "$own", "origin_server_ts": 2,
+                    "content": { "membership": "join" },
+                }),
+                json!({
+                    "type": "m.room.power_levels", "state_key": "", "sender": own,
+                    "event_id": "$levels", "origin_server_ts": 3,
+                    "content": { "users": { (own): 100 }, "kick": 50 },
+                }),
+            ].into_iter().map(|event| Raw::from_json_string(event.to_string()).unwrap()).collect();
+            let mut sync = v5::Response::new("invite-run".to_owned());
+            sync.rooms.insert(room.to_owned(), sync_room);
+            client.process_sliding_sync_test_helper(&sync, &RequestedRequiredStates::default())
+                .await.expect("sync processed");
             for (user, membership) in [("alice", "invite"), ("bob", "join"), ("carol", "invite")] {
                 Mock::given(method("GET"))
                     .and(path_regex(format!("/state/m.room.member/.*{user}")))
@@ -704,25 +798,27 @@ mod tests {
 
     #[test]
     fn a_later_name_change_is_not_taken_for_the_join() {
-        let times = join_times([
+        let events = [
             event("@invited:x", 10, json!({ "replaces_state": "$i",
                 "prev_content": { "membership": "invite" } })),
             event("@renamed:x", 20, json!({ "replaces_state": "$j",
                 "prev_content": { "membership": "join" } })),
             event("@unknown:x", 30, json!({ "replaces_state": "$k" })),
             event("@first:x", 40, json!({})),
-        ].into_iter());
+        ];
+        let times = join_times(events.iter().map(String::as_str));
         assert_eq!(times["@invited:x"], (10, true));
         assert_eq!(times["@renamed:x"], (20, false));
         assert_eq!(times["@unknown:x"], (30, false));
-        assert_eq!(times["@first:x"], (40, true));
+        assert_eq!(times["@first:x"], (40, false));
     }
 
     #[test]
     fn a_server_that_names_no_earlier_event_proves_no_join_date() {
         let bare = json!({ "state_key": "@b:x", "origin_server_ts": 2,
                            "content": { "membership": "join" } }).to_string();
-        let times = join_times([event("@a:x", 1, json!({ "age": 5 })), bare].into_iter());
+        let events = [event("@a:x", 1, json!({ "age": 5 })), bare];
+        let times = join_times(events.iter().map(String::as_str));
         assert_eq!(times["@a:x"], (1, false));
         assert_eq!(times["@b:x"], (2, false));
     }

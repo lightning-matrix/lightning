@@ -570,6 +570,8 @@ public:
     quint64 leaveRoom(const QString &roomId) override;
     quint64 kickUser(const QString &roomId, const QString &userId,
                      const QString &reason) override;
+    quint64 withdrawInvite(const QString &roomId, const QString &userId,
+                           const QString &reason) override;
     quint64 banUser(const QString &roomId, const QString &userId,
                     const QString &reason) override;
     quint64 unbanUser(const QString &roomId, const QString &userId,

@@ -236,6 +236,7 @@ public:
     Q_INVOKABLE bool canModerate(const QString &userId,
                                  const QString &op) const;
     Q_INVOKABLE void kickMember(const QString &userId, const QString &reason);
+    Q_INVOKABLE void withdrawInvite(const QString &userId, const QString &reason);
     Q_INVOKABLE void banMember(const QString &userId, const QString &reason);
     Q_INVOKABLE void unbanMember(const QString &userId,
                                  const QString &reason,
@@ -360,7 +361,7 @@ private:
     void clearSnapshot();
     void clearPermissions();
     void moderate(const QString &userId, const QString &reason,
-                  const QString &op);
+                  const QString &op, bool inviteOnly = false);
     bool trackRoomOp(quint64 opId, matrix::pending::Timing::Mode mode,
                      const QString &kind);
     matrix::pending::Settled settleRoomOp(quint64 opId, bool ok);

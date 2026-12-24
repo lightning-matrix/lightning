@@ -143,18 +143,29 @@ class InviteWithdrawControllerTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
-    void onlyInvitesTheViewerMayKickAreOffered()
+    void onlyInvitesTheViewerMayKickAreSelectable()
     {
         Fixture f;
         f.roster(snapshot({ invite("a"), invite("peer", 50), invite("b", 49) }));
         QVERIFY(f.withdraw.available());
-        QCOMPARE(userIds(f.withdraw.rows({})), QStringList({ id("a"), id("b") }));
+        const QVariantList rows = f.withdraw.rows({});
+        QCOMPARE(userIds(rows), QStringList({ id("a"), id("peer"), id("b") }));
+        QCOMPARE(rows.at(1).toMap().value(QStringLiteral("membership")).toString(),
+                 QStringLiteral("invited"));
+        QVERIFY(!rows.at(1).toMap().value(QStringLiteral("canWithdraw")).toBool());
+        QVERIFY(f.info.canModerate(id("a"), QStringLiteral("kick")));
+        QVERIFY(!f.info.canModerate(id("peer"), QStringLiteral("kick")));
         f.withdraw.toggle(id("peer"));
         QCOMPARE(f.withdraw.selectedCount(), 0);
+        f.withdraw.selectAll({}, true);
+        QCOMPARE(f.withdraw.selectedCount(), 2);
+        QVERIFY(f.withdraw.allSelected({}));
+        QVERIFY(!f.withdraw.allSelected(QStringLiteral("peer")));
 
         f.info.refreshMembers();
         f.roster(snapshot({ invite("a") }, false));
         QVERIFY(!f.withdraw.available());
+        QCOMPARE(f.withdraw.selectedCount(), 0);
     }
 
     void selectAllFollowsTheSearch()
@@ -260,6 +271,25 @@ private Q_SLOTS:
         QCOMPARE(userIds(f.withdraw.rows({})), QStringList({ id("a") }));
         Q_EMIT f.client.roomMemberEventSeen(kRoom);
         QCOMPARE(f.client.memberCalls, before + 2);
+    }
+
+    void aStaleSnapshotDoesNotRestoreTheSameWithdrawnInvite()
+    {
+        Fixture f;
+        QVariantMap row = invite("a");
+        row.insert(QStringLiteral("inviteEventId"), QStringLiteral("$old"));
+        f.roster(snapshot({row}));
+        f.withdraw.toggle(id("a"));
+        f.withdraw.withdrawSelected();
+        Q_EMIT f.client.inviteWithdrawFinished(f.client.runs.constLast().op, kRoom, answer({id("a")}));
+        f.roster(snapshot({row}));
+        QVERIFY(f.withdraw.rows({}).isEmpty());
+
+        f.info.refreshMembers();
+        row.insert(QStringLiteral("inviteEventId"), QStringLiteral("$new"));
+        f.roster(snapshot({row}));
+        QCOMPARE(userIds(f.withdraw.rows({})), QStringList{id("a")});
+        QCOMPARE(f.withdraw.selectedCount(), 0);
     }
 
     void stopKeepsTheRestSelected()

@@ -1645,6 +1645,7 @@ set(APP_QML_FILES
     qml/SearchPanel.qml
     qml/RoomSearchCoverage.qml
     qml/SearchIndexEmptyState.qml
+    qml/InviteWithdrawList.qml
     qml/SearchMemberSection.qml
     qml/MediaListThumbnail.qml
     qml/InvitePeopleDialog.qml
@@ -2227,6 +2228,9 @@ if(ENABLE_RUST_SDK_BACKEND)
     # Glob the crate's sources so editing any of them re-runs cargo;
     # CONFIGURE_DEPENDS picks up added or removed files.
     file(GLOB_RECURSE _rust_sources CONFIGURE_DEPENDS "${_rust_dir}/src/*.rs")
+    list(APPEND _rust_sources
+        "${_rust_dir}/patched/matrix-sdk-0.20.0-lightning/src/client/futures.rs"
+        "${_rust_dir}/patched/matrix-sdk-0.20.0-lightning/src/config/request.rs")
 
     set(_patch_gnu_stack_cmd "")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

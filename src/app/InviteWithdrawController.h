@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -10,12 +11,11 @@
 class MatrixClient;
 class RoomInfoController;
 
-// Withdrawing many invites of the room RoomInfoController shows: who is
-// selected, one run at a time, and what came of it.
 class InviteWithdrawController : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY rowsChanged)
+    Q_PROPERTY(bool hasRows READ hasRows NOTIFY rowsChanged)
     Q_PROPERTY(int revision READ revision NOTIFY rowsChanged)
     Q_PROPERTY(int selectionRevision READ selectionRevision NOTIFY selectionChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
@@ -23,11 +23,11 @@ class InviteWithdrawController : public QObject
     Q_PROPERTY(bool stopping READ stopping NOTIFY runChanged)
     Q_PROPERTY(int done READ done NOTIFY runChanged)
     Q_PROPERTY(int total READ total NOTIFY runChanged)
-    // "" while nothing has run, else "done", "stopped" or "unknown".
     Q_PROPERTY(QString outcome READ outcome NOTIFY runChanged)
     Q_PROPERTY(int withdrawnCount READ withdrawnCount NOTIFY runChanged)
     Q_PROPERTY(int skippedCount READ skippedCount NOTIFY runChanged)
     Q_PROPERTY(int failedCount READ failedCount NOTIFY runChanged)
+    Q_PROPERTY(int retryCount READ retryCount NOTIFY runChanged)
 
 public:
     explicit InviteWithdrawController(RoomInfoController *roomInfo,
@@ -36,7 +36,8 @@ public:
     void setClient(MatrixClient *client);
     void resetForAccountChange();
 
-    bool available() const { return m_available; }
+    bool available() const { return !m_withdrawable.isEmpty(); }
+    bool hasRows() const { return !m_rows.isEmpty(); }
     int revision() const { return m_revision; }
     int selectionRevision() const { return m_selectionRevision; }
     int selectedCount() const { return int(m_selected.size()); }
@@ -48,13 +49,12 @@ public:
     int withdrawnCount() const { return m_withdrawn; }
     int skippedCount() const { return m_skipped; }
     int failedCount() const { return int(m_failed.size()); }
+    int retryCount() const { return int(m_retryable.size()); }
 
-    // The invites this account may withdraw, newest first.
     Q_INVOKABLE QVariantList rows(const QString &needle) const;
     Q_INVOKABLE bool isSelected(const QString &userId) const
     { return m_selected.contains(userId); }
     Q_INVOKABLE void toggle(const QString &userId);
-    // Whether every row the search shows is selected.
     Q_INVOKABLE bool allSelected(const QString &needle) const;
     Q_INVOKABLE void selectAll(const QString &needle, bool selected);
     Q_INVOKABLE void withdrawSelected();
@@ -77,10 +77,12 @@ private:
     MatrixClient *m_client = nullptr;
     RoomInfoController *m_roomInfo;
     QVariantList m_rows;
+    QSet<QString> m_withdrawable;
     QSet<QString> m_selected;
-    // Gone for the server, but still in the roster until it is read again.
-    QSet<QString> m_gone;
+    // Hide the processed invite event until the roster observes its removal or replacement.
+    QHash<QString, QString> m_gone;
     QStringList m_failed;
+    QStringList m_retryable;
     QString m_outcome;
     quint64 m_op = 0;
     int m_done = 0;
@@ -89,6 +91,5 @@ private:
     int m_skipped = 0;
     int m_revision = 0;
     int m_selectionRevision = 0;
-    bool m_available = false;
     bool m_stopping = false;
 };

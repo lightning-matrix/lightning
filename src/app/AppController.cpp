@@ -9172,6 +9172,8 @@ void AppController::syncFocusedPaneFlags()
 void AppController::applyRoomGlobals(const QString &roomId)
 {
     const QString previousRoom = m_currentRoomId;
+    if (roomId != previousRoom && roomId != m_roomInfo->roomId())
+        m_inviteWithdraw->stop();
     m_currentRoomId = roomId;
     retireDateJumps();
     ++m_currentRoomOpenSerial;

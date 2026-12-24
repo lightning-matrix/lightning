@@ -66,6 +66,8 @@ void RoomInfoController::setClient(MatrixClient *client)
     retireRoomOps();
     if (m_client)
         m_client->disconnect(this);
+    clearJoinOrder();
+    m_invites.clear();
     m_client = client;
     clearMutualSummaries();
     m_joinedSpacesCache.clear();
@@ -456,7 +458,11 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
         QMetaObject::invokeMethod(
             this,
             [this, roomId]() {
-                if (roomId == m_roomId && m_membersOp == 0)
+                if (roomId != m_roomId)
+                    return;
+                if (m_rosterHeld)
+                    m_membersRefetchOwed = true;
+                else if (m_membersOp == 0)
                     refreshMembers();
             },
             Qt::QueuedConnection);
@@ -498,6 +504,7 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
         m_invites = snapshot.value(QStringLiteral("invites")).toList();
         for (QVariant &value : m_invites) {
             QVariantMap row = value.toMap();
+            row.insert(QStringLiteral("membership"), QStringLiteral("invited"));
             for (const QString &key : { QStringLiteral("displayName"),
                                         QStringLiteral("invitedByName") }) {
                 row.insert(key, matrix::presentable_name::withoutDirectionalControls(
@@ -676,7 +683,8 @@ void RoomInfoController::setJoinOrder(const QString &order)
     // A roster still loading asks for the order itself once it is complete.
     if (m_membersOp == 0)
         requestJoinOrder();
-    Q_EMIT joinOrderChanged();
+    else
+        Q_EMIT joinOrderChanged();
 }
 
 void RoomInfoController::clearJoinOrder()
@@ -694,8 +702,13 @@ void RoomInfoController::clearJoinOrder()
 
 void RoomInfoController::requestJoinOrder()
 {
-    if (!m_client || m_roomId.isEmpty() || m_joinOrder.isEmpty())
+    if (m_joinOrder.isEmpty())
         return;
+    if (!m_client || m_roomId.isEmpty()) {
+        m_joinOrderFailed = true;
+        Q_EMIT joinOrderChanged();
+        return;
+    }
     if (m_joinOrderOp != 0) {
         m_joinOrderOwed = true;
         return;
@@ -713,7 +726,10 @@ void RoomInfoController::onJoinOrderReceived(quint64 opId, const QString &roomId
         return;
     m_joinOrderOp = 0;
     m_joinOrderFailed = !result.value(QStringLiteral("ok")).toBool();
-    if (!m_joinOrderFailed) {
+    if (m_joinOrderFailed) {
+        m_joinOrderRows.clear();
+        m_joinOrderTotal = 0;
+    } else {
         m_joinOrderRows = result.value(QStringLiteral("members")).toList();
         m_joinOrderTotal = result.value(QStringLiteral("total")).toInt();
         for (QVariant &value : m_joinOrderRows) {
@@ -730,7 +746,8 @@ void RoomInfoController::onJoinOrderReceived(quint64 opId, const QString &roomId
     }
     if (std::exchange(m_joinOrderOwed, false))
         requestJoinOrder();
-    Q_EMIT joinOrderChanged();
+    else
+        Q_EMIT joinOrderChanged();
 }
 
 QVariantList RoomInfoController::joinOrderRows(const QString &needle) const
@@ -935,12 +952,18 @@ bool RoomInfoController::canModerate(const QString &userId,
     const bool allowed = isKick ? m_canKick : isBan ? m_canBan : m_canUnban;
     if (!allowed)
         return false;
-    // The target must be a loaded snapshot row; absence is "unknown" and
-    // fails closed. Levels may be negative (Element's "Restricted" is -1), so
-    // no sentinel can mean unknown.
+    // Permission requires a known roster row or a pending invite outside the roster cap.
     const int index = memberIndexFor(userId);
-    if (index < 0)
+    if (index < 0) {
+        if (isKick) {
+            for (const QVariant &value : m_invites) {
+                const QVariantMap invite = value.toMap();
+                if (invite.value(QStringLiteral("userId")).toString() == userId)
+                    return canWithdrawInvite(invite);
+            }
+        }
         return false;
+    }
     const QVariantMap row = m_members.at(index).toMap();
     if (row.value(QStringLiteral("isOwn")).toBool())
         return false;
@@ -959,7 +982,17 @@ bool RoomInfoController::canModerate(const QString &userId,
 void RoomInfoController::kickMember(const QString &userId,
                                     const QString &reason)
 {
-    moderate(userId, reason, QStringLiteral("kick"));
+    const int index = memberIndexFor(userId);
+    const bool invited = index < 0
+        || m_members.at(index).toMap().value(QStringLiteral("membership"))
+               .toString() == QLatin1String("invited");
+    moderate(userId, reason, QStringLiteral("kick"), invited);
+}
+
+void RoomInfoController::withdrawInvite(const QString &userId,
+                                        const QString &reason)
+{
+    moderate(userId, reason, QStringLiteral("kick"), true);
 }
 
 void RoomInfoController::banMember(const QString &userId,
@@ -980,7 +1013,8 @@ void RoomInfoController::unbanMember(const QString &userId,
 }
 
 void RoomInfoController::moderate(const QString &userId,
-                                  const QString &reason, const QString &op)
+                                  const QString &reason, const QString &op,
+                                  bool inviteOnly)
 {
     if (m_moderationOp != 0)
         return;
@@ -988,7 +1022,8 @@ void RoomInfoController::moderate(const QString &userId,
         return;
     quint64 opId = 0;
     if (op == QLatin1String("kick"))
-        opId = m_client->kickUser(m_roomId, userId, reason);
+        opId = inviteOnly ? m_client->withdrawInvite(m_roomId, userId, reason)
+                          : m_client->kickUser(m_roomId, userId, reason);
     else if (op == QLatin1String("ban"))
         opId = m_client->banUser(m_roomId, userId, reason);
     else if (op == QLatin1String("unban"))
@@ -1042,7 +1077,9 @@ void RoomInfoController::onModerationFinished(quint64 opId,
         ? QString()
         : (category == QLatin1String("forbidden")
                ? tr("You do not have permission to do that.")
-               : tr("The action failed. Check your connection and retry."));
+               : category == QLatin1String("not_invited")
+                   ? tr("This person is no longer invited.")
+                   : tr("The action failed. Check your connection and retry."));
     Q_EMIT moderationActionFinished(roomId, userId, op, ok, message);
     bool inviteBackPending = false;
     if (ok && op == QLatin1String("unban") && roomId == m_roomId

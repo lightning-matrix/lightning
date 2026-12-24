@@ -152,6 +152,7 @@ where
                 Box::pin(client.send_inner(request.clone(), config, send_progress.clone())).await;
 
             if let Err(e) = &res
+                && config.unwrap_or_else(|| client.request_config()).retry_after_token_refresh
                 && let RetryRequest::Yes = handle_unknown_token_error(e, &client).await?
             {
                 return Box::pin(client.send_inner(request, config, send_progress)).await;

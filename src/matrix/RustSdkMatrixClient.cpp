@@ -7918,10 +7918,10 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
             Q_EMIT roomMembersReceived(opId, settled.context.roomId, snapshot);
         } else if (kind == QLatin1String("room_members_by_join"))
             Q_EMIT roomMembersByJoinReceived(opId, settled.context.roomId,
-                                             { { QStringLiteral("ok"), false } });
+                                             QVariantMap{ { QStringLiteral("ok"), false } });
         else if (kind == QLatin1String("invite_withdraw"))
             Q_EMIT inviteWithdrawFinished(opId, settled.context.roomId,
-                                          { { QStringLiteral("unknown"), true } });
+                                          QVariantMap{ { QStringLiteral("unknown"), true } });
         else if (kind == QLatin1String("room_member_check"))
             Q_EMIT roomMemberCheckFinished(opId, settled.context.roomId, {}, {});
         else if (kind == QLatin1String("room_own_permissions")) {
@@ -12057,6 +12057,13 @@ quint64 RustSdkMatrixClient::kickUser(const QString &roomId,
                                       const QString &reason)
 {
     return moderateUser(roomId, userId, reason, 0);
+}
+
+quint64 RustSdkMatrixClient::withdrawInvite(const QString &roomId,
+                                           const QString &userId,
+                                           const QString &reason)
+{
+    return moderateUser(roomId, userId, reason, 3);
 }
 
 quint64 RustSdkMatrixClient::banUser(const QString &roomId,
@@ -17686,6 +17693,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                       row.value(QStringLiteral("invited_by_name")).toString().trimmed() },
                     { QStringLiteral("invitedAtMs"),
                       row.value(QStringLiteral("invited_at_ms")).toDouble() },
+                    { QStringLiteral("inviteEventId"),
+                      row.value(QStringLiteral("invite_event_id")).toString() },
                 });
             }
             snapshot.insert(QStringLiteral("invites"), invites);
@@ -18968,10 +18977,15 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
     }
 
     if (type == QLatin1String("invite_withdraw_progress")) {
-        Q_EMIT inviteWithdrawProgress(
-            opId(), event.value(QStringLiteral("room_id")).toString(),
-            event.value(QStringLiteral("done")).toInt(),
-            event.value(QStringLiteral("total")).toInt());
+        const quint64 operation = event.value(QStringLiteral("op_id")).toInteger();
+        const QString room = event.value(QStringLiteral("room_id")).toString();
+        if (m_operations.progress(operation, eventGeneration, matrix::operations::Family::Rooms,
+                                  { QStringLiteral("invite_withdraw"), room })
+            == matrix::operations::Progress::Accepted) {
+            Q_EMIT inviteWithdrawProgress(operation, room,
+                                          event.value(QStringLiteral("done")).toInt(),
+                                          event.value(QStringLiteral("total")).toInt());
+        }
         return true;
     }
 

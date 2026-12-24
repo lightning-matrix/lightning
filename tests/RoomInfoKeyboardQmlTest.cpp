@@ -23,6 +23,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include <algorithm>
 #include <memory>
 
 #include "app/AppController.h"
@@ -68,16 +69,47 @@ public:
     quint64 nextOp = 1000;
     quint64 lastOp = 0;
     QVariantList roster;
+    QVariantList invites;
+    QVariantList dates;
+    QStringList withdrawal;
+    quint64 withdrawalOp = 0;
+    bool newest = false;
     quint64 requestRoomMembers(const QString &roomId) override
     {
         const quint64 op = nextOp++;
         QVariantMap snap;
         snap.insert(QStringLiteral("ok"), true);
         snap.insert(QStringLiteral("members"), roster);
+        snap.insert(QStringLiteral("invites"), invites);
+        snap.insert(QStringLiteral("invitedCount"), invites.size());
+        snap.insert(QStringLiteral("ownPowerLevel"), 50);
+        snap.insert(QStringLiteral("canKick"), true);
         QTimer::singleShot(0, this, [this, op, roomId, snap] {
             Q_EMIT roomMembersReceived(op, roomId, snap);
         });
         return op;
+    }
+    quint64 requestRoomMembersByJoin(const QString &roomId, bool newestFirst) override
+    {
+        newest = newestFirst;
+        const quint64 op = nextOp++;
+        QVariantList rows = dates;
+        if (newest)
+            std::reverse(rows.begin(), rows.end());
+        const QVariantMap result{
+            { QStringLiteral("ok"), true },
+            { QStringLiteral("members"), rows },
+            { QStringLiteral("total"), 501 },
+        };
+        QTimer::singleShot(0, this, [this, op, roomId, result] {
+            Q_EMIT roomMembersByJoinReceived(op, roomId, result);
+        });
+        return op;
+    }
+    quint64 withdrawInvites(const QString &, const QStringList &users) override
+    {
+        withdrawal = users;
+        return withdrawalOp = nextOp++;
     }
     bool supportsPinnedMessages() const override { return true; }
     bool supportsRoomManagement() const override { return true; }
@@ -216,6 +248,7 @@ private Q_SLOTS:
         m_mock = std::make_unique<TestMock>();
         m_controller->pinned()->setClient(m_mock.get());
         m_controller->roomInfo()->setClient(m_mock.get());
+        m_controller->inviteWithdraw()->setClient(m_mock.get());
 
         m_engine = std::make_unique<QQmlApplicationEngine>();
         m_engine->rootContext()->setContextProperty("app", m_controller.get());
@@ -493,6 +526,143 @@ private Q_SLOTS:
         QCOMPARE(review->property("focusUserId").toString(),
                  QStringLiteral("@bob:mock.local"));
         model->resetForAccount();
+    }
+
+    void invitedRowsSelectWithTheKeyboardAndKeepReadOnlyInvitesVisible()
+    {
+        const auto invite = [](const QString &name, int power) {
+            return QVariantMap{
+                { QStringLiteral("userId"), QStringLiteral("@%1:mock.local").arg(name) },
+                { QStringLiteral("displayName"), name },
+                { QStringLiteral("powerLevel"), power },
+                { QStringLiteral("invitedByName"), QStringLiteral("Moderator") },
+                { QStringLiteral("invitedAtMs"), 1700000000000.0 },
+            };
+        };
+        m_mock->invites = {
+            invite(QStringLiteral("amy"), 0), invite(QStringLiteral("peer"), 50),
+            invite(QStringLiteral("zoe"), 0),
+        };
+        m_panel->setWidth(260);
+        m_quick->resize(1280, 720);
+        reopen();
+        showSection(QStringLiteral("people"));
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+        auto *filter = itemNamed(QStringLiteral("roomMemberFilterButton"));
+        QVERIFY(filter && focusOn(filter));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QTRY_COMPARE(itemsNamed(QStringLiteral("inviteWithdrawRow")).size(), 3);
+        const auto rows = itemsNamed(QStringLiteral("inviteWithdrawRow"));
+        auto *withdraw = m_controller->inviteWithdraw();
+        QVERIFY(focusOn(rows.at(1)));
+        QTest::keyClick(m_quick, Qt::Key_Space);
+        QCOMPARE(withdraw->selectedCount(), 0);
+        QTest::keyClick(m_quick, Qt::Key_F10, Qt::ShiftModifier);
+        auto *menu = m_panel->findChild<QObject *>(QStringLiteral("roomMemberMenu"));
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QTest::keyClick(m_quick, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(focusOn(rows.first()));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QCOMPARE(withdraw->selectedCount(), 1);
+        QCOMPARE(itemsNamed(QStringLiteral("inviteWithdrawRow")).first(), rows.first());
+
+        auto *selectAll = itemNamed(QStringLiteral("inviteWithdrawSelectAll"));
+        QVERIFY(selectAll && focusOn(selectAll));
+        QTest::keyClick(m_quick, Qt::Key_Space);
+        QCOMPARE(withdraw->selectedCount(), 2);
+
+        auto *openConfirm = itemNamed(QStringLiteral("inviteWithdrawOpenConfirm"));
+        QVERIFY(openConfirm && focusOn(openConfirm));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        auto *dialog = m_panel->findChild<QObject *>(QStringLiteral("inviteWithdrawConfirm"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("count").toInt(), 2);
+        QVERIFY(dialog->property("message").toString().contains(QStringLiteral("2")));
+        QTRY_VERIFY(m_quick->activeFocusItem()
+                    && m_quick->activeFocusItem()->objectName() == QStringLiteral("confirmDialogCancel"));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(m_mock->withdrawal.isEmpty());
+
+        QVERIFY(focusOn(openConfirm));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(m_quick, Qt::Key_Tab);
+        QTRY_VERIFY(m_quick->activeFocusItem()
+                    && m_quick->activeFocusItem()->objectName() == QStringLiteral("confirmDialogConfirm"));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QCOMPARE(m_mock->withdrawal, QStringList({QStringLiteral("@amy:mock.local"),
+                                                 QStringLiteral("@zoe:mock.local")}));
+        QTRY_VERIFY(withdraw->running());
+        QVERIFY(focusOn(rows.first()));
+        QTest::keyClick(m_quick, Qt::Key_Space);
+        QCOMPARE(withdraw->selectedCount(), 2);
+        Q_EMIT m_mock->inviteWithdrawProgress(m_mock->withdrawalOp, kRoom, 1, 2);
+        QCOMPARE(withdraw->done(), 1);
+        Q_EMIT m_mock->inviteWithdrawFinished(m_mock->withdrawalOp, kRoom, QVariantMap{
+            { QStringLiteral("withdrawn"), QStringList{ QStringLiteral("@amy:mock.local") } },
+            { QStringLiteral("failed"), QStringList{ QStringLiteral("@zoe:mock.local") } },
+        });
+        QTRY_VERIFY(itemNamed(QStringLiteral("inviteWithdrawRetry"))->isVisible());
+    }
+
+    void dateOrderUsesDatedRowsAndResetsOutsideJoinedMembers()
+    {
+        const auto member = [](const QString &id, double time, bool exact) {
+            return QVariantMap{
+                { QStringLiteral("userId"), id },
+                { QStringLiteral("displayName"), id },
+                { QStringLiteral("membership"), QStringLiteral("joined") },
+                { QStringLiteral("powerLevel"), 0 },
+                { QStringLiteral("joinedAtMs"), time },
+                { QStringLiteral("joinedExact"), exact },
+            };
+        };
+        const QString older = QStringLiteral("@older:mock.local");
+        const QString newer = QStringLiteral("@newer:mock.local");
+        m_mock->dates = { member(older, 1600000000000.0, true),
+                          member(newer, 1700000000000.0, false) };
+        reopen();
+        showSection(QStringLiteral("people"));
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+
+        auto *sort = itemNamed(QStringLiteral("roomMemberSortButton"));
+        auto *menu = m_panel->findChild<QObject *>(QStringLiteral("roomMemberSortMenu"));
+        QVERIFY(sort && menu);
+        QVERIFY(focusOn(sort));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *newestFirst = menu->findChild<QQuickItem *>(QStringLiteral("memberSortNewest"));
+        QVERIFY(newestFirst && focusOn(newestFirst));
+        QTest::keyClick(m_quick, Qt::Key_Space);
+        QTRY_VERIFY(m_mock->newest);
+        QTRY_COMPARE(itemsNamed(QStringLiteral("memberRosterJoinDate")).size(), 2);
+        const auto dateLabels = itemsNamed(QStringLiteral("memberRosterJoinDate"));
+        const QString firstDate = dateLabels.first()->property("text").toString();
+        QVERIFY(firstDate.startsWith(QStringLiteral("by ")));
+        QVERIFY(!dateLabels.last()->property("text").toString().startsWith(QStringLiteral("by ")));
+        auto *row = dateLabels.first()->parentItem()->parentItem()->parentItem();
+        auto *accessible = QAccessible::queryAccessibleInterface(row);
+        QVERIFY(accessible);
+        QVERIFY(accessible->text(QAccessible::Name).contains(firstDate));
+
+        QVERIFY(focusOn(sort));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *oldestFirst = menu->findChild<QQuickItem *>(QStringLiteral("memberSortOldest"));
+        QVERIFY(oldestFirst && focusOn(oldestFirst));
+        QTest::keyClick(m_quick, Qt::Key_Space);
+        QTRY_VERIFY(!m_mock->newest);
+        QCOMPARE(m_controller->roomInfo()->joinOrder(), QStringLiteral("oldest"));
+
+        auto *filter = itemNamed(QStringLiteral("roomMemberFilterButton"));
+        QVERIFY(filter && focusOn(filter));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QCOMPARE(m_controller->roomInfo()->joinOrder(), QString());
+        QTRY_VERIFY(itemNamed(QStringLiteral("inviteWithdrawList"))->isVisible());
     }
 };
 
