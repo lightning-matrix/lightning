@@ -663,11 +663,21 @@ Rectangle {
             readonly property bool canOpenInNewPane: pane.thread.active
                 && app.workspaces.canOpenPane
                 && !app.settings.roomTabsEnabled
+            readonly property real backWidth:
+                backToRoomButton.visible ? backToRoomButton.implicitWidth
+                : backToListButton.visible ? backToListButton.implicitWidth
+                : 0
+            readonly property real searchAndMoreWidth: leadingInset
+                + AppTheme.headerActionGutter + backWidth + titleItem.implicitWidth
+                + 3 * AppTheme.headerActionSize
+                + (backWidth > 0 ? 4 : 3) * AppTheme.headerActionSpacing
+                + (subtitle.length > 0 ? AppTheme.headerActionSpacing : 0)
+            readonly property bool keepSearchInline: !foldActions
+                || panel.width >= searchAndMoreWidth
             // Every visible part at its own width, the room name at none.
             readonly property real inlineWidth: leadingInset
                 + AppTheme.headerActionGutter + AppTheme.headerActionSize
-                + (backToRoomButton.visible ? backToRoomButton.implicitWidth + AppTheme.headerActionSpacing : 0)
-                + (backToListButton.visible ? backToListButton.implicitWidth + AppTheme.headerActionSpacing : 0)
+                + (backWidth > 0 ? backWidth + AppTheme.headerActionSpacing : 0)
                 + threadGlyph.implicitWidth + titleItem.implicitWidth
                 + 3 * AppTheme.headerActionSpacing
                 + (canOpenInNewPane ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
@@ -704,6 +714,10 @@ Rectangle {
                 },
                 Icon {
                     id: threadGlyph
+                    objectName: "threadHeaderGlyph"
+                    visible: !threadHeader.foldActions || !threadHeader.keepSearchInline
+                             || panel.width >= threadHeader.searchAndMoreWidth + implicitWidth
+                                + AppTheme.headerActionSpacing
                     name: "forum"
                     size: 20
                     color: AppTheme.accent
@@ -741,7 +755,7 @@ Rectangle {
             IconButton {
                 id: threadSearchButton
                 objectName: "threadSearchButton"
-                visible: pane.thread.active && !threadHeader.foldActions
+                visible: pane.thread.active && threadHeader.keepSearchInline
                 enabled: pane.thread.state === ThreadController.Ready
                 iconName: "search"
                 iconSize: 18
@@ -807,7 +821,7 @@ Rectangle {
                     }
                     AppMenuItem {
                         objectName: "threadSearchButtonItem"
-                        visible: threadHeader.foldActions
+                        visible: threadHeader.foldActions && !threadHeader.keepSearchInline
                         enabled: threadSearchButton.enabled
                         iconName: "search"
                         text: threadSearchButton.Accessible.name

@@ -1152,9 +1152,17 @@ private Q_SLOTS:
         const QRectF band = header->mapRectToScene(
             QRectF(0, 0, header->width(), header->height()));
         QList<QQuickItem *> parts{ close };
-        for (QQuickItem *c : close->parentItem()->childItems().first()->childItems())
-            if (c->isVisible() && c->width() > 0)
-                parts << c;
+        for (QQuickItem *part : close->parentItem()->childItems()) {
+            if (part == close || !part->isVisible() || part->width() <= 0)
+                continue;
+            if (!part->objectName().isEmpty()) {
+                parts << part;
+                continue;
+            }
+            for (QQuickItem *child : part->childItems())
+                if (child->isVisible() && child->width() > 0)
+                    parts << child;
+        }
         QStringList faults;
         const auto name = [](QQuickItem *it) {
             return it->objectName().isEmpty()
@@ -1187,6 +1195,8 @@ private Q_SLOTS:
             }
         }
         int reachable = 0;
+        QQuickItem *search = item("threadSearchButton");
+        const bool searchInline = search && parts.contains(search);
         QObject *more = panel->findChild<QObject *>(
             QStringLiteral("threadHeaderOverflowMenu"));
         if (more) {
@@ -1217,6 +1227,7 @@ private Q_SLOTS:
         QTest::qWait(150);
         QCOMPARE(qRound(panelWidth), 260);
         QVERIFY2(parts.size() >= 5, "the header shows less than it should");
+        QVERIFY2(searchInline, "search should fit beside the overflow at 260 px");
         QCOMPARE(reachable, 4);
         QVERIFY2(faults.isEmpty(), qPrintable(faults.join(QStringLiteral("; "))));
     }

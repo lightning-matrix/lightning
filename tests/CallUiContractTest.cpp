@@ -9644,6 +9644,7 @@ import MatrixClient
 ApplicationWindow {
     width: 800
     height: 900
+    visible: true
     property alias menu: m
     CallDeviceMenu { id: m; kind: "microphone" }
 }
@@ -9652,10 +9653,13 @@ ApplicationWindow {
                  qPrintable(component.errorString()));
         std::unique_ptr<QObject> owner(component.create());
         QVERIFY(owner != nullptr);
+        auto *window = qobject_cast<QQuickWindow *>(owner.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
         auto *menu = owner->property("menu").value<QObject *>();
         QVERIFY(menu != nullptr);
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
-        QTRY_VERIFY_WITH_TIMEOUT(menu->property("visible").toBool(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(menu->property("opened").toBool(), 3000);
         settle(5);
 
         auto *slider = menu->findChild<QQuickItem *>(

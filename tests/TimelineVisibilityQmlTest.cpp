@@ -876,16 +876,23 @@ private Q_SLOTS:
         QObject *theme = older.engine->singletonInstance<QObject *>("MatrixClient",
                                                                     "AppTheme");
         theme->setProperty("reducedMotion", reduced);
-        QSignalSpy created(older.engine.get(), &QQmlApplicationEngine::objectCreated);
-        older.engine->loadFromModule(QStringLiteral("MatrixClient"),
-                                     QStringLiteral("MessageDelegate"));
-        if (created.isEmpty() && !created.wait(kSignalTimeoutMs))
+        QQmlComponent component(older.engine.get());
+        component.loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("MessageDelegate"));
+        QVariantMap next = f;
+        next.insert(QStringLiteral("eventId"), QStringLiteral("$newer"));
+        next.insert(QStringLiteral("itemId"), QStringLiteral("newer-item"));
+        QQmlContext context(older.engine->rootContext());
+        context.setContextProperty("model", next);
+        std::unique_ptr<QObject> owner(component.createWithInitialProperties({
+            { QStringLiteral("timelineView"), QVariant::fromValue(older.view) },
+            { QStringLiteral("parent"), QVariant::fromValue(older.window->contentItem()) },
+            { QStringLiteral("y"), 120 },
+            { QStringLiteral("width"), kRowWidth },
+        }, &context));
+        auto *second = qobject_cast<QQuickItem *>(owner.get());
+        if (!second)
             return 1;
-        auto *second = qobject_cast<QQuickItem *>(created.at(0).at(0).value<QObject *>());
-        second->setY(120);
-        second->setWidth(kRowWidth);
-        second->setProperty("timelineView", QVariant::fromValue(older.view));
-        second->setParentItem(older.window->contentItem());
         QObject *chip = visualChild(second, QLatin1String("readReceiptChip"));
         if (!chip || !chip->property("glideY").isValid())
             return 1;

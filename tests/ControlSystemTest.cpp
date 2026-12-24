@@ -89,8 +89,8 @@ ApplicationWindow {
     Rectangle { objectName: "tokDangerFill"; visible: false; color: AppTheme.buttonDangerFill }
     Rectangle { objectName: "tokDangerInk"; visible: false; color: AppTheme.buttonDangerInk }
     Rectangle { objectName: "tokFocusRing"; visible: false; color: AppTheme.focusRing }
-    Rectangle { objectName: "tokSecondaryFill"; visible: false; color: AppTheme.buttonSecondaryFill }
-    Rectangle { objectName: "tokDisabledTint"; visible: false; color: AppTheme.buttonDisabledTint }
+    Rectangle { objectName: "tokSecondaryBorder"; visible: false; color: AppTheme.buttonSecondaryBorder }
+    Rectangle { objectName: "tokStormInset"; visible: false; color: AppTheme.stormInset }
 
     Column {
         x: 24
@@ -220,7 +220,7 @@ private slots:
         delete m_root;
     }
 
-    void primaryIsFlatAccentAndSecondaryIsFlatSurface()
+    void primaryIsFlatAccentAndSecondaryIsOutlined()
     {
         const QImage img = m_window->grabWindow();
         QVERIFY(!img.isNull());
@@ -229,15 +229,13 @@ private slots:
         assertFlatFill(img, primary, token("tokAccent"), "primary");
         auto *secondary = item("secondaryButton");
         QVERIFY(secondary);
-        const QColor tint = token("tokSecondaryFill");
-        QVERIFY2(tint.alpha() > 0 && tint.alpha() < 255,
-                 "the secondary resting fill must be a translucent tint");
-        const QColor rest = over(tint, token("tokBackground"));
+        const QColor rest = token("tokBackground");
         assertFlatFill(img, secondary, rest, "secondary");
-        QVERIFY2(channelDelta(rest, token("tokBackground")) >= 6,
-                 qPrintable(QStringLiteral("secondary rest %1 is indistinguishable "
-                                           "from the background %2")
-                                .arg(rest.name(), token("tokBackground").name())));
+        auto *edge = secondary->property("background").value<QQuickItem *>();
+        QVERIFY(edge);
+        QCOMPARE(QQmlProperty::read(edge, QStringLiteral("border.width")).toInt(), 1);
+        QCOMPARE(QQmlProperty::read(edge, QStringLiteral("border.color")).value<QColor>(),
+                 token("tokSecondaryBorder"));
         auto *label = findItem(secondary, QStringLiteral("buttonLabel"));
         QVERIFY(label);
         const double ratio = contrastRatio(
@@ -255,12 +253,12 @@ private slots:
         auto *disabled = item("disabledPrimary");
         QVERIFY(danger && disabled);
         assertFlatFill(img, danger, token("tokBackground"), "danger-rest");
-        const QColor disabledRest = over(token("tokDisabledTint"), token("tokBackground"));
+        const QColor disabledRest = over(token("tokStormInset"), token("tokBackground"));
         assertFlatFill(img, disabled, disabledRest, "disabled");
         QVERIFY(channelDelta(disabledRest, token("tokAccent")) > 40);
         auto *disabledBg = disabled->property("background").value<QQuickItem *>();
         QVERIFY(disabledBg);
-        QCOMPARE(QQmlProperty::read(disabledBg, QStringLiteral("border.width")).toInt(), 1);
+        QCOMPARE(QQmlProperty::read(disabledBg, QStringLiteral("border.width")).toInt(), 0);
         auto *label = findItem(danger, QStringLiteral("buttonLabel"));
         QVERIFY(label);
         const QColor dangerText = label->property("color").value<QColor>();
