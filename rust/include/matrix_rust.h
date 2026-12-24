@@ -1851,10 +1851,10 @@ char *mx_rust_room_members_by_join(void *client,
                                    const char *room_id,
                                    int newest,
                                    unsigned long long op_id);
-/* Withdraws the invites of the users in the JSON array, one after another,
+/* Withdraws the JSON array of { user_id, event_id } invites in order,
  * each only if the server still has the person as invited. Results:
  * invite_withdraw_progress { op_id, room_id, done, total },
- * invite_withdraw_result { op_id, room_id, withdrawn, skipped, failed:
+ * invite_withdraw_result { op_id, room_id, withdrawn, skipped, uncertain, untried, failed:
  * [{ user_id, category }], stopped }. */
 char *mx_rust_withdraw_invites(void *client,
                                const char *room_id,
@@ -1899,6 +1899,7 @@ char *mx_rust_moderate_user(void *client,
                             const char *room_id,
                             const char *user_id,
                             const char *reason,
+                            const char *invite_event_id,
                             unsigned char op,
                             unsigned long long op_id);
 /* Moderation plan: for each room in `room_ids_json` (a JSON array), whether

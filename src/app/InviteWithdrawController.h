@@ -26,6 +26,8 @@ class InviteWithdrawController : public QObject
     Q_PROPERTY(QString outcome READ outcome NOTIFY runChanged)
     Q_PROPERTY(int withdrawnCount READ withdrawnCount NOTIFY runChanged)
     Q_PROPERTY(int skippedCount READ skippedCount NOTIFY runChanged)
+    Q_PROPERTY(int uncertainCount READ uncertainCount NOTIFY runChanged)
+    Q_PROPERTY(int untriedCount READ untriedCount NOTIFY runChanged)
     Q_PROPERTY(int failedCount READ failedCount NOTIFY runChanged)
     Q_PROPERTY(int retryCount READ retryCount NOTIFY runChanged)
 
@@ -48,6 +50,8 @@ public:
     QString outcome() const { return m_outcome; }
     int withdrawnCount() const { return m_withdrawn; }
     int skippedCount() const { return m_skipped; }
+    int uncertainCount() const { return int(m_uncertain.size()); }
+    int untriedCount() const { return int(m_untried.size()); }
     int failedCount() const { return int(m_failed.size()); }
     int retryCount() const { return int(m_retryable.size()); }
 
@@ -77,13 +81,17 @@ private:
     MatrixClient *m_client = nullptr;
     RoomInfoController *m_roomInfo;
     QVariantList m_rows;
-    QSet<QString> m_withdrawable;
-    QSet<QString> m_selected;
+    QHash<QString, QString> m_withdrawable;
+    QHash<QString, QString> m_selected;
+    QHash<QString, QString> m_targets;
     // Hide the processed invite event until the roster observes its removal or replacement.
     QHash<QString, QString> m_gone;
+    QStringList m_uncertain;
+    QStringList m_untried;
     QStringList m_failed;
     QStringList m_retryable;
     QString m_outcome;
+    quint64 m_clientGeneration = 0;
     quint64 m_op = 0;
     int m_done = 0;
     int m_total = 0;

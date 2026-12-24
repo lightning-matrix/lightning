@@ -3292,11 +3292,13 @@ async fn members_snapshot_json(
                     .to_lowercase();
                 json!({
                     "user_id": member.user_id().to_string(),
-                    "display_name": member.display_name().unwrap_or_default(),
+                    "display_name": roster_name(member.display_name().unwrap_or_default()),
                     "avatar_url": member
                         .avatar_url()
                         .map(|a| a.to_string())
                         .unwrap_or_default(),
+                    "invite_event_id": member.event().event_id()
+                        .filter(|_| *member.membership() == MembershipState::Invite),
                     "membership": match member.membership() {
                         MembershipState::Join => "joined",
                         MembershipState::Invite => "invited",
@@ -3333,7 +3335,8 @@ async fn members_snapshot_json(
             .as_ref()
             .is_some_and(|m| m.can_do(PowerLevelAction::Unban));
         // Their own list: the roster cap cuts invites off in a big room.
-        let invites = (!partial && can_kick).then(|| invite_rows(members));
+        let mut inviters = std::collections::HashMap::new();
+        let invites = (!partial && can_kick).then(|| invite_rows(members, &mut inviters));
         let own_power_level = own_member
             .as_ref()
             .map(|m| power_level_int(m.power_level()))
@@ -3488,13 +3491,26 @@ async fn members_snapshot_json(
             "access": access_json,
             "members": rows,
             "invites": invites,
+            "inviters": inviters,
             "via": via,
         })
     }
 }
 
+pub(crate) fn roster_name(raw: &str) -> String {
+    raw.chars().take(256)
+        .filter(|&c| !matches!(c as u32, 0xad | 0x34f | 0x61c | 0x115f..=0x1160 |
+            0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f | 0x202a..=0x202e |
+            0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xe0000..=0xe0fff))
+        .map(|c| if c.is_control() || c.is_whitespace() { ' ' } else { c })
+        .take(64).collect::<String>().trim().to_owned()
+}
+
 /// Pending invites, newest first, with who sent each and when.
-fn invite_rows(members: &[matrix_sdk::room::RoomMember]) -> Vec<serde_json::Value> {
+fn invite_rows(
+    members: &[matrix_sdk::room::RoomMember],
+    inviters: &mut std::collections::HashMap<String, String>,
+) -> Vec<serde_json::Value> {
     use matrix_sdk::ruma::events::room::member::MembershipState;
     let names: std::collections::HashMap<&UserId, &str> =
         members.iter().map(|m| (m.user_id(), m.name())).collect();
@@ -3509,13 +3525,15 @@ fn invite_rows(members: &[matrix_sdk::room::RoomMember]) -> Vec<serde_json::Valu
         .take(crate::roster::WITHDRAW_CAP)
         .map(|(at, member)| {
             let inviter = member.event().sender();
+            inviters.entry(inviter.to_string()).or_insert_with(|| {
+                roster_name(names.get(inviter).copied().unwrap_or(inviter.as_str()))
+            });
             json!({
                 "user_id": member.user_id().to_string(),
-                "display_name": member.display_name().unwrap_or_default(),
+                "display_name": roster_name(member.display_name().unwrap_or_default()),
                 "avatar_url": member.avatar_url().map(|a| a.to_string()).unwrap_or_default(),
                 "power_level": power_level_int(member.power_level()),
                 "invited_by": inviter.to_string(),
-                "invited_by_name": names.get(inviter).copied().unwrap_or(inviter.as_str()),
                 "invited_at_ms": at,
                 "invite_event_id": member.event().event_id().map(|id| id.as_str()),
             })
@@ -3574,6 +3592,7 @@ pub(crate) fn moderate_member(
     room_id: String,
     user_id: String,
     reason: String,
+    invite_event_id: String,
     op: u8,
     op_id: u64,
 ) -> Result<(), String> {
@@ -3583,13 +3602,14 @@ pub(crate) fn moderate_member(
         Kick,
         Ban,
         Unban,
-        WithdrawInvite,
     }
     let (mod_op, op_name) = match op {
         0 => (ModOp::Kick, "kick"),
         1 => (ModOp::Ban, "ban"),
         2 => (ModOp::Unban, "unban"),
-        3 => (ModOp::WithdrawInvite, "kick"),
+        3 => return crate::roster::withdraw_single_invite(
+            bridge, room_id, user_id, invite_event_id, reason, op_id,
+        ),
         _ => return Err("invalid moderation op".to_owned()),
     };
     let client = require_client(bridge)?;
@@ -3607,9 +3627,6 @@ pub(crate) fn moderate_member(
                 .map_err(|err| classify_room_error(&err.to_string())),
             ModOp::Unban => room.unban_user(&uid, reason_opt).await
                 .map_err(|err| classify_room_error(&err.to_string())),
-            ModOp::WithdrawInvite => crate::roster::withdraw_single_invite(
-                &room, &uid, reason_opt, || timelines.lifecycle_current(lifecycle),
-            ).await,
         };
         if !timelines.lifecycle_current(lifecycle) {
             return;
@@ -9514,7 +9531,7 @@ mod member_freshness_tests {
             .as_array()
             .unwrap_or_else(|| panic!("no invites: {snapshot}"))
             .iter()
-            .map(|r| (r["user_id"].clone(), r["invited_by_name"].clone(), r["invited_at_ms"].clone()))
+            .map(|r| (r["user_id"].clone(), snapshot["inviters"][r["invited_by"].as_str().unwrap()].clone(), r["invited_at_ms"].clone()))
             .collect();
         assert_eq!(rows, vec![
             (json!("@new:example.org"), json!("@gone:example.org"), json!(2_000)),

@@ -179,9 +179,13 @@ ColumnLayout {
             text: {
                 if (root.controller.outcome === "unknown")
                     return qsTr("Result unknown. Check the invite list.")
-                const counts = qsTr("%1 withdrawn · %2 no longer invited · %3 failed")
+                let counts = qsTr("%1 withdrawn · %2 skipped · %3 failed")
                     .arg(root.controller.withdrawnCount).arg(root.controller.skippedCount)
                     .arg(root.controller.failedCount)
+                if (root.controller.uncertainCount)
+                    counts += qsTr(" · %1 not sure").arg(root.controller.uncertainCount)
+                if (root.controller.untriedCount)
+                    counts += qsTr(" · %1 not tried").arg(root.controller.untriedCount)
                 return root.controller.outcome === "stopped"
                        ? qsTr("Stopped. %1").arg(counts) : counts
             }
@@ -261,9 +265,14 @@ ColumnLayout {
             focusPolicy: Qt.StrongFocus
             Accessible.role: modelData.canWithdraw ? Accessible.CheckBox : Accessible.ListItem
             Accessible.checked: selected
-            Accessible.name: name === modelData.userId
-                             ? qsTr("%1, %2").arg(name).arg(detail)
-                             : qsTr("%1 (%2), %3").arg(name).arg(modelData.userId).arg(detail)
+            readonly property string ids: modelData.userId + (modelData.invitedBy
+                ? "\n" + qsTr("Invited by %1").arg(modelData.invitedBy) : "")
+            Accessible.name: name + "\n" + detail + "\n" + ids
+            PlainToolTip {
+                visible: inviteRow.hovered
+                delay: 500
+                text: inviteRow.ids
+            }
             Accessible.description: modelData.canWithdraw ? "" : qsTr("Cannot withdraw this invite")
 
             function toggleSelection() {
@@ -378,6 +387,7 @@ ColumnLayout {
                                   : count === root.controller.selectedCount
                                     && revision === root.controller.selectionRevision)
         onConfirmed: {
+            if (!confirmEnabled) return
             if (retry)
                 root.controller.retryFailed()
             else

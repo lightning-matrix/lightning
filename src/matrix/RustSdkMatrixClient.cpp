@@ -11896,9 +11896,9 @@ quint64 RustSdkMatrixClient::requestRoomMembersByJoin(const QString &roomId,
 }
 
 quint64 RustSdkMatrixClient::withdrawInvites(const QString &roomId,
-                                             const QStringList &userIds)
+                                             const QVariantList &targets)
 {
-    if (!m_rustHandle || roomId.isEmpty() || userIds.isEmpty())
+    if (!m_rustHandle || roomId.isEmpty() || targets.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
     if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
@@ -11908,7 +11908,7 @@ quint64 RustSdkMatrixClient::withdrawInvites(const QString &roomId,
         return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray users =
-        QJsonDocument(QJsonArray::fromStringList(userIds))
+        QJsonDocument(QJsonArray::fromVariantList(targets))
             .toJson(QJsonDocument::Compact);
     const QString result = takeRustString(mx_rust_withdraw_invites(
         m_rustHandle, room.constData(), users.constData(), opId));
@@ -12061,9 +12061,9 @@ quint64 RustSdkMatrixClient::kickUser(const QString &roomId,
 
 quint64 RustSdkMatrixClient::withdrawInvite(const QString &roomId,
                                            const QString &userId,
-                                           const QString &reason)
+                                           const QString &reason, const QString &eventId)
 {
-    return moderateUser(roomId, userId, reason, 3);
+    return moderateUser(roomId, userId, reason, 3, eventId);
 }
 
 quint64 RustSdkMatrixClient::banUser(const QString &roomId,
@@ -12082,7 +12082,7 @@ quint64 RustSdkMatrixClient::unbanUser(const QString &roomId,
 
 quint64 RustSdkMatrixClient::moderateUser(const QString &roomId,
                                           const QString &userId,
-                                          const QString &reason, int op)
+                                          const QString &reason, int op, const QString &eventId)
 {
     if (!m_rustHandle || roomId.isEmpty() || userId.isEmpty())
         return 0;
@@ -12092,7 +12092,7 @@ quint64 RustSdkMatrixClient::moderateUser(const QString &roomId,
     const QByteArray why = reason.toUtf8();
     const QString result = takeRustString(mx_rust_moderate_user(
         m_rustHandle, room.constData(), user.constData(), why.constData(),
-        static_cast<unsigned char>(op), opId));
+        eventId.toUtf8().constData(), static_cast<unsigned char>(op), opId));
     return result.isEmpty() ? opId : 0;
 }
 
@@ -17659,6 +17659,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                          row.value(QStringLiteral("avatar_url")).toString());
             entry.insert(QStringLiteral("membership"),
                          row.value(QStringLiteral("membership")).toString());
+            entry.insert(QStringLiteral("inviteEventId"),
+                         row.value(QStringLiteral("invite_event_id")).toString());
             entry.insert(QStringLiteral("role"),
                          row.value(QStringLiteral("role")).toString());
             entry.insert(
@@ -17673,6 +17675,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         }
         snapshot.insert(QStringLiteral("members"), members);
         if (const QJsonValue v = event.value(QStringLiteral("invites")); v.isArray()) {
+            const QJsonObject inviters = event.value(QStringLiteral("inviters")).toObject();
             const QJsonArray pending = v.toArray();
             QVariantList invites;
             invites.reserve(pending.size());
@@ -17690,7 +17693,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                     { QStringLiteral("invitedBy"),
                       row.value(QStringLiteral("invited_by")).toString() },
                     { QStringLiteral("invitedByName"),
-                      row.value(QStringLiteral("invited_by_name")).toString().trimmed() },
+                      inviters.value(row.value(QStringLiteral("invited_by")).toString()).toString() },
                     { QStringLiteral("invitedAtMs"),
                       row.value(QStringLiteral("invited_at_ms")).toDouble() },
                     { QStringLiteral("inviteEventId"),
@@ -19003,6 +19006,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             { { QStringLiteral("withdrawn"), ids(QStringLiteral("withdrawn")) },
               { QStringLiteral("skipped"), ids(QStringLiteral("skipped")) },
               { QStringLiteral("failed"), ids(QStringLiteral("failed")) },
+              { QStringLiteral("uncertain"), ids(QStringLiteral("uncertain")) },
+              { QStringLiteral("untried"), ids(QStringLiteral("untried")) },
               { QStringLiteral("stopped"),
                 event.value(QStringLiteral("stopped")).toBool() } });
         return true;

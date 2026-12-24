@@ -4314,6 +4314,7 @@ true, ringSeconds, acceptOffered,
         }
     });
     connect(m_auth.get(), &AuthManager::logoutPendingChanged, this, [this] {
+        m_roomInfo->setLogoutPending(m_auth->logoutPending());
         if (!m_auth->logoutPending())
             return;
         retireMatrixLinkNavigation();
@@ -9172,8 +9173,8 @@ void AppController::syncFocusedPaneFlags()
 void AppController::applyRoomGlobals(const QString &roomId)
 {
     const QString previousRoom = m_currentRoomId;
-    if (roomId != previousRoom && roomId != m_roomInfo->roomId())
-        m_inviteWithdraw->stop();
+    if (!m_roomInfo->roomId().isEmpty() && roomId != m_roomInfo->roomId())
+        m_roomInfo->setRoomId({});
     m_currentRoomId = roomId;
     retireDateJumps();
     ++m_currentRoomOpenSerial;

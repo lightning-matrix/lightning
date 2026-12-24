@@ -966,8 +966,8 @@ public:
     /// Withdraws invites one after another, each only while the server still
     /// has the person as invited. Answered by inviteWithdrawFinished.
     virtual quint64 withdrawInvites(const QString &roomId,
-                                    const QStringList &userIds)
-    { Q_UNUSED(roomId); Q_UNUSED(userIds); return 0; }
+                                    const QVariantList &targets)
+    { Q_UNUSED(roomId); Q_UNUSED(targets); return 0; }
     virtual void stopWithdrawingInvites(quint64 opId) { Q_UNUSED(opId); }
     /// Whether each user is a member of the room, asked per user without its
     /// roster; answered by roomMemberCheckFinished. 0 when unsupported.
@@ -990,8 +990,8 @@ public:
                              const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
     virtual quint64 withdrawInvite(const QString &roomId, const QString &userId,
-                                    const QString &reason)
-    { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
+                                    const QString &reason, const QString &eventId)
+    { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); Q_UNUSED(eventId); return 0; }
     virtual quint64 banUser(const QString &roomId, const QString &userId,
                             const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
@@ -2169,7 +2169,7 @@ Q_SIGNALS:
                                    const QVariantMap &result);
     void inviteWithdrawProgress(quint64 opId, const QString &roomId, int done,
                                 int total);
-    // `result` holds withdrawn, skipped and failed (user ids) and stopped, or
+    // `result` holds withdrawn, skipped, failed, uncertain and untried (user ids) and stopped, or
     // only unknown when the run ended without an answer.
     void inviteWithdrawFinished(quint64 opId, const QString &roomId,
                                 const QVariantMap &result);

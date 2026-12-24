@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
+#[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -15,7 +16,7 @@ use matrix_sdk::{
             error::ErrorKind,
         },
         events::StateEventType,
-        OwnedUserId, UserId,
+        EventId, OwnedEventId, OwnedUserId, UserId,
     },
     HttpError, RoomMemberships, RoomState,
 };
@@ -35,6 +36,7 @@ const MAX_NETWORK_FAILURES: usize = 3;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Check {
     Invited,
+    AuthRejected,
     NotInvited,
     RateLimited(Option<u64>),
     Failed(&'static str),
@@ -43,13 +45,22 @@ pub(crate) enum Check {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Kick {
     Done,
+    TokenExpired,
+    AuthRejected,
+    Uncertain,
     RateLimited(Option<u64>),
     Failed(&'static str),
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Invite {
+    user_id: OwnedUserId,
+    event_id: OwnedEventId,
+}
+
 pub(crate) trait Invites: Sync {
     /// The person's membership now, as the server has it.
-    fn check(&self, user: &UserId) -> impl Future<Output = Check> + Send;
+    fn check(&self, invite: &Invite) -> impl Future<Output = Check> + Send;
     fn kick(&self, user: &UserId) -> impl Future<Output = Kick> + Send;
     /// Waits, or returns early once `stopped()`.
     fn wait(&self, ms: u64) -> impl Future<Output = ()> + Send;
@@ -63,24 +74,32 @@ pub(crate) struct Outcome {
     /// Joined, declined or were withdrawn by somebody else meanwhile.
     pub skipped: Vec<OwnedUserId>,
     pub failed: Vec<(OwnedUserId, &'static str)>,
+    pub uncertain: Vec<OwnedUserId>,
+    pub untried: Vec<OwnedUserId>,
     pub stopped: bool,
 }
 
 enum One {
     Withdrawn,
+    AuthRejected,
     Skipped,
     Failed(&'static str),
+    Uncertain,
     RateLimitTooLong,
     Stopped,
 }
 
-async fn withdraw_one<I: Invites>(invites: &I, user: &UserId) -> One {
-    for attempt in 1..=MAX_ATTEMPTS {
+async fn withdraw_one<I: Invites>(invites: &I, invite: &Invite) -> One {
+    let mut renewed = false;
+    let mut attempt = 0;
+    while attempt < MAX_ATTEMPTS {
         if invites.stopped() {
             return One::Stopped;
         }
         // Asked again after every wait: kicking somebody who joined meanwhile removes a member.
-        let wait = match invites.check(user).await {
+        let wait = match invites.check(invite).await {
+            _ if invites.stopped() => return One::Stopped,
+            Check::AuthRejected => return One::AuthRejected,
             Check::NotInvited => return One::Skipped,
             Check::Failed(category) => return One::Failed(category),
             Check::RateLimited(ms) => ms,
@@ -88,13 +107,20 @@ async fn withdraw_one<I: Invites>(invites: &I, user: &UserId) -> One {
                 if invites.stopped() {
                     return One::Stopped;
                 }
-                match invites.kick(user).await {
+                match invites.kick(&invite.user_id).await {
                     Kick::Done => return One::Withdrawn,
+                    Kick::TokenExpired if !renewed => {
+                        renewed = true;
+                        continue;
+                    }
+                    Kick::TokenExpired | Kick::AuthRejected => return One::AuthRejected,
+                    Kick::Uncertain => return One::Uncertain,
                     Kick::Failed(category) => return One::Failed(category),
                     Kick::RateLimited(ms) => ms,
                 }
             }
         };
+        attempt += 1;
         let ms = wait.unwrap_or(DEFAULT_WAIT_MS * u64::from(attempt));
         if ms > MAX_WAIT_MS {
             return One::RateLimitTooLong;
@@ -107,11 +133,12 @@ async fn withdraw_one<I: Invites>(invites: &I, user: &UserId) -> One {
     One::Failed("rate_limited")
 }
 
-pub(crate) async fn withdraw_all<I: Invites>(invites: &I, users: &[OwnedUserId]) -> Outcome {
+pub(crate) async fn withdraw_all<I: Invites>(invites: &I, users: &[Invite]) -> Outcome {
     let mut out = Outcome::default();
     let mut network_failures = 0usize;
-    for (index, user) in users.iter().enumerate() {
-        match withdraw_one(invites, user).await {
+    for (index, invite) in users.iter().enumerate() {
+        let user = &invite.user_id;
+        match withdraw_one(invites, invite).await {
             One::Withdrawn => {
                 network_failures = 0;
                 out.withdrawn.push(user.clone());
@@ -120,25 +147,34 @@ pub(crate) async fn withdraw_all<I: Invites>(invites: &I, users: &[OwnedUserId])
                 network_failures = 0;
                 out.skipped.push(user.clone());
             }
+            One::AuthRejected => {
+                out.stopped = true;
+                break;
+            }
+            One::Uncertain => {
+                network_failures += 1;
+                out.uncertain.push(user.clone());
+            }
             One::Failed(category) => {
                 network_failures = if category == "network" { network_failures + 1 } else { 0 };
                 out.failed.push((user.clone(), category));
             }
             One::RateLimitTooLong => {
-                out.failed.extend(users[index..].iter().map(|u| (u.clone(), "rate_limited")));
+                out.failed.push((user.clone(), "rate_limited"));
                 break;
             }
             One::Stopped => {
                 out.stopped = true;
-                return out;
+                break;
             }
         }
         invites.progress(index + 1, users.len());
         if network_failures >= MAX_NETWORK_FAILURES {
-            out.failed.extend(users[index + 1..].iter().map(|u| (u.clone(), "network")));
             break;
         }
     }
+    let tried = out.withdrawn.len() + out.skipped.len() + out.failed.len() + out.uncertain.len();
+    out.untried.extend(users[tried..].iter().map(|i| i.user_id.clone()));
     out
 }
 
@@ -146,7 +182,8 @@ struct RoomInvites {
     room: matrix_sdk::Room,
     timelines: Arc<crate::timeline::TimelineRegistry>,
     lifecycle: u64,
-    stop: Arc<AtomicBool>,
+    stop: tokio::sync::watch::Receiver<bool>,
+    reason: Option<String>,
     events: crate::EventQueueRef,
     op_id: u64,
 }
@@ -157,24 +194,37 @@ fn rate_limit(err: &HttpError) -> Option<Option<u64>> {
     limited.then_some(ms)
 }
 
-fn invited_only(content: &str) -> Check {
-    let membership = serde_json::from_str::<serde_json::Value>(content)
-        .ok()
-        .and_then(|value| value.get("membership")?.as_str().map(str::to_owned));
-    match membership.as_deref() {
-        Some("invite") => Check::Invited,
-        Some("join" | "leave" | "ban" | "knock") => Check::NotInvited,
+fn invited_only(raw: &str, room: &str, invite: &Invite) -> Check {
+    let Ok(event) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Check::Failed("unknown");
+    };
+    if event["type"] != "m.room.member" || event["state_key"] != invite.user_id.as_str()
+        || event.get("room_id").is_some_and(|id| id != room)
+    {
+        return Check::Failed("unknown");
+    }
+    let Some(id) = event["event_id"].as_str().and_then(|id| EventId::parse(id).ok()) else {
+        return Check::Failed("unknown");
+    };
+    match event["content"]["membership"].as_str() {
+        Some("invite") if id == invite.event_id => Check::Invited,
+        Some("invite" | "join" | "leave" | "ban" | "knock") => Check::NotInvited,
         _ => Check::Failed("unknown"),
     }
 }
 
 impl Invites for RoomInvites {
-    async fn check(&self, user: &UserId) -> Check {
-        check_invite(&self.room, user).await
+    async fn check(&self, invite: &Invite) -> Check {
+        let mut stop = self.stop.clone();
+        tokio::select! {
+            biased;
+            _ = stop.wait_for(|v| *v) => Check::Failed("cancelled"),
+            check = check_invite(&self.room, invite) => check,
+        }
     }
 
     async fn kick(&self, user: &UserId) -> Kick {
-        kick_invite(&self.room, user, None).await
+        kick_invite(&self.room, user, self.reason.as_deref()).await
     }
 
     async fn wait(&self, ms: u64) {
@@ -189,13 +239,13 @@ impl Invites for RoomInvites {
     }
 
     fn stopped(&self) -> bool {
-        self.stop.load(Ordering::SeqCst)
+        *self.stop.borrow()
             || !self.timelines.lifecycle_current(self.lifecycle)
             || self.room.state() != RoomState::Joined
     }
 
     fn progress(&self, done: usize, total: usize) {
-        if self.timelines.lifecycle_current(self.lifecycle) {
+        if self.reason.is_none() && self.timelines.lifecycle_current(self.lifecycle) {
             enqueue(&self.events, json!({
                 "type": "invite_withdraw_progress",
                 "op_id": self.op_id,
@@ -208,16 +258,23 @@ impl Invites for RoomInvites {
     }
 }
 
-async fn check_invite(room: &matrix_sdk::Room, user: &UserId) -> Check {
-    let request = get_state_event_for_key::v3::Request::new(
+async fn check_invite(room: &matrix_sdk::Room, invite: &Invite) -> Check {
+    let mut request = get_state_event_for_key::v3::Request::new(
         room.room_id().to_owned(),
         StateEventType::RoomMember,
-        user.to_string(),
+        invite.user_id.to_string(),
     );
+    request.format = get_state_event_for_key::v3::StateEventFormat::Event;
     let config = RequestConfig::new().disable_retry().timeout(STEP_TIMEOUT);
     match room.client().send(request).with_request_config(config).await {
-        Ok(response) => invited_only(response.event_or_content.get()),
+        Ok(response) => invited_only(response.event_or_content.get(), room.room_id().as_str(), invite),
         Err(err) => {
+            if matches!(err, HttpError::RefreshToken(_))
+                || err.as_client_api_error().is_some_and(|e| e.status_code.as_u16() == 401)
+                || matches!(err.client_api_error_kind(), Some(ErrorKind::UnknownToken(_)))
+            {
+                return Check::AuthRejected;
+            }
             if let Some(ms) = rate_limit(&err) {
                 return Check::RateLimited(ms);
             }
@@ -239,42 +296,41 @@ async fn kick_invite(room: &matrix_sdk::Room, user: &UserId, reason: Option<&str
         .timeout(STEP_TIMEOUT);
     match room.client().send(request).with_request_config(config).await {
         Ok(_) => Kick::Done,
+        Err(err) if matches!(err.client_api_error_kind(), Some(ErrorKind::UnknownToken(_))) =>
+            Kick::TokenExpired,
+        Err(err) if matches!(err, HttpError::RefreshToken(_))
+            || err.as_client_api_error().is_some_and(|e| e.status_code.as_u16() == 401) =>
+            Kick::AuthRejected,
         Err(err) => match rate_limit(&err) {
             Some(ms) => Kick::RateLimited(ms),
-            None => Kick::Failed(classify_room_error(&err.to_string())),
+            None if err.as_client_api_error().is_some_and(|e| e.status_code.is_client_error()) =>
+                Kick::Failed(classify_room_error(&err.to_string())),
+            None => Kick::Uncertain,
         },
-    }
-}
-
-pub(crate) async fn withdraw_single_invite(
-    room: &matrix_sdk::Room,
-    user: &UserId,
-    reason: Option<&str>,
-    lifecycle_current: impl Fn() -> bool,
-) -> Result<(), &'static str> {
-    if !lifecycle_current() || room.state() != RoomState::Joined {
-        return Err("cancelled");
-    }
-    match check_invite(room, user).await {
-        Check::NotInvited => Err("not_invited"),
-        Check::Failed(category) => Err(category),
-        Check::RateLimited(_) => Err("rate_limited"),
-        Check::Invited if lifecycle_current() && room.state() == RoomState::Joined => {
-            match kick_invite(room, user, reason).await {
-                Kick::Done => Ok(()),
-                Kick::Failed(category) => Err(category),
-                Kick::RateLimited(_) => Err("rate_limited"),
-            }
-        }
-        Check::Invited => Err("cancelled"),
     }
 }
 
 type StopKey = (u64, u64);
 
-fn stops() -> &'static Mutex<HashMap<StopKey, Arc<AtomicBool>>> {
-    static STOPS: OnceLock<Mutex<HashMap<StopKey, Arc<AtomicBool>>>> = OnceLock::new();
+struct Run {
+    room: String,
+    users: HashSet<OwnedUserId>,
+    stop: tokio::sync::watch::Sender<bool>,
+}
+
+fn stops() -> &'static Mutex<HashMap<StopKey, Run>> {
+    static STOPS: OnceLock<Mutex<HashMap<StopKey, Run>>> = OnceLock::new();
     STOPS.get_or_init(Default::default)
+}
+
+pub(crate) fn stop_all(bridge_id: u64) {
+    if let Ok(runs) = stops().lock() {
+        for ((id, _), run) in runs.iter() {
+            if *id == bridge_id {
+                run.stop.send_replace(true);
+            }
+        }
+    }
 }
 
 struct StopEntry(StopKey);
@@ -287,39 +343,49 @@ impl Drop for StopEntry {
     }
 }
 
+pub(crate) fn withdraw_single_invite(
+    bridge: &RustClient, room_id: String, user: String, event: String, reason: String, op_id: u64,
+) -> Result<(), String> {
+    let invite = Invite {
+        user_id: UserId::parse(user).map_err(|_| "invalid user id".to_owned())?,
+        event_id: EventId::parse(event).map_err(|_| "invalid invite event".to_owned())?,
+    };
+    start(bridge, room_id, vec![invite], Some(reason), op_id)
+}
+
 pub(crate) fn withdraw_invites(
-    bridge: &RustClient,
-    room_id: String,
-    users_json: String,
-    op_id: u64,
+    bridge: &RustClient, room_id: String, users_json: String, op_id: u64,
+) -> Result<(), String> {
+    let users = serde_json::from_str::<Vec<Invite>>(&users_json)
+        .map_err(|_| "invalid invite list".to_owned())?;
+    start(bridge, room_id, users, None, op_id)
+}
+
+fn start(
+    bridge: &RustClient, room_id: String, mut users: Vec<Invite>, reason: Option<String>, op_id: u64,
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
     let own_id = client.user_id().map(|u| u.to_owned());
-    let mut users: Vec<OwnedUserId> = Vec::new();
     let mut seen = HashSet::new();
-    for user in serde_json::from_str::<Vec<String>>(&users_json)
-        .map_err(|_| "invalid user list".to_owned())?
-    {
-        let user = UserId::parse(user).map_err(|_| "invalid user id".to_owned())?;
-        if seen.insert(user.clone()) {
-            users.push(user);
-        }
-    }
+    users.retain(|invite| seen.insert(invite.user_id.clone()));
     if users.is_empty() || users.len() > WITHDRAW_CAP {
-        return Err("invalid user list".to_owned());
+        return Err("invalid invite list".to_owned());
     }
     let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    let stop = Arc::new(AtomicBool::new(false));
+    let (sender, stop) = tokio::sync::watch::channel(false);
     let key = (bridge.bridge_id, op_id);
     {
-        let mut stops = stops().lock().map_err(|_| "the operation queue is busy".to_owned())?;
-        if stops.contains_key(&key) {
+        let mut runs = stops().lock().map_err(|_| "the operation queue is busy".to_owned())?;
+        // A timed-out POST still owns its targets until its worker exits.
+        if runs.contains_key(&key) || runs.iter().any(|((id, _), run)| {
+            *id == bridge.bridge_id && run.room == room_id && !run.users.is_disjoint(&seen)
+        }) {
             return Err("the operation is already running".to_owned());
         }
-        stops.insert(key, Arc::clone(&stop));
+        runs.insert(key, Run { room: room_id.clone(), users: seen, stop: sender });
     }
     let entry = StopEntry(key);
     let invites = RoomInvites {
@@ -327,18 +393,38 @@ pub(crate) fn withdraw_invites(
         timelines: Arc::clone(&timelines),
         lifecycle,
         stop,
+        reason,
         events: Arc::clone(&bridge.events),
         op_id,
     };
     let action = async move {
         let _entry = entry;
+        if invites.reason.is_some() {
+            let category = match withdraw_one(&invites, &users[0]).await {
+                One::Withdrawn => "",
+                One::Skipped => "not_invited",
+                One::AuthRejected => "auth",
+                One::Uncertain => "uncertain",
+                One::Failed(category) => category,
+                One::RateLimitTooLong => "rate_limited",
+                One::Stopped => "cancelled",
+            };
+            if timelines.lifecycle_current(lifecycle) {
+                enqueue_terminal_routed(&terminal, None, None, json!({
+                    "type": "room_moderation_result", "op_id": op_id, "lifecycle": lifecycle,
+                    "room_id": room_id, "user_id": users[0].user_id, "op": "kick",
+                    "ok": category.is_empty(), "category": category,
+                }));
+            }
+            return;
+        }
         let own = match own_id.as_deref() {
             Some(own) => room.get_member_no_sync(own).await.ok().flatten(),
             None => None,
         };
         let out = if !own.is_some_and(|m| m.can_kick()) {
             Outcome {
-                failed: users.iter().map(|u| (u.clone(), "forbidden")).collect(),
+                untried: users.iter().map(|i| i.user_id.clone()).collect(),
                 ..Outcome::default()
             }
         } else {
@@ -354,6 +440,8 @@ pub(crate) fn withdraw_invites(
             "room_id": room_id,
             "withdrawn": out.withdrawn,
             "skipped": out.skipped,
+            "uncertain": out.uncertain,
+            "untried": out.untried,
             "failed": out.failed.iter()
                 .map(|(user, category)| json!({ "user_id": user, "category": category }))
                 .collect::<Vec<_>>(),
@@ -369,8 +457,8 @@ pub(crate) fn withdraw_invites(
 /// Lets the request in flight finish and starts no other.
 pub(crate) fn withdraw_invites_stop(bridge: &RustClient, op_id: u64) {
     if let Ok(stops) = stops().lock() {
-        if let Some(stop) = stops.get(&(bridge.bridge_id, op_id)) {
-            stop.store(true, Ordering::SeqCst);
+        if let Some(run) = stops.get(&(bridge.bridge_id, op_id)) {
+            run.stop.send_replace(true);
         }
     }
 }
@@ -462,7 +550,7 @@ pub(crate) fn members_by_join(
             .take(JOIN_ORDER_CAP)
             .map(|(at, user, member)| json!({
                 "user_id": user,
-                "display_name": member.display_name().unwrap_or_default(),
+                "display_name": crate::rooms::roster_name(member.display_name().unwrap_or_default()),
                 "avatar_url": member.avatar_url().map(|a| a.to_string()).unwrap_or_default(),
                 "membership": "joined",
                 "power_level": power_level_int(member.power_level()),
@@ -522,7 +610,8 @@ mod tests {
     }
 
     impl Invites for Fake {
-        async fn check(&self, user: &UserId) -> Check {
+        async fn check(&self, invite: &Invite) -> Check {
+            let user = &invite.user_id;
             self.note(format!("check {}", user.localpart()));
             let mut checks = self.checks.lock().unwrap();
             checks.get_mut(user.localpart()).and_then(VecDeque::pop_front).unwrap_or(Check::Invited)
@@ -552,8 +641,20 @@ mod tests {
         names.iter().map(|n| UserId::parse(format!("@{n}:example.org")).unwrap()).collect()
     }
 
+    fn targets(names: &[&str]) -> Vec<Invite> {
+        users(names).into_iter().map(|user_id| Invite {
+            event_id: EventId::parse(format!("${}", user_id.localpart())).unwrap(),
+            user_id,
+        }).collect()
+    }
+
+    fn full_event(name: &str, membership: &str) -> serde_json::Value {
+        json!({ "type": "m.room.member", "state_key": format!("@{name}:example.org"),
+                "event_id": format!("${name}"), "content": { "membership": membership } })
+    }
+
     fn run(fake: &Fake, names: &[&str]) -> Outcome {
-        tokio::runtime::Runtime::new().unwrap().block_on(withdraw_all(fake, &users(names)))
+        tokio::runtime::Runtime::new().unwrap().block_on(withdraw_all(fake, &targets(names)))
     }
 
     #[test]
@@ -568,13 +669,57 @@ mod tests {
 
     #[test]
     fn only_the_invite_membership_may_be_withdrawn() {
-        assert_eq!(invited_only(r#"{"membership":"invite"}"#), Check::Invited);
+        let target = &targets(&["alice"])[0];
+        let check = |v: serde_json::Value| invited_only(&v.to_string(), "!r:x", target);
+        assert_eq!(check(full_event("alice", "invite")), Check::Invited);
         for other in ["join", "leave", "ban", "knock"] {
-            let content = format!(r#"{{"membership":"{other}"}}"#);
-            assert_eq!(invited_only(&content), Check::NotInvited, "{other}");
+            assert_eq!(check(full_event("alice", other)), Check::NotInvited);
         }
-        for unknown in ["", "{}", r#"{"membership":7}"#, r#"{"membership":"something"}"#] {
-            assert_eq!(invited_only(unknown), Check::Failed("unknown"), "{unknown}");
+        let mut event = full_event("alice", "invite");
+        event["event_id"] = json!("$second");
+        assert_eq!(check(event), Check::NotInvited);
+        for (key, value) in [("type", json!("m.room.name")), ("room_id", json!("!other:x")),
+                             ("state_key", json!("@bob:x")), ("event_id", json!(null)),
+                             ("content", json!({})), ("content", json!({"membership":7})),
+                             ("content", json!({"membership":"something"}))] {
+            let mut event = full_event("alice", "invite");
+            event[key] = value;
+            assert_eq!(check(event), Check::Failed("unknown"));
+        }
+        assert_eq!(invited_only("", "!r:x", target), Check::Failed("unknown"));
+        assert_eq!(check(json!({"membership":"invite"})), Check::Failed("unknown"));
+    }
+
+    #[test]
+    fn lost_answer_is_uncertain_and_retry_rechecks() {
+        let fake = Fake::default().kicks("alice", &[Kick::Uncertain])
+            .checks("alice", &[Check::Invited, Check::NotInvited]);
+        let out = run(&fake, &["alice"]);
+        assert_eq!(out.uncertain, users(&["alice"]));
+        assert!(out.failed.is_empty());
+        assert_eq!(run(&fake, &["alice"]).skipped, users(&["alice"]));
+        assert_eq!(fake.log(), ["check alice", "kick alice", "check alice"]);
+    }
+
+    #[test]
+    fn expired_kick_restarts_with_a_check_and_rejection_ends_the_run() {
+        let fake = Fake::default().kicks("alice", &[Kick::TokenExpired]);
+        assert_eq!(run(&fake, &["alice"]).withdrawn, users(&["alice"]));
+        assert_eq!(fake.log(), ["check alice", "kick alice", "check alice", "kick alice"]);
+        let fake = Fake::default().kicks("alice", &[Kick::TokenExpired])
+            .checks("alice", &[Check::Invited, Check::NotInvited]);
+        assert_eq!(run(&fake, &["alice"]).skipped, users(&["alice"]));
+        assert_eq!(fake.log(), ["check alice", "kick alice", "check alice"]);
+        for fake in [
+            Fake::default().checks("alice", &[Check::AuthRejected]),
+            Fake::default().kicks("alice", &[Kick::AuthRejected]),
+            Fake::default().kicks("alice", &[Kick::TokenExpired])
+                .checks("alice", &[Check::Invited, Check::AuthRejected]),
+        ] {
+            let out = run(&fake, &["alice", "bob"]);
+            assert!(out.stopped && out.failed.is_empty());
+            assert_eq!(out.untried, users(&["alice", "bob"]));
+            assert!(!fake.log().iter().any(|e| e.contains("bob")));
         }
     }
 
@@ -626,7 +771,8 @@ mod tests {
             .kicks("alice", &vec![Kick::RateLimited(Some(1)); 50])
             .kicks("bob", &[Kick::RateLimited(Some(MAX_WAIT_MS + 1))]);
         let out = run(&fake, &["alice", "bob", "carol"]);
-        assert_eq!(out.failed.iter().map(|f| f.1).collect::<Vec<_>>(), ["rate_limited"; 3]);
+        assert_eq!(out.failed.iter().map(|f| f.1).collect::<Vec<_>>(), ["rate_limited"; 2]);
+        assert_eq!(out.untried, users(&["carol"]));
         assert!(!fake.log().iter().any(|entry| entry == "check carol"));
         let kicks = fake.log().iter().filter(|l| *l == "kick alice").count();
         assert_eq!(kicks, MAX_ATTEMPTS as usize);
@@ -649,13 +795,14 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_connection_fails_the_rest_without_asking_for_each() {
+    fn a_lost_connection_leaves_the_rest_untried() {
         let mut fake = Fake::default();
         for user in ["a", "b", "c", "d", "e"] {
             fake = fake.checks(user, &[Check::Failed("network")]);
         }
         let out = run(&fake, &["a", "b", "c", "d", "e"]);
-        assert_eq!(out.failed.len(), 5);
+        assert_eq!(out.failed.len(), 3);
+        assert_eq!(out.untried, users(&["d", "e"]));
         assert_eq!(fake.log(), ["check a", "check b", "check c"]);
     }
 
@@ -674,7 +821,7 @@ mod tests {
         Mock::given(method("GET")).and(path_regex("/state/m.room.member/.*alice"))
             .respond_with(move |_: &wiremock::Request| {
                 retire.advance_lifecycle();
-                ResponseTemplate::new(200).set_body_json(json!({ "membership": "invite" }))
+                ResponseTemplate::new(200).set_body_json(full_event("alice", "invite"))
             })
             .expect(1).mount(server.server()).await;
         Mock::given(method("GET")).and(path_regex("/state/m.room.member/.*bob"))
@@ -684,12 +831,13 @@ mod tests {
             .respond_with(ResponseTemplate::new(200))
             .expect(0).mount(server.server()).await;
 
+        let (_sender, stop) = tokio::sync::watch::channel(false);
         let invites = RoomInvites {
-            room, timelines, lifecycle, events, stop: Arc::new(AtomicBool::new(false)), op_id: 1,
+            room, timelines, lifecycle, events, stop, reason: None, op_id: 1,
         };
         assert_eq!(
-            withdraw_all(&invites, &users(&["alice", "bob"])).await,
-            Outcome { stopped: true, ..Outcome::default() },
+            withdraw_all(&invites, &targets(&["alice", "bob"])).await,
+            Outcome { stopped: true, untried: users(&["alice", "bob"]), ..Outcome::default() },
         );
         assert!(invites.events.lock().unwrap().is_empty());
         server.server().verify().await;
@@ -737,7 +885,7 @@ mod tests {
                 Mock::given(method("GET"))
                     .and(path_regex(format!("/state/m.room.member/.*{user}")))
                     .respond_with(ResponseTemplate::new(200)
-                        .set_body_json(json!({ "membership": membership })))
+                        .set_body_json(full_event(user, membership)))
                     .mount(server.server())
                     .await;
             }
@@ -769,7 +917,10 @@ mod tests {
         });
 
         withdraw_invites(&bridge, room.to_string(), json!([
-            "@alice:example.org", "@bob:example.org", "@carol:example.org", "@alice:example.org",
+            { "user_id": "@alice:example.org", "event_id": "$alice" },
+            { "user_id": "@bob:example.org", "event_id": "$bob" },
+            { "user_id": "@carol:example.org", "event_id": "$carol" },
+            { "user_id": "@alice:example.org", "event_id": "$alice" },
         ]).to_string(), 71).expect("started");
         let started = std::time::Instant::now();
         let result = loop {

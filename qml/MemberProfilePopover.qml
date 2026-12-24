@@ -84,7 +84,26 @@ Popup {
     property bool withholdMedia: false
 
     property string modAction: ""
-    property bool inviteOnly: false
+    property var modTarget: null
+    readonly property bool inviteOnly: !!modTarget && !modTarget.joined
+    readonly property bool contextCurrent: !!modTarget && !!pane
+        && modTarget.roomId === pane.roomId
+        && modTarget.generation === app.roomInfo.moderationGeneration
+        && modTarget.roomId === app.roomInfo.roomId
+    onContextCurrentChanged: {
+        if (visible && roomScoped && !contextCurrent) {
+            roleConfirm.close()
+            close()
+        }
+    }
+
+    function captureTarget(member) {
+        const row = app.roomInfo.memberFor(member.userId, pane.roomId)
+        const event = member.inviteEventId || row.inviteEventId || ""
+        return { roomId: pane.roomId, generation: app.roomInfo.moderationGeneration,
+                 userId: member.userId, inviteEventId: event,
+                 joined: !event && member.membership !== "invited" && row.membership === "joined" }
+    }
     property string modError: ""
     property bool inviteBackChecked: true
     property bool showKick: false
@@ -122,11 +141,15 @@ Popup {
     }
 
     function _refreshModeration() {
-        var scoped = root.roomScoped && app.roomInfo
+        var scoped = root.roomScoped && contextCurrent && app.roomInfo
                      && app.roomInfo.roomId === pane.roomId
                      && userId.length > 0
+        const row = scoped ? app.roomInfo.memberFor(userId, modTarget.roomId) : {}
+        if (scoped && inviteOnly && !modTarget.inviteEventId && row.inviteEventId)
+            modTarget = Object.assign({}, modTarget, { inviteEventId: row.inviteEventId })
         showKick = scoped && app.roomInfo.canModerate(userId, "kick")
-                   && !(root.inviteOnly && app.inviteWithdraw.running)
+                   && (inviteOnly ? !!modTarget.inviteEventId && modTarget.inviteEventId === row.inviteEventId
+                                  : row.membership === "joined")
         showBan = scoped ? app.roomInfo.canModerate(userId, "ban") : false
         showUnban = scoped ? app.roomInfo.canModerate(userId, "unban") : false
         _refreshRole(scoped)
@@ -229,6 +252,9 @@ Popup {
     }
 
     function openFor(member, anchor) {
+        if (member.modTarget && (member.modTarget.roomId !== pane.roomId
+                || member.modTarget.generation !== app.roomInfo.moderationGeneration))
+            return false
         anchorRect = _rectOf(anchor)
         userId = member.userId || ""
         displayName = member.displayName || ""
@@ -240,9 +266,12 @@ Popup {
         roomScoped = member.roomScoped !== false
         withholdMedia = member.withholdMedia === true
         sourceEventId = member.eventId || ""
+        if (roomScoped && app.roomInfo && pane.roomId.length > 0
+            && app.roomInfo.roomId !== pane.roomId)
+            app.roomInfo.roomId = pane.roomId
+        modTarget = roomScoped ? (member.modTarget || captureTarget(member)) : null
         if (roomScoped)
             _fillFromRoster()
-        inviteOnly = member.membership === "invited" || membership === "invited"
         _fillFromServer()
         modAction = ""
         modError = ""
@@ -252,9 +281,6 @@ Popup {
         inviteBackChecked = true
         policyReason = ""
         policyMatched = false
-        if (roomScoped && app.roomInfo && pane.roomId.length > 0
-            && app.roomInfo.roomId !== pane.roomId)
-            app.roomInfo.roomId = pane.roomId
         _refreshModeration()
         _refreshIgnored()
         _refreshMuted()
@@ -266,6 +292,7 @@ Popup {
         // caller (the timeline's takes focus for keyboard scrolling), after
         // this one: take focus once that tap is delivered, or Escape goes there.
         Qt.callLater(root._takeFocus)
+        return true
     }
     function _takeFocus() {
         if (root.visible)
@@ -273,7 +300,8 @@ Popup {
     }
 
     function openForAction(member, op, anchor) {
-        openFor(member, anchor)
+        if (!openFor(member, anchor))
+            return
         if ((op === "kick" && showKick) || (op === "ban" && showBan)
                 || (op === "unban" && showUnban))
             modAction = op
@@ -1676,6 +1704,7 @@ Popup {
                                       : qsTr("Change role")
                                 onClicked: {
                                     roleConfirm.close()
+                                    if (!root.contextCurrent) return
                                     app.roomInfo.setMemberPowerLevel(
                                         root.userId, roleConfirm.pendingLevel)
                                 }
@@ -1814,7 +1843,8 @@ Popup {
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: root.modAction === "kick"
-                          ? qsTr("Remove %1 from this room?").arg(root.visibleName)
+                          ? (root.inviteOnly ? qsTr("Withdraw the invite for %1?").arg(root.userId)
+                                             : qsTr("Remove %1 from this room?").arg(root.visibleName))
                           : root.modAction === "ban"
                             ? qsTr("Ban %1 from this room?").arg(root.visibleName)
                             : qsTr("Unban %1? They will be able to join again.")
@@ -1870,25 +1900,16 @@ Popup {
                         kind: root.modAction === "unban" ? "secondary"
                                                          : "danger"
                         storm: true
-                        enabled: app.roomInfo
+                        objectName: "profileModerationConfirm"
+                        enabled: root.contextCurrent
                                  && !app.roomInfo.moderationPending
                                  && !(root.modAction === "kick" && root.inviteOnly
                                       && app.inviteWithdraw.running)
                         onClicked: {
                             root.modError = ""
-                            if (root.modAction === "kick" && root.inviteOnly)
-                                app.roomInfo.withdrawInvite(root.userId,
-                                                            modReasonField.text)
-                            else if (root.modAction === "kick")
-                                app.roomInfo.kickMember(root.userId,
-                                                        modReasonField.text)
-                            else if (root.modAction === "ban")
-                                app.roomInfo.banMember(root.userId,
-                                                       modReasonField.text)
-                            else
-                                app.roomInfo.unbanMember(
-                                    root.userId, modReasonField.text,
-                                    root.inviteBackChecked)
+                            if (!app.roomInfo.moderateCaptured(root.modTarget, root.modAction,
+                                                              modReasonField.text, root.inviteBackChecked))
+                                root.modError = qsTr("Membership changed. Reopen the profile.")
                         }
                     }
                     AppButton {
@@ -1918,7 +1939,7 @@ Popup {
                 enabled: root.visible
                 function onModerationActionFinished(roomId, userId, op, ok,
                                                     message) {
-                    if (userId !== root.userId)
+                    if (!root.contextCurrent || roomId !== root.modTarget.roomId || userId !== root.userId)
                         return
                     if (ok)
                         root.close()

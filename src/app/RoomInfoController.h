@@ -19,6 +19,7 @@ class MatrixClient;
 class RoomInfoController : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString moderationGeneration READ moderationGeneration NOTIFY moderationContextChanged)
     Q_PROPERTY(QString roomId READ roomId WRITE setRoomId NOTIFY roomIdChanged)
     Q_PROPERTY(bool supported READ supported NOTIFY roomIdChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY membersChanged)
@@ -145,6 +146,8 @@ public:
     bool canWithdrawInvite(const QVariantMap &invite) const;
     // Holds back the refetch each membership change causes, for a bulk action.
     void setRosterHeld(bool held);
+    void setLogoutPending(bool pending);
+    bool canStartWithdrawal() const { return !m_logoutPending && !m_checkedWithdrawal; }
     bool canInvite() const { return m_canInvite; }
     bool canEditName() const { return m_canEditName; }
     bool canEditTopic() const { return m_canEditTopic; }
@@ -235,10 +238,12 @@ public:
                                             bool alphabetical) const;
     Q_INVOKABLE bool canModerate(const QString &userId,
                                  const QString &op) const;
-    Q_INVOKABLE void kickMember(const QString &userId, const QString &reason);
-    Q_INVOKABLE void withdrawInvite(const QString &userId, const QString &reason);
-    Q_INVOKABLE void banMember(const QString &userId, const QString &reason);
-    Q_INVOKABLE void unbanMember(const QString &userId,
+    QString moderationGeneration() const { return QString::number(m_generation); }
+    Q_INVOKABLE bool moderateCaptured(const QVariantMap &target, const QString &op,
+                                      const QString &reason, bool inviteBack);
+    void kickMember(const QString &userId, const QString &reason);
+    void banMember(const QString &userId, const QString &reason);
+    void unbanMember(const QString &userId,
                                  const QString &reason,
                                  bool inviteBack = false);
 
@@ -296,6 +301,7 @@ Q_SIGNALS:
     void leaveStateChanged();
     void roomLeft(const QString &roomId);
     void roomLeaveFailed(const QString &roomId, const QString &message);
+    void moderationContextChanged();
     void moderationStateChanged();
     void moderationActionFinished(const QString &roomId, const QString &userId,
                                   const QString &op, bool ok,
@@ -361,7 +367,7 @@ private:
     void clearSnapshot();
     void clearPermissions();
     void moderate(const QString &userId, const QString &reason,
-                  const QString &op, bool inviteOnly = false);
+                  const QString &op, const QString &inviteEvent = {});
     bool trackRoomOp(quint64 opId, matrix::pending::Timing::Mode mode,
                      const QString &kind);
     matrix::pending::Settled settleRoomOp(quint64 opId, bool ok);
@@ -447,6 +453,8 @@ private:
     QString m_powerMatrixError;
     quint64 m_powerLevelOp = 0;
     QString m_powerLevelUserId;
+    bool m_logoutPending = false;
+    bool m_checkedWithdrawal = false;
     quint64 m_moderationOp = 0;
     QString m_moderationUser;
     QString m_moderationKind;

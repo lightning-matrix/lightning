@@ -163,13 +163,14 @@ Rectangle {
 
     MemberProfilePopover {
         id: memberProfile
+        objectName: "roomMemberProfile"
         parent: Overlay.overlay
     }
 
     function openMemberMenu(member, anchor, x, y) {
         if (!member || !member.userId || !app.roomInfo)
             return
-        memberMenu.member = member
+        memberMenu.member = Object.assign({}, member, { modTarget: memberProfile.captureTarget(member) })
         memberMenu.rowItem = anchor
         memberMenu.canKick = app.roomInfo.canModerate(member.userId, "kick")
                             && !(member.membership === "invited" && app.inviteWithdraw.running)
@@ -222,6 +223,11 @@ Rectangle {
         objectName: "roomMemberMenu"
         menuWidth: 210
         property var member: ({})
+        readonly property bool current: !!member.modTarget && !!memberProfile.pane
+            && member.modTarget.generation === app.roomInfo.moderationGeneration
+            && member.modTarget.roomId === app.roomInfo.roomId
+            && member.modTarget.roomId === memberProfile.pane.roomId
+        onCurrentChanged: if (!current) close()
         property Item rowItem: null
         property bool canKick: false
         property bool canBan: false
@@ -253,6 +259,7 @@ Rectangle {
             iconName: memberMenu.userMuted ? "notifications"
                                           : "notifications_off"
             onTriggered: {
+                if (!memberMenu.current) return
                 if (memberMenu.userMuted)
                     app.settings.unmuteSender(memberMenu.member.userId)
                 else
@@ -294,7 +301,7 @@ Rectangle {
             danger: true
             iconName: "delete"
             text: qsTr("Remove recent messages…")
-            onTriggered: memberProfile.openRemoveRecent(memberMenu.member)
+            onTriggered: if (memberMenu.current) memberProfile.openRemoveRecent(memberMenu.member)
         }
     }
 
