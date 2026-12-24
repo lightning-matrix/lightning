@@ -1418,6 +1418,10 @@ private Q_SLOTS:
         const QStringList names{ QStringLiteral("reportCancelButton"),
                                  QStringLiteral("reportBackButton"),
                                  QStringLiteral("reportSendButton") };
+        // The buttons take their new width with the next layout pass.
+        auto *cancel = qobject_cast<QQuickItem *>(child(scene.dialog, "reportCancelButton"));
+        QVERIFY(cancel);
+        QTRY_VERIFY(cancel->width() > content->width() / 2);
         qreal columnX = -1;
         for (const QString &name : names) {
             auto *button = qobject_cast<QQuickItem *>(
