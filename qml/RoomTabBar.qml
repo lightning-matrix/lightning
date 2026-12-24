@@ -114,7 +114,12 @@ Rectangle {
             Component.onCompleted: {
                 root.noteTabWidth(index, width)
                 if (index === root.focusedTabIndex)
-                    Qt.callLater(() => tabItem.forceActiveFocus(Qt.OtherFocusReason))
+                    Qt.callLater(() => {
+                        const focused = root.Window.activeFocusItem
+                        if (!(focused instanceof TextInput || focused instanceof TextEdit)
+                                && !app.appLock.locked && !app.hasOpenPopup(root))
+                            tabItem.forceActiveFocus(Qt.OtherFocusReason)
+                    })
             }
             onWidthChanged: root.noteTabWidth(index, width)
             Component.onDestruction: {

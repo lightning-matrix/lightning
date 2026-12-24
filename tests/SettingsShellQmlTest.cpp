@@ -749,9 +749,9 @@ private slots:
         auto *info = item("clearStoredMediaInfo");
         QVERIFY2(info, "no info tip for the clear-media action");
         const QString infoText = info->property("text").toString();
-        QVERIFY2(infoText.contains(QStringLiteral("have not been uploaded")),
+        QVERIFY2(infoText.contains(QStringLiteral("have not been uploaded stay")),
                  qPrintable(infoText));
-        QVERIFY2(infoText.contains(QStringLiteral("Protected pending data")),
+        QVERIFY2(infoText.contains(QStringLiteral("downloads again when opened")),
                  qPrintable(infoText));
         QVERIFY2(infoText.contains(
                      QStringLiteral("cannot show how much space")),

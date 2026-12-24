@@ -2637,26 +2637,12 @@ void SettingsSessionTest::theKeepMediaCheckboxSaysWhereEncryptedMediaIsKept()
     QString tipText = qml.mid(info, infoEnd - info);
     static const QRegularExpression joins(QStringLiteral("\"\\s*\\+\\s*\""));
     tipText.replace(joins, QString());
-    QVERIFY2(tipText.contains(QLatin1String("the key is kept in your system keyring")),
-             qPrintable(tipText));
-    QVERIFY2(tipText.contains(QLatin1String("you open in encrypted rooms is not kept")),
-             qPrintable(tipText));
-    QVERIFY2(tipText.contains(QLatin1String("unencrypted rooms are kept unencrypted")),
-             qPrintable(tipText));
-    QVERIFY2(tipText.contains(QLatin1String("Attachments you send, from any room, are kept")),
-             qPrintable(tipText));
-    QVERIFY2(tipText.contains(QLatin1String("whatever this setting says")),
-             qPrintable(tipText));
-    QVERIFY2(!tipText.contains(QLatin1String("stops keeping new media")),
-             "the copy promises the setting covers sent attachments");
-    QVERIFY2(tipText.contains(QLatin1String("removed when you sign out")),
-             qPrintable(tipText));
-    QVERIFY2(tipText.contains(QLatin1String("desktop with no system keyring")),
-             qPrintable(tipText));
-    QVERIFY2(!tipText.contains(QLatin1String("locked or missing, nothing is kept")),
-             qPrintable(tipText));
-    QVERIFY2(tipText.contains(QLatin1String("encrypted rooms are downloaded again each session")),
-             qPrintable(tipText));
+    const qsizetype start = tipText.indexOf(QLatin1String("qsTr(\""));
+    QVERIFY(start >= 0);
+    QCOMPARE(tipText.mid(start + 6).chopped(1), QStringLiteral(
+        "Opened pictures and files stay on this device for up to 60 days, about 2 GB. "
+        "They're encrypted, except files over 100 MB from unencrypted rooms. "
+        "If your system has no keyring, media from encrypted rooms isn't kept."));
 
     const qsizetype note = qml.indexOf(
         QLatin1String("objectName: \"keepMediaOnDeviceNote\""), check);

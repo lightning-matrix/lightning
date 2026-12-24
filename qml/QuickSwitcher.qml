@@ -122,13 +122,11 @@ Popup {
         if (r.isSpace) {
             if (app.spaces) app.spaces.activeSpaceId = r.roomId
         } else if (newTab === true && app.settings.roomTabsEnabled) {
-            if (app.openRoomInNewTab(r.roomId))
-                app.requestComposerFocus(r.roomId)
+            app.openRoomInNewTab(r.roomId)
         } else {
             // Rooms, DMs and invites open the room; an invite opens its
             // accept/decline view, never auto-accepted.
             app.openRoom(r.roomId)
-            app.requestComposerFocus(r.roomId)
         }
         switcher.close()
     }

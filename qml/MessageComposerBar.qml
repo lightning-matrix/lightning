@@ -715,7 +715,8 @@ Item {
     }
 
     function focusForTyping() {
-        if (!root.visible || pane.roomId === "" || pane.thread.active)
+        if (!root.visible || !root.enabled || root.postBlocked
+                || pane.roomId === "" || pane.thread.active)
             return false
         const editor = activeEditor()
         if (!editor || !editor.visible || !editor.enabled || editor.readOnly)
@@ -723,26 +724,20 @@ Item {
         editor.forceActiveFocus()
         return true
     }
-    // A launch restore hands the keyboard over only while the app is the
-    // active window, no dialog or menu owns it, and nobody is typing in
-    // another field (search, sign-in).
-    function focusFromLaunch(roomId) {
-        if (roomId !== pane.roomId || pane !== app.focusedPane)
-            return false
+    function canTakeKeyboard(editor) {
         if (app.appLock.locked || app.currentScreen !== 1 || !app.loggedIn
                 || app.accountSwitching)
             return false
-        if (root.Window.active !== true || app.hasOpenPopup(root))
+        if (pane !== app.focusedPane || root.Window.active !== true
+                || app.hasOpenPopup(root))
             return false
         const focused = root.Window.activeFocusItem
-        if (focused && (focused instanceof TextInput || focused instanceof TextEdit))
-            return false
-        const editor = activeEditor()
-        if (!editor || !editor.visible || !editor.enabled || editor.readOnly
-                || pane.thread.active)
-            return false
-        editor.forceActiveFocus()
-        return editor.activeFocus
+        return !focused || focused === editor
+            || !(focused instanceof TextInput || focused instanceof TextEdit)
+    }
+    function focusFromNavigation(roomId) {
+        return roomId === pane.roomId && root.canTakeKeyboard(activeEditor())
+            && root.focusForTyping()
     }
     property string launchFocusRoom: ""
     property int launchFocusAttempts: 0
@@ -750,7 +745,7 @@ Item {
         const roomId = root.launchFocusRoom
         if (roomId === "")
             return
-        if (root.focusFromLaunch(roomId)) {
+        if (root.focusFromNavigation(roomId)) {
             root.launchFocusRoom = ""
             app.consumeStartupComposerFocus(roomId)
             return
@@ -789,31 +784,24 @@ Item {
         }
         return root.insertSnippetText(text)
     }
-    function typeForward(text) {
-        if (!root.focusForTyping())
-            return false
-        const editor = activeEditor()
-        if (editor.selectionStart !== editor.selectionEnd)
-            editor.remove(editor.selectionStart, editor.selectionEnd)
-        editor.insert(editor.cursorPosition, text)
-        return true
+    function pasteIntoEditor() {
+        if (!pane.composer.pasteFromClipboard())
+            root.activeEditor().paste()
     }
     property int composerFocusGeneration: 0
     function cancelPendingFocus() {
         ++root.composerFocusGeneration
-        composerFocusSettle.stop()
     }
     Connections {
         target: app
         function onComposerFocusRequested(roomId) {
+            if (roomId !== pane.roomId || pane !== app.focusedPane)
+                return
             const generation = ++root.composerFocusGeneration
             Qt.callLater(function () {
-                if (generation === root.composerFocusGeneration
-                        && roomId === pane.roomId)
-                    root.focusForTyping()
+                if (generation === root.composerFocusGeneration)
+                    root.focusFromNavigation(roomId)
             })
-            composerFocusSettle.roomId = roomId
-            composerFocusSettle.restart()
         }
         function onStartupComposerFocusRequested(roomId) {
             root.launchFocusRoom = roomId
@@ -821,23 +809,6 @@ Item {
             Qt.callLater(root.attemptLaunchFocus)
         }
     }
-    Timer {
-        id: composerFocusSettle
-        property string roomId: ""
-        interval: 250
-        onTriggered: {
-            if (roomId !== pane.roomId)
-                return
-            const editor = root.activeEditor()
-            if (editor && editor.activeFocus)
-                return
-            const focused = root.Window.activeFocusItem
-            if (focused && (focused instanceof TextInput || focused instanceof TextEdit))
-                return
-            root.focusForTyping()
-        }
-    }
-
     readonly property var hiddenComposerButtons:
         app.settings ? app.settings.hiddenComposerButtons : []
     function composerButtonShown(key) {
@@ -3815,10 +3786,7 @@ Item {
                             AppMenuItem {
                                 objectName: "composerPasteItem"
                                 text: qsTr("Paste")
-                                onTriggered: {
-                                    if (!pane.composer.pasteFromClipboard())
-                                        root.activeEditor().paste()
-                                }
+                                onTriggered: root.pasteIntoEditor()
                             }
                             AppMenuSeparator {}
                             AppMenuItem {
