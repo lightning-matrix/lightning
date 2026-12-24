@@ -251,7 +251,13 @@ class RoomInfoKeyboardQmlTest : public QObject
         m_mock->kicks = 0;
         m_controller->openRoom(kRoom);
         reopen();
-        if (!QTest::qWaitFor([&] { return !m_controller->roomInfo()->loading(); }, 3000))
+        auto *info = m_controller->roomInfo();
+        if (!QTest::qWaitFor([&] {
+                return !info->loading()
+                    && (m_mock->roster.isEmpty()
+                        || info->memberFor(member.value(QStringLiteral("userId")).toString())
+                               .contains(QStringLiteral("powerLevel")));
+            }, 3000))
             return nullptr;
         auto *card = m_panel->findChild<QObject *>(QStringLiteral("roomMemberProfile"));
         if (!card

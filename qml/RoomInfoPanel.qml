@@ -2235,7 +2235,8 @@ Rectangle {
                 spacing: 3
                 reuseItems: true
                 model: {
-                    if (!visible)
+                    // Not `visible`: the list stays filled behind other tabs.
+                    if (memberSection.showingInvites)
                         return []
                     if (memberSection.byDate) {
                         const tick = memberSection.joinOrderTick
