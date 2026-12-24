@@ -288,7 +288,8 @@ RoomsPanel { width: 300; height: 700 }
         QVERIFY2(bar->height() <= 110, qPrintable(QString::number(bar->height())));
         auto *menu = f.item->findChild<QObject *>(QStringLiteral("roomBatchMenu"));
         QVERIFY(menu);
-        QVERIFY(more->isEnabled());
+        QTRY_VERIFY(more->isEnabled() && more->height() > 0);
+        QTest::qWait(100);
         const QPoint at = more->mapToScene(
             QPointF(more->width() / 2, more->height() / 2)).toPoint();
         QTest::mouseClick(&f.window, Qt::LeftButton, Qt::NoModifier, at);

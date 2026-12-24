@@ -734,8 +734,7 @@ Item {
         if (app.appLock.locked || app.currentScreen !== 1 || !app.loggedIn
                 || app.accountSwitching)
             return false
-        if (pane !== app.focusedPane || root.Window.active !== true
-                || app.hasOpenPopup(root))
+        if (pane !== app.focusedPane || app.hasOpenPopup(root))
             return false
         const focused = root.Window.activeFocusItem
         return !focused || focused === editor
@@ -751,7 +750,7 @@ Item {
         const roomId = root.launchFocusRoom
         if (roomId === "")
             return
-        if (root.focusFromNavigation(roomId)) {
+        if (root.Window.active && root.focusFromNavigation(roomId)) {
             root.launchFocusRoom = ""
             app.consumeStartupComposerFocus(roomId)
             return

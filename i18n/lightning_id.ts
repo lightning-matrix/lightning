@@ -18581,7 +18581,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1108"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1107"/>
         <location line="+55"/>
         <source>Add link</source>
         <translation>Tambahkan tautan</translation>
@@ -19129,7 +19129,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Rekam pesan suara</translation>
     </message>
     <message>
-        <location line="-4243"/>
+        <location line="-4242"/>
         <source>A recording is already in progress.</source>
         <translation>Rekaman sedang berlangsung.</translation>
     </message>
@@ -19149,7 +19149,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Perekaman suara tidak tersedia.</translation>
     </message>
     <message>
-        <location line="+3913"/>
+        <location line="+3912"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Lainnya</translation>
@@ -34873,12 +34873,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
-        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages you can already read stay readable. Calls can be silent in one direction.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+142"/>
+        <location line="+177"/>
         <source>Send read receipts</source>
         <translation>Kirim tanda baca</translation>
     </message>
@@ -35162,12 +35157,7 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Notifications show the sender and message by default. Sender only hides the text. Private also hides the sender and room. Messages that can&apos;t be decrypted always show a generic notification.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+72"/>
+        <location line="+95"/>
         <source>Lightning plays its own chime, with a different one for mentions, and stays quiet during calls. System default uses the desktop sound where supported. On macOS, Lightning&apos;s chime plays instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38950,7 +38940,17 @@ Tautan ini tetap ada di status ruang. Buka penerus dari pemberitahuan penggantia
         <translation>Pesan langsung dan ruang privat</translation>
     </message>
     <message>
-        <location line="+7076"/>
+        <location line="+1668"/>
+        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages readable through a legacy session stay readable. Calls can be silent in one direction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1299"/>
+        <source>Sender and message is the default. Sender only hides the text. Private also hides the sender and room. Messages that cannot be decrypted always show a generic notification.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4109"/>
         <source>Encrypts local storage for new accounts. Turning it off keeps protected stores encrypted.</source>
         <translation type="unfinished"></translation>
     </message>

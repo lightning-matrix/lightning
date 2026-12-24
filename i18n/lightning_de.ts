@@ -18675,7 +18675,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Sprachaufnahme ist nicht verfügbar.</translation>
     </message>
     <message>
-        <location line="+964"/>
+        <location line="+963"/>
         <location line="+55"/>
         <source>Add link</source>
         <translation>Link hinzufügen</translation>
@@ -34772,7 +34772,17 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Albumcover Cover Bild Audio Datei Musik groß klein quadratisch kompakt</translation>
     </message>
     <message>
-        <location line="+11088"/>
+        <location line="+5680"/>
+        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages readable through a legacy session stay readable. Calls can be silent in one direction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1299"/>
+        <source>Sender and message is the default. Sender only hides the text. Private also hides the sender and room. Messages that cannot be decrypted always show a generic notification.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4109"/>
         <source>Encrypts local storage for new accounts. Turning it off keeps protected stores encrypted.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39954,12 +39964,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
-        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages you can already read stay readable. Calls can be silent in one direction.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+438"/>
+        <location line="+473"/>
         <source>Search includes encrypted rooms, using an index stored only on this device. Unless storage is protected, the message text in it is not encrypted. Removing this account deletes it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -40004,12 +40009,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Notifications show the sender and message by default. Sender only hides the text. Private also hides the sender and room. Messages that can&apos;t be decrypted always show a generic notification.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+72"/>
+        <location line="+95"/>
         <source>Lightning plays its own chime, with a different one for mentions, and stays quiet during calls. System default uses the desktop sound where supported. On macOS, Lightning&apos;s chime plays instead.</source>
         <translation type="unfinished"></translation>
     </message>

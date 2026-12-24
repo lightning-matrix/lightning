@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 
 #include "app/AppController.h"
+#include "app/RoomTabsController.h"
 #include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
 
@@ -209,11 +210,19 @@ private Q_SLOTS:
         m_controller->openRoom(kRoom);
         QVERIFY(m_controller->openRoomInNewTab(kOther));
         QCOMPARE(m_controller->currentRoomId(), kOther);
-        QTRY_VERIFY(item(QStringLiteral("roomTab_0")));
+        int index = -1;
+        for (int i = 0; i < m_controller->roomTabs()->count(); ++i) {
+            if (m_controller->roomTabs()->tabAt(i).room == kRoom)
+                index = i;
+        }
+        QVERIFY(index >= 0);
+        const QString name = QStringLiteral("roomTab_%1").arg(index);
+        QTRY_VERIFY(item(name) && item(name)->height() > 0);
+        QTest::qWait(100);
         item(QStringLiteral("mainScreen"))->forceActiveFocus();
         QVERIFY(!composerHasFocus());
 
-        clickItem(item(QStringLiteral("roomTab_0")));
+        clickItem(item(name));
         QTRY_COMPARE(m_controller->currentRoomId(), kRoom);
         QTRY_VERIFY(composerHasFocus());
     }

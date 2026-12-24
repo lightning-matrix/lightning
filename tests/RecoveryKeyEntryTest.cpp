@@ -364,7 +364,7 @@ private slots:
     {
         const QString settings = readFile(QStringLiteral(QML_DIR "/SettingsScreen.qml"));
         const QString flat = QString(settings).replace(QRegularExpression(
-            QStringLiteral("\"\\s*\\+\\s*\\n\\s*\"")), QString());
+            QStringLiteral("\"\\s*\\+\\s*\"")), QString());
         QVERIFY(flat.contains(QStringLiteral(
             "can verify this session if it unlocks your verification keys")));
         QVERIFY(flat.contains(QStringLiteral("Verification alone gives no history.")));

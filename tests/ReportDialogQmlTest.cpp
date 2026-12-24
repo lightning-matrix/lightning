@@ -1401,7 +1401,7 @@ private Q_SLOTS:
         seed(controller, roomId, {event});
 
         Scene scene;
-        QVERIFY(buildScene(controller, scene, kReportScene, 340, 900));
+        QVERIFY(buildScene(controller, scene, kReportScene, 260, 900));
         openMessageReport(controller, scene, roomId, event.eventId);
         controller.moderation()->setCategory(QStringLiteral("spam"));
         goToStep(scene, 4);

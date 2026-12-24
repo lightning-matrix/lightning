@@ -9677,10 +9677,14 @@ ApplicationWindow {
             settings->setMicrophoneGain(gain);
             settle(5);
             QCOMPARE(int(slider->property("value").toDouble()), gain);
+            // The list inside the menu is measured with the next frame.
+            QTRY_VERIFY2(gainRow->property("implicitHeight").toReal() > 0
+                             && menu->property("implicitHeight").toReal()
+                                 > gainRow->property("implicitHeight").toReal(),
+                         "the menu height was not realised");
+            QTest::qWait(50);
             rowHeight = gainRow->property("implicitHeight").toReal();
             menuHeight = menu->property("implicitHeight").toReal();
-            QVERIFY2(rowHeight > 0 && menuHeight > rowHeight,
-                     "the menu height was not realised");
         };
 
         qreal row99 = 0, menu99 = 0, row101 = 0, menu101 = 0, row100 = 0,
