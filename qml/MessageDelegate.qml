@@ -4712,14 +4712,12 @@ Item {
         var move = receiptMoveComponent.createObject(
             marker, { marker: marker, markerId: markerId })
         var last = root.receiptPlace(markerId)
-        if (!last)
+        var tick = markerId === "*" ? null : root.receiptPlace("*")
+        if (!AppTheme.reducedMotion
+                && ((last && last.row !== root) || (!last && tick && tick.row === root)))
+            marker.opacity = 0
+        if (!last || last.row !== root)
             return
-        if (last.row !== root) {
-            // Never drawn at its new place first: that is what looked like a jump.
-            if (!AppTheme.reducedMotion)
-                marker.opacity = 0
-            return
-        }
         // A change in the list of readers builds every marker anew; one that was
         // still dropping carries on from the same point.
         var left = 1 - (Date.now() - last.glideStart) / root.receiptGlideMs
@@ -4769,10 +4767,10 @@ Item {
             move.fade()
             return
         }
-        marker.opacity = 1
         if (drop > 0)
             move.glide(-drop, root.receiptGlideMs)
-        else
+        marker.opacity = 1
+        if (drop === 0)
             move.destroy()
     }
     Component {

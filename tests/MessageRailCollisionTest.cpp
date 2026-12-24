@@ -12,6 +12,7 @@
 #include <QQuickTextDocument>
 #include <QQuickWindow>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBlock>
@@ -556,9 +557,16 @@ private Q_SLOTS:
         QFETCH(bool, own);
         QFETCH(int, width);
         QFETCH(QString, caption);
+        const QString appName = QCoreApplication::applicationName();
+        const auto restoreAppName = qScopeGuard([&] {
+            QCoreApplication::setApplicationName(appName);
+        });
+        QCoreApplication::setApplicationName(
+            appName + QLatin1Char('-') + QString::fromLatin1(QTest::currentDataTag()));
         QTemporaryDir downloads;
         QVERIFY(downloads.isValid());
         AppController app(AppController::MockBackend);
+        QVERIFY(app.downloads()->items().isEmpty());
         app.settings()->setTheme(SettingsManager::DarkTheme);
         app.settings()->setMessageLayout(layout);
         app.settings()->setAlwaysAskWhereToSave(false);

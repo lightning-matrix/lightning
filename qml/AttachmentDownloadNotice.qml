@@ -330,6 +330,8 @@ Rectangle {
             size: "sm"
             minWidth: 0
             kind: "primary"
+            leftPadding: AppTheme.spacing8
+            rightPadding: AppTheme.spacing8
             text: qsTranslate("DownloadsCard", "Open")
             // AppButton's own content row always builds a leading Icon, and
             // with no iconName that Icon is a Text holding "": a permanent

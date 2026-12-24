@@ -244,6 +244,19 @@ AppDialog {
             Accessible.name: text
         }
 
+        ScrollView {
+            id: bodyScroll
+            objectName: "reportBodyScroll"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // Clipping cuts the focus ring of the options.
+            clip: contentHeight > height
+            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+
+            ColumnLayout {
+                width: bodyScroll.availableWidth
+                spacing: AppTheme.spacing12
+
         Label {
             Layout.fillWidth: true
             visible: root.active && root.step === 0
@@ -284,20 +297,6 @@ AppDialog {
             elide: Text.ElideRight
             textFormat: Text.PlainText
         }
-
-        ScrollView {
-            id: bodyScroll
-            objectName: "reportBodyScroll"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 40
-            // Clipping cuts the focus ring of the options.
-            clip: contentHeight > height
-            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
-
-            ColumnLayout {
-                width: bodyScroll.availableWidth
-                spacing: AppTheme.spacing12
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -589,12 +588,18 @@ AppDialog {
             id: actionGrid
             objectName: "reportActionGrid"
             Layout.fillWidth: true
+            Layout.minimumHeight: implicitHeight
             columnSpacing: AppTheme.spacing8
             rowSpacing: AppTheme.spacing8
-            readonly property bool stacked:
-                cancelButton.implicitWidth + backButton.implicitWidth
-                + nextButton.implicitWidth + sendButton.implicitWidth
-                + doneButton.implicitWidth + columnSpacing * 4 > width
+            readonly property bool stacked: {
+                let needed = 0
+                for (const button of [cancelButton, backButton, nextButton,
+                                      sendButton, doneButton]) {
+                    if (button.visible)
+                        needed += button.implicitWidth + columnSpacing
+                }
+                return needed > root.availableWidth
+            }
             columns: stacked ? 1 : 6
             Item { Layout.fillWidth: true; visible: !actionGrid.stacked }
             AppButton {
