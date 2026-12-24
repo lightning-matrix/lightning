@@ -84,8 +84,11 @@ Popup {
     property bool withholdMedia: false
 
     property string modAction: ""
+    // What this card may act on. Whether the person is invited or joined is
+    // settled once, by the first roster row that says so, and never changes:
+    // Remove on an invited person must not become a kick.
     property var modTarget: null
-    readonly property bool inviteOnly: !!modTarget && !modTarget.joined
+    readonly property bool inviteOnly: !!modTarget && modTarget.invited
     readonly property bool contextCurrent: !!modTarget && !!pane
         && modTarget.roomId === pane.roomId
         && modTarget.generation === app.roomInfo.moderationGeneration
@@ -98,11 +101,23 @@ Popup {
     }
 
     function captureTarget(member) {
-        const row = app.roomInfo.memberFor(member.userId, pane.roomId)
-        const event = member.inviteEventId || row.inviteEventId || ""
-        return { roomId: pane.roomId, generation: app.roomInfo.moderationGeneration,
-                 userId: member.userId, inviteEventId: event,
-                 joined: !event && member.membership !== "invited" && row.membership === "joined" }
+        const event = member.inviteEventId || ""
+        return _settleTarget({
+            roomId: pane.roomId, generation: app.roomInfo.moderationGeneration,
+            userId: member.userId, inviteEventId: event,
+            invited: !!event || member.membership === "invited", joined: false
+        })
+    }
+
+    function _settleTarget(target) {
+        if (target.joined || target.inviteEventId)
+            return target
+        const row = app.roomInfo.memberFor(target.userId, target.roomId)
+        if (row.membership === "invited" && row.inviteEventId)
+            return Object.assign({}, target, { invited: true, inviteEventId: row.inviteEventId })
+        if (!target.invited && row.membership === "joined")
+            return Object.assign({}, target, { joined: true })
+        return target
     }
     property string modError: ""
     property bool inviteBackChecked: true
@@ -145,11 +160,13 @@ Popup {
                      && app.roomInfo.roomId === pane.roomId
                      && userId.length > 0
         const row = scoped ? app.roomInfo.memberFor(userId, modTarget.roomId) : {}
-        if (scoped && inviteOnly && !modTarget.inviteEventId && row.inviteEventId)
-            modTarget = Object.assign({}, modTarget, { inviteEventId: row.inviteEventId })
+        if (scoped)
+            modTarget = _settleTarget(modTarget)
         showKick = scoped && app.roomInfo.canModerate(userId, "kick")
-                   && (inviteOnly ? !!modTarget.inviteEventId && modTarget.inviteEventId === row.inviteEventId
-                                  : row.membership === "joined")
+                   && (modTarget.joined
+                       ? row.membership === "joined"
+                       : !!modTarget.inviteEventId && row.membership === "invited"
+                         && modTarget.inviteEventId === row.inviteEventId)
         showBan = scoped ? app.roomInfo.canModerate(userId, "ban") : false
         showUnban = scoped ? app.roomInfo.canModerate(userId, "unban") : false
         _refreshRole(scoped)
@@ -168,7 +185,8 @@ Popup {
             liveRole = ""
             return
         }
-        if (membership === "banned" || membership === "left") {
+        const known = !!app.roomInfo.memberFor(userId, pane.roomId).membership
+        if (membership === "banned" || membership === "left" || !known) {
             roleLabel = ""
             roleOptions = []
             liveRole = ""
@@ -1405,10 +1423,13 @@ Popup {
                             visible: root.roomScoped && root.joinedAtMs > 0
                             enabled: false
                             iconName: "schedule"
-                            text: qsTr("Joined this room %1").arg(
+                            readonly property string day:
                                 new Date(root.joinedAtMs).toLocaleDateString(
                                     Qt.locale(AppLocale.name),
-                                    Locale.ShortFormat))
+                                    Locale.ShortFormat)
+                            text: app.roomInfo.memberJoinedExact
+                                  ? qsTr("Joined this room %1").arg(day)
+                                  : qsTr("Joined this room by %1").arg(day)
                         }
                         AppMenuItem {
                             objectName: "profileCopyIdButton"
@@ -1892,13 +1913,13 @@ Popup {
                         id: modConfirmButton
                         objectName: "profileModConfirmButton"
                         Layout.fillWidth: true
-                        text: root.modAction === "kick" ? qsTr("Remove")
+                        text: root.modAction === "kick"
+                              ? (root.inviteOnly ? qsTr("Withdraw invite") : qsTr("Remove"))
                             : root.modAction === "ban" ? qsTr("Ban")
                             : qsTr("Unban")
                         kind: root.modAction === "unban" ? "secondary"
                                                          : "danger"
                         storm: true
-                        objectName: "profileModerationConfirm"
                         enabled: root.contextCurrent
                                  && !app.roomInfo.moderationPending
                                  && !(root.modAction === "kick" && root.inviteOnly

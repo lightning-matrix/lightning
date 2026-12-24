@@ -1137,7 +1137,7 @@ char *mx_rust_mutual_rooms(void *client,
  * When a joined member's current stay began, from their member event chain.
  *
  * Result: {"type":"member_join_date_result","op_id",…,"room_id","user_id",
- *          "joined_at_ms": number or null}
+ *          "joined_at_ms": number or null, "joined_exact": bool}
  */
 char *mx_rust_member_join_date(void *client,
                                const char *room_id,
@@ -1845,8 +1845,9 @@ char *mx_rust_room_members(void *client,
                            unsigned long long op_id);
 /* The joined members by when they joined, from the local store, at most 500.
  * Result: room_members_by_join { op_id, room_id, ok, newest, total, members:
- * [room_members row + joined_at_ms, joined_exact] }; joined_exact false means
- * the join was at that time or earlier. */
+ * [room_members row + joined_at_ms, joined_exact], complete };
+ * joined_exact false means the join was at that time or earlier, complete
+ * false that the member list was never fully loaded. */
 char *mx_rust_room_members_by_join(void *client,
                                    const char *room_id,
                                    int newest,

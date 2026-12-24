@@ -7907,7 +7907,7 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
             Q_EMIT mutualRoomsReceived(opId, settled.context.roomId, {}, false);
         else if (kind.startsWith(QLatin1String("member_join_date:")))
             Q_EMIT memberJoinDateReceived(opId, settled.context.roomId,
-                                          kind.mid(17), 0);
+                                          kind.mid(17), 0, false);
         else if (kind.startsWith(QLatin1String("user_recent_events:")))
             Q_EMIT userRecentEventsReceived(opId, settled.context.roomId,
                                             kind.mid(19), ok, {}, {}, {});
@@ -18971,6 +18971,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT roomMembersByJoinReceived(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             { { QStringLiteral("ok"), event.value(QStringLiteral("ok")).toBool() },
+              { QStringLiteral("complete"),
+                event.value(QStringLiteral("complete")).toBool() },
               { QStringLiteral("newest"),
                 event.value(QStringLiteral("newest")).toBool() },
               { QStringLiteral("total"),
@@ -19018,7 +19020,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("user_id")).toString(),
             static_cast<qint64>(
-                event.value(QStringLiteral("joined_at_ms")).toDouble()));
+                event.value(QStringLiteral("joined_at_ms")).toDouble()),
+            event.value(QStringLiteral("joined_exact")).toBool());
         return true;
     }
 

@@ -38,6 +38,8 @@ class RoomInfoController : public QObject
                    NOTIFY joinOrderChanged)
     Q_PROPERTY(int joinOrderShown READ joinOrderShown NOTIFY joinOrderChanged)
     Q_PROPERTY(int joinOrderTotal READ joinOrderTotal NOTIFY joinOrderChanged)
+    // False while the order covers only the members this device happens to know.
+    Q_PROPERTY(bool joinOrderComplete READ joinOrderComplete NOTIFY joinOrderChanged)
     Q_PROPERTY(bool canInvite READ canInvite NOTIFY membersChanged)
     Q_PROPERTY(bool canEditName READ canEditName NOTIFY membersChanged)
     Q_PROPERTY(bool canEditTopic READ canEditTopic NOTIFY membersChanged)
@@ -137,6 +139,7 @@ public:
     bool joinOrderFailed() const { return m_joinOrderFailed; }
     int joinOrderShown() const { return int(m_joinOrderRows.size()); }
     int joinOrderTotal() const { return m_joinOrderTotal; }
+    bool joinOrderComplete() const { return m_joinOrderComplete && m_rosterRead; }
     Q_INVOKABLE QVariantList joinOrderRows(const QString &needle) const;
 
     // Everyone invited, beyond the roster's cap too. Filled only for a viewer
@@ -207,6 +210,10 @@ public:
                NOTIFY memberJoinDateChanged)
     QString memberJoinedUser() const { return m_memberJoinedUser; }
     double memberJoinedAtMs() const { return m_memberJoinedAtMs; }
+    // False when the person joined at that time or earlier.
+    Q_PROPERTY(bool memberJoinedExact READ memberJoinedExact
+               NOTIFY memberJoinDateChanged)
+    bool memberJoinedExact() const { return m_memberJoinedExact; }
     Q_PROPERTY(QVariantList mutualRooms READ mutualRooms
                NOTIFY mutualRoomsChanged)
     QVariantList mutualRooms() const { return m_mutualRooms; }
@@ -346,6 +353,7 @@ private:
     quint64 m_mutualRoomsOp = 0;
     QString m_memberJoinedUser;
     double m_memberJoinedAtMs = 0;
+    bool m_memberJoinedExact = false;
     quint64 m_memberJoinedOp = 0;
     QHash<QString, QVariantMap> m_mutualSummaries;
     QHash<quint64, QString> m_mutualSummaryOps;
@@ -423,6 +431,8 @@ private:
     quint64 m_joinOrderOp = 0;
     bool m_joinOrderOwed = false;
     bool m_joinOrderFailed = false;
+    bool m_joinOrderComplete = false;
+    bool m_rosterRead = false;
     qlonglong m_ownPowerLevel = 0;
     bool m_canChangePowerLevels = false;
     bool m_canPinMessages = false;

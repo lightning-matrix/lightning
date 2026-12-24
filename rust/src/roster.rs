@@ -9,13 +9,13 @@ use std::time::Duration;
 
 use matrix_sdk::{
     config::RequestConfig,
-    deserialized_responses::RawAnySyncOrStrippedState,
+    deserialized_responses::SyncOrStrippedState,
     ruma::{
         api::{
             client::{membership::kick_user, state::get_state_event_for_key},
             error::ErrorKind,
         },
-        events::StateEventType,
+        events::{StateEventType, SyncStateEvent},
         EventId, OwnedEventId, OwnedUserId, UserId,
     },
     HttpError, RoomMemberships, RoomState,
@@ -465,36 +465,32 @@ pub(crate) fn withdraw_invites_stop(bridge: &RustClient, op_id: u64) {
 
 const JOIN_ORDER_CAP: usize = 500;
 
-#[derive(Deserialize)]
-struct MemberFacts {
-    state_key: String,
-    origin_server_ts: u64,
-    content: MembershipFacts,
-    unsigned: Option<UnsignedFacts>,
+const CLOCK_SKEW_MS: u64 = 10 * 60 * 1000;
+
+/// `None` for a time that cannot be: servers pass on what the sender claimed.
+pub(crate) fn past_time(at: u64) -> Option<u64> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    (at > 0 && at <= now.saturating_add(CLOCK_SKEW_MS)).then_some(at)
 }
 
-#[derive(Deserialize)]
-struct UnsignedFacts {
-    prev_content: Option<MembershipFacts>,
+/// Whether a "join" event replacing `previous` is the join itself. A name or
+/// picture change writes a new one, so otherwise the join was then or earlier.
+pub(crate) fn is_the_join(previous: Option<&str>) -> bool {
+    matches!(previous, Some("invite" | "leave" | "ban" | "knock"))
 }
 
-#[derive(Deserialize)]
-struct MembershipFacts {
-    membership: Option<String>,
-}
-
-fn join_times<'a>(events: impl Iterator<Item = &'a str>) -> HashMap<String, (u64, bool)> {
-    events
-        .filter_map(|raw| serde_json::from_str::<MemberFacts>(raw).ok())
-        .filter(|f| f.content.membership.as_deref() == Some("join") && f.origin_server_ts > 0)
-        .map(|f| {
-            let previous = f.unsigned
-                .and_then(|u| u.prev_content)
-                .and_then(|p| p.membership);
-            let exact = matches!(previous.as_deref(), Some("invite" | "leave" | "ban" | "knock"));
-            (f.state_key, (f.origin_server_ts, exact))
-        })
-        .collect()
+fn join_time(member: &matrix_sdk::room::RoomMember) -> (Option<u64>, bool) {
+    let event = member.event();
+    let at = event.timestamp().map(u64::from).and_then(past_time);
+    let previous = match &**event {
+        SyncOrStrippedState::Sync(SyncStateEvent::Original(event)) => {
+            event.prev_content().map(|content| content.membership.as_str())
+        }
+        _ => None,
+    };
+    (at, at.is_some() && is_the_join(previous))
 }
 
 /// Members without a time go last in both directions.
@@ -524,23 +520,14 @@ pub(crate) fn members_by_join(
     let lifecycle = timelines.lifecycle();
     let action = async move {
         let members = room.members_no_sync(RoomMemberships::JOIN).await;
-        let members_ok = members.is_ok();
-        let members = members.unwrap_or_default();
-        let keys: Vec<_> = members.iter().map(|member| member.user_id().as_str()).collect();
-        let events = room.get_state_events_for_keys(StateEventType::RoomMember, &keys).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        let ok = members_ok && events.is_ok();
-        let events = events.unwrap_or_default();
-        let times = join_times(events.iter().filter_map(|ev| match ev {
-            RawAnySyncOrStrippedState::Sync(ev) => Some(ev.json().get()),
-            RawAnySyncOrStrippedState::Stripped(_) => None,
-        }));
-        let mut rows: Vec<_> = members.into_iter()
+        let ok = members.is_ok();
+        let mut rows: Vec<_> = members.unwrap_or_default().into_iter()
             .map(|member| {
-                let user = member.user_id().to_string();
-                (times.get(&user).map(|t| t.0), user, member)
+                let (at, exact) = join_time(&member);
+                (at, member.user_id().to_string(), (member, exact))
             })
             .collect();
         sort_by_join(&mut rows, newest);
@@ -548,7 +535,7 @@ pub(crate) fn members_by_join(
         let rows: Vec<serde_json::Value> = rows
             .iter()
             .take(JOIN_ORDER_CAP)
-            .map(|(at, user, member)| json!({
+            .map(|(at, user, (member, exact))| json!({
                 "user_id": user,
                 "display_name": crate::rooms::roster_name(member.display_name().unwrap_or_default()),
                 "avatar_url": member.avatar_url().map(|a| a.to_string()).unwrap_or_default(),
@@ -557,7 +544,7 @@ pub(crate) fn members_by_join(
                 "ambiguous": member.name_ambiguous(),
                 "is_own": Some(member.user_id()) == own_id.as_deref(),
                 "joined_at_ms": at,
-                "joined_exact": times.get(user).is_some_and(|t| t.1),
+                "joined_exact": exact,
             }))
             .collect();
         enqueue_terminal_routed(&terminal, None, None, json!({
@@ -566,6 +553,7 @@ pub(crate) fn members_by_join(
             "lifecycle": lifecycle,
             "room_id": room_id,
             "ok": ok,
+            "complete": room.are_members_synced(),
             "newest": newest,
             "total": total,
             "members": rows,
@@ -942,36 +930,94 @@ mod tests {
         bridge.runtime.block_on(server.server().verify());
     }
 
-    fn event(user: &str, ts: u64, unsigned: serde_json::Value) -> String {
-        json!({ "state_key": user, "origin_server_ts": ts, "unsigned": unsigned,
-                "content": { "membership": "join" } }).to_string()
-    }
-
     #[test]
     fn a_later_name_change_is_not_taken_for_the_join() {
-        let events = [
-            event("@invited:x", 10, json!({ "replaces_state": "$i",
-                "prev_content": { "membership": "invite" } })),
-            event("@renamed:x", 20, json!({ "replaces_state": "$j",
-                "prev_content": { "membership": "join" } })),
-            event("@unknown:x", 30, json!({ "replaces_state": "$k" })),
-            event("@first:x", 40, json!({})),
-        ];
-        let times = join_times(events.iter().map(String::as_str));
-        assert_eq!(times["@invited:x"], (10, true));
-        assert_eq!(times["@renamed:x"], (20, false));
-        assert_eq!(times["@unknown:x"], (30, false));
-        assert_eq!(times["@first:x"], (40, false));
+        for previous in ["invite", "leave", "ban", "knock"] {
+            assert!(is_the_join(Some(previous)), "{previous}");
+        }
+        for previous in [Some("join"), Some("something"), None] {
+            assert!(!is_the_join(previous), "{previous:?}");
+        }
     }
 
     #[test]
-    fn a_server_that_names_no_earlier_event_proves_no_join_date() {
-        let bare = json!({ "state_key": "@b:x", "origin_server_ts": 2,
-                           "content": { "membership": "join" } }).to_string();
-        let events = [event("@a:x", 1, json!({ "age": 5 })), bare];
-        let times = join_times(events.iter().map(String::as_str));
-        assert_eq!(times["@a:x"], (1, false));
-        assert_eq!(times["@b:x"], (2, false));
+    fn a_time_that_cannot_be_is_no_time() {
+        let now = u64::try_from(std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+        assert_eq!(past_time(1_700_000_000_000), Some(1_700_000_000_000));
+        assert_eq!(past_time(now + 1_000), Some(now + 1_000));
+        for at in [0, now + 24 * 60 * 60 * 1000, 9_000_000_000_000_000, u64::MAX] {
+            assert_eq!(past_time(at), None, "{at}");
+        }
+    }
+
+    #[test]
+    fn the_join_order_reads_each_member_once_and_says_what_it_knows() {
+        use matrix_sdk::ruma::{api::client::sync::sync_events::msc4186 as v5, room_id, serde::Raw};
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk_base::RequestedRequiredStates;
+
+        let room = room_id!("!dates:example.org");
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-join-order-{}", std::process::id()));
+        let bridge = RustClient::new(dir).expect("bridge");
+        let _server = bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            let member = |name: &str, membership: &str, ts: u64, unsigned: serde_json::Value| json!({
+                "type": "m.room.member", "state_key": format!("@{name}:example.org"),
+                "sender": format!("@{name}:example.org"), "event_id": format!("${name}"),
+                "origin_server_ts": ts, "unsigned": unsigned,
+                "content": { "membership": membership, "displayname": name },
+            });
+            let before = |membership: &str| json!({ "prev_content": { "membership": membership } });
+            let mut entry = v5::response::Room::default();
+            entry.required_state = [
+                json!({
+                    "type": "m.room.create", "state_key": "", "sender": "@exact:example.org",
+                    "event_id": "$create", "origin_server_ts": 1,
+                    "content": { "room_version": "11" },
+                }),
+                member("exact", "join", 1_000, before("invite")),
+                member("renamed", "join", 3_000, before("join")),
+                member("bare", "join", 2_000, json!({})),
+                member("future", "join", 9_000_000_000_000_000, before("invite")),
+                member("gone", "leave", 4_000, before("join")),
+                member("asked", "invite", 5_000, json!({})),
+            ].into_iter().map(|event| Raw::from_json_string(event.to_string()).unwrap()).collect();
+            let mut sync = v5::Response::new("dates".to_owned());
+            sync.rooms.insert(room.to_owned(), entry);
+            client.process_sliding_sync_test_helper(&sync, &RequestedRequiredStates::default())
+                .await.expect("sync processed");
+            *bridge.client.lock().unwrap() = Some(client);
+            server
+        });
+
+        members_by_join(&bridge, room.to_string(), true, 81).expect("started");
+        let started = std::time::Instant::now();
+        let result = loop {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
+                let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+                (value["op_id"] == json!(81)).then_some(value)
+            });
+            if let Some(value) = found {
+                break value;
+            }
+            assert!(started.elapsed() < Duration::from_secs(20), "no answer");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let rows: Vec<_> = result["members"].as_array().unwrap().iter()
+            .map(|r| (r["user_id"].as_str().unwrap(), r["joined_at_ms"].as_u64(),
+                      r["joined_exact"].as_bool().unwrap()))
+            .collect();
+        assert_eq!(rows, [
+            ("@renamed:example.org", Some(3_000), false),
+            ("@bare:example.org", Some(2_000), false),
+            ("@exact:example.org", Some(1_000), true),
+            ("@future:example.org", None, false),
+        ], "{result}");
+        assert_eq!(result["total"], json!(4));
+        assert_eq!(result["complete"], json!(false), "the roster was never fetched");
     }
 
     #[test]

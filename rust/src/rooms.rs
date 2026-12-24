@@ -3497,13 +3497,9 @@ async fn members_snapshot_json(
     }
 }
 
+/// Bounds a name before it is sent on; Qt decides how it is shown.
 pub(crate) fn roster_name(raw: &str) -> String {
-    raw.chars().take(256)
-        .filter(|&c| !matches!(c as u32, 0xad | 0x34f | 0x61c | 0x115f..=0x1160 |
-            0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f | 0x202a..=0x202e |
-            0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xe0000..=0xe0fff))
-        .map(|c| if c.is_control() || c.is_whitespace() { ' ' } else { c })
-        .take(64).collect::<String>().trim().to_owned()
+    raw.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
 /// Pending invites, newest first, with who sent each and when.
@@ -3517,7 +3513,7 @@ fn invite_rows(
     let mut invited: Vec<_> = members
         .iter()
         .filter(|m| *m.membership() == MembershipState::Invite)
-        .map(|m| (m.event().timestamp().map(u64::from).unwrap_or(0), m))
+        .map(|m| (m.event().timestamp().map(u64::from).and_then(crate::roster::past_time).unwrap_or(0), m))
         .collect();
     invited.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.user_id().cmp(b.1.user_id())));
     invited

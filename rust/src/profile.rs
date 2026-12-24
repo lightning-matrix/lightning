@@ -465,36 +465,37 @@ fn membership_of(event: &serde_json::Value) -> Option<&str> {
 }
 
 /// Walks `unsigned.replaces_state` back from the current member event to the
-/// event that started the current stay; `None` when it cannot be proven.
+/// event that started the current stay, and says whether that was proven. If
+/// not, the person joined at that time or earlier.
 fn join_started_at(
     current: serde_json::Value,
     mut fetch: impl FnMut(&str) -> Option<serde_json::Value>,
-) -> Option<u64> {
+) -> Option<(u64, bool)> {
     let mut cur = current;
     let mut fetches = 0;
     loop {
-        let ts = cur.get("origin_server_ts")?.as_u64()?;
+        let ts = crate::roster::past_time(cur.get("origin_server_ts")?.as_u64()?)?;
         let unsigned = cur.get("unsigned");
-        let Some(replaces) = unsigned
-            .and_then(|u| u.get("replaces_state"))
-            .and_then(|v| v.as_str())
-        else {
-            return Some(ts);
-        };
-        let prev_membership = unsigned
+        let previous = unsigned
             .and_then(|u| u.get("prev_content"))
             .and_then(|c| c.get("membership"))
             .and_then(|m| m.as_str());
-        if matches!(prev_membership, Some(m) if m != "join") {
-            return Some(ts);
+        if crate::roster::is_the_join(previous) {
+            return Some((ts, true));
         }
-        if fetches >= MAX_JOIN_CHAIN_FETCHES {
-            return None;
-        }
+        let replaces = unsigned
+            .and_then(|u| u.get("replaces_state"))
+            .and_then(|v| v.as_str());
+        let (Some(replaces), true) = (replaces, fetches < MAX_JOIN_CHAIN_FETCHES) else {
+            return Some((ts, false));
+        };
         fetches += 1;
-        let prev = fetch(replaces)?;
-        if membership_of(&prev)? != "join" {
-            return Some(ts);
+        let Some(prev) = fetch(replaces) else {
+            return Some((ts, false));
+        };
+        let membership = membership_of(&prev);
+        if membership != Some("join") {
+            return Some((ts, crate::roster::is_the_join(membership)));
         }
         cur = prev;
     }
@@ -518,7 +519,7 @@ pub(crate) fn member_join_date(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let action = async move {
-        let mut joined_at: Option<u64> = None;
+        let mut joined_at: Option<(u64, bool)> = None;
         let raw = room
             .get_state_event(
                 matrix_sdk::ruma::events::StateEventType::RoomMember,
@@ -593,7 +594,8 @@ pub(crate) fn member_join_date(
                 "lifecycle": lifecycle,
                 "room_id": room_id,
                 "user_id": user_id,
-                "joined_at_ms": joined_at,
+                "joined_at_ms": joined_at.map(|j| j.0),
+                "joined_exact": joined_at.is_some_and(|j| j.1),
             }),
         );
     };
@@ -629,22 +631,29 @@ mod join_date_tests {
             "$a" => Some(ev(100, "leave", None, None)),
             _ => None,
         });
-        assert_eq!(found, Some(200));
+        assert_eq!(found, Some((200, true)));
     }
 
     #[test]
-    fn a_first_event_is_the_join() {
-        assert_eq!(join_started_at(ev(50, "join", None, None), |_| None), Some(50));
+    fn without_evidence_the_time_is_only_an_upper_bound() {
+        assert_eq!(join_started_at(ev(50, "join", None, None), |_| None), Some((50, false)));
+        assert_eq!(join_started_at(ev(50, "join", None, Some("join")), |_| None), Some((50, false)));
+        assert_eq!(join_started_at(ev(50, "join", None, Some("leave")), |_| None), Some((50, true)));
     }
 
     #[test]
-    fn a_failed_fetch_or_the_cap_yields_nothing() {
+    fn a_failed_fetch_or_the_cap_proves_nothing() {
         let current = ev(300, "join", Some("$b"), Some("join"));
-        assert_eq!(join_started_at(current, |_| None), None);
+        assert_eq!(join_started_at(current, |_| None), Some((300, false)));
         let endless = |_: &str| Some(ev(1, "join", Some("$x"), Some("join")));
         assert_eq!(
             join_started_at(ev(2, "join", Some("$x"), Some("join")), endless),
-            None
+            Some((1, false))
         );
+    }
+
+    #[test]
+    fn a_future_date_is_no_date() {
+        assert_eq!(join_started_at(ev(u64::MAX, "join", None, Some("invite")), |_| None), None);
     }
 }

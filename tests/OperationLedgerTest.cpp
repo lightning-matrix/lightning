@@ -1430,6 +1430,8 @@ private Q_SLOTS:
             { QStringLiteral("user_id"), alice },
             { QStringLiteral("category"), QStringLiteral("forbidden") },
         }});
+        result.insert(QStringLiteral("uncertain"), QJsonArray{ QStringLiteral("@bob:example.org") });
+        result.insert(QStringLiteral("untried"), QJsonArray{ QStringLiteral("@carol:example.org") });
         result.insert(QStringLiteral("stopped"), true);
         deliver(client, result);
         deliver(client, result);
@@ -1439,6 +1441,10 @@ private Q_SLOTS:
         QCOMPARE(finished.first().at(2).toMap().value(QStringLiteral("failed")).toStringList(),
                  QStringList{alice});
         QVERIFY(finished.first().at(2).toMap().value(QStringLiteral("stopped")).toBool());
+        QCOMPARE(finished.first().at(2).toMap().value(QStringLiteral("uncertain")).toStringList(),
+                 QStringList{ QStringLiteral("@bob:example.org") });
+        QCOMPARE(finished.first().at(2).toMap().value(QStringLiteral("untried")).toStringList(),
+                 QStringList{ QStringLiteral("@carol:example.org") });
 
         QCOMPARE(client.admitOperationForTest(812, Family::Rooms, kind, room), 812ull);
         deliver(client, genericOutcome(812, QStringLiteral("rooms"), QStringLiteral("panicked")));
@@ -2074,6 +2080,7 @@ private Q_SLOTS:
         joinEvent.insert(QStringLiteral("user_id"),
                          QStringLiteral("@bob:example.org"));
         joinEvent.insert(QStringLiteral("joined_at_ms"), 1700000000000.0);
+        joinEvent.insert(QStringLiteral("joined_exact"), true);
         deliver(client, joinEvent);
         QCOMPARE(joinDate.count(), 1);
         QCOMPARE(joinDate.at(0).at(0).toULongLong(), 53ull);
@@ -2082,6 +2089,7 @@ private Q_SLOTS:
         QCOMPARE(joinDate.at(0).at(2).toString(),
                  QStringLiteral("@bob:example.org"));
         QCOMPARE(joinDate.at(0).at(3).toLongLong(), 1700000000000ll);
+        QCOMPARE(joinDate.at(0).at(4).toBool(), true);
         deliver(client, joinEvent);
         QCOMPARE(joinDate.count(), 1);
 

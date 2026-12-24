@@ -2164,13 +2164,14 @@ Q_SIGNALS:
     void mutualRoomsReceived(quint64 opId, const QString &userId,
                              const QVariantList &rooms, bool complete);
     void memberJoinDateReceived(quint64 opId, const QString &roomId,
-                                const QString &userId, qint64 joinedAtMs);
+                                const QString &userId, qint64 joinedAtMs,
+                                bool exact);
     void roomMembersByJoinReceived(quint64 opId, const QString &roomId,
                                    const QVariantMap &result);
     void inviteWithdrawProgress(quint64 opId, const QString &roomId, int done,
                                 int total);
-    // `result` holds withdrawn, skipped, failed, uncertain and untried (user ids) and stopped, or
-    // only unknown when the run ended without an answer.
+    // `result` holds withdrawn, skipped, failed, uncertain and untried (user
+    // ids) and stopped, or only unknown when the run ended without an answer.
     void inviteWithdrawFinished(quint64 opId, const QString &roomId,
                                 const QVariantMap &result);
     void urlPreviewFinished(quint64 opId, bool ok, const QVariantMap &fields,

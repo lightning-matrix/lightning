@@ -181,7 +181,7 @@ void RoomInfoController::setClient(MatrixClient *client)
         });
         connect(m_client, &MatrixClient::memberJoinDateReceived, this,
                 [this, clientGeneration](quint64 opId, const QString &roomId,
-                       const QString &userId, qint64 joinedAtMs) {
+                       const QString &userId, qint64 joinedAtMs, bool exact) {
             if (clientGeneration != m_clientGeneration)
                 return;
             if (opId == 0 || opId != m_memberJoinedOp
@@ -189,6 +189,7 @@ void RoomInfoController::setClient(MatrixClient *client)
                 return;
             m_memberJoinedOp = 0;
             m_memberJoinedAtMs = joinedAtMs > 0 ? double(joinedAtMs) : 0;
+            m_memberJoinedExact = exact;
             Q_EMIT memberJoinDateChanged();
         });
         connect(m_client, &MatrixClient::roomMemberEventSeen,
@@ -389,6 +390,7 @@ void RoomInfoController::setRoomId(const QString &roomId)
 
 void RoomInfoController::clearSnapshot()
 {
+    m_rosterRead = false;
     m_members.clear();
     m_invites.clear();
     m_memberIndex.clear();
@@ -481,8 +483,10 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
     if (!opId || opId != m_membersOp || roomId != m_roomId)
         return;
     const bool partial = snapshot.value(QStringLiteral("partial")).toBool();
-    if (!partial)
+    if (!partial) {
         m_membersOp = 0;
+        m_rosterRead = snapshot.value(QStringLiteral("ok")).toBool();
+    }
     if (!partial && !m_joinOrder.isEmpty())
         requestJoinOrder();
     if (!partial && m_membersRefetchOwed && !m_rosterHeld) {
@@ -759,6 +763,7 @@ void RoomInfoController::onJoinOrderReceived(quint64 opId, const QString &roomId
         return;
     m_joinOrderOp = 0;
     m_joinOrderFailed = !result.value(QStringLiteral("ok")).toBool();
+    m_joinOrderComplete = result.value(QStringLiteral("complete")).toBool();
     if (m_joinOrderFailed) {
         m_joinOrderRows.clear();
         m_joinOrderTotal = 0;
@@ -1161,8 +1166,12 @@ void RoomInfoController::onModerationFinished(quint64 opId,
 
 qlonglong RoomInfoController::powerLevelFor(const QString &userId) const
 {
-    if (memberIndexesReady())
+    if (memberIndexesReady() && m_rowByUser.contains(userId))
         return m_levelByUser.value(userId, m_usersDefaultPowerLevel);
+    if (memberIndexesReady()) {
+        const QVariant level = memberFor(userId).value(QStringLiteral("powerLevel"));
+        return level.isValid() ? level.toLongLong() : m_usersDefaultPowerLevel;
+    }
     for (const QVariant &value : m_members) {
         const QVariantMap row = value.toMap();
         if (row.value(QStringLiteral("userId")).toString() != userId)
