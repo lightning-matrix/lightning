@@ -88,8 +88,14 @@ Item {
                + (app.accounts.activeUserId || "")
     }
 
-    readonly property bool compactToolbarRow: root.width > 0 && root.width < 420
-    readonly property bool tightToolbarRow: root.width > 0 && root.width < 360
+    readonly property bool compactToolbarRow: root.width > 0
+        && (root.width < 420 || toolbarRow.baseWidth + modeToggle.implicitWidth
+                               + toolbarRow.spacing > toolbarRow.availableWidth)
+    readonly property bool tightToolbarRow: root.width > 0
+        && (root.width < 360 || toolbarRow.baseWidth + toolbarRow.extraWidth
+                               + (compactToolbarRow ? 0
+                                  : modeToggle.implicitWidth + toolbarRow.spacing)
+                               > toolbarRow.availableWidth)
 
     // A voice recording is in progress. Derived from app.voiceOwner, never
     // assigned: the recorder is shared with the thread composer, and a local
@@ -2954,8 +2960,20 @@ Item {
                     Layout.topMargin: AppTheme.spacing8
                     Layout.bottomMargin: AppTheme.spacing8
                     spacing: 2
+                    readonly property int formatButtonWidth: 28
+                    readonly property real availableWidth: composerCard.width
+                        - Layout.leftMargin - Layout.rightMargin
+                    readonly property real baseWidth:
+                        (inlineFormats.count + blockFormats.count)
+                        * (formatButtonWidth + spacing)
+                        + toolbarDivider.implicitWidth + toolbarDivider.Layout.leftMargin
+                        + toolbarDivider.Layout.rightMargin
+                    readonly property real extraWidth: underlineButton.implicitWidth
+                        + orderedListButton.implicitWidth + headingButton.implicitWidth
+                        + 3 * spacing
 
                     Repeater {
+                        id: inlineFormats
                         model: [
                             { key: "bold",   icon: "format_bold",
                               label: qsTr("Bold") },
@@ -2968,7 +2986,8 @@ Item {
                         ]
                         IconButton {
                             objectName: "composerFormat_" + modelData.key
-                            implicitWidth: 28; implicitHeight: 28
+                            implicitWidth: toolbarRow.formatButtonWidth
+                            implicitHeight: 28
                             radius: AppTheme.radiusControl
                             iconName: modelData.icon
                             iconSize: 18
@@ -2983,6 +3002,7 @@ Item {
                         }
                     }
                     Rectangle {
+                        id: toolbarDivider
                         objectName: "composerToolbarDivider"
                         implicitWidth: 1
                         implicitHeight: 16
@@ -2991,6 +3011,7 @@ Item {
                         color: AppTheme.border
                     }
                     Repeater {
+                        id: blockFormats
                         model: [
                             { key: "link",  icon: "link",
                               label: qsTr("Link") },
@@ -3001,7 +3022,8 @@ Item {
                         ]
                         IconButton {
                             objectName: "composerFormat_" + modelData.key
-                            implicitWidth: 28; implicitHeight: 28
+                            implicitWidth: toolbarRow.formatButtonWidth
+                            implicitHeight: 28
                             radius: AppTheme.radiusControl
                             iconName: modelData.icon
                             iconSize: 18
@@ -3015,6 +3037,7 @@ Item {
                         }
                     }
                     AppButton {
+                        id: underlineButton
                         objectName: "composerFormat_underline"
                         visible: !root.tightToolbarRow
                         opacity: root.richMode ? 1 : 0
@@ -3034,6 +3057,7 @@ Item {
                         onClicked: root.applyFormat("underline")
                     }
                     AppButton {
+                        id: orderedListButton
                         objectName: "composerFormat_orderedlist"
                         visible: !root.tightToolbarRow
                         opacity: root.richMode ? 1 : 0
@@ -3050,6 +3074,7 @@ Item {
                         onClicked: root.applyFormat("orderedlist")
                     }
                     AppButton {
+                        id: headingButton
                         objectName: "composerFormat_heading"
                         visible: !root.tightToolbarRow
                         opacity: root.richMode ? 1 : 0
@@ -3066,6 +3091,7 @@ Item {
                         onClicked: root.applyFormat("heading")
                     }
                     AppButton {
+                        id: modeToggle
                         objectName: "composerModeToggle"
                         minWidth: 84
                         visible: !root.compactToolbarRow
@@ -4340,6 +4366,13 @@ Item {
             height: visible ? implicitHeight : 0
             enabled: visible && pane.roomId !== ""
             onTriggered: root.applyFormat("orderedlist")
+        }
+        AppMenuItem {
+            text: headingButton.Accessible.name
+            visible: root.richMode && root.tightToolbarRow
+            height: visible ? implicitHeight : 0
+            enabled: visible && pane.roomId !== ""
+            onTriggered: root.applyFormat("heading")
         }
         AppMenuItem {
             objectName: "composerOverflowEmojiItem"

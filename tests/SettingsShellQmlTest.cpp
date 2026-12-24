@@ -5144,20 +5144,23 @@ private slots:
         const bool switchShown = shown(item("themeLevelSwitch"));
 
         QMetaObject::invokeMethod(dialog, "setLevel", Q_ARG(QVariant, 1));
-        QCoreApplication::processEvents();
+        const bool groupAtGroups = QTest::qWaitFor([&] {
+            return shown(item("themeRole_sidebar"));
+        });
         const bool simpleAtGroups = shown(item("themeSimplePanel"));
-        const bool groupAtGroups = shown(item("themeRole_sidebar"));
         const bool elementAtGroups = shown(item("themeRole_roomList"));
         const bool sizeShown = shown(item("themeRoleMembers_sidebar"));
 
         QMetaObject::invokeMethod(dialog, "setLevel", Q_ARG(QVariant, 2));
-        QCoreApplication::processEvents();
-        const bool elementAtElements = shown(item("themeRole_roomList"));
+        const bool elementAtElements = QTest::qWaitFor([&] {
+            return shown(item("themeRole_roomList"));
+        });
 
         QMetaObject::invokeMethod(dialog, "setLevel", Q_ARG(QVariant, 1));
         dialog->setProperty("roleFilter", QStringLiteral("room list"));
-        QCoreApplication::processEvents();
-        const bool searchFindsElement = shown(item("themeRole_roomList"));
+        const bool searchFindsElement = QTest::qWaitFor([&] {
+            return shown(item("themeRole_roomList"));
+        });
         dialog->setProperty("roleFilter", QString());
 
         closeThemeEditor();

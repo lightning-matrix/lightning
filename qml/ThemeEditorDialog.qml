@@ -1012,18 +1012,18 @@ Popup {
                          && root.changedWord.indexOf(needle) === 0
         var hardHit = needle.length >= 3
                       && root.hardWord.indexOf(needle) === 0
+        var gradientHit = needle.length >= 3
+                          && root.gradientWord.indexOf(needle) === 0
         var problemSet = hardHit ? root.problemRoleSet : ({})
         for (i = 0; i < list.length; ++i) {
-            var textHit = needle.length > 0
+            var textHit = needle.length > 0 && !gradientHit
                 && (list[i].label.toLowerCase().indexOf(needle) >= 0
                     || list[i].group.toLowerCase().indexOf(needle) >= 0
                     || list[i].hint.toLowerCase().indexOf(needle) >= 0
                     || list[i].key.toLowerCase().indexOf(needle) >= 0)
             var wordHit = textHit && hexNeedle.length === 0
             var hit = needle.length === 0 || textHit
-            if (!hit && needle.length >= 3
-                    && root.gradientWord.indexOf(needle) === 0
-                    && root.store.isGradientRole(list[i].key))
+            if (gradientHit && root.store.isGradientRole(list[i].key))
                 hit = true
             if (!hit && changedHit
                     && (root.isOverridden(list[i].key)
