@@ -218,7 +218,7 @@ private Q_SLOTS:
     void anOlderBuildsDoNotSendModeReadsAsPrivate();
     void theReadReceiptComboOffersTwoModes();
     void typingNotificationsDefaultOnAndPersist();
-    void showAccountCueDefaultsOnAndPersists();
+    void showAccountCueDefaultsOffAndPersists();
     void theEncryptedPreviewLevelDefaultsToFollowingTheGeneralOne();
     void anUnrecognisedPreviewModeErrsTowardLessDisclosure();
     void anUnknownEncryptionStateTakesTheStricterLevel();
@@ -2748,20 +2748,20 @@ void SettingsSessionTest::typingNotificationsDefaultOnAndPersist()
     QVERIFY(!reopened.sendTypingNotifications());
 }
 
-void SettingsSessionTest::showAccountCueDefaultsOnAndPersists()
+void SettingsSessionTest::showAccountCueDefaultsOffAndPersists()
 {
     {
         SettingsManager settings;
-        QVERIFY(settings.showAccountCue());
-        QSignalSpy spy(&settings, &SettingsManager::showAccountCueChanged);
-        settings.setShowAccountCue(false);
         QVERIFY(!settings.showAccountCue());
+        QSignalSpy spy(&settings, &SettingsManager::showAccountCueChanged);
+        settings.setShowAccountCue(true);
+        QVERIFY(settings.showAccountCue());
         QCOMPARE(spy.count(), 1);
-        settings.setShowAccountCue(false);
+        settings.setShowAccountCue(true);
         QCOMPARE(spy.count(), 1);
     }
     SettingsManager reopened;
-    QVERIFY(!reopened.showAccountCue());
+    QVERIFY(reopened.showAccountCue());
 }
 
 void SettingsSessionTest::anUnrecognisedPreviewModeErrsTowardLessDisclosure()

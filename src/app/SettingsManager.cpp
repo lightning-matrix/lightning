@@ -6550,7 +6550,7 @@ void SettingsManager::setVimShowModeBadge(bool show)
 
 bool SettingsManager::showAccountCue() const
 {
-    return m_store->value(kShowAccountCue, true).toBool();
+    return m_store->value(kShowAccountCue, false).toBool();
 }
 
 void SettingsManager::setShowAccountCue(bool show)

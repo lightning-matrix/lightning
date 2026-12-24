@@ -730,6 +730,7 @@ private slots:
         QQuickItem *bar = item("composerBar");
         QQuickItem *cue = item("composerAccountCue");
         QVERIFY(bar && cue);
+        settings->setShowAccountCue(true);
         QTRY_VERIFY(!bar->property("showAccountCue").toBool());
         QTRY_VERIFY(!cue->property("visible").toBool());
 
