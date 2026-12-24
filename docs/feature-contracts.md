@@ -3943,7 +3943,8 @@ profile edits never become identity warnings
 **The banner is quieter in large rooms.** Above 50 joined members it counts a
 changed identity only for someone the user has a direct chat with; a
 `VerificationViolation` always counts, and so does everything while the member
-count is unknown. The member list and the review dialog still list all of them.
+count is unknown, and the count follows changes of room size and direct chats
+(`bannerRevision`). The People tab shows the full count and opens the review.
 
 **Pin is acknowledgement, not verification.** `mx_rust_identity_pin` calls the
 SDK's `UserIdentity::pin()`, which records the identity presently shown as
@@ -4310,14 +4311,25 @@ server name before deleting a server. Lightning offers the two honest pieces.
   newest 500 kept. Reports sent with "Report" go to the homeserver's admins
   and do not reach this queue.
 - **People** (Room information). Moderators can select from the newest 2,000
-  pending invites and confirm a single withdrawal run. Each kick follows a
-  fresh server response of `invite`, including after rate limits. Matrix
-  offers no conditional kick, so a join between the check and the kick can
-  still race. Changing rooms or sessions stops further work after any
-  request already in flight. Join-date order uses local membership events
-  for joined members and displays and searches the first 500. A date is exact
-  when the stored event shows a transition into `join`. Other stored dates
-  are upper bounds. Members without dates sort last in either direction.
+  pending invites and confirm a single withdrawal run. An invite is a person
+  AND its event id: a replaced invite leaves the selection, is not retried and
+  is skipped by the server check. Before every kick, also after a rate limit or
+  a token renewal, the server's full member event must still be that invite;
+  anything else is no kick. Matrix offers no conditional kick, so a join
+  between the check and the kick can still race. The profile card and the
+  member menu settle once whether they act on an invited or a joined person,
+  keep that through every press, and are refused by `moderateCaptured` when the
+  room, the session, the invite or the membership has changed. A room change,
+  sign-out (from the moment it is asked for) or account switch stops both the
+  run and the single action; the request in flight finishes and no other
+  starts. A lost answer is "not sure" and people never reached are "not tried";
+  neither is called failed. Join-date order reads each stored member event
+  once, shows and searches the first 500, and says so when the member list was
+  never fully loaded. A date is exact only when the event names the membership
+  it replaced and that was not `join`; otherwise it is an upper bound, here
+  and on the profile card. Future and missing dates sort last both ways.
+  "N changed identities" counts every warning in the room, whatever the filter
+  or the row limits hide, and opens the review.
 
 ### SVG images (rasterised on send)
 

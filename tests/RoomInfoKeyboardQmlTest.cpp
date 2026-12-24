@@ -99,6 +99,7 @@ public:
         const QVariantMap result{
             { QStringLiteral("ok"), true },
             { QStringLiteral("members"), rows },
+            { QStringLiteral("complete"), complete },
             { QStringLiteral("total"), 501 },
         };
         QTimer::singleShot(0, this, [this, op, roomId, result] {
@@ -106,10 +107,27 @@ public:
         });
         return op;
     }
-    quint64 withdrawInvites(const QString &, const QStringList &users) override
+    bool complete = true;
+    quint64 withdrawInvites(const QString &, const QVariantList &targets) override
     {
-        withdrawal = users;
+        withdrawal.clear();
+        for (const QVariant &target : targets)
+            withdrawal.append(target.toMap().value(QStringLiteral("user_id")).toString());
         return withdrawalOp = nextOp++;
+    }
+    QStringList checkedRemovals;
+    quint64 checkedOp = 0;
+    int kicks = 0;
+    quint64 withdrawInvite(const QString &roomId, const QString &userId,
+                           const QString &, const QString &eventId) override
+    {
+        checkedRemovals.append(roomId + QLatin1Char(' ') + userId + QLatin1Char(' ') + eventId);
+        return checkedOp = nextOp++;
+    }
+    quint64 kickUser(const QString &, const QString &, const QString &) override
+    {
+        ++kicks;
+        return nextOp++;
     }
     bool supportsPinnedMessages() const override { return true; }
     bool supportsRoomManagement() const override { return true; }
@@ -207,6 +225,78 @@ class RoomInfoKeyboardQmlTest : public QObject
     {
         item->forceActiveFocus();
         return QTest::qWaitFor([&] { return item->hasActiveFocus(); }, 2000);
+    }
+    static QVariantMap bob(const QString &membership, const QString &event = {})
+    {
+        return { { QStringLiteral("userId"), QStringLiteral("@bob:mock.local") },
+                 { QStringLiteral("displayName"), QStringLiteral("Bob") },
+                 { QStringLiteral("avatarUrl"), QString() },
+                 { QStringLiteral("membership"), membership },
+                 { QStringLiteral("inviteEventId"), event },
+                 { QStringLiteral("powerLevel"), 0 },
+                 { QStringLiteral("isOwn"), false } };
+    }
+    void loadRoster(const QVariantList &rows)
+    {
+        m_mock->roster = rows;
+        m_controller->roomInfo()->refreshMembers();
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+        settle();
+    }
+    // Opens the member card in the open room the way the member menu does.
+    QObject *openCard(const QVariantMap &member, const QString &op)
+    {
+        m_mock->invites.clear();
+        m_mock->checkedRemovals.clear();
+        m_mock->kicks = 0;
+        m_controller->openRoom(kRoom);
+        reopen();
+        if (!QTest::qWaitFor([&] { return !m_controller->roomInfo()->loading(); }, 3000))
+            return nullptr;
+        auto *card = m_panel->findChild<QObject *>(QStringLiteral("roomMemberProfile"));
+        if (!card
+            || !QMetaObject::invokeMethod(card, "openForAction",
+                                          Q_ARG(QVariant, QVariant(member)),
+                                          Q_ARG(QVariant, QVariant(op)),
+                                          Q_ARG(QVariant, QVariant())))
+            return nullptr;
+        return QTest::qWaitFor([&] { return card->property("opened").toBool(); }, 3000)
+            ? card : nullptr;
+    }
+    static bool pressRemove(QObject *card)
+    {
+        auto *button = card->findChild<QObject *>(QStringLiteral("profileModConfirmButton"));
+        return button && QMetaObject::invokeMethod(button, "clicked");
+    }
+    static void closeCard(QObject *card)
+    {
+        QMetaObject::invokeMethod(card, "close");
+        QTRY_VERIFY(!card->property("visible").toBool());
+    }
+    void publishWarning(const QString &userId, const QString &kind)
+    {
+        auto *model = m_controller->identityChanges();
+        model->resetForAccount();
+        model->roomViewOpened(kRoom, 1, 1);
+        const QVariantMap warning{
+            { QStringLiteral("user_id"), userId },
+            { QStringLiteral("kind"), kind },
+            { QStringLiteral("fingerprint"), QStringLiteral("FP") },
+        };
+        auto *stock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(stock);
+        stock->publishIdentityWarningsForTest(QVariantMap{
+            { QStringLiteral("room_id"), kRoom },
+            { QStringLiteral("lifecycle"), qulonglong(1) },
+            { QStringLiteral("view_generation"), qulonglong(1) },
+            { QStringLiteral("revision"), qulonglong(1) },
+            { QStringLiteral("state"), QStringLiteral("ready") },
+            { QStringLiteral("complete"), true },
+            { QStringLiteral("warnings"), QVariantList{ warning } },
+            { QStringLiteral("added"), QVariantList{ warning } },
+            { QStringLiteral("removed"), QStringList{} },
+        });
+        settle();
     }
     void sendPins(const QVariantList &entries)
     {
@@ -535,6 +625,8 @@ private Q_SLOTS:
                 { QStringLiteral("userId"), QStringLiteral("@%1:mock.local").arg(name) },
                 { QStringLiteral("displayName"), name },
                 { QStringLiteral("powerLevel"), power },
+                { QStringLiteral("inviteEventId"), QStringLiteral("$") + name },
+                { QStringLiteral("invitedBy"), QStringLiteral("@mod:mock.local") },
                 { QStringLiteral("invitedByName"), QStringLiteral("Moderator") },
                 { QStringLiteral("invitedAtMs"), 1700000000000.0 },
             };
@@ -554,6 +646,12 @@ private Q_SLOTS:
         QTRY_COMPARE(itemsNamed(QStringLiteral("inviteWithdrawRow")).size(), 3);
         const auto rows = itemsNamed(QStringLiteral("inviteWithdrawRow"));
         auto *withdraw = m_controller->inviteWithdraw();
+        QVERIFY(!itemNamed(QStringLiteral("roomMemberSortButton"))->isVisible());
+        auto *spoken = QAccessible::queryAccessibleInterface(rows.first());
+        QVERIFY(spoken);
+        QVERIFY(spoken->text(QAccessible::Name).contains(QStringLiteral("@amy:mock.local")));
+        QVERIFY(spoken->text(QAccessible::Name).contains(QStringLiteral("@mod:mock.local")));
+
         QVERIFY(focusOn(rows.at(1)));
         QTest::keyClick(m_quick, Qt::Key_Space);
         QCOMPARE(withdraw->selectedCount(), 0);
@@ -609,6 +707,183 @@ private Q_SLOTS:
         QTRY_VERIFY(itemNamed(QStringLiteral("inviteWithdrawRetry"))->isVisible());
     }
 
+    void somebodyWhoJoinsWhileTheCardIsOpenIsNotKicked()
+    {
+        const QString event = QStringLiteral("$invite");
+        m_mock->roster = { bob(QStringLiteral("invited"), event) };
+        auto *card = openCard(bob(QStringLiteral("invited"), event), QStringLiteral("kick"));
+        QVERIFY(card);
+        QVERIFY(card->property("inviteOnly").toBool());
+        QCOMPARE(card->property("modAction").toString(), QStringLiteral("kick"));
+
+        loadRoster({ bob(QStringLiteral("joined")) });
+        QVERIFY(card->property("inviteOnly").toBool());
+        QVERIFY(!card->property("showKick").toBool());
+        QVERIFY(pressRemove(card));
+        QVERIFY(!card->property("modError").toString().isEmpty());
+        QVERIFY(m_mock->checkedRemovals.isEmpty());
+        QCOMPARE(m_mock->kicks, 0);
+        closeCard(card);
+    }
+
+    void theSecondPressAfterAFailureIsStillAWithdrawal()
+    {
+        const QString event = QStringLiteral("$invite");
+        const QString sent = kRoom + QStringLiteral(" @bob:mock.local $invite");
+        m_mock->roster = { bob(QStringLiteral("invited"), event) };
+        auto *card = openCard(bob(QStringLiteral("invited"), event), QStringLiteral("kick"));
+        QVERIFY(card);
+        QVERIFY(pressRemove(card));
+        QCOMPARE(m_mock->checkedRemovals, QStringList{ sent });
+        Q_EMIT m_mock->moderationFinished(m_mock->checkedOp, kRoom,
+                                          QStringLiteral("@bob:mock.local"),
+                                          QStringLiteral("kick"), false,
+                                          QStringLiteral("uncertain"));
+        QVERIFY(card->property("modError").toString().startsWith(QStringLiteral("Not sure")));
+        QVERIFY(pressRemove(card));
+        QCOMPARE(m_mock->checkedRemovals, QStringList({ sent, sent }));
+        Q_EMIT m_mock->moderationFinished(m_mock->checkedOp, kRoom,
+                                          QStringLiteral("@bob:mock.local"),
+                                          QStringLiteral("kick"), false,
+                                          QStringLiteral("network"));
+
+        loadRoster({ bob(QStringLiteral("joined")) });
+        QVERIFY(pressRemove(card));
+        QCOMPARE(m_mock->checkedRemovals.size(), 2);
+        QCOMPARE(m_mock->kicks, 0);
+        closeCard(card);
+    }
+
+    void aCardOpenedBeforeTheRosterSettlesOnItsFirstAnswer_data()
+    {
+        QTest::addColumn<bool>("invited");
+        QTest::newRow("invited") << true;
+        QTest::newRow("joined") << false;
+    }
+    void aCardOpenedBeforeTheRosterSettlesOnItsFirstAnswer()
+    {
+        QFETCH(bool, invited);
+        // A mention knows a user id and nothing else.
+        const QVariantMap mention{
+            { QStringLiteral("userId"), QStringLiteral("@bob:mock.local") } };
+        m_mock->roster.clear();
+        auto *card = openCard(mention, QStringLiteral("kick"));
+        QVERIFY(card);
+        QVERIFY(!card->property("showKick").toBool());
+        QCOMPARE(card->property("modAction").toString(), QString());
+        QCOMPARE(card->property("roleLabel").toString(), QString());
+
+        const QVariantMap invitedRow =
+            bob(QStringLiteral("invited"), QStringLiteral("$invite"));
+        const QVariantMap joinedRow = bob(QStringLiteral("joined"));
+        loadRoster({ invited ? invitedRow : joinedRow });
+        QVERIFY(card->property("showKick").toBool());
+        QCOMPARE(card->property("inviteOnly").toBool(), invited);
+        QVERIFY(!card->property("roleLabel").toString().isEmpty());
+
+        loadRoster({ invited ? joinedRow : invitedRow });
+        QVERIFY(!card->property("showKick").toBool());
+        QCOMPARE(card->property("inviteOnly").toBool(), invited);
+        card->setProperty("modAction", QStringLiteral("kick"));
+        QVERIFY(pressRemove(card));
+        QVERIFY(m_mock->checkedRemovals.isEmpty());
+        QCOMPARE(m_mock->kicks, 0);
+        closeCard(card);
+    }
+
+    void anotherRoomClosesTheCardAndItsAction()
+    {
+        const QString event = QStringLiteral("$invite");
+        const QString other = QStringLiteral("!devs:mock.local");
+        m_mock->roster = { bob(QStringLiteral("invited"), event) };
+        auto *card = openCard(bob(QStringLiteral("invited"), event), QStringLiteral("kick"));
+        QVERIFY(card);
+        QCOMPARE(card->property("modAction").toString(), QStringLiteral("kick"));
+
+        m_controller->openRoom(other);
+        m_controller->roomInfo()->setRoomId(other);
+        QTRY_VERIFY(!card->property("visible").toBool());
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+        QVERIFY(m_controller->roomInfo()->canModerate(QStringLiteral("@bob:mock.local"),
+                                                      QStringLiteral("kick")));
+        QVERIFY(pressRemove(card));
+        m_controller->openRoom(kRoom);
+        m_controller->roomInfo()->setRoomId(kRoom);
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+        QVERIFY(pressRemove(card));
+        QVERIFY(m_mock->checkedRemovals.isEmpty());
+        QCOMPARE(m_mock->kicks, 0);
+    }
+
+    void aWarningOnNobodyShownIsStillOneClickAway()
+    {
+        m_mock->roster = { bob(QStringLiteral("joined")) };
+        m_mock->invites.clear();
+        publishWarning(QStringLiteral("@hidden:mock.local"), QStringLiteral("pin_violation"));
+        reopen();
+        showSection(QStringLiteral("people"));
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+        for (QQuickItem *chip : itemsNamed(QStringLiteral("memberIdentityWarningChip")))
+            QVERIFY(!chip->isVisible());
+        auto *button = itemNamed(QStringLiteral("roomIdentityWarnings"));
+        QVERIFY(button);
+        QTRY_VERIFY(button->isVisible());
+        QCOMPARE(button->property("count").toInt(), 1);
+        auto *search = textFieldWithPlaceholder(QStringLiteral("Type name…"));
+        QVERIFY(search);
+        search->setProperty("text", QStringLiteral("nobody"));
+        settle();
+        QVERIFY(button->isVisible());
+        search->setProperty("text", QString());
+
+        QVERIFY(focusOn(button));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        auto *review = m_window->property("review").value<QObject *>();
+        QVERIFY(review);
+        QTRY_VERIFY(review->property("opened").toBool());
+        QCOMPARE(review->property("roomId").toString(), kRoom);
+        QVERIFY(QMetaObject::invokeMethod(review, "close"));
+        QTRY_VERIFY(!review->property("visible").toBool());
+        m_controller->identityChanges()->resetForAccount();
+        settle();
+        QVERIFY(!button->isVisible());
+    }
+
+    void anInvitedRowKeepsItsWarningApartFromItsSelection()
+    {
+        const QString amy = QStringLiteral("@amy:mock.local");
+        m_mock->invites = { QVariantMap{
+            { QStringLiteral("userId"), amy },
+            { QStringLiteral("displayName"), QStringLiteral("Amy") },
+            { QStringLiteral("powerLevel"), 0 },
+            { QStringLiteral("inviteEventId"), QStringLiteral("$amy") },
+        } };
+        publishWarning(amy, QStringLiteral("verification_violation"));
+        reopen();
+        showSection(QStringLiteral("people"));
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+        auto *filter = itemNamed(QStringLiteral("roomMemberFilterButton"));
+        QVERIFY(filter && focusOn(filter));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        QTRY_COMPARE(itemsNamed(QStringLiteral("inviteWithdrawRow")).size(), 1);
+        QQuickItem *chip = nullptr;
+        for (QQuickItem *it : itemsNamed(QStringLiteral("memberIdentityWarningChip")))
+            if (it->isVisible())
+                chip = it;
+        QVERIFY(chip);
+        QCOMPARE(chip->property("text").toString(), QStringLiteral("Verification warning"));
+        QVERIFY(focusOn(chip));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        auto *review = m_window->property("review").value<QObject *>();
+        QVERIFY(review);
+        QTRY_VERIFY(review->property("opened").toBool());
+        QCOMPARE(review->property("focusUserId").toString(), amy);
+        QCOMPARE(m_controller->inviteWithdraw()->selectedCount(), 0);
+        QVERIFY(QMetaObject::invokeMethod(review, "close"));
+        QTRY_VERIFY(!review->property("visible").toBool());
+        m_controller->identityChanges()->resetForAccount();
+    }
+
     void dateOrderUsesDatedRowsAndResetsOutsideJoinedMembers()
     {
         const auto member = [](const QString &id, double time, bool exact) {
@@ -657,6 +932,11 @@ private Q_SLOTS:
         QTest::keyClick(m_quick, Qt::Key_Space);
         QTRY_VERIFY(!m_mock->newest);
         QCOMPARE(m_controller->roomInfo()->joinOrder(), QStringLiteral("oldest"));
+        QVERIFY(!itemNamed(QStringLiteral("memberOrderIncomplete")));
+        m_mock->complete = false;
+        m_controller->roomInfo()->refreshMembers();
+        QTRY_VERIFY(itemNamed(QStringLiteral("memberOrderIncomplete")));
+        m_mock->complete = true;
 
         auto *filter = itemNamed(QStringLiteral("roomMemberFilterButton"));
         QVERIFY(filter && focusOn(filter));

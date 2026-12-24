@@ -2,8 +2,11 @@
 #include "app/RoomInfoController.h"
 #include "matrix/MatrixClient.h"
 
+#include <QEvent>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
+
+#include <thread>
 
 namespace {
 
@@ -16,7 +19,7 @@ public:
     quint64 nextOp = 1;
     int memberCalls = 0;
     quint64 memberOp = 0;
-    struct Run { quint64 op; QString room; QStringList users; };
+    struct Run { quint64 op; QString room; QStringList users; QStringList events; };
     QList<Run> runs;
     QList<quint64> stops;
     bool refuse = false;
@@ -58,11 +61,16 @@ public:
         ++memberCalls;
         return memberOp = nextOp++;
     }
-    quint64 withdrawInvites(const QString &room, const QStringList &users) override
+    quint64 withdrawInvites(const QString &room, const QVariantList &targets) override
     {
         if (refuse)
             return 0;
-        runs.append({ nextOp, room, users });
+        Run run{ nextOp, room, {}, {} };
+        for (const QVariant &target : targets) {
+            run.users.append(target.toMap().value(QStringLiteral("user_id")).toString());
+            run.events.append(target.toMap().value(QStringLiteral("event_id")).toString());
+        }
+        runs.append(run);
         return nextOp++;
     }
     void stopWithdrawingInvites(quint64 op) override { stops.append(op); }
@@ -82,9 +90,11 @@ QString id(const char *name)
 }
 
 QVariantMap invite(const char *name, qlonglong level = 0,
-                   const char *by = "mod")
+                   const char *by = "mod", const QString &event = {})
 {
     return { { QStringLiteral("userId"), id(name) },
+             { QStringLiteral("inviteEventId"),
+               event.isEmpty() ? QStringLiteral("$") + QLatin1String(name) : event },
              { QStringLiteral("displayName"), QLatin1String(name) },
              { QStringLiteral("powerLevel"), level },
              { QStringLiteral("invitedBy"), id(by) },
@@ -214,6 +224,9 @@ private Q_SLOTS:
         QCOMPARE(f.client.runs.constFirst().room, kRoom);
         QCOMPARE(f.client.runs.constFirst().users,
                  QStringList({ id("a"), id("b"), id("c") }));
+        QCOMPARE(f.client.runs.constFirst().events,
+                 QStringList({ QStringLiteral("$a"), QStringLiteral("$b"),
+                               QStringLiteral("$c") }));
         QVERIFY(f.withdraw.running());
 
         f.withdraw.withdrawSelected();
@@ -242,7 +255,7 @@ private Q_SLOTS:
         QCOMPARE(f.withdraw.failedCount(), 0);
     }
 
-    void aRefusedStartFailsEveryOneOfThem()
+    void aRefusedStartTriedNobody()
     {
         Fixture f;
         f.roster(snapshot({ invite("a"), invite("b") }));
@@ -250,7 +263,127 @@ private Q_SLOTS:
         f.withdraw.selectAll({}, true);
         f.withdraw.withdrawSelected();
         QVERIFY(!f.withdraw.running());
-        QCOMPARE(f.withdraw.failedCount(), 2);
+        QCOMPARE(f.withdraw.untriedCount(), 2);
+        QCOMPARE(f.withdraw.failedCount(), 0);
+        QCOMPARE(f.withdraw.retryCount(), 2);
+    }
+
+    void aReplacedInviteNeedsANewSelectionAndIsNotRetried()
+    {
+        Fixture f;
+        f.roster(snapshot({ invite("a"), invite("b") }));
+        f.withdraw.selectAll({}, true);
+        f.info.refreshMembers();
+        f.roster(snapshot({ invite("a", 0, "mod", QStringLiteral("$again")), invite("b") }));
+        QVERIFY(!f.withdraw.isSelected(id("a")));
+        QCOMPARE(f.withdraw.selectedCount(), 1);
+
+        f.withdraw.withdrawSelected();
+        QCOMPARE(f.client.runs.constLast().events, QStringList({ QStringLiteral("$b") }));
+        Q_EMIT f.client.inviteWithdrawFinished(f.client.runs.constLast().op, kRoom,
+                                               answer({}, {}, { id("b") }));
+        QCOMPARE(f.withdraw.retryCount(), 1);
+        f.roster(snapshot({ invite("b", 0, "mod", QStringLiteral("$again-b")) }));
+        QCOMPARE(f.withdraw.retryCount(), 0);
+        f.withdraw.retryFailed();
+        QCOMPARE(f.client.runs.size(), 1);
+    }
+
+    void anInviteWithoutItsEventCannotBeWithdrawn()
+    {
+        Fixture f;
+        QVariantMap row = invite("a");
+        row.remove(QStringLiteral("inviteEventId"));
+        f.roster(snapshot({ row }));
+        f.withdraw.selectAll({}, true);
+        QCOMPARE(f.withdraw.selectedCount(), 0);
+        QCOMPARE(f.withdraw.rows({}).size(), 1);
+    }
+
+    void aLostAnswerIsNotCalledAFailure()
+    {
+        Fixture f;
+        f.roster(snapshot({ invite("a"), invite("b"), invite("c") }));
+        f.withdraw.selectAll({}, true);
+        f.withdraw.withdrawSelected();
+        QVariantMap result = answer({ id("a") });
+        result.insert(QStringLiteral("uncertain"), QStringList{ id("b") });
+        result.insert(QStringLiteral("untried"), QStringList{ id("c") });
+        Q_EMIT f.client.inviteWithdrawFinished(f.client.runs.constLast().op, kRoom, result);
+        QCOMPARE(f.withdraw.failedCount(), 0);
+        QCOMPARE(f.withdraw.uncertainCount(), 1);
+        QCOMPARE(f.withdraw.untriedCount(), 1);
+        QCOMPARE(f.withdraw.done(), 2);
+
+        // It had got through: only the one never reached is left to retry.
+        f.roster(snapshot({ invite("c") }));
+        QCOMPARE(f.withdraw.retryCount(), 1);
+        f.withdraw.retryFailed();
+        QCOMPARE(f.client.runs.constLast().events, QStringList({ QStringLiteral("$c") }));
+    }
+
+    void nothingStartsWhileSignOutIsPending()
+    {
+        Fixture f;
+        f.roster(snapshot({ invite("a") }));
+        f.withdraw.selectAll({}, true);
+        f.withdraw.withdrawSelected();
+        const quint64 op = f.client.runs.constLast().op;
+        f.info.setLogoutPending(true);
+        QCOMPARE(f.client.stops, QList<quint64>({ op }));
+        QVERIFY(!f.withdraw.running());
+        QVERIFY(f.info.roomId().isEmpty());
+        f.info.setRoomId(kRoom);
+        QVERIFY(f.info.roomId().isEmpty());
+        QVERIFY(!f.info.canStartWithdrawal());
+        f.info.setLogoutPending(false);
+        QVERIFY(f.info.canStartWithdrawal());
+    }
+
+    void queuedResultsOfAReplacedClientAreDropped()
+    {
+        Fixture f;
+        FakeClient next;
+        f.roster(snapshot({ invite("a") }));
+        f.withdraw.selectAll({}, true);
+        f.withdraw.withdrawSelected();
+        f.info.setJoinOrder(QStringLiteral("newest"));
+        const quint64 op = f.client.runs.constLast().op;
+        const quint64 order = f.client.orders.constLast().op;
+        std::thread([&] {
+            Q_EMIT f.client.inviteWithdrawProgress(op, kRoom, 1, 1);
+            Q_EMIT f.client.inviteWithdrawFinished(op, kRoom, answer({ id("a") }));
+            Q_EMIT f.client.roomMembersReceived(1, kRoom, snapshot({ invite("old") }));
+            Q_EMIT f.client.roomMembersByJoinReceived(
+                order, kRoom, { { QStringLiteral("ok"), true },
+                                { QStringLiteral("members"), QVariantList{ invite("old") } } });
+            Q_EMIT f.client.loggedOut();
+        }).join();
+
+        f.info.setClient(&next);
+        f.withdraw.setClient(&next);
+        QVERIFY(f.withdraw.rows({}).isEmpty());
+        f.info.setRoomId(kRoom);
+        QCOMPARE(next.memberOp, quint64(1));
+        QCoreApplication::sendPostedEvents(&f.info, QEvent::MetaCall);
+        QVERIFY(f.info.loading());
+        QVERIFY(f.info.invites().isEmpty());
+
+        Q_EMIT next.roomMembersReceived(next.memberOp, kRoom, snapshot({ invite("a") }));
+        f.withdraw.selectAll({}, true);
+        f.withdraw.withdrawSelected();
+        QCOMPARE(next.runs.constLast().op, op);
+        f.info.setJoinOrder(QStringLiteral("newest"));
+        QCOMPARE(next.orders.constLast().op, order);
+        QCoreApplication::sendPostedEvents(&f.withdraw, QEvent::MetaCall);
+        QCoreApplication::sendPostedEvents(&f.info, QEvent::MetaCall);
+        QVERIFY(f.withdraw.running());
+        QCOMPARE(f.withdraw.done(), 0);
+        QVERIFY(next.stops.isEmpty());
+        QVERIFY(f.info.joinOrderLoading());
+        QCOMPARE(f.info.roomId(), kRoom);
+        f.withdraw.setClient(nullptr);
+        f.info.setClient(nullptr);
     }
 
     void theRosterIsReadOnceAfterARunAndNotDuringIt()
@@ -267,7 +400,7 @@ private Q_SLOTS:
                                                answer({ id("a"), id("b") }));
         QCOMPARE(f.client.memberCalls, before + 1);
         // Invited again meanwhile: the new roster decides.
-        f.roster(snapshot({ invite("a") }));
+        f.roster(snapshot({ invite("a", 0, "mod", QStringLiteral("$a2")) }));
         QCOMPARE(userIds(f.withdraw.rows({})), QStringList({ id("a") }));
         Q_EMIT f.client.roomMemberEventSeen(kRoom);
         QCOMPARE(f.client.memberCalls, before + 2);
@@ -380,6 +513,7 @@ private Q_SLOTS:
                                         { QStringLiteral("powerLevel"), 100 } });
             }
             return QVariantMap{ { QStringLiteral("ok"), true },
+                                { QStringLiteral("complete"), true },
                                 { QStringLiteral("total"), 10000 },
                                 { QStringLiteral("members"), out } };
         };
@@ -394,6 +528,10 @@ private Q_SLOTS:
         QCOMPARE(userIds(f.info.joinOrderRows(QStringLiteral("@A"))),
                  QStringList({ id("a") }));
         QCOMPARE(f.info.joinOrderTotal(), 10000);
+        QVERIFY(f.info.joinOrderComplete());
+        QCOMPARE(f.info.powerLevelFor(id("b")), qlonglong(100));
+        QCOMPARE(f.info.memberFor(id("nobody")).value(QStringLiteral("membership")),
+                 QVariant());
         const QVariantMap first = f.info.joinOrderRows({}).constFirst().toMap();
         QCOMPARE(first.value(QStringLiteral("kind")).toString(), QStringLiteral("member"));
         QVERIFY(!first.value(QStringLiteral("roleLabel")).toString().isEmpty());
@@ -406,6 +544,32 @@ private Q_SLOTS:
         Q_EMIT f.client.roomMembersByJoinReceived(
             f.client.orders.constLast().op, kRoom, { { QStringLiteral("ok"), false } });
         QVERIFY(f.info.joinOrderFailed() && !f.info.joinOrderLoading());
+    }
+
+    void anOrderOverAFailedRosterIsNotCalledComplete()
+    {
+        Fixture f;
+        f.info.setJoinOrder(QStringLiteral("newest"));
+        f.roster({ { QStringLiteral("ok"), false } });
+        QCOMPARE(f.client.orders.size(), 1);
+        const QVariantMap rows{ { QStringLiteral("ok"), true },
+                                { QStringLiteral("complete"), true },
+                                { QStringLiteral("total"), 1 },
+                                { QStringLiteral("members"), QVariantList{ invite("a") } } };
+        Q_EMIT f.client.roomMembersByJoinReceived(f.client.orders.constLast().op, kRoom, rows);
+        QCOMPARE(f.info.joinOrderShown(), 1);
+        QVERIFY(!f.info.joinOrderComplete());
+
+        f.info.refreshMembers();
+        f.roster(snapshot({}));
+        QVariantMap partly = rows;
+        partly.insert(QStringLiteral("complete"), false);
+        Q_EMIT f.client.roomMembersByJoinReceived(f.client.orders.constLast().op, kRoom, partly);
+        QVERIFY(!f.info.joinOrderComplete());
+        f.info.refreshMembers();
+        f.roster(snapshot({}));
+        Q_EMIT f.client.roomMembersByJoinReceived(f.client.orders.constLast().op, kRoom, rows);
+        QVERIFY(f.info.joinOrderComplete());
     }
 
     void theJoinOrderEndsWithTheRoom()

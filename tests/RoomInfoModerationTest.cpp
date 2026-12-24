@@ -75,6 +75,16 @@ public:
         lastOpId = nextOp++;
         return lastOpId;
     }
+    quint64 withdrawInvite(const QString &roomId, const QString &userId,
+                           const QString &, const QString &eventId) override
+    {
+        withdrawn.append(QStringList{ roomId, userId, eventId });
+        lastOpId = nextOp++;
+        return lastOpId;
+    }
+    void stopWithdrawingInvites(quint64 opId) override { stops.append(opId); }
+    QList<QStringList> withdrawn;
+    QList<quint64> stops;
     quint64 banUser(const QString &roomId, const QString &userId,
                     const QString &reason) override
     {
@@ -222,11 +232,184 @@ QVariantMap snapshotWith(bool canKick, bool canBan, qlonglong ownPl)
 
 }
 
+const QString kRoom = QStringLiteral("!room:example.org");
+const QString kOtherRoom = QStringLiteral("!other:example.org");
+const QString kBob = QStringLiteral("@bob:example.org");
+const QString kKick = QStringLiteral("kick");
+
+QVariantMap rosterWithBob(const QString &membership, const QString &event = {})
+{
+    QVariantMap bob = memberRow(kBob, 0, false, membership);
+    bob.insert(QStringLiteral("inviteEventId"), event);
+    return snapshotWithMembers(true, true, 100, { bob });
+}
+
+// What the profile card and the member menu keep from the moment they open.
+QVariantMap target(const RoomInfoController &controller, bool joined,
+                   const QString &event = {})
+{
+    return { { QStringLiteral("userId"), kBob },
+             { QStringLiteral("roomId"), controller.roomId() },
+             { QStringLiteral("generation"), controller.moderationGeneration() },
+             { QStringLiteral("joined"), joined },
+             { QStringLiteral("inviteEventId"), event } };
+}
+
 class RoomInfoModerationTest : public QObject
 {
     Q_OBJECT
 
 private Q_SLOTS:
+
+    void anInviteActionNeverBecomesAKick()
+    {
+        FakeClient client;
+        RoomInfoController controller;
+        controller.setClient(&client);
+        controller.setRoomId(kRoom);
+        const QString event = QStringLiteral("$invite");
+        Q_EMIT client.roomMembersReceived(
+            client.lastOpId, kRoom, rosterWithBob(QStringLiteral("invited"), event));
+        const QVariantMap card = target(controller, false, event);
+
+        QVERIFY(controller.moderateCaptured(card, kKick, {}, false));
+        const QStringList sent{ kRoom, kBob, event };
+        QCOMPARE(client.withdrawn.value(0), sent);
+        QCOMPARE(client.kickCalls, 0);
+        QVERIFY(!controller.moderateCaptured(card, kKick, {}, false));
+        QCOMPARE(client.withdrawn.size(), 1);
+        Q_EMIT client.moderationFinished(client.lastOpId, kRoom, kBob, kKick, false,
+                                         QStringLiteral("network"));
+
+        // The second press is the same checked action.
+        QVERIFY(controller.moderateCaptured(card, kKick, {}, false));
+        QCOMPARE(client.withdrawn.size(), 2);
+        QCOMPARE(client.kickCalls, 0);
+        Q_EMIT client.moderationFinished(client.lastOpId, kRoom, kBob, kKick, false,
+                                         QStringLiteral("network"));
+
+        controller.refreshMembers();
+        Q_EMIT client.roomMembersReceived(client.lastOpId, kRoom,
+                                          rosterWithBob(QStringLiteral("joined")));
+        QVERIFY(!controller.moderateCaptured(card, kKick, {}, false));
+        QCOMPARE(client.withdrawn.size(), 2);
+        QCOMPARE(client.kickCalls, 0);
+
+        // Only a card that was opened on a joined person kicks one.
+        QVERIFY(controller.moderateCaptured(target(controller, true), kKick, {}, false));
+        QCOMPARE(client.kickCalls, 1);
+    }
+
+    void aReplacedInviteIsNotWithdrawnByAnOldCard()
+    {
+        FakeClient client;
+        RoomInfoController controller;
+        controller.setClient(&client);
+        controller.setRoomId(kRoom);
+        Q_EMIT client.roomMembersReceived(
+            client.lastOpId, kRoom,
+            rosterWithBob(QStringLiteral("invited"), QStringLiteral("$second")));
+        QVERIFY(!controller.moderateCaptured(
+            target(controller, false, QStringLiteral("$first")), kKick, {}, false));
+        QVERIFY(!controller.moderateCaptured(target(controller, false), kKick, {}, false));
+        QVERIFY(!controller.moderateCaptured(target(controller, true), kKick, {}, false));
+        controller.kickMember(kBob, {});
+        QVERIFY(client.withdrawn.isEmpty());
+        QCOMPARE(client.kickCalls, 0);
+    }
+
+    void anOpenCardCannotActInAnotherRoom_data()
+    {
+        QTest::addColumn<bool>("joined");
+        QTest::newRow("invited") << false;
+        QTest::newRow("joined") << true;
+    }
+    void anOpenCardCannotActInAnotherRoom()
+    {
+        QFETCH(bool, joined);
+        FakeClient client;
+        RoomInfoController controller;
+        controller.setClient(&client);
+        controller.setRoomId(kRoom);
+        const QString event = joined ? QString() : QStringLiteral("$invite");
+        const QVariantMap roster = rosterWithBob(
+            joined ? QStringLiteral("joined") : QStringLiteral("invited"), event);
+        Q_EMIT client.roomMembersReceived(client.lastOpId, kRoom, roster);
+        const QVariantMap card = target(controller, joined, event);
+
+        // The same person, with the same standing, in the next room.
+        controller.setRoomId(kOtherRoom);
+        Q_EMIT client.roomMembersReceived(client.lastOpId, kOtherRoom, roster);
+        QVERIFY(controller.canModerate(kBob, kKick));
+        for (const QString &op : { kKick, QStringLiteral("ban") })
+            QVERIFY(!controller.moderateCaptured(card, op, {}, false));
+
+        // Coming back does not revive it.
+        controller.setRoomId(kRoom);
+        Q_EMIT client.roomMembersReceived(client.lastOpId, kRoom, roster);
+        for (const QString &op : { kKick, QStringLiteral("ban") })
+            QVERIFY(!controller.moderateCaptured(card, op, {}, false));
+        QVERIFY(client.withdrawn.isEmpty());
+        QCOMPARE(client.kickCalls, 0);
+        QCOMPARE(client.banCalls, 0);
+    }
+
+    void aCheckedRemovalStopsWithItsContext_data()
+    {
+        QTest::addColumn<int>("how");
+        QTest::newRow("room") << 0;
+        QTest::newRow("sign-out pending") << 1;
+        QTest::newRow("signed out") << 2;
+        QTest::newRow("client") << 3;
+        QTest::newRow("deadline") << 4;
+    }
+    void aCheckedRemovalStopsWithItsContext()
+    {
+        QFETCH(int, how);
+        FakeClient client;
+        RoomInfoController controller;
+        controller.setClient(&client);
+        qint64 now = 0;
+        controller.setPendingClockForTest([&now] { return now; });
+        controller.setRoomId(kRoom);
+        const QString event = QStringLiteral("$invite");
+        Q_EMIT client.roomMembersReceived(
+            client.lastOpId, kRoom, rosterWithBob(QStringLiteral("invited"), event));
+        QVERIFY(controller.moderateCaptured(target(controller, false, event), kKick, {}, false));
+        const quint64 op = client.lastOpId;
+        QVERIFY(!controller.canStartWithdrawal());
+        if (how == 0)
+            controller.setRoomId(kOtherRoom);
+        else if (how == 1)
+            controller.setLogoutPending(true);
+        else if (how == 2)
+            client.logout();
+        else if (how == 3)
+            controller.setClient(nullptr);
+        else {
+            now = 30000;
+            controller.expirePendingForTest();
+        }
+        QCOMPARE(client.stops, QList<quint64>({ op }));
+        QVERIFY(!controller.moderationPending());
+    }
+
+    void aLostAnswerIsReportedAsNotSure()
+    {
+        FakeClient client;
+        RoomInfoController controller;
+        controller.setClient(&client);
+        controller.setRoomId(kRoom);
+        const QString event = QStringLiteral("$invite");
+        Q_EMIT client.roomMembersReceived(
+            client.lastOpId, kRoom, rosterWithBob(QStringLiteral("invited"), event));
+        QSignalSpy done(&controller, &RoomInfoController::moderationActionFinished);
+        QVERIFY(controller.moderateCaptured(target(controller, false, event), kKick, {}, false));
+        Q_EMIT client.moderationFinished(client.lastOpId, kRoom, kBob, kKick, false,
+                                         QStringLiteral("uncertain"));
+        QCOMPARE(done.count(), 1);
+        QVERIFY(done.first().at(4).toString().startsWith(QStringLiteral("Not sure")));
+    }
 
     void snapshotCarriesModerationPermissions()
     {
