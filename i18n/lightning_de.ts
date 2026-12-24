@@ -1599,26 +1599,26 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+439"/>
-        <location filename="../src/app/AppController.cpp" line="+11938"/>
+        <location filename="../src/app/AppController.cpp" line="+11944"/>
         <location line="+25"/>
-        <location line="+876"/>
+        <location line="+878"/>
         <location line="+732"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning kann die gespeicherten Anmeldungen dieses Geräts gerade nicht lesen – der System-Schlüsselbund ist gesperrt oder nicht verfügbar. Entsperre ihn und versuche es erneut.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-12060"/>
-        <location line="+3816"/>
+        <location filename="../src/app/AppController.cpp" line="-12068"/>
+        <location line="+3820"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3815"/>
+        <location line="-3819"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Dies ist eine Testbenachrichtigung. Wenn du sie lesen kannst, funktionieren Desktop-Benachrichtigungen.</translation>
     </message>
     <message>
-        <location line="+749"/>
+        <location line="+751"/>
         <source>New mentions</source>
         <translation>Neue Erwähnungen</translation>
     </message>
@@ -1638,7 +1638,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Verpasster Anruf</translation>
     </message>
     <message>
-        <location line="+851"/>
+        <location line="+852"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>Der Raum wurde erstellt, aber das Hinzufügen zum Space ist fehlgeschlagen.</translation>
     </message>
@@ -1658,7 +1658,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>%1 beigetreten</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+121"/>
         <source>Could not switch accounts — returning to the previous account.</source>
         <translation>Kontowechsel nicht möglich – es wird zum vorherigen Konto zurückgekehrt.</translation>
     </message>
@@ -1680,13 +1680,13 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8321"/>
+        <location line="+8325"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>Nicht verbunden</translation>
     </message>
     <message>
-        <location line="-9903"/>
+        <location line="-9907"/>
         <source>Connecting…</source>
         <translation>Verbindet …</translation>
     </message>
@@ -1736,25 +1736,25 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Die Passphrase ist falsch oder der Schlüsselexport ist beschädigt.</translation>
     </message>
     <message>
-        <location line="-4529"/>
-        <location line="+8800"/>
+        <location line="-4533"/>
+        <location line="+8806"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8669"/>
-        <location line="+6540"/>
+        <location line="-8675"/>
+        <location line="+6544"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished">Die Sprachnachricht konnte nicht gesendet werden.</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6427"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4211"/>
+        <location line="+4215"/>
         <source>The selected file is not a supported encrypted Matrix room-key export.</source>
         <translation>Die ausgewählte Datei ist kein unterstützter verschlüsselter Matrix-Raumschlüsselexport.</translation>
     </message>
@@ -1770,27 +1770,27 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6640"/>
+        <location line="+6642"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning konnte die ausgewählte Datei nicht lesen.</translation>
     </message>
     <message>
-        <location line="-6646"/>
+        <location line="-6648"/>
         <location line="+23"/>
-        <location line="+6638"/>
+        <location line="+6640"/>
         <source>A room-key import is already in progress.</source>
         <translation>Ein Raumschlüssel-Import läuft bereits.</translation>
     </message>
     <message>
-        <location line="-6658"/>
-        <location line="+6659"/>
-        <location line="+1442"/>
+        <location line="-6660"/>
+        <location line="+6661"/>
+        <location line="+1444"/>
         <source>Not signed in.</source>
         <translation>Nicht angemeldet.</translation>
     </message>
     <message>
-        <location line="-8099"/>
+        <location line="-8103"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1954,7 +1954,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2705"/>
+        <location line="+2707"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2207,7 +2207,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+691"/>
+        <location line="+693"/>
         <location line="+1518"/>
         <location line="+968"/>
         <location line="+24"/>
@@ -2247,15 +2247,15 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Raumeinladung</translation>
     </message>
     <message>
-        <location line="-8016"/>
-        <location line="+8069"/>
+        <location line="-8020"/>
+        <location line="+8073"/>
         <location line="+1176"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
         <translation>Dieses Konto ist auf diesem Gerät nicht angemeldet.</translation>
     </message>
     <message>
-        <location line="-9840"/>
+        <location line="-9844"/>
         <source>That notification&apos;s account is not available, so nothing was sent. Open that account and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2315,7 +2315,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5337"/>
+        <location line="+5341"/>
         <source>A message could not be sent and is back in its room. Switch again to leave without it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14740,6 +14740,19 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
 </context>
 <context>
+    <name>IdentityWarningChip</name>
+    <message>
+        <location filename="../qml/IdentityWarningChip.qml" line="+22"/>
+        <source>Identity changed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verification warning</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ImageCropDialog</name>
     <message>
         <location filename="../qml/ImageCropDialog.qml" line="+91"/>
@@ -15389,6 +15402,163 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="+1"/>
         <source>Report this room to your server&apos;s administrators</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>InviteWithdrawList</name>
+    <message>
+        <location filename="../qml/InviteWithdrawList.qml" line="+46"/>
+        <source>just now</source>
+        <translation type="unfinished">gerade eben</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n minute(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>vor %n Minute</numerusform>
+            <numerusform>vor %n Minuten</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n hour(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>vor %n Stunde</numerusform>
+            <numerusform>vor %n Stunden</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n day(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>vor %n Tag</numerusform>
+            <numerusform>vor %n Tagen</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+34"/>
+        <location line="+303"/>
+        <source>%n selected</source>
+        <translation type="unfinished">
+            <numerusform>%n ausgewählt</numerusform>
+            <numerusform>%n ausgewählt</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="-302"/>
+        <source>Select all</source>
+        <translation type="unfinished">Alles auswählen</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Select all matching invites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Withdraw…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Stopping…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdrawing %1 of %2…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Stop</source>
+        <translation type="unfinished">Stopp</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Result unknown. Check the invite list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 withdrawn · %2 skipped · %3 failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source> · %1 not sure</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source> · %1 not tried</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stopped. %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Showing the newest %1 invites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No invites match this search.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>No invited members.</source>
+        <translation type="unfinished">Keine eingeladenen Mitglieder.</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Invite details unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Invited %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+16"/>
+        <source>Invited by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-15"/>
+        <source>Invited by %1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cannot withdraw this invite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+104"/>
+        <source>Withdraw invites?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdraw</source>
+        <translation type="unfinished">Zurückziehen</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>People the server shows as joined are skipped. Leaving this room stops the rest.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -18059,7 +18229,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MemberProfilePopover</name>
     <message>
-        <location filename="../qml/MemberProfilePopover.qml" line="+346"/>
+        <location filename="../qml/MemberProfilePopover.qml" line="+395"/>
         <source>Invited</source>
         <translation>Eingeladen</translation>
     </message>
@@ -18256,12 +18426,17 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Gemeinsame Räume</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+33"/>
         <source>Joined this room %1</source>
         <translation>Diesem Raum beigetreten am %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+1"/>
+        <source>Joined this room by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Copy user ID</source>
         <translation>Benutzer-ID kopieren</translation>
     </message>
@@ -18347,12 +18522,22 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+101"/>
-        <location line="+224"/>
+        <location line="+222"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-318"/>
+        <location line="-19"/>
+        <source>Withdraw invite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Membership changed. Reopen the profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-311"/>
         <source>Ignore</source>
         <translation>Ignorieren</translation>
     </message>
@@ -18397,25 +18582,25 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Rolle ändern</translation>
     </message>
     <message>
-        <location line="+32"/>
-        <location line="+159"/>
+        <location line="+33"/>
+        <location line="+161"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location line="-156"/>
-        <location line="+157"/>
+        <location line="-158"/>
+        <location line="+159"/>
         <source>Ban</source>
         <translation>Bannen</translation>
     </message>
     <message>
-        <location line="-154"/>
-        <location line="+155"/>
+        <location line="-156"/>
+        <location line="+157"/>
         <source>Unban</source>
         <translation>Bann aufheben</translation>
     </message>
     <message>
-        <location line="-137"/>
+        <location line="-139"/>
         <source>Remove %1 from the room</source>
         <translation>%1 aus dem Raum entfernen</translation>
     </message>
@@ -18441,6 +18626,11 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+31"/>
+        <source>Withdraw the invite for %1?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Remove %1 from this room?</source>
         <translation>%1 aus diesem Raum entfernen?</translation>
     </message>
@@ -28602,7 +28792,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <name>RoomInfoController</name>
     <message>
         <location filename="../src/app/OpenRoomPermissions.cpp" line="+77"/>
-        <location filename="../src/app/RoomInfoController.cpp" line="+421"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+462"/>
         <source>You are not in this room.</source>
         <translation>Du bist nicht in diesem Raum.</translation>
     </message>
@@ -28613,22 +28803,22 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Du hast keine Berechtigung, in diesem Raum zu schreiben.</translation>
     </message>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="-311"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="-348"/>
         <source>The server did not accept the change.</source>
         <translation>Der Server hat die Änderung nicht akzeptiert.</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+179"/>
         <source>The server has not answered. Your room profile may or may not have changed; reload the room info to check before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>The server has not answered. The action may or may not have happened; check the member list before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+593"/>
         <source>You do not have permission to change that.</source>
         <translation>Du hast keine Berechtigung, das zu ändern.</translation>
     </message>
@@ -28652,19 +28842,29 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Der Server hat das Verlassen dieses Raums abgelehnt.</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+129"/>
         <source>The action could not be sent.</source>
         <translation>Die Aktion konnte nicht gesendet werden.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>The action could not be tracked. Check the member list before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
+        <source>Not sure the invite was withdrawn. Check the list before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>You do not have permission to do that.</source>
         <translation>Du hast keine Berechtigung dazu.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This person is no longer invited.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
@@ -28673,7 +28873,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+429"/>
+        <location line="+433"/>
         <source>The invite could not be sent.</source>
         <translation>Die Einladung konnte nicht gesendet werden.</translation>
     </message>
@@ -28807,7 +29007,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Widgets</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+102"/>
         <source>Anyone can read this room&apos;s history without joining, even though not everyone can join it.</source>
         <translation>Jeder kann den Verlauf dieses Raums lesen, ohne beizutreten, auch wenn nicht jeder beitreten kann.</translation>
     </message>
@@ -28817,12 +29017,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Dieser Raum ist im Raumverzeichnis aufgeführt, aber nur eingeladene Personen können beitreten.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+108"/>
         <source>View profile</source>
         <translation>Profil ansehen</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>Remove from room…</source>
         <translation>Aus dem Raum entfernen …</translation>
     </message>
@@ -28883,12 +29083,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Rauminformationen schließen</translation>
     </message>
     <message>
-        <location line="-317"/>
+        <location line="-368"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+224"/>
         <source>Unmute notifications from this user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28908,7 +29108,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+47"/>
         <source>Remove recent messages…</source>
         <translation>Letzte Nachrichten entfernen…</translation>
     </message>
@@ -28971,7 +29171,27 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>(unbenannter Raum)</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="-336"/>
+        <source>By role</source>
+        <translation type="unfinished">Nach Rolle</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>A to Z</source>
+        <translation type="unfinished">A bis Z</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Newest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Oldest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+348"/>
         <source>Copy room address</source>
         <translation>Raumadresse kopieren</translation>
     </message>
@@ -29261,13 +29481,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1040"/>
+        <location line="+1134"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1175"/>
         <source>#another-name</source>
         <translation>#anderer-name</translation>
     </message>
@@ -29471,22 +29691,22 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+519"/>
+        <location line="+613"/>
         <source>End poll</source>
         <translation type="unfinished">Umfrage beenden</translation>
     </message>
     <message>
-        <location line="-505"/>
+        <location line="-599"/>
         <source>Look further back</source>
         <translation type="unfinished">Weiter zurückgehen</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+55"/>
         <source>Type name…</source>
         <translation>Name eingeben …</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Filter members by membership</source>
         <translation>Mitglieder nach Mitgliedschaft filtern</translation>
     </message>
@@ -29511,19 +29731,10 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Alle werden angezeigt – klicken für Beigetretene</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Sort members alphabetically</source>
-        <translation>Mitglieder alphabetisch sortieren</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sorted A to Z — click for role order</source>
-        <translation>A bis Z sortiert – klicken für Rollenreihenfolge</translation>
-    </message>
-    <message>
+        <location line="+18"/>
         <location line="+1"/>
-        <source>Sorted by role — click for A to Z</source>
-        <translation>Nach Rolle sortiert – klicken für A bis Z</translation>
+        <source>Sort members</source>
+        <translation type="unfinished">Mitglieder sortieren</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -29535,10 +29746,28 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <source>Invite people</source>
         <translation>Personen einladen</translation>
     </message>
+    <message numerus="yes">
+        <location line="+21"/>
+        <source>%n changed identities</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+12"/>
+        <location line="+1"/>
+        <source>Opens the list of members whose identity changed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Loading members…</source>
         <translation>Mitglieder werden geladen …</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Not all members could be loaded. This list is incomplete.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+13"/>
@@ -29546,7 +29775,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Die ersten %1 von %2 Mitgliedern werden angezeigt.</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
+        <source>Could not load join dates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>No members match this name.</source>
         <translation>Kein Mitglied passt zu diesem Namen.</translation>
     </message>
@@ -29566,17 +29800,38 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Keine Mitglieder zum Anzeigen.</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+54"/>
         <source>%1 — %2</source>
         <translation>%1 – %2</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+22"/>
+        <location line="+3"/>
+        <source>Date unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>by %1</source>
+        <translation type="unfinished">von %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>A later name or picture change can hide the exact join date.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>%1 (%2), %3</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+3"/>
+        <source>%1, %2</source>
+        <translation type="unfinished">%1, %2</translation>
+    </message>
+    <message>
+        <location line="+93"/>
         <source>Invited</source>
         <translation>Eingeladen</translation>
     </message>
@@ -29586,17 +29841,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Gebannt</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Identity changed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Verification warning</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+45"/>
+        <location line="+57"/>
         <source>Widgets are not supported by this build.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31674,12 +31919,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+457"/>
-        <location line="+5635"/>
+        <location line="+5643"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>Diese Anmeldung gehört zu einer anderen Lightning-Kopie auf diesem Computer. Melde dich erneut an.</translation>
     </message>
     <message>
-        <location line="-5624"/>
+        <location line="-5632"/>
         <source>Lightning could not open this account.</source>
         <translation>Lightning konnte dieses Konto nicht öffnen.</translation>
     </message>
@@ -31760,7 +32005,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+201"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7010"/>
+        <location line="+7018"/>
         <location line="+161"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -31769,15 +32014,15 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Nicht angemeldet.</translation>
     </message>
     <message>
-        <location line="-7538"/>
+        <location line="-7546"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7307"/>
+        <location line="+7315"/>
         <source>Unknown room: %1</source>
         <translation>Unbekannter Raum: %1</translation>
     </message>
     <message>
-        <location line="-7539"/>
+        <location line="-7547"/>
         <location line="+72"/>
         <location line="+165"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -31785,13 +32030,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+977"/>
-        <location line="+4340"/>
+        <location line="+4348"/>
         <location line="+105"/>
         <source>The sticker could not be sent.</source>
         <translation>Der Sticker konnte nicht gesendet werden.</translation>
     </message>
     <message>
-        <location line="-2642"/>
+        <location line="-2650"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning kann das noch nicht senden.</translation>
     </message>
@@ -31817,7 +32062,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Lokale Lightning-Sitzung zurückgesetzt. Du kannst dich erneut anmelden.</translation>
     </message>
     <message>
-        <location line="+1237"/>
+        <location line="+1245"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 ist bereits auf diesem Gerät, daher wurde diese Anmeldung nicht behalten und das gespeicherte Konto nicht verändert. Wechsle über das Kontomenü dorthin oder melde dich mit der vollständigen Matrix-ID %1 an. Der Server listet jetzt eine ungenutzte Sitzung dieses Versuchs auf; du kannst sie unter „Sitzungen“ abmelden.</translation>
     </message>
@@ -31894,8 +32139,8 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Die Bearbeitung konnte nicht angewendet werden.</translation>
     </message>
     <message>
-        <location line="-5632"/>
-        <location line="+5644"/>
+        <location line="-5640"/>
+        <location line="+5652"/>
         <source>The message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -49443,7 +49688,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+8643"/>
+        <location filename="../qml/TimelinePane.qml" line="+8641"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -49487,8 +49732,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6976"/>
-        <location line="+6531"/>
+        <location filename="../qml/TimelinePane.qml" line="-6974"/>
+        <location line="+6529"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
@@ -49512,9 +49757,9 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="+141"/>
-        <location filename="../qml/TimelinePane.qml" line="-7574"/>
+        <location filename="../qml/TimelinePane.qml" line="-7572"/>
         <location line="+5"/>
-        <location line="+8132"/>
+        <location line="+8130"/>
         <source>Room</source>
         <translation>Raum</translation>
     </message>
@@ -49568,7 +49813,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-7634"/>
+        <location filename="../qml/TimelinePane.qml" line="-7632"/>
         <source>Seen by 1 person</source>
         <translation>Von 1 Person gesehen</translation>
     </message>
@@ -49705,12 +49950,12 @@ Vorgeschlagene Zielgruppe
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4731"/>
+        <location line="+4729"/>
         <source>Room information</source>
         <translation>Rauminformationen</translation>
     </message>
     <message>
-        <location line="-4720"/>
+        <location line="-4718"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Weitere Raumaktionen</translation>
@@ -49797,7 +50042,7 @@ Vorgeschlagene Zielgruppe
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+41"/>
         <source>One member&apos;s identity changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -50434,8 +50679,8 @@ Vorgeschlagene Zielgruppe
         <translation>Space beitreten</translation>
     </message>
     <message>
-        <location line="-289"/>
-        <location line="+305"/>
+        <location line="-287"/>
+        <location line="+303"/>
         <source>Dismiss</source>
         <translation>Verwerfen</translation>
     </message>
