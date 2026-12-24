@@ -460,6 +460,26 @@ void IdentityChangeModelTest::aLargeRoomAnnouncesOnlyVerifiedPeopleAndContacts()
                   QStringLiteral("verification_violation")) }));
     QCOMPARE(model.bannerCount(kRoom), 2);
 
+    // The banner reads the count again only when told to.
+    QSignalSpy banner(&model, &IdentityChangeModel::bannerRevisionChanged);
+    Q_EMIT client.roomsChanged();
+    QCOMPARE(banner.count(), 0);
+    client.fixedRooms[0].joinedMemberCount = 50;
+    Q_EMIT client.roomsChanged();
+    QCOMPARE(banner.count(), 1);
+    client.fixedRooms[0].joinedMemberCount = 51;
+    Q_EMIT client.roomsChanged();
+    QCOMPARE(banner.count(), 2);
+    client.fixedRooms[1].directUserId = QStringLiteral("@stranger:mock.local");
+    client.fixedRooms[1].directUserIds = { QStringLiteral("@friend:mock.local") };
+    Q_EMIT client.roomsChanged();
+    QCOMPARE(banner.count(), 3);
+    client.fixedRooms[1].isDirect = false;
+    Q_EMIT client.roomsChanged();
+    QCOMPARE(banner.count(), 4);
+    client.fixedRooms[1].isDirect = true;
+    client.fixedRooms[1].directUserId = QStringLiteral("@friend:mock.local");
+
     client.fixedRooms[0].joinedMemberCount = 50;
     QCOMPARE(model.bannerCount(kRoom), 3);
     client.fixedRooms[0].joinedMemberCount = 0;

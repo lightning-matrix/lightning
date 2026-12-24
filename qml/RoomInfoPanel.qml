@@ -167,6 +167,11 @@ Rectangle {
         parent: Overlay.overlay
     }
 
+    function reviewIdentities(userId) {
+        if (root.identityReview)
+            root.identityReview.openFor(app.roomInfo.roomId, userId)
+    }
+
     function openMemberMenu(member, anchor, x, y) {
         if (!member || !member.userId || !app.roomInfo)
             return
@@ -204,6 +209,7 @@ Rectangle {
         }
         AppMenuItem {
             objectName: "memberSortNewest"
+            offered: memberSection.membership === "joined"
             radio: true
             radioSelected: app.roomInfo.joinOrder === "newest"
             text: qsTr("Newest first")
@@ -211,6 +217,7 @@ Rectangle {
         }
         AppMenuItem {
             objectName: "memberSortOldest"
+            offered: memberSection.membership === "joined"
             radio: true
             radioSelected: app.roomInfo.joinOrder === "oldest"
             text: qsTr("Oldest first")
@@ -2063,8 +2070,6 @@ Rectangle {
 
             function setOrder(byName, joinOrder) {
                 alphabetical = byName
-                if (joinOrder !== "")
-                    membership = "joined"
                 app.roomInfo.joinOrder = joinOrder
             }
 
@@ -2114,6 +2119,7 @@ Rectangle {
                     objectName: "roomMemberSortButton"
                     size: "sm"
                     iconName: "unfold_more"
+                    visible: !memberSection.showingInvites
                     active: memberSection.alphabetical || memberSection.byDate
                     Accessible.name: qsTr("Sort members")
                     ToolTip.text: qsTr("Sort members")
@@ -2133,6 +2139,25 @@ Rectangle {
                 }
             }
 
+            // Counts everyone, whatever the filter, the order and the row limit hide.
+            AppButton {
+                objectName: "roomIdentityWarnings"
+                readonly property int count:
+                    app.identityChanges.warningsRevision >= 0
+                    ? app.identityChanges.warningCount(app.roomInfo.roomId) : 0
+                visible: count > 0
+                Layout.leftMargin: AppTheme.spacing12
+                Layout.rightMargin: AppTheme.spacing12
+                Layout.maximumWidth: memberSection.width - AppTheme.spacing12 * 2
+                size: "sm"
+                storm: true
+                kind: "secondary"
+                iconName: "warning"
+                text: qsTr("%n changed identities", "", count)
+                Accessible.description: qsTr("Opens the list of members whose identity changed.")
+                onClicked: root.reviewIdentities("")
+            }
+
             Loader {
                 active: memberSection.loading
                 visible: active
@@ -2145,8 +2170,21 @@ Rectangle {
                 }
             }
             Loader {
+                active: memberSection.byDate && app.roomInfo.joinOrderShown > 0
+                        && !memberSection.loading && !app.roomInfo.joinOrderComplete
+                visible: active
+                Layout.leftMargin: AppTheme.spacing12
+                Layout.rightMargin: AppTheme.spacing12
+                Layout.fillWidth: true
+                sourceComponent: SettingsHint {
+                    objectName: "memberOrderIncomplete"
+                    text: qsTr("Not all members could be loaded. This list is incomplete.")
+                }
+            }
+            Loader {
                 active: !memberSection.showingInvites && (memberSection.byDate
-                        ? app.roomInfo.joinOrderShown < app.roomInfo.joinOrderTotal
+                        ? app.roomInfo.joinOrderComplete
+                          && app.roomInfo.joinOrderShown < app.roomInfo.joinOrderTotal
                         : app.roomInfo.truncated)
                 visible: active
                 Layout.leftMargin: AppTheme.spacing12
@@ -2373,32 +2411,10 @@ Rectangle {
                                     tone: "danger"
                                     label: qsTr("Banned")
                                 }
-                                AppButton {
-                                    objectName: "memberIdentityWarningChip"
-                                    readonly property int warningsRevision:
-                                        app.identityChanges.warningsRevision
-                                    readonly property string warningKind:
-                                        warningsRevision >= 0
-                                        && app.roomInfo.roomId.length > 0
-                                        ? app.identityChanges.warningKind(
-                                              app.roomInfo.roomId,
-                                              member.userId || "")
-                                        : ""
-                                    visible: warningKind.length > 0
-                                    size: "sm"
-                                    storm: true
-                                    kind: "secondary"
-                                    text: warningKind === "pin_violation"
-                                        ? qsTr("Identity changed")
-                                        : qsTr("Verification warning")
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: text
-                                    onClicked: {
-                                        if (root.identityReview)
-                                            root.identityReview.openFor(
-                                                app.roomInfo.roomId,
-                                                member.userId)
-                                    }
+                                IdentityWarningChip {
+                                    roomId: app.roomInfo.roomId
+                                    userId: member.userId || ""
+                                    onReviewRequested: userId => root.reviewIdentities(userId)
                                 }
                             }
                             PlainToolTip {
@@ -2426,6 +2442,7 @@ Rectangle {
                 loading: app.roomInfo.loading
                 onMemberMenuRequested: (member, anchor, x, y) =>
                     root.openMemberMenu(member, anchor, x, y)
+                onIdentityReviewRequested: userId => root.reviewIdentities(userId)
             }
         }
 

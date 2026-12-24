@@ -30,6 +30,8 @@ void IdentityChangeModel::setClient(MatrixClient *client)
                        const QString &category, bool, bool, bool) {
                     finishAction(opId, ok, category);
                 });
+        connect(m_client, &MatrixClient::roomsChanged,
+                this, &IdentityChangeModel::refreshBannerCounts);
         connect(m_client, &MatrixClient::loggedOut,
                 this, &IdentityChangeModel::resetForAccount);
     }
@@ -56,6 +58,21 @@ void IdentityChangeModel::notifyWarningsChanged(const QString &roomId)
     ++m_warningsRevision;
     Q_EMIT warningsChanged(roomId);
     Q_EMIT warningsRevisionChanged();
+    refreshBannerCounts();
+}
+
+void IdentityChangeModel::refreshBannerCounts()
+{
+    QHash<QString, int> counts;
+    for (auto it = m_rooms.cbegin(); it != m_rooms.cend(); ++it) {
+        if (!it->warnings.isEmpty())
+            counts.insert(it.key(), bannerCount(it.key()));
+    }
+    if (counts == m_bannerCounts)
+        return;
+    m_bannerCounts = counts;
+    ++m_bannerRevision;
+    Q_EMIT bannerRevisionChanged();
 }
 
 void IdentityChangeModel::roomViewOpened(const QString &roomId,

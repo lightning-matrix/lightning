@@ -13,6 +13,7 @@ ColumnLayout {
     property int invitedCount: 0
     property bool loading: false
     signal memberMenuRequested(var member, Item anchor, real x, real y)
+    signal identityReviewRequested(string userId)
 
     readonly property var rows: {
         const revision = controller.revision
@@ -362,6 +363,12 @@ ColumnLayout {
                         font.pixelSize: AppTheme.textMeta
                         elide: Text.ElideMiddle
                     }
+                }
+
+                IdentityWarningChip {
+                    roomId: root.roomId
+                    userId: inviteRow.modelData.userId
+                    onReviewRequested: userId => root.identityReviewRequested(userId)
                 }
             }
         }

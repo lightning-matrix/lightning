@@ -1646,6 +1646,7 @@ set(APP_QML_FILES
     qml/RoomSearchCoverage.qml
     qml/SearchIndexEmptyState.qml
     qml/InviteWithdrawList.qml
+    qml/IdentityWarningChip.qml
     qml/SearchMemberSection.qml
     qml/MediaListThumbnail.qml
     qml/InvitePeopleDialog.qml

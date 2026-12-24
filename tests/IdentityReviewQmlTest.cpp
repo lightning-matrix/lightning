@@ -535,20 +535,30 @@ private slots:
         QVERIFY(timeline.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString timelineText = QString::fromUtf8(timeline.readAll());
         QVERIFY(timelineText.contains(
-            QStringLiteral("app.identityChanges.warningsRevision")));
+            QStringLiteral("app.identityChanges.bannerRevision")));
         QVERIFY(timelineText.contains(
             QStringLiteral("app.identityChanges.bannerCount(root.pane.roomId)")));
 
         QFile panel(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/RoomInfoPanel.qml"));
         QVERIFY(panel.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString panelText = QString::fromUtf8(panel.readAll());
+        QVERIFY(panelText.contains(QStringLiteral("IdentityWarningChip {")));
         QVERIFY(panelText.contains(
-            QStringLiteral("app.identityChanges.warningKind(")));
-        QVERIFY(panelText.contains(
-            QStringLiteral("app.identityChanges.warningsRevision")));
+            QStringLiteral("app.identityChanges.warningCount(")));
         QVERIFY(panelText.contains(
             QStringLiteral("app.roomInfo.roomId,")));
-        QVERIFY(panelText.contains(
+        QFile invites(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/InviteWithdrawList.qml"));
+        QVERIFY(invites.open(QIODevice::ReadOnly | QIODevice::Text));
+        QVERIFY(QString::fromUtf8(invites.readAll())
+                    .contains(QStringLiteral("IdentityWarningChip {")));
+        QFile chip(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/IdentityWarningChip.qml"));
+        QVERIFY(chip.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString chipText = QString::fromUtf8(chip.readAll());
+        QVERIFY(chipText.contains(
+            QStringLiteral("app.identityChanges.warningKind(")));
+        QVERIFY(chipText.contains(
+            QStringLiteral("app.identityChanges.warningsRevision")));
+        QVERIFY(chipText.contains(
             QStringLiteral("Accessible.role: Accessible.Button")));
         QFile dialogFile(QStringLiteral(LIGHTNING_SOURCE_DIR
                                         "/qml/IdentityReviewDialog.qml"));
