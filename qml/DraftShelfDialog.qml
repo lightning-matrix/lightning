@@ -26,7 +26,7 @@ AppDialog {
         if (app.composer && app.composer.preserveDraft)
             app.composer.preserveDraft()
         if (row.roomId)
-            app.currentRoomId = row.roomId
+            app.openRoom(row.roomId)
         if (row.threadRootId && app.thread)
             app.thread.openThread(row.roomId, row.threadRootId)
         else if (app.thread && app.thread.active)

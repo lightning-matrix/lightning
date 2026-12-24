@@ -51,11 +51,14 @@ Item {
     function focusComposer() {
         return focusedPaneItem ? focusedPaneItem.focusComposer() : false
     }
+    function typeIntoComposer(event) {
+        return focusedPaneItem ? focusedPaneItem.typeIntoComposer(event) : false
+    }
     function focusPaneComposer(paneId) {
         for (var i = 0; i < paneRepeater.count; ++i) {
             var slot = paneRepeater.itemAt(i)
             if (slot && slot.paneId === paneId)
-                return slot.timeline.focusComposer()
+                return slot.timeline.focusComposerOnEntry()
         }
         return false
     }
@@ -239,7 +242,8 @@ Item {
                 Component.onCompleted: {
                     if (!slot.focused)
                         return
-                    if (!paneItem.focusComposer())
+                    if (!paneItem.focusComposerOnEntry()
+                            && !app.appLock.locked && !slot.Window.activeFocusItem)
                         slot.forceActiveFocus()
                 }
 
@@ -254,7 +258,14 @@ Item {
                     acceptedButtons: Qt.AllButtons
                     gesturePolicy: TapHandler.DragThreshold
                     grabPermissions: PointerHandler.ApprovesTakeOverByAnything
-                    onTapped: if (slot.visible) app.panes.focusPane(slot.paneId)
+                    onTapped: (point, button) => {
+                        if (!slot.visible || app.panes.focusedPaneId === slot.paneId)
+                            return
+                        if (button === Qt.LeftButton)
+                            root.switchToPane(slot.paneId)
+                        else
+                            app.panes.focusPane(slot.paneId)
+                    }
                 }
 
                 TimelinePane {

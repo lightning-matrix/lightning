@@ -2344,6 +2344,9 @@ per-SHA evidence is at the top of `docs/matrixrtc.md`.
 - Unicode emoji picker with search, tones, and bounded local recents
 - Keyboard quick switch/search/navigation, accessible labels/roles/actions,
   focus handling, and keyboard-operable message/thread actions
+- Shared dialog shortcut actions are available in Activity and its options menu, Quick Switcher, Settings, Forward, Replies, the message menu, single-message Delete/Remove, emoji suggestions, reaction pickers and the Select messages bar. Each surface handles its own subset.
+- Global shortcut capture distinguishes numpad keys from their main-keyboard equivalents. Escape and keys reserved by Lightning stay with their assigned actions.
+- The new-account storage protection switch leaves existing stores alone in both directions. Creating a protected account requires secure custody for its store keys.
 
 ### Display-name colours
 
@@ -4809,6 +4812,7 @@ live, and the server answers presence. Research and design: vault note
 
 ### Message keyboard navigation (PR #50)
 
+- Opening a room moves focus to its message box when available. Room-list keyboard and accessibility activation keep list focus. A printable key or Paste outside an editor can start a draft, provided neither a popup nor message selection owns the keyboard.
 - The timeline has a keyboard selection, separate from the per-row focus Tab
   and the arrows give. Defaults are bare keys dispatched by the focused
   timeline only (`MessageSelectionContext`): K older, J newer, U / D half a
@@ -5006,6 +5010,7 @@ wall-clock number from one machine is never a threshold.
 - Photo metadata inspection reports EXIF GPS, date/time, camera make/model
   and orientation tags from the source and prepared copy. Unknown covers
   unrecognized or undetected fields. A matching send policy uses that copy.
+- Both photo metadata removal modes preserve rotation without re-encoding the image or changing the source file.
 - Cancelling a queued playable write releases its byte buffer before the
   writer thread drains. The last visible poster owner can drop its decode
   request while an explicit Play continues.

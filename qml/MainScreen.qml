@@ -112,6 +112,8 @@ Item {
                                         | Qt.MetaModifier)))
             event.accepted = shellRoot.cycleRegions(
                 !!(event.modifiers & Qt.ShiftModifier))
+        else
+            event.accepted = timelinePane.typeIntoComposer(event)
     }
     function insideComposer(item) {
         for (var it = item; it; it = it.parent) {

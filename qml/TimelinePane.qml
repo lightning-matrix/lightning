@@ -178,6 +178,7 @@ Rectangle {
         && currentRoom.membership === "joined" && currentRoom.isSpace !== true
         && !pane.thread.active
         && messageComposer.visible && messageComposer.enabled
+        && !messageComposer.postBlocked
         && messageComposer.activeEditor().enabled
     readonly property bool composerFocusable:
         root.composerFocusTarget
@@ -277,6 +278,34 @@ Rectangle {
             return false
         root.engageComposer()
         return messageComposer.focusForTyping()
+    }
+
+    function typeIntoComposer(event) {
+        if (!root.composerFocusable || root.keyboardSelectedEventId !== ""
+                || messageDragSelection.active || app.forward.selecting
+                || app.bulkRedaction.selecting || root.focusInOverlay)
+            return false
+        const editor = messageComposer.activeEditor()
+        if (editor.activeFocus || !messageComposer.canTakeKeyboard(editor))
+            return false
+        const paste = event.matches(StandardKey.Paste)
+        const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        const alt = (event.modifiers & Qt.AltModifier) !== 0
+        const deadKey = event.key === Qt.Key_Multi_key
+            || (event.key >= Qt.Key_Dead_Grave
+                && event.key <= Qt.Key_Dead_Longsolidusoverlay)
+        const printable = event.text.length > 0 && event.text.charCodeAt(0) >= 0x20
+            && event.text.charCodeAt(0) !== 0x7f
+        if (!paste && (ctrl !== alt || (event.modifiers & Qt.MetaModifier)
+                || event.key === Qt.Key_Space || (!printable && !deadKey)))
+            return false
+        if (!root.focusComposerForTyping())
+            return false
+        if (paste)
+            messageComposer.pasteIntoEditor()
+        else if (!deadKey)
+            app.commitComposerInput(editor, event.text)
+        return true
     }
 
     function engageComposer(keepResume) {
@@ -644,6 +673,17 @@ Rectangle {
             return false
         messageComposer.focusEditor()
         return true
+    }
+
+    function focusComposerOnEntry() {
+        if (root.threadPanelHoldsKeys) {
+            const editor = threadPanel.activeThreadEditor()
+            return editor.activeFocus || (!editor.readOnly && editor.visible
+                && messageComposer.canTakeKeyboard(editor) && threadPanel.focusComposer())
+        }
+        if (root.paneUnavailable && messageComposer.canTakeKeyboard(null))
+            return unavailablePane.focusFirst()
+        return messageComposer.focusFromNavigation(pane.roomId)
     }
 
     onThreadSurfaceOpenChanged: {
@@ -5605,19 +5645,6 @@ Rectangle {
                     settleAtLatest()
                 }
                 activeFocusOnTab: true
-                // Typing with no message selected goes to the composer; bare-letter
-                // shortcuts only act on a selected message. Ctrl+Alt is AltGr.
-                function typesIntoComposer(event) {
-                    var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
-                    var alt = (event.modifiers & Qt.AltModifier) !== 0
-                    if (root.keyboardSelectedEventId !== "" || event.text.length === 0
-                            || event.text.charCodeAt(0) < 0x20 || event.text === "\u007f"
-                            || ctrl !== alt || (event.modifiers & Qt.MetaModifier) !== 0
-                            || !root.composerFocusable)
-                        return false
-                    root.focusComposerForTyping()
-                    return messageComposer.typeForward(event.text)
-                }
                 function runKeyAction(actionId) {
                     switch (actionId) {
                     case "timeline.pageUp":      keyboardPage(-1); return true
@@ -5680,7 +5707,7 @@ Rectangle {
                         keyboardPage((event.modifiers & Qt.ShiftModifier) ? -1 : 1)
                         event.accepted = true; break
                     default:
-                        event.accepted = typesIntoComposer(event)
+                        event.accepted = root.typeIntoComposer(event)
                     }
                 }
                 // Clicking the timeline gives it keyboard focus without
@@ -7414,11 +7441,14 @@ Rectangle {
             function onStateChanged() {
                 if (!root.isFocusedPane)
                     return
-                if (!app.eventContext.active && pane.roomId !== "")
+                if (!app.eventContext.active && pane.roomId !== "") {
+                    const roomId = pane.roomId
                     Qt.callLater(function() {
-                        if (messageComposer)
+                        if (roomId === pane.roomId && root.composerFocusable
+                                && messageComposer.canTakeKeyboard(messageComposer.activeEditor()))
                             messageComposer.focusEditor()
                     })
+                }
             }
             function onLatestRequested() {
                 if (root.isFocusedPane && pane.roomId !== "")
@@ -8472,10 +8502,7 @@ Rectangle {
                             spaceHome.childFilter = text
                             spaceHome.scheduleRebuild()
                         }
-                        onOpenRoomRequested: (roomId) => {
-                            app.openRoom(roomId)
-                            app.requestComposerFocus(roomId)
-                        }
+                        onOpenRoomRequested: (roomId) => app.openRoom(roomId)
                         onOpenSpaceRequested: (roomId) =>
                             app.spaces.activeSpaceId = roomId
                         onJoinRequested: (roomId, via, isSpace) =>

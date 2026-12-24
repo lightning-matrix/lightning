@@ -13,6 +13,7 @@
 #include "app/MembershipLostNotice.h"
 #include "update/InstallType.h"
 #include <QSettings>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QCoreApplication>
@@ -654,6 +655,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_workspaces->setLifecycleGenerationProvider([this] {
         return m_paneLifecycleGeneration;
     });
+    connect(m_workspaces.get(), &WorkspaceController::conversationOpened,
+            this, [this] { requestComposerFocus(m_currentRoomId); });
     connect(m_panes.get(), &PaneManager::focusedPaneChanged, this,
             &AppController::onFocusedPaneChanged);
     const auto reopenPrimaryPane = [this] {
@@ -2713,7 +2716,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                     // scope happens to be active.
                     const QScopedValueRollback restoring(
                         m_reopeningRestoredRoom, true);
-                    openRoom(target);
+                    openRoom(target, false);
                     m_workspaceRestoringRoom = false;
                     if (focusComposer) {
                         m_startupComposerFocusRoom = target;
@@ -4220,9 +4223,9 @@ true, ringSeconds, acceptOffered,
     m_roomUpgrade->setDiscovery(m_discovery.get());
     m_roomUpgrade->setSpaces(m_spaces.get());
     connect(m_roomUpgrade.get(), &RoomUpgradeController::navigateRequested,
-            this, &AppController::openRoom);
+            this, [this](const QString &roomId) { openRoom(roomId); });
     connect(m_forward.get(), &ForwardController::forwarded,
-            this, &AppController::openRoom);
+            this, [this](const QString &roomId) { openRoom(roomId); });
     connect(m_forward.get(), &ForwardController::notice,
             this, &AppController::noticeReported);
     connect(m_forward.get(), &ForwardController::forwardFailed, this,
@@ -9285,6 +9288,7 @@ void AppController::openRoomBeside(const QString &roomId)
     }
     if (const ConversationPane *open = m_panes->paneForRoom(roomId)) {
         m_panes->focusPane(open->paneId());
+        requestComposerFocus(roomId);
         return;
     }
     if (m_currentRoomId.isEmpty() && m_panes->rowCount() <= 1) {
@@ -9345,6 +9349,7 @@ void AppController::activateRoomTab(int index, const QString &roomId,
             noteWorkspaceReadHold(true);
             pane->pagination()->jumpToEvent(anchor);
         }
+        requestComposerFocus(roomId);
         return;
     }
     m_roomTabsOpenInNewTab = false;
@@ -10284,11 +10289,11 @@ void AppController::routeNotificationOpen(const QString &roomId,
         }
     }
     if (!target.isEmpty())
-        openRoom(target);
+        openRoom(target, false);
     Q_EMIT notificationOpenRequested(target, eventId, root);
 }
 
-void AppController::openRoom(const QString &roomId)
+void AppController::openRoom(const QString &roomId, bool focusComposer)
 {
     // An already-open backend view is not reopened below (that would restart
     // the SDK subscription); a pane restored before its view opened still gets one.
@@ -10310,6 +10315,8 @@ void AppController::openRoom(const QString &roomId)
         }
     }
 #endif
+    if (focusComposer)
+        requestComposerFocus(roomId);
 }
 
 void AppController::openSpaceHome(const QString &spaceId)
@@ -10943,9 +10950,22 @@ bool AppController::dismissPopupForEscape(QQuickItem *within)
 
 void AppController::requestComposerFocus(const QString &roomId)
 {
-    if (roomId.isEmpty() || roomId != m_currentRoomId)
+    if (roomId.isEmpty() || roomId != m_currentRoomId
+        || m_currentScreen != MainScreen || m_accountSwitching || m_appLock->locked())
         return;
     Q_EMIT composerFocusRequested(roomId);
+}
+
+void AppController::commitComposerInput(QQuickItem *editor, const QString &text)
+{
+    if (!editor || !editor->hasActiveFocus() || !editor->isEnabled()
+        || m_appLock->locked() || m_currentScreen != MainScreen
+        || editor->property("readOnly").toBool())
+        return;
+    // A commit inserts literal text even in the rich editor.
+    QInputMethodEvent event;
+    event.setCommitString(text);
+    QCoreApplication::sendEvent(editor, &event);
 }
 
 void AppController::consumeStartupComposerFocus(const QString &roomId)

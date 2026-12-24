@@ -22,6 +22,7 @@ ItemDelegate {
     property bool muted: false
     property int threadUnreadKind: 0
     readonly property string tooltipText: label
+    property bool pointerActivation: false
     signal contextMenuRequested()
 
     width: ListView.view ? ListView.view.width : 64
@@ -29,16 +30,26 @@ ItemDelegate {
     padding: 0
     hoverEnabled: true
     activeFocusOnTab: true
-    Keys.onReturnPressed: root.clicked()
-    Keys.onEnterPressed: root.clicked()
-    Keys.onSpacePressed: root.clicked()
+    function activateWithoutPointer() {
+        pointerActivation = false
+        clicked()
+    }
+    onCanceled: pointerActivation = false
+    Keys.onReturnPressed: root.activateWithoutPointer()
+    Keys.onEnterPressed: root.activateWithoutPointer()
+    Keys.onSpacePressed: root.activateWithoutPointer()
     Keys.onMenuPressed: root.contextMenuRequested()
+    TapHandler {
+        acceptedButtons: Qt.LeftButton
+        onPressedChanged: if (pressed) root.pointerActivation = true
+    }
     TapHandler {
         acceptedButtons: Qt.RightButton
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onTapped: root.contextMenuRequested()
     }
     Accessible.role: Accessible.Button
+    Accessible.onPressAction: root.activateWithoutPointer()
     Accessible.name: muted ? qsTr("%1, muted").arg(label)
                      : threadUnreadKind === 2 && highlightCount === 0
                      ? qsTr("%1, mention in a thread", "compact room row").arg(label)

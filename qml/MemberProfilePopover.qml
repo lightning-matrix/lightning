@@ -358,7 +358,6 @@ Popup {
         var existing = app.conversations.existingDms
         if (existing.length > 0) {
             app.openRoom(existing[0].roomId)
-            app.requestComposerFocus(existing[0].roomId)
         } else
             app.conversations.startDirectMessageAnyway(userId)
         close()
@@ -1393,7 +1392,6 @@ Popup {
                                 onTriggered: {
                                     root.close()
                                     app.openRoom(modelData.roomId)
-                                    app.requestComposerFocus(modelData.roomId)
                                 }
                             }
                         }
