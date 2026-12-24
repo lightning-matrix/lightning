@@ -1598,7 +1598,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+13338"/>
+        <location filename="../src/app/AppController.cpp" line="+13345"/>
         <source>Room invitation</source>
         <translation>Invitation au salon</translation>
     </message>
@@ -1721,7 +1721,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Appel entrant</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-10115"/>
+        <location filename="../src/app/AppController.cpp" line="-10120"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>La déconnexion a été annulée car le compte a changé. Rien n&apos;a été réinitialisé.</translation>
     </message>
@@ -1741,7 +1741,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Vous avez manqué un appel vocal dans %1</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+851"/>
+        <location filename="../src/app/AppController.cpp" line="+852"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>Le salon a été créé, mais son ajout à l&apos;espace a échoué.</translation>
     </message>
@@ -1773,13 +1773,13 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     <message>
         <location line="+1"/>
         <location line="+46"/>
-        <location line="+8304"/>
+        <location line="+8308"/>
         <location line="+1539"/>
         <source>Not connected</source>
         <translation>Non connecté</translation>
     </message>
     <message>
-        <location line="-9886"/>
+        <location line="-9890"/>
         <source>Connecting…</source>
         <translation>Connexion…</translation>
     </message>
@@ -1850,27 +1850,27 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6623"/>
+        <location line="+6625"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning n&apos;a pas pu lire le fichier sélectionné.</translation>
     </message>
     <message>
-        <location line="-6629"/>
+        <location line="-6631"/>
         <location line="+23"/>
-        <location line="+6621"/>
+        <location line="+6623"/>
         <source>A room-key import is already in progress.</source>
         <translation>Un import de clés de salon est déjà en cours.</translation>
     </message>
     <message>
-        <location line="-6641"/>
-        <location line="+6642"/>
-        <location line="+1442"/>
+        <location line="-6643"/>
+        <location line="+6644"/>
+        <location line="+1444"/>
         <source>Not signed in.</source>
         <translation>Non connecté.</translation>
     </message>
     <message>
-        <location line="-8079"/>
+        <location line="-8083"/>
         <source>Room-key import failed.</source>
         <translation>L&apos;import des clés de salon a échoué.</translation>
     </message>
@@ -1935,7 +1935,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1709"/>
+        <location line="+1711"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>L’image est trop grande — %1×%1 au maximum.</translation>
     </message>
@@ -1956,26 +1956,26 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Utilisez des dates réelles au format YYYY-MM-DD, avec « Du » pas après « Au ».</translation>
     </message>
     <message>
-        <location line="-9128"/>
-        <location line="+3816"/>
+        <location line="-9133"/>
+        <location line="+3819"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-4818"/>
-        <location line="+8797"/>
+        <location line="-4821"/>
+        <location line="+8802"/>
         <source>All tab slots are in use. Close a tab before opening another.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8666"/>
-        <location line="+6538"/>
+        <location line="-8671"/>
+        <location line="+6541"/>
         <location line="+74"/>
         <source>The voice message could not be sent.</source>
         <translation type="unfinished">Le message vocal n&apos;a pas pu être envoyé.</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6426"/>
         <source>A message could not be sent. Its text was put back into that conversation&apos;s draft.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1985,7 +1985,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Ceci est une notification de test. Si vous pouvez la lire, les notifications du bureau fonctionnent.</translation>
     </message>
     <message>
-        <location line="+749"/>
+        <location line="+751"/>
         <source>New mentions</source>
         <translation>Nouvelles mentions</translation>
     </message>
@@ -1995,7 +1995,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Appel lancé</translation>
     </message>
     <message>
-        <location line="+1139"/>
+        <location line="+1140"/>
         <source>Joined the space</source>
         <translation>Vous avez rejoint l&apos;espace</translation>
     </message>
@@ -2164,7 +2164,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2688"/>
+        <location line="+2690"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2396,7 +2396,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+691"/>
+        <location line="+693"/>
         <location line="+1518"/>
         <location line="+968"/>
         <location line="+24"/>
@@ -2431,8 +2431,8 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Les noms affichés sont limités à %1 caractères.</translation>
     </message>
     <message>
-        <location line="-7885"/>
-        <location line="+8052"/>
+        <location line="-7889"/>
+        <location line="+8056"/>
         <location line="+1176"/>
         <location line="+581"/>
         <source>That account is not signed in on this device.</source>
@@ -2512,9 +2512,9 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+439"/>
-        <location filename="../src/app/AppController.cpp" line="-3478"/>
+        <location filename="../src/app/AppController.cpp" line="-3480"/>
         <location line="+25"/>
-        <location line="+876"/>
+        <location line="+878"/>
         <location line="+732"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning ne peut pas lire les connexions enregistrées sur cet appareil pour le moment : le trousseau système est verrouillé ou indisponible. Déverrouillez-le et réessayez.</translation>
@@ -15393,6 +15393,162 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
 </context>
 <context>
+    <name>InviteWithdrawList</name>
+    <message>
+        <location filename="../qml/InviteWithdrawList.qml" line="+45"/>
+        <source>just now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n minute(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>il y a %n minute</numerusform>
+            <numerusform>il y a %n minutes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n hour(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>il y a %n heure</numerusform>
+            <numerusform>il y a %n heures</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n day(s) ago</source>
+        <translation type="unfinished">
+            <numerusform>il y a %n jour</numerusform>
+            <numerusform>il y a %n jours</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+34"/>
+        <location line="+288"/>
+        <source>%n selected</source>
+        <translation type="unfinished">
+            <numerusform>%n sélectionné</numerusform>
+            <numerusform>%n sélectionnés</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="-287"/>
+        <source>Select all</source>
+        <translation type="unfinished">Tout sélectionner</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Select all matching invites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Withdraw…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Stopping…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdrawing %1 of %2…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Stop</source>
+        <translation type="unfinished">Arrêter</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Result unknown. Check the invite list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 withdrawn · %2 no longer invited · %3 failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Stopped. %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Retry</source>
+        <translation type="unfinished">Réessayer</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Showing the newest %1 invites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No invites match this search.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>No invited members.</source>
+        <translation type="unfinished">Aucun membre invité.</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Invite details unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Invited %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Invited by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Invited by %1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>%1, %2</source>
+        <translation type="unfinished">%1, %2</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (%2), %3</source>
+        <translation type="unfinished">%1 (%2), %3</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Cannot withdraw this invite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+98"/>
+        <source>Withdraw invites?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Withdraw</source>
+        <translation type="unfinished">Retirer</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>People the server shows as joined are skipped. Leaving this room stops the rest.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>JumpToDateDialog</name>
     <message>
         <location filename="../qml/JumpToDateDialog.qml" line="+78"/>
@@ -18059,7 +18215,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MemberProfilePopover</name>
     <message>
-        <location filename="../qml/MemberProfilePopover.qml" line="+594"/>
+        <location filename="../qml/MemberProfilePopover.qml" line="+597"/>
         <source>Profile for %1</source>
         <translation>Profil de %1</translation>
     </message>
@@ -18456,12 +18612,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="-181"/>
-        <location line="+224"/>
+        <location line="+229"/>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
     <message>
-        <location line="-1399"/>
+        <location line="-1404"/>
         <source>Matrix ID copied</source>
         <translation>Identifiant Matrix copié</translation>
     </message>
@@ -28601,12 +28757,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>RoomInfoController</name>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="+112"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+114"/>
         <source>The server did not accept the change.</source>
         <translation>Le serveur n&apos;a pas accepté la modification.</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+160"/>
         <source>The server has not answered. Your room profile may or may not have changed; reload the room info to check before trying again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28616,7 +28772,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+439"/>
+        <location line="+579"/>
         <source>You do not have permission to change that.</source>
         <translation>Vous n&apos;avez pas la permission de modifier cela.</translation>
     </message>
@@ -28641,7 +28797,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location filename="../src/app/OpenRoomPermissions.cpp" line="+77"/>
-        <location filename="../src/app/RoomInfoController.cpp" line="-363"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="-500"/>
         <source>You are not in this room.</source>
         <translation>Vous n&apos;êtes pas dans ce salon.</translation>
     </message>
@@ -28652,7 +28808,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Vous n&apos;avez pas la permission d&apos;écrire dans ce salon.</translation>
     </message>
     <message>
-        <location filename="../src/app/RoomInfoController.cpp" line="+451"/>
+        <location filename="../src/app/RoomInfoController.cpp" line="+606"/>
         <source>The action could not be sent.</source>
         <translation>L&apos;action n&apos;a pas pu être envoyée.</translation>
     </message>
@@ -28665,6 +28821,11 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <location line="+36"/>
         <source>You do not have permission to do that.</source>
         <translation>Vous n&apos;avez pas la permission de faire cela.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This person is no longer invited.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
@@ -28782,7 +28943,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>RoomInfoPanel</name>
     <message>
-        <location filename="../qml/RoomInfoPanel.qml" line="+300"/>
+        <location filename="../qml/RoomInfoPanel.qml" line="+337"/>
         <source>Choose room avatar</source>
         <translation>Choisir l&apos;avatar du salon</translation>
     </message>
@@ -28812,7 +28973,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Fermer les informations du salon</translation>
     </message>
     <message>
-        <location line="-321"/>
+        <location line="-358"/>
         <source>Overview</source>
         <translation>Aperçu</translation>
     </message>
@@ -28832,7 +28993,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Médias</translation>
     </message>
     <message>
-        <location line="+651"/>
+        <location line="+688"/>
         <source>Notifications</source>
         <translation>Notifications</translation>
     </message>
@@ -28895,27 +29056,27 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Non chiffré</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-541"/>
         <source>Widgets</source>
         <translation>Widgets</translation>
     </message>
     <message>
-        <location line="+2373"/>
+        <location line="+2494"/>
         <source>Open</source>
         <translation>Ouvrir</translation>
     </message>
     <message>
-        <location line="-1760"/>
+        <location line="-1844"/>
         <source>Export room…</source>
         <translation>Exporter le salon…</translation>
     </message>
     <message>
-        <location line="-617"/>
+        <location line="-654"/>
         <source>Polls</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+106"/>
         <source>Anyone can read this room&apos;s history without joining, even though not everyone can join it.</source>
         <translation>Tout le monde peut lire l’historique de ce salon sans le rejoindre, même si tout le monde ne peut pas le rejoindre.</translation>
     </message>
@@ -28925,7 +29086,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Ce salon figure dans l’annuaire des salons, mais seules les personnes invitées peuvent le rejoindre.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+95"/>
         <source>View profile</source>
         <translation>Voir le profil</translation>
     </message>
@@ -28996,7 +29157,27 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Copier l’adresse du salon</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-363"/>
+        <source>By role</source>
+        <translation type="unfinished">Par rôle</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>A to Z</source>
+        <translation type="unfinished">De A à Z</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Newest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Oldest first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+400"/>
         <source>Show less</source>
         <translation>Afficher moins</translation>
     </message>
@@ -29186,13 +29367,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1040"/>
+        <location line="+1124"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>Supprimer</translation>
     </message>
     <message>
-        <location line="-1081"/>
+        <location line="-1165"/>
         <source>#another-name</source>
         <translation>#autre-nom</translation>
     </message>
@@ -29396,22 +29577,22 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+519"/>
+        <location line="+603"/>
         <source>End poll</source>
         <translation type="unfinished">Terminer le sondage</translation>
     </message>
     <message>
-        <location line="-505"/>
+        <location line="-589"/>
         <source>Look further back</source>
         <translation type="unfinished">Remonter plus loin</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+57"/>
         <source>Type name…</source>
         <translation>Tapez le nom…</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Filter members by membership</source>
         <translation>Filtrer les membres par adhésion</translation>
     </message>
@@ -29436,22 +29617,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Afficher tout le monde&#xa0;–&#xa0;cliquez pour rejoindre</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Sort members alphabetically</source>
-        <translation>Trier les membres par ordre alphabétique</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sorted A to Z — click for role order</source>
-        <translation>Triés de A à Z — cliquez pour l&apos;ordre des rôles</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Sorted by role — click for A to Z</source>
-        <translation>Triés par rôle — cliquez pour A à Z</translation>
-    </message>
-    <message>
-        <location line="+51"/>
+        <location line="+76"/>
         <source>No members match this name.</source>
         <translation>Aucun membre ne correspond à ce nom.</translation>
     </message>
@@ -29471,17 +29637,17 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Aucun membre à afficher.</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+54"/>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+37"/>
         <source>%1 (%2), %3</source>
         <translation>%1 (%2), %3</translation>
     </message>
     <message>
-        <location line="+311"/>
+        <location line="+340"/>
         <source>End poll?</source>
         <translation type="unfinished">Terminer le sondage ?</translation>
     </message>
@@ -29491,12 +29657,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished">Cela clôt le vote et publie le résultat. Un sondage ne peut pas être rouvert.</translation>
     </message>
     <message>
-        <location line="-423"/>
+        <location line="-486"/>
         <source>Invite people to this room</source>
         <translation>Inviter des personnes dans ce salon</translation>
     </message>
     <message>
-        <location line="-999"/>
+        <location line="-1020"/>
         <source>Members of selected spaces can join</source>
         <translation>Les membres des espaces sélectionnés peuvent rejoindre</translation>
     </message>
@@ -29576,7 +29742,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Mettre à niveau le salon…</translation>
     </message>
     <message>
-        <location line="+804"/>
+        <location line="+814"/>
+        <location line="+1"/>
+        <source>Sort members</source>
+        <translation type="unfinished">Trier les membres</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Invite people</source>
         <translation>Inviter des personnes</translation>
     </message>
@@ -29586,12 +29758,38 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Chargement des membres…</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Showing the first %1 members of %2.</source>
         <translation>Affichage des %1 premiers membres sur %2.</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+19"/>
+        <source>Could not load join dates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+83"/>
+        <location line="+3"/>
+        <source>Date unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>by %1</source>
+        <translation type="unfinished">de %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>A later name or picture change can hide the exact join date.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>%1, %2</source>
+        <translation type="unfinished">%1, %2</translation>
+    </message>
+    <message>
+        <location line="+93"/>
         <source>Invited</source>
         <translation>Invité</translation>
     </message>
@@ -29611,7 +29809,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+59"/>
         <source>Widgets are not supported by this build.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31639,12 +31837,12 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
     </message>
     <message>
         <location line="+1104"/>
-        <location line="+5635"/>
+        <location line="+5643"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>Cette connexion appartient à une autre copie de Lightning sur cet ordinateur. Reconnectez-vous.</translation>
     </message>
     <message>
-        <location line="-5624"/>
+        <location line="-5632"/>
         <source>Lightning could not open this account.</source>
         <translation>Lightning n&apos;a pas pu ouvrir ce compte.</translation>
     </message>
@@ -31720,7 +31918,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <location line="+201"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7010"/>
+        <location line="+7018"/>
         <location line="+161"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -31729,15 +31927,15 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Non connecté.</translation>
     </message>
     <message>
-        <location line="-7538"/>
+        <location line="-7546"/>
         <location line="+72"/>
         <location line="+165"/>
-        <location line="+7307"/>
+        <location line="+7315"/>
         <source>Unknown room: %1</source>
         <translation>Salon inconnu : %1</translation>
     </message>
     <message>
-        <location line="-7539"/>
+        <location line="-7547"/>
         <location line="+72"/>
         <location line="+165"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -31745,13 +31943,13 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
     </message>
     <message>
         <location line="+977"/>
-        <location line="+4340"/>
+        <location line="+4348"/>
         <location line="+105"/>
         <source>The sticker could not be sent.</source>
         <translation>L&apos;autocollant n&apos;a pas pu être envoyé.</translation>
     </message>
     <message>
-        <location line="-2642"/>
+        <location line="-2650"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning ne peut pas encore envoyer cela.</translation>
     </message>
@@ -31777,7 +31975,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Session Lightning locale réinitialisée. Vous pouvez vous reconnecter.</translation>
     </message>
     <message>
-        <location line="+1237"/>
+        <location line="+1245"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 est déjà sur cet appareil. Cette connexion n’a donc pas été conservée et le compte enregistré n’a pas été modifié. Passez à ce compte depuis le menu des comptes, ou connectez-vous avec l’identifiant Matrix complet %1. Le serveur affiche désormais une session inutilisée issue de cette tentative ; vous pouvez la déconnecter dans Sessions.</translation>
     </message>
@@ -31854,7 +32052,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>L&apos;action sur le sondage n&apos;a pas pu être effectuée.</translation>
     </message>
     <message>
-        <location line="-9011"/>
+        <location line="-9019"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Les données de ce compte sont encore utilisées par une session en arrière-plan. Patientez un instant et réessayez.</translation>
     </message>
@@ -31895,7 +32093,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
     </message>
     <message>
         <location line="+2149"/>
-        <location line="+5644"/>
+        <location line="+5652"/>
         <source>The message could not be sent.</source>
         <translation type="unfinished"></translation>
     </message>
