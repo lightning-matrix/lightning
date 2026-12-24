@@ -18845,7 +18845,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1108"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1107"/>
         <location line="+55"/>
         <source>Add link</source>
         <translation>Adicionar ligação</translation>
@@ -19393,7 +19393,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Gravar uma mensagem de voz</translation>
     </message>
     <message>
-        <location line="-4243"/>
+        <location line="-4242"/>
         <source>A recording is already in progress.</source>
         <translation>Já está em curso uma gravação.</translation>
     </message>
@@ -19413,7 +19413,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>A gravação de voz está indisponível.</translation>
     </message>
     <message>
-        <location line="+3913"/>
+        <location line="+3912"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Mais</translation>
@@ -29100,12 +29100,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Widgets</translation>
     </message>
     <message>
-        <location line="+2518"/>
+        <location line="+2519"/>
         <source>Open</source>
         <translation>Abrir</translation>
     </message>
     <message>
-        <location line="-1854"/>
+        <location line="-1855"/>
         <source>Export room…</source>
         <translation>Exportar sala…</translation>
     </message>
@@ -29406,13 +29406,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1134"/>
+        <location line="+1135"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>Remover</translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1176"/>
         <source>#another-name</source>
         <translation>#outro-nome</translation>
     </message>
@@ -29616,12 +29616,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+613"/>
+        <location line="+614"/>
         <source>End poll</source>
         <translation type="unfinished">Terminar a sondagem</translation>
     </message>
     <message>
-        <location line="-599"/>
+        <location line="-600"/>
         <source>Look further back</source>
         <translation type="unfinished">Procurar mais para trás</translation>
     </message>
@@ -29676,7 +29676,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nenhum membro para mostrar.</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+55"/>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
@@ -29696,7 +29696,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished">Isto fecha a votação e publica o resultado. Uma sondagem não pode ser reaberta.</translation>
     </message>
     <message>
-        <location line="-497"/>
+        <location line="-498"/>
         <source>Invite people to this room</source>
         <translation>Convidar pessoas para esta sala</translation>
     </message>
@@ -29825,7 +29825,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+84"/>
         <location line="+3"/>
         <source>Date unknown</source>
         <translation type="unfinished"></translation>
@@ -35276,12 +35276,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
-        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages you can already read stay readable. Calls can be silent in one direction.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+142"/>
+        <location line="+177"/>
         <source>Send read receipts</source>
         <translation>Enviar confirmações de leitura</translation>
     </message>
@@ -35570,12 +35565,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Notifications show the sender and message by default. Sender only hides the text. Private also hides the sender and room. Messages that can&apos;t be decrypted always show a generic notification.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+72"/>
+        <location line="+95"/>
         <source>Lightning plays its own chime, with a different one for mentions, and stays quiet during calls. System default uses the desktop sound where supported. On macOS, Lightning&apos;s chime plays instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39361,7 +39351,17 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Mensagens diretas e salas privadas</translation>
     </message>
     <message>
-        <location line="+7076"/>
+        <location line="+1668"/>
+        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages readable through a legacy session stay readable. Calls can be silent in one direction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1299"/>
+        <source>Sender and message is the default. Sender only hides the text. Private also hides the sender and room. Messages that cannot be decrypted always show a generic notification.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4109"/>
         <source>Encrypts local storage for new accounts. Turning it off keeps protected stores encrypted.</source>
         <translation type="unfinished"></translation>
     </message>

@@ -18845,7 +18845,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1108"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1107"/>
         <location line="+55"/>
         <source>Add link</source>
         <translation>লিঙ্ক যোগ করুন</translation>
@@ -19393,7 +19393,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>ভয়েস বার্তা রেকর্ড করুন</translation>
     </message>
     <message>
-        <location line="-4243"/>
+        <location line="-4242"/>
         <source>A recording is already in progress.</source>
         <translation>একটি রেকর্ডিং ইতিমধ্যেই চলছে।</translation>
     </message>
@@ -19413,7 +19413,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>ভয়েস রেকর্ডিং উপলব্ধ নয়।</translation>
     </message>
     <message>
-        <location line="+3913"/>
+        <location line="+3912"/>
         <location line="+1"/>
         <source>More</source>
         <translation>আরও</translation>
@@ -29100,12 +29100,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>উইজেট</translation>
     </message>
     <message>
-        <location line="+2518"/>
+        <location line="+2519"/>
         <source>Open</source>
         <translation>খুলুন</translation>
     </message>
     <message>
-        <location line="-1854"/>
+        <location line="-1855"/>
         <source>Export room…</source>
         <translation>রুম এক্সপোর্ট করুন…</translation>
     </message>
@@ -29406,13 +29406,13 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1134"/>
+        <location line="+1135"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>সরান</translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1176"/>
         <source>#another-name</source>
         <translation>#another-name</translation>
     </message>
@@ -29616,12 +29616,12 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+613"/>
+        <location line="+614"/>
         <source>End poll</source>
         <translation type="unfinished">জরিপ শেষ করুন</translation>
     </message>
     <message>
-        <location line="-599"/>
+        <location line="-600"/>
         <source>Look further back</source>
         <translation type="unfinished">আরও পেছনে দেখুন</translation>
     </message>
@@ -29676,7 +29676,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>দেখানোর মতো কোনো সদস্য নেই।</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+55"/>
         <source>%1 — %2</source>
         <translation>%1 — %2</translation>
     </message>
@@ -29696,7 +29696,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">এতে ভোট বন্ধ হয় এবং ফলাফল প্রকাশিত হয়। ভোট আবার খোলা যায় না।</translation>
     </message>
     <message>
-        <location line="-497"/>
+        <location line="-498"/>
         <source>Invite people to this room</source>
         <translation>এই রুমে লোক আমন্ত্রণ করুন</translation>
     </message>
@@ -29825,7 +29825,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+84"/>
         <location line="+3"/>
         <source>Date unknown</source>
         <translation type="unfinished"></translation>
@@ -35276,12 +35276,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
-        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages you can already read stay readable. Calls can be silent in one direction.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+142"/>
+        <location line="+177"/>
         <source>Send read receipts</source>
         <translation>পঠিত রসিদ পাঠান</translation>
     </message>
@@ -35570,12 +35565,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Notifications show the sender and message by default. Sender only hides the text. Private also hides the sender and room. Messages that can&apos;t be decrypted always show a generic notification.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+72"/>
+        <location line="+95"/>
         <source>Lightning plays its own chime, with a different one for mentions, and stays quiet during calls. System default uses the desktop sound where supported. On macOS, Lightning&apos;s chime plays instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39361,7 +39351,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>সরাসরি বার্তা ও ব্যক্তিগত রুম</translation>
     </message>
     <message>
-        <location line="+7076"/>
+        <location line="+1668"/>
+        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages readable through a legacy session stay readable. Calls can be silent in one direction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1299"/>
+        <source>Sender and message is the default. Sender only hides the text. Private also hides the sender and room. Messages that cannot be decrypted always show a generic notification.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4109"/>
         <source>Encrypts local storage for new accounts. Turning it off keeps protected stores encrypted.</source>
         <translation type="unfinished"></translation>
     </message>

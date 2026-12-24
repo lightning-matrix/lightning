@@ -18923,7 +18923,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1108"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1107"/>
         <location line="+55"/>
         <source>Add link</source>
         <translation>Pridėti nuorodą</translation>
@@ -19471,7 +19471,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Įrašykite balso žinutę</translation>
     </message>
     <message>
-        <location line="-4243"/>
+        <location line="-4242"/>
         <source>A recording is already in progress.</source>
         <translation>Jau vyksta įrašymas.</translation>
     </message>
@@ -19491,7 +19491,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Balso įrašymas nepasiekiamas.</translation>
     </message>
     <message>
-        <location line="+3913"/>
+        <location line="+3912"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Daugiau</translation>
@@ -29234,12 +29234,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished">Rūšiuoti narius</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+432"/>
         <source>Open</source>
         <translation>Atidaryti</translation>
     </message>
     <message>
-        <location line="-1854"/>
+        <location line="-1855"/>
         <source>Export room…</source>
         <translation>Eksportuoti kambarį…</translation>
     </message>
@@ -29622,13 +29622,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+1134"/>
+        <location line="+1135"/>
         <location line="+62"/>
         <source>Remove</source>
         <translation>Pašalinti</translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1176"/>
         <source>#another-name</source>
         <translation>#kitas-pavadinimas</translation>
     </message>
@@ -29834,12 +29834,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="+34"/>
         <location line="+1"/>
-        <location line="+613"/>
+        <location line="+614"/>
         <source>End poll</source>
         <translation type="unfinished">Baigti apklausą</translation>
     </message>
     <message>
-        <location line="-599"/>
+        <location line="-600"/>
         <source>Look further back</source>
         <translation type="unfinished">Eiti dar toliau atgal</translation>
     </message>
@@ -29938,7 +29938,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Nėra rodytinų narių.</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+55"/>
         <source>%1 — %2</source>
         <translation>%1 – %2</translation>
     </message>
@@ -36508,12 +36508,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
-        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages you can already read stay readable. Calls can be silent in one direction.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+438"/>
+        <location line="+473"/>
         <source>Search includes encrypted rooms, using an index stored only on this device. Unless storage is protected, the message text in it is not encrypted. Removing this account deletes it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39343,7 +39338,17 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Tiesioginės žinutės ir privatūs kambariai</translation>
     </message>
     <message>
-        <location line="+7076"/>
+        <location line="+1668"/>
+        <source>Devices their owner has not confirmed do not get your room keys, and you may not be able to read them. Messages readable through a legacy session stay readable. Calls can be silent in one direction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1299"/>
+        <source>Sender and message is the default. Sender only hides the text. Private also hides the sender and room. Messages that cannot be decrypted always show a generic notification.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4109"/>
         <source>Encrypts local storage for new accounts. Turning it off keeps protected stores encrypted.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -39648,12 +39653,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Notifications show the sender and message by default. Sender only hides the text. Private also hides the sender and room. Messages that can&apos;t be decrypted always show a generic notification.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+72"/>
+        <location line="+95"/>
         <source>Lightning plays its own chime, with a different one for mentions, and stays quiet during calls. System default uses the desktop sound where supported. On macOS, Lightning&apos;s chime plays instead.</source>
         <translation type="unfinished"></translation>
     </message>

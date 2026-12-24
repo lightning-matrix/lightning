@@ -529,6 +529,8 @@ ApplicationWindow {
         QTest::keyClick(m_window, Qt::Key_Period);
         QTest::qWait(50);
         QCOMPARE(fired.count(), 0);
+        // That one was typed into the message box, which has the keyboard now.
+        item("timelinePane")->forceActiveFocus();
         QTest::keyClick(m_window, Qt::Key_Period, Qt::KeypadModifier);
         QTRY_COMPARE(fired.count(), 1);
     }

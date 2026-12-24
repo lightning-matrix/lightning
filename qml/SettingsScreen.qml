@@ -6353,8 +6353,8 @@ Item {
                                 objectName: "strictDeviceTrustInfo"
                                 text: qsTr("Devices their owner has not confirmed do not get "
                                            + "your room keys, and you may not be able to read "
-                                           + "them. Messages you can already read stay readable. "
-                                           + "Calls can be silent in one direction.")
+                                           + "them. Messages readable through a legacy session "
+                                           + "stay readable. Calls can be silent in one direction.")
                             }
                         }
                         SettingsCard {
@@ -7650,10 +7650,10 @@ Item {
                                     }
                                     InfoTip {
                                         objectName: "notificationPreviewHelp"
-                                        text: qsTr("Notifications show the sender and message by "
-                                                 + "default. Sender only hides the text. Private also "
-                                                 + "hides the sender and room. Messages that can't be "
-                                                 + "decrypted always show a generic notification.")
+                                        text: qsTr("Sender and message is the default. Sender only hides "
+                                                   + "the text. Private also hides the sender and room. "
+                                                   + "Messages that cannot be decrypted always show a "
+                                                   + "generic notification.")
                                     }
                                 }
                                 SettingsComboBox {

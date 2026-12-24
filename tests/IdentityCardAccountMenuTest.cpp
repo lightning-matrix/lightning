@@ -2213,6 +2213,10 @@ Item {
                 if (!item->isVisible() || item->width() <= 0
                     || item->height() <= 0)
                     continue;
+                // The dialog's shadow reaches past it by design.
+                const QByteArray type = item->metaObject()->className();
+                if (type.startsWith("QQuickShaderEffect") || type.startsWith("QGfxSourceProxy"))
+                    continue;
                 const QRectF rect = item->mapRectToItem(
                     windowContent, QRectF(QPointF(), item->size()));
                 if (rect.left() < dialogRect.left() - 0.5
