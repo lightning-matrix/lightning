@@ -35,6 +35,7 @@
 #include "app/OrganizationUndoController.h"
 #include "app/AutoMarkReadController.h"
 #include "app/SettingsManager.h"
+#include "app/TrayAvailabilityWatch.h"
 #include "app/AppLockController.h"
 #include "backup/ArchiveModel.h"
 #include "backup/ArchiveOpenController.h"
@@ -2266,7 +2267,7 @@ private:
     void refreshTrayState();
     void refreshTrayAvailability();
     bool m_trayAvailable = false;
-    QTimer m_trayAvailabilityTimer;
+    TrayAvailabilityWatch m_trayWatch;
     QRect m_restorableWindowGeometry;
     bool m_currentRoomListed = false;
     QString m_statusError;

@@ -1093,6 +1093,8 @@ set(APP_SOURCES
     src/media/MediaVisibilityStore.cpp
     src/app/TrayIcon.h
     src/app/TrayIcon.cpp
+    src/app/TrayAvailabilityWatch.h
+    src/app/TrayAvailabilityWatch.cpp
     src/app/WindowFrameTheme.h
     src/app/WindowFrameTheme.cpp
     src/app/SingleInstanceGuard.h
@@ -11464,6 +11466,24 @@ if(BUILD_TESTING)
     target_link_libraries(tray-menu-test PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test)
     add_test(NAME tray-menu COMMAND tray-menu-test)
     set_tests_properties(tray-menu PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+# The tray watch against a fake StatusNotifierWatcher on a private bus (skips
+# without `dbus-daemon`); it never touches the session bus.
+if(BUILD_TESTING AND TARGET Qt6::DBus AND NOT WIN32 AND NOT APPLE)
+    qt_add_executable(tray-watch-test
+        tests/TrayAvailabilityWatchTest.cpp
+        src/app/TrayAvailabilityWatch.h
+        src/app/TrayAvailabilityWatch.cpp
+    )
+    target_include_directories(tray-watch-test PRIVATE src)
+    target_link_libraries(tray-watch-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    target_compile_definitions(tray-watch-test PRIVATE HAVE_QT_DBUS=1
+        REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME tray-watch COMMAND tray-watch-test)
+    set_tests_properties(tray-watch PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # Spell checking and the tray badge. Standalone rather than linking

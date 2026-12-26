@@ -802,16 +802,15 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     });
     connect(this, &AppController::trayAvailableChanged,
             this, &AppController::applyTrayState);
+    connect(&m_trayWatch, &TrayAvailabilityWatch::checkNeeded,
+            this, &AppController::refreshTrayAvailability);
+    m_trayWatch.start();
     refreshTrayState();
 #ifdef Q_OS_MACOS
     if (QCoreApplication::instance())
         QCoreApplication::instance()->installEventFilter(this);
     QGuiApplication::setQuitOnLastWindowClosed(false);
 #endif
-    m_trayAvailabilityTimer.setInterval(4000);
-    connect(&m_trayAvailabilityTimer, &QTimer::timeout,
-            this, &AppController::refreshTrayAvailability);
-    m_trayAvailabilityTimer.start();
 
     if (const QRect stored = m_settings->initialWindowGeometry();
             !stored.isEmpty()) {
