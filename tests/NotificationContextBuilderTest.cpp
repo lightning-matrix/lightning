@@ -410,7 +410,7 @@ private Q_SLOTS:
         const QHash<QString, QString> expected = {
             {QStringLiteral("selfUserId"), QStringLiteral("m_client->currentUserId()")},
             {QStringLiteral("roomId"), QStringLiteral("roomId")},
-            {QStringLiteral("roomInfoName"), QStringLiteral("info.name")},
+            {QStringLiteral("roomInfoName"), QStringLiteral("shownRoomName(info)")},
             {QStringLiteral("roomIsDirect"), QStringLiteral("info.isDirect")},
             {QStringLiteral("avatarMxc"), QStringLiteral(
                  "notifyRoomRow.value(QStringLiteral(\"avatarUrl\")).toString()")},
