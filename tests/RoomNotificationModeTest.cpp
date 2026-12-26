@@ -8,6 +8,7 @@
 #include "models/SpaceChannelModel.h"
 #include "spaces/SpaceManager.h"
 
+#include <QScopeGuard>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
