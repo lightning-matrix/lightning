@@ -1374,6 +1374,51 @@ QString systemLauncherEntry()
 
 #endif
 
+#ifdef Q_OS_LINUX
+// What a launcher has to start to run this program again: the AppImage, or the
+// path it was called by, since a wrapper's own path is not that of the binary.
+QString launchPath(const char *argv0)
+{
+    const QString appImage = QFile::decodeName(qgetenv("APPIMAGE"));
+    if (QFileInfo(appImage).isFile())
+        return appImage;
+    const QString called = QFile::decodeName(argv0);
+    const QString path = called.contains(QLatin1Char('/'))
+        ? QFileInfo(called).absoluteFilePath()
+        : QStandardPaths::findExecutable(called);
+    if (QFileInfo(path).isFile() && QFileInfo(path).isExecutable())
+        return path;
+    return QFile::symLinkTarget(QStringLiteral("/proc/self/exe"));
+}
+
+// The desktop portal knows no app whose launcher starts a missing file, and then
+// refuses it global shortcuts. A deleted or moved AppImage leaves such an entry.
+void repairDeadLauncherEntry(const char *argv0)
+{
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+        + QStringLiteral("/applications/") + kAppId + QStringLiteral(".desktop");
+    QFile file(path);
+    if (QFileInfo(path).isSymLink() || !file.open(QIODevice::ReadOnly))
+        return;
+    const QString entry = QString::fromUtf8(file.readAll());
+    file.close();
+    const QString program = lightning::desktop_entry::generatedProgram(entry);
+    if (program.isEmpty() || QFileInfo::exists(program)
+        || !lightning::desktop_entry::isUntouchedGeneratedEntry(entry))
+        return;
+    if (!systemLauncherEntry().isEmpty()) {
+        QFile::remove(path);
+        return;
+    }
+    const QByteArray wanted =
+        lightning::desktop_entry::retargetedEntry(entry, launchPath(argv0)).toUtf8();
+    QSaveFile out(path);
+    if (!wanted.isEmpty() && out.open(QIODevice::WriteOnly)
+        && out.write(wanted) == wanted.size() && out.commit())
+        qInfo("launcher entry repaired: it started a missing file");
+}
+#endif
+
 LauncherEntryReport publishAppImageLauncherEntry()
 {
     LauncherEntryReport report;
@@ -2521,6 +2566,9 @@ int main(int argc, char *argv[])
     // QApplication, not QGuiApplication: without a StatusNotifierItem
     // watcher, QSystemTrayIcon on X11 falls back to the XEmbed tray, which is
     // a QWidget.
+#ifdef Q_OS_LINUX
+    repairDeadLauncherEntry(argv[0]);
+#endif
     QApplication app(argc, argv);
     QImageReader::setAllocationLimit(imagemeta::kProcessAllocationLimitMiB);
     qCInfo(lcQtAudioBackend).noquote() << g_qtAudioBackendLine;

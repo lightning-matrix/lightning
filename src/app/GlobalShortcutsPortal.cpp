@@ -586,10 +586,20 @@ void GlobalShortcutsPortal::createSession(int generation)
                 QDBusPendingReply<QDBusObjectPath> reply = *w;
                 if (reply.isError()) {
                     portal::dropSubscription(sub);
+                    const QDBusError error = reply.error();
+                    qCInfo(lcGlobalShortcuts)
+                        << "session refused:" << error.name() << error.message();
+                    // xdg-desktop-portal 1.22 answers this to an unknown app.
+                    const bool unknownApp = error.name()
+                        == QLatin1String("org.freedesktop.portal.Error.NotAllowed");
                     if (generation == m_generation)
-                        setState(Failed,
-                                 tr("Your desktop refused to start a global "
-                                    "shortcuts session."));
+                        setState(Failed, unknownApp
+                                 ? tr("Your desktop doesn't recognise Lightning, "
+                                      "because there is no working launcher for "
+                                      "it. Add Lightning to your app menu and "
+                                      "start it again.")
+                                 : tr("Your desktop refused to start a global "
+                                      "shortcuts session."));
                     return;
                 }
                 portal::reconcileRequestPath(this, sub, reply.value().path(),

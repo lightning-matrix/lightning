@@ -19,6 +19,13 @@ QString withGeneratedMarker(const QString &body);
 /// is the user's and must not be overwritten.
 bool isUntouchedGeneratedEntry(const QString &entry);
 
+/// The program `entry` starts, or empty when its Exec= is not the quoted path
+/// Lightning writes.
+QString generatedProgram(const QString &entry);
+
+/// An untouched entry of ours that starts `program` instead, or empty.
+QString retargetedEntry(const QString &entry, const QString &program);
+
 /// Whether a copied icon whose content hashes to `current` may be replaced or
 /// removed: it is still the payload icon (`payload`) or still what we last
 /// wrote (`recorded`, empty for a manifest line from before hashes).

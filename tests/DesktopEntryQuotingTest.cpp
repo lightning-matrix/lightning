@@ -157,6 +157,31 @@ private Q_SLOTS:
         QVERIFY(!isUntouchedGeneratedEntry(QString()));
     }
 
+    void aDeadEntryIsPointedAtAnotherProgram()
+    {
+        using lightning::desktop_entry::generatedProgram;
+        using lightning::desktop_entry::retargetedEntry;
+        const QString entry = withGeneratedMarker(QStringLiteral(
+            "[Desktop Entry]\nType=Application\nName=Lightning\n"
+            "Exec=\"/home/u/My Apps/L-0.11.0.AppImage\" --backend=rust %u\n"
+            "Icon=lightning\nX-AppImage-Version=0.11.0\n"));
+        QCOMPARE(generatedProgram(entry), QStringLiteral("/home/u/My Apps/L-0.11.0.AppImage"));
+
+        const QString program = QStringLiteral("/opt/a \"b\"/100%/lightning-matrix");
+        const QString fixed = retargetedEntry(entry, program);
+        QCOMPARE(generatedProgram(fixed), program);
+        QVERIFY(isUntouchedGeneratedEntry(fixed));
+        QVERIFY(fixed.contains(QStringLiteral("\nIcon=lightning\n")));
+        QVERIFY(!fixed.contains(QStringLiteral("X-AppImage-Version")));
+        QCOMPARE(fixed.count(QStringLiteral("X-Lightning-Generated=")), 1);
+
+        QString edited = entry;
+        edited.replace(QStringLiteral("Name=Lightning"), QStringLiteral("Name=Mine"));
+        QVERIFY(retargetedEntry(edited, program).isEmpty());
+        QVERIFY(retargetedEntry(entry, QStringLiteral("/opt/a\nb")).isEmpty());
+        QVERIFY(generatedProgram(QStringLiteral("Exec=lightning-matrix %u\n")).isEmpty());
+    }
+
     void anEntryAnEarlierReleaseWroteIsStillOurs()
     {
         const QString path = QStringLiteral("/home/u/Apps/Lightning-0.10.5-x86_64.AppImage");

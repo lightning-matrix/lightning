@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStringList>
 
@@ -129,6 +130,30 @@ bool isUntouchedGeneratedEntry(const QString &entry)
     if (last == kMarker + QLatin1String("true"))
         return isReleasedEntry(entry);
     return last.mid(kMarker.size()) == sha256Hex(entry.left(at).toUtf8());
+}
+
+QString generatedProgram(const QString &entry)
+{
+    static const QRegularExpression exec(
+        QStringLiteral("^Exec=(\".+\") --backend=rust(?: %u)?$"),
+        QRegularExpression::MultilineOption);
+    return unquoteExecArgument(exec.match(entry).captured(1));
+}
+
+QString retargetedEntry(const QString &entry, const QString &program)
+{
+    const QString quoted = quoteExecArgument(program);
+    if (quoted.isEmpty() || !isUntouchedGeneratedEntry(entry))
+        return {};
+    QStringList kept;
+    for (const QString &line : entry.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        if (line.startsWith(QLatin1String("Exec=")))
+            kept << QStringLiteral("Exec=") + quoted + QStringLiteral(" --backend=rust %u");
+        else if (!line.startsWith(kMarker) && !line.startsWith(QLatin1String("TryExec="))
+                 && !line.startsWith(QLatin1String("X-AppImage-Version=")))
+            kept << line;
+    }
+    return withGeneratedMarker(kept.join(QLatin1Char('\n')) + QLatin1Char('\n'));
 }
 
 bool isOurIcon(const QString &current, const QString &payload,
