@@ -618,19 +618,14 @@ Rectangle {
                             anchors.topMargin: -3
                             anchors.rightMargin: -5
                             height: 14
-                            width: Math.max(14, activityBadgeLabel.implicitWidth + 6)
+                            width: Math.max(14, activityBadgeLabel.inkWidth + 8)
                             radius: 7
                             color: AppTheme.bolt
-                            Label {
+                            BadgeNumber {
                                 id: activityBadgeLabel
-                                anchors.centerIn: parent
-                                text: !!app.activity
-                                      ? (app.activity.unseenCount > 99
-                                         ? "99+" : String(app.activity.unseenCount))
-                                      : ""
+                                count: app.activity ? app.activity.unseenCount : 0
                                 color: AppTheme.stormDeep
                                 font.pixelSize: AppTheme.scaled(9)
-                                font.weight: AppTheme.weightBold
                             }
                         }
                     }
@@ -1295,20 +1290,16 @@ Rectangle {
                 objectName: "compactActivityCenterBadge"
                 visible: parent.active
                 height: 14
-                width: Math.max(14, compactActivityLabel.implicitWidth + 6)
+                width: Math.max(14, compactActivityLabel.inkWidth + 8)
                 radius: 7
                 anchors.top: parent.top
                 anchors.right: parent.right
                 color: AppTheme.bolt
-                Label {
+                BadgeNumber {
                     id: compactActivityLabel
-                    anchors.centerIn: parent
-                    text: !app.activity ? ""
-                          : app.activity.unseenCount > 99
-                            ? "99+" : String(app.activity.unseenCount)
+                    count: app.activity ? app.activity.unseenCount : 0
                     color: AppTheme.stormDeep
                     font.pixelSize: AppTheme.scaled(9)
-                    font.weight: AppTheme.weightBold
                 }
             }
         }

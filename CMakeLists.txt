@@ -1548,6 +1548,7 @@ set(APP_QML_FILES
     qml/AccountWheelSwitch.qml
     qml/SettingsNavGroupLabel.qml
     qml/SettingsNavOutline.qml
+    qml/BadgeNumber.qml
     qml/LogExportCard.qml
     qml/RecoveryCard.qml
     qml/NotificationRulesSettings.qml

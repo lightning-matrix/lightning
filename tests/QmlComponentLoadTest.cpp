@@ -232,6 +232,7 @@ constexpr const char *kComponents[] = {
     "SettingsSwitchRow",
     "SettingsTextField",
     "SettingsNavOutline",
+    "BadgeNumber",
     "LeaveRoomConfirmDialog",
     "WorkspacePanes",
     "PaneUnavailable",

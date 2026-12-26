@@ -400,8 +400,7 @@ Rectangle {
         id: railCount
         property int count: 0
         property color ink
-        width: Math.max(AppTheme.scaled(18),
-                        railCountLabel.implicitWidth + AppTheme.scaled(6))
+        width: Math.max(height, railCountLabel.inkWidth + AppTheme.scaled(12))
         height: AppTheme.scaled(18)
         radius: height / 2
         border.color: AppTheme.rail
@@ -411,12 +410,9 @@ Rectangle {
         anchors.bottomMargin: -AppTheme.scaled(AppTheme.compactDensity ? 2 : 5)
         anchors.rightMargin: -AppTheme.scaled(5)
 
-        Label {
+        BadgeNumber {
             id: railCountLabel
-            anchors.centerIn: parent
-            text: railCount.count > 99 ? "99+" : railCount.count.toString()
-            font.pixelSize: AppTheme.textMicro
-            font.weight: AppTheme.weightBold
+            count: railCount.count
             color: railCount.ink
         }
     }
