@@ -257,6 +257,17 @@ Item {
         return p && p[fallback] !== undefined ? p[fallback] : "transparent"
     }
 
+    // The accent as text, lifted on dark surfaces like AppTheme.accentInk.
+    function accentInk(role) {
+        var p = root.pal
+        if (p && role && p[role] !== undefined)
+            return p[role]
+        var accent = Qt.color(String(root.c("accent", "accent")))
+        var under = Qt.color(String(root.c("otherBubble", "surface")))
+        return AppTheme.relativeLuminance(under) < 0.18
+               ? AppTheme._liftForContrast(accent, under, 4.5) : accent
+    }
+
     function tone(role, fallback, alpha) {
         return Qt.alpha(Qt.color(String(root.c(role, fallback))), alpha)
     }
@@ -1277,7 +1288,7 @@ Item {
                                 }
                                 Text {
                                     text: qsTr("@you")
-                                    color: root.c("selfMentionInk", "accent")
+                                    color: root.accentInk("selfMentionInk")
                                     font.family: AppTheme.uiFont
                                     font.pixelSize: AppTheme.textMeta
                                     font.weight: AppTheme.weightBold
@@ -1871,6 +1882,7 @@ Item {
                             role: "accent"
                             shared: true
                             text: qsTr("2 replies")
+                            color: root.accentInk("")
                             font.weight: AppTheme.weightStrong
                         }
                         Item { Layout.fillWidth: true }
