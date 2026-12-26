@@ -463,6 +463,14 @@ private Q_SLOTS:
         manager.setPackHidden(QStringLiteral("user"), true);
         QCOMPARE(manager.packStickers(QStringLiteral("user")).size(), 0);
         QCOMPARE(manager.reactionStickers().size(), 1);
+
+        const QVariantMap stickerOnly = image(QStringLiteral("cat"), kMxcA, true, false);
+        manager.recordCustomUse(stickerOnly);
+        manager.toggleFavourite(stickerOnly);
+        for (const QVariant &row : manager.reactionEmoticons())
+            QVERIFY(row.toMap().value(QStringLiteral("url")).toString() != kMxcA);
+        QCOMPARE(manager.reactionStickers().first().toMap()
+                     .value(QStringLiteral("url")).toString(), kMxcA);
     }
 
     void theEditorListsEveryImageWhateverTheGridUsageIs()

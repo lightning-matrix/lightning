@@ -1167,7 +1167,10 @@ QVariantList StickerPackManager::reactionEmoticons() const
     QSet<QString> seen;
     const auto take = [&](const QVariantList &list) {
         for (const QVariant &v : list) {
-            const QString url = v.toMap().value(QStringLiteral("url")).toString();
+            const QVariantMap m = v.toMap();
+            if (!m.value(QStringLiteral("isEmoticon"), true).toBool())
+                continue;
+            const QString url = m.value(QStringLiteral("url")).toString();
             if (url.isEmpty() || seen.contains(url))
                 continue;
             seen.insert(url);
