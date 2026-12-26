@@ -332,6 +332,7 @@ private slots:
                      QStringLiteral("railSpaceFocusRing"),
                      QStringLiteral("railSpaceDropRing"),
                      QStringLiteral("railMentionBadge"),
+                     QStringLiteral("railUnreadBadge"),
                      QStringLiteral("railUnreadDot") }) {
                 QQuickItem *item = descendantNamed(row, name);
                 if (!item || !item->isVisible())
@@ -1316,14 +1317,24 @@ private slots:
         mentioned.hasUnreadMessages = true;
         mentioned.unreadCount = 4;
         mentioned.highlightCount = 2;
+        RoomInfo counted = joinedRoom(QStringLiteral("!charlie-room:example.org"),
+                                      QStringLiteral("Charlie room"));
+        counted.hasUnreadMessages = true;
+        counted.unreadCount = 7;
         QList<RoomInfo> rooms = saved;
         for (RoomInfo &r : rooms) {
             if (r.id == alpha)
                 r.childRoomIds = { unread.id };
             else if (r.id == bravo)
                 r.childRoomIds = { mentioned.id };
+            else if (r.id == charlie)
+                r.childRoomIds = { counted.id };
         }
-        rooms << unread << mentioned;
+        for (const char *mark : { "railUnreadDot", "railUnreadBadge", "railMentionBadge" }) {
+            QQuickItem *item = descendantNamed(delegateFor(alpha), QString::fromLatin1(mark));
+            QVERIFY2(item && !item->isVisible(), mark);
+        }
+        rooms << unread << mentioned << counted;
         m_client->roomList = rooms;
         entries()->setRoomSources(m_client, nullptr);
         Q_EMIT m_client->roomsChanged();
@@ -1336,11 +1347,12 @@ private slots:
         QCoreApplication::processEvents();
         QTest::qWait(60);
 
-        struct Expect { QString id; bool dot; bool badge; };
+        // A dot only says "unread" where there is no number to show.
+        struct Expect { QString id; bool dot; bool badge; QString count; };
         const Expect expected[] = {
-            { alpha, true, false },
-            { bravo, false, true },
-            { charlie, false, false },
+            { alpha, true, false, {} },
+            { bravo, false, true, QStringLiteral("2") },
+            { charlie, false, false, QStringLiteral("7") },
         };
         int placed = 0;
         for (const Expect &e : expected) {
@@ -1352,6 +1364,11 @@ private slots:
                 descendantNamed(row, QStringLiteral("railUnreadDot"));
             QQuickItem *badge =
                 descendantNamed(row, QStringLiteral("railMentionBadge"));
+            QQuickItem *number =
+                descendantNamed(row, QStringLiteral("railUnreadBadge"));
+            QVERIFY(number);
+            const bool counts = !e.badge && !e.count.isEmpty();
+            QTRY_COMPARE(number->isVisible(), counts);
             QVERIFY2(tile && dot && badge,
                      "a Space tile carries no activity indicators");
             QTRY_COMPARE(dot->isVisible(), e.dot);
@@ -1366,17 +1383,15 @@ private slots:
                         != inner.first()->property("color").value<QColor>());
             }
 
-            QQuickItem *shown = e.dot ? dot : e.badge ? badge : nullptr;
-            if (!shown)
-                continue;
-            if (e.badge) {
+            QQuickItem *shown = e.dot ? dot : e.badge ? badge : number;
+            if (!e.count.isEmpty()) {
                 QString text;
-                for (QQuickItem *child : badge->childItems()) {
+                for (QQuickItem *child : shown->childItems()) {
                     const QVariant t = child->property("text");
                     if (t.isValid())
                         text = t.toString();
                 }
-                QCOMPARE(text, QStringLiteral("2"));
+                QCOMPARE(text, e.count);
             }
             const QRectF tileRect = tile->mapRectToItem(
                 m_rail, QRectF(0, 0, tile->width(), tile->height()));
@@ -1406,7 +1421,7 @@ private slots:
             QVERIFY(mark.bottom() <= listRect.bottom());
             ++placed;
         }
-        QCOMPARE(placed, 2);
+        QCOMPARE(placed, 3);
     }
 
     void theGutterIsWideEnoughForTheGlyphItHolds()

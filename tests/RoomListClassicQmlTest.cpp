@@ -1637,7 +1637,7 @@ RoomsPanel { width: 64; height: 700 }
         QVERIFY2(bounds.bottom() <= list->mapToItem(f.item.get(), QPointF()).y() + 0.1,
                  "the Activity button overlaps the room avatars");
 
-        auto *dot = byName(button, QStringLiteral("compactActivityCenterDot"));
+        auto *dot = byName(button, QStringLiteral("compactActivityCenterBadge"));
         QVERIFY(dot);
         activity->markAllSeen();
         QTRY_COMPARE(activity->unseenCount(), 0);

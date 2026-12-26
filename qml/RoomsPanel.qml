@@ -1292,18 +1292,24 @@ Rectangle {
             ToolTip.visible: hovered
             onClicked: activityPanel.openPanel()
             Rectangle {
-                objectName: "compactActivityCenterDot"
+                objectName: "compactActivityCenterBadge"
                 visible: parent.active
-                width: 8
-                height: 8
-                radius: 4
+                height: 14
+                width: Math.max(14, compactActivityLabel.implicitWidth + 6)
+                radius: 7
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: AppTheme.spacing4
-                anchors.rightMargin: AppTheme.spacing4
                 color: AppTheme.bolt
-                border.width: AppTheme.badgeDotRingWidth
-                border.color: AppTheme.unreadDotRing
+                Label {
+                    id: compactActivityLabel
+                    anchors.centerIn: parent
+                    text: !app.activity ? ""
+                          : app.activity.unseenCount > 99
+                            ? "99+" : String(app.activity.unseenCount)
+                    color: AppTheme.stormDeep
+                    font.pixelSize: AppTheme.scaled(9)
+                    font.weight: AppTheme.weightBold
+                }
             }
         }
         Rectangle {

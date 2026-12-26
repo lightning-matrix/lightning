@@ -396,6 +396,31 @@ Rectangle {
     }
     onRailAddVisibleChanged: queuePinAdd()
     Component.onCompleted: queuePinAdd()
+    component RailCount: Rectangle {
+        id: railCount
+        property int count: 0
+        property color ink
+        width: Math.max(AppTheme.scaled(18),
+                        railCountLabel.implicitWidth + AppTheme.scaled(6))
+        height: AppTheme.scaled(18)
+        radius: height / 2
+        border.color: AppTheme.rail
+        border.width: 2
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.bottomMargin: -AppTheme.scaled(AppTheme.compactDensity ? 2 : 5)
+        anchors.rightMargin: -AppTheme.scaled(5)
+
+        Label {
+            id: railCountLabel
+            anchors.centerIn: parent
+            text: railCount.count > 99 ? "99+" : railCount.count.toString()
+            font.pixelSize: AppTheme.textMicro
+            font.weight: AppTheme.weightBold
+            color: railCount.ink
+        }
+    }
+
     component RailAddSpaceCell: Item {
         property string buttonName: ""
         width: root.width
@@ -990,37 +1015,27 @@ Rectangle {
                         mxc: spaceItem.avatarUrl
                     }
 
-                    Rectangle {
+                    RailCount {
                         objectName: "railMentionBadge"
                         visible: spaceItem.mentionCount > 0
                                  && !spaceItem.isActive
-                        width: Math.max(AppTheme.scaled(18),
-                                        badgeLabel.implicitWidth
-                                        + AppTheme.scaled(6))
-                        height: AppTheme.scaled(18)
-                        radius: height / 2
+                        count: spaceItem.mentionCount
                         color: AppTheme.mentionBadgeFill
-                        border.color: AppTheme.rail
-                        border.width: 2
-                        anchors.bottom: parent.bottom
-                        anchors.right: parent.right
-                        anchors.bottomMargin:
-                            -AppTheme.scaled(AppTheme.compactDensity ? 2 : 5)
-                        anchors.rightMargin: -AppTheme.scaled(5)
-
-                        Label {
-                            id: badgeLabel
-                            anchors.centerIn: parent
-                            text: spaceItem.mentionCount > 99
-                                  ? "99+" : spaceItem.mentionCount.toString()
-                            font.pixelSize: AppTheme.textMicro
-                            font.weight: AppTheme.weightBold
-                            color: AppTheme.mentionBadgeInk
-                        }
+                        ink: AppTheme.mentionBadgeInk
+                    }
+                    RailCount {
+                        objectName: "railUnreadBadge"
+                        visible: spaceItem.unreadTotal > 0
+                                 && spaceItem.mentionCount === 0
+                                 && !spaceItem.isActive
+                        count: spaceItem.unreadTotal
+                        color: AppTheme.railUnreadDot
+                        ink: AppTheme.badgeInk(color, AppTheme.unreadBadgeText)
                     }
                     Rectangle {
                         objectName: "railUnreadDot"
                         visible: spaceItem.hasUnread
+                                 && spaceItem.unreadTotal === 0
                                  && spaceItem.mentionCount === 0
                                  && !spaceItem.isActive
                         width: AppTheme.scaled(10) + 2
