@@ -20,6 +20,7 @@
 #include <QtTest/QtTest>
 
 #include <memory>
+#include <utility>
 
 namespace {
 
@@ -345,7 +346,9 @@ private Q_SLOTS:
                  "the picked name can become a chip or a room name");
         QTest::qWait(50);
         QVERIFY(client->searches.isEmpty());
-        QVERIFY(client->profileRequests.isEmpty());
+        // The room list asks for the peer's picture by its ID, search or not.
+        for (const QString &asked : std::as_const(client->profileRequests))
+            QVERIFY2(!asked.contains(kSecret, Qt::CaseInsensitive), qPrintable(asked));
 
         search.setQuery(QStringLiteral("someone else"));
         QTRY_COMPARE(client->searches.size(), 1);

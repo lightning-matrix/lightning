@@ -447,6 +447,8 @@ private Q_SLOTS:
                  "m_client->displayNameFor(roomId, event.sender)")},
             {QStringLiteral("senderProfileName"), QStringLiteral(
                  "m_userProfiles ? m_userProfiles->profile(event.sender).displayName : QString()")},
+            {QStringLiteral("senderPersonalName"), QStringLiteral(
+                 "shownUserName(event.sender, QString())")},
         };
         const QSet<QString> account = {QStringLiteral("accountUserId"),
                                        QStringLiteral("accountLabel")};
