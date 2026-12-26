@@ -99,8 +99,8 @@ git switch f45 && git merge rawhide && fedpkg push && fedpkg build && fedpkg upd
 - **CC0-1.0.** Not allowed for code. No linked crate is CC0 only: `blake3` and
   `constant_time_eq` offer other licences. `tiny-keccak` is CC0 only and is in
   `Cargo.lock` through DeepFilterNet, which this build leaves out; the vendor
-  tarball has only an empty stub of it. CC0 stays for the provider logos and the metainfo,
-  which are content.
+  tarball has only an empty stub of it. CC0 stays for the provider logos and the
+  metainfo, which are content.
 - **CDLA-Permissive-2.0.** Allowed. It came with `webpki-roots`, a compiled-in
   list of certificates. Lightning now trusts only the system's, so the licence is
   not in the tag. If the licence check reports it again, find out why.
