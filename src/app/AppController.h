@@ -210,6 +210,7 @@ class AppController : public QObject
 
     Q_PROPERTY(Screen currentScreen READ currentScreen NOTIFY currentScreenChanged)
     Q_PROPERTY(QString currentRoomId READ currentRoomId WRITE setCurrentRoomId NOTIFY currentRoomIdChanged)
+    Q_PROPERTY(bool spaceRoomOpening READ spaceRoomOpening NOTIFY spaceRoomOpeningChanged)
     Q_PROPERTY(RoomTabsController* roomTabs READ roomTabs CONSTANT)
     Q_PROPERTY(bool roomTabsRestoringAnchor READ roomTabsRestoringAnchor
                    NOTIFY roomTabsRestoreChanged)
@@ -1113,6 +1114,7 @@ public Q_SLOTS:
     // that Space (an empty id is Home/no Space, its own scope), falling back
     // to openSpaceHome's behaviour when nothing joinable is remembered.
     Q_INVOKABLE void openSpace(const QString &spaceId);
+    bool spaceRoomOpening() const { return m_spaceRoomOpening; }
     Q_INVOKABLE void openLobby();
     Q_INVOKABLE bool navigateBack();
     Q_INVOKABLE bool navigateRoomBack();
@@ -1456,6 +1458,7 @@ Q_SIGNALS:
     void archiveViewerRequested();
     void ownDisplayNameSaved();
     void currentRoomIdChanged();
+    void spaceRoomOpeningChanged();
     void roomTabsRestoreChanged();
     void roomTabsRestoreFailed();
     void focusedPaneChanged();
@@ -1738,6 +1741,14 @@ private:
     notices::RecentIds m_notifiedEventIds{2048};
     QSet<QString> m_joinedRoomIds;
     QPointer<QQuickWindow> m_mainWindow;
+    QMetaObject::Connection m_spaceRoomFrame;
+    QString m_pendingSpaceId;
+    quint64 m_spaceRoomRequest = 0;
+    bool m_spaceRoomOpening = false;
+    bool m_committingSpaceRoom = false;
+    void setSpaceRoomOpening(bool opening);
+    void cancelSpaceRoomOpen();
+    bool canReopenSpaceRoom(const QString &spaceId, const QString &roomId) const;
     QQuickWindow *mainWindow();
     void refreshMainWindowState();
     void applyWindowActiveToPanes(bool active);

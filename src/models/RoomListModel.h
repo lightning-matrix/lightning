@@ -88,6 +88,7 @@ public:
     void setDirectAvatarResolver(DirectAvatarResolver *resolver);
 
     void setSpaceManager(SpaceManager *spaces);
+    int reconcileCountForTest() const { return m_reconcileCount; }
     void setNotificationModeSource(std::function<int(const QString &)> modeOf);
     // An invite carries the inviter's name as of the invite; the source
     // answers with their current one, or nothing when it is not known.
@@ -261,6 +262,7 @@ private:
     quint64 m_filterGeneration = 1;
     QTimer m_searchDebounce;
     QTimer m_reconcileCoalesce;
+    int m_reconcileCount = 0;
     DirectAvatarResolver m_ownDirectAvatars;
     DirectAvatarResolver *m_directAvatars = &m_ownDirectAvatars;
     QMetaObject::Connection m_directAvatarsConn;

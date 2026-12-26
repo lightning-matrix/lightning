@@ -16,6 +16,11 @@ SpaceManager::SpaceManager(QObject *parent)
     m_rebuildCoalesce.setSingleShot(true);
     m_rebuildCoalesce.setInterval(0);
     connect(&m_rebuildCoalesce, &QTimer::timeout, this, &SpaceManager::rebuild);
+    m_activeRosterRequest.setSingleShot(true);
+    connect(&m_activeRosterRequest, &QTimer::timeout, this, [this] {
+        ensureSpaceRoster(m_activeSpaceId);
+        requestPeerChecks(m_activeSpaceId);
+    });
     m_communityTimer.setSingleShot(true);
     m_communityTimer.setInterval(110000);
     connect(&m_communityTimer, &QTimer::timeout, this, [this] {
@@ -125,8 +130,7 @@ void SpaceManager::setActiveSpaceId(const QString &spaceId)
     if (m_activeSpaceId == spaceId)
         return;
     m_activeSpaceId = spaceId;
-    ensureSpaceRoster(m_activeSpaceId);
-    requestPeerChecks(m_activeSpaceId);
+    m_activeRosterRequest.start();
     Q_EMIT activeSpaceIdChanged();
     Q_EMIT spacePermissionsChanged();
 }
@@ -145,6 +149,7 @@ bool SpaceManager::isRealSpaceId(const QString &spaceId)
 
 void SpaceManager::dropSpaceRosters()
 {
+    m_activeRosterRequest.stop();
     QStringList had = m_spaceMembers.keys();
     for (const QString &spaceId : std::as_const(m_rosterLimited))
         if (!had.contains(spaceId))

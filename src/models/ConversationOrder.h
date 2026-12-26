@@ -93,10 +93,15 @@ public:
         if (m_enabled == on)
             return;
         m_enabled = on;
-        m_held.clear();
+        release();
     }
 
-    void release() { m_held.clear(); }
+    bool hasHeldChanges() const { return m_hasHeldChanges; }
+    void release()
+    {
+        m_held.clear();
+        m_hasHeldChanges = false;
+    }
 
     void retainOnly(const QSet<QString> &liveIds)
     {
@@ -148,15 +153,18 @@ public:
         const auto it = m_held.find(id);
         if (it == m_held.end()) {
             m_held.insert(id, wanted);
+            m_hasHeldChanges |= wanted != live;
             return wanted;
         }
         if (!it.value().isValid() && wanted.isValid())
             it.value() = wanted;
+        m_hasHeldChanges |= it.value() != live;
         return it.value();
     }
 
 private:
     bool m_enabled = false;
+    bool m_hasHeldChanges = false;
     QHash<QString, QDateTime> m_held;
     QString m_openId;
     QString m_openAccount;

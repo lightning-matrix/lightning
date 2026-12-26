@@ -227,6 +227,7 @@ private:
     /// an O(all rooms) walk, and batch emitters of roomUpdated would
     /// otherwise trigger one reset per room.
     QTimer m_rebuildCoalesce;
+    QTimer m_activeRosterRequest;
 
     void dropSpaceRosters();
     struct SpaceEntry {

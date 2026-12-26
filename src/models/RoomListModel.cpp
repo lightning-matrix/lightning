@@ -703,17 +703,11 @@ void RoomListModel::setPinnedRoomId(const QString &roomId)
         return;
     m_pinnedRoomId = roomId;
     m_unreadKeepId = m_filterMode == 3 ? roomId : QString();
-    QDateTime liveNow;
-    if (m_client && !roomId.isEmpty()) {
-        for (const RoomInfo &r : m_client->rooms()) {
-            if (r.id == roomId) {
-                liveNow = r.lastActivity;
-                break;
-            }
-        }
-    }
-    const bool hadHold = m_hold.enabled();
-    m_hold.release();
+    const QDateTime liveNow = m_client && !roomId.isEmpty()
+        ? m_client->roomInfo(roomId).lastActivity : QDateTime();
+    const bool hadHold = m_hold.hasHeldChanges();
+    if (hadHold)
+        m_hold.release();
     m_hold.setOpenRoom(roomId, liveNow,
                        m_client ? m_client->currentUserId() : QString());
     if (m_filterMode == 3) {
@@ -895,7 +889,6 @@ QList<RoomInfo> RoomListModel::desiredRooms(const QList<RoomInfo> &all,
 void RoomListModel::refresh()
 {
     accountBoundaryChanged();
-    m_reconcileCoalesce.stop();
     reconcileRooms();
 }
 
@@ -967,6 +960,8 @@ void RoomListModel::clearAdvertisedBridges()
 
 void RoomListModel::reconcileRooms()
 {
+    m_reconcileCoalesce.stop();
+    ++m_reconcileCount;
     // The per-row model signals below must not each rescan the account; the
     // totals are recomputed once at the end from the same snapshot.
     const QScopedValueRollback<bool> batch(m_reconciling, true);
@@ -980,32 +975,54 @@ void RoomListModel::reconcileRooms()
     for (const auto &room : desired) wanted.insert(room.id);
 
     QSet<QString> present;
-    for (int i = m_rooms.size() - 1; i >= 0; --i) {
-        if (!wanted.contains(m_rooms.at(i).id)) removeRoom(i);
-        else present.insert(m_rooms.at(i).id);
+    for (int end = m_rooms.size(); end > 0;) {
+        if (wanted.contains(m_rooms.at(end - 1).id)) {
+            present.insert(m_rooms.at(--end).id);
+            continue;
+        }
+        int first = end - 1;
+        while (first > 0 && !wanted.contains(m_rooms.at(first - 1).id))
+            --first;
+        removeRange(first, end - first);
+        end = first;
     }
 
-    for (int target = 0; target < desired.size(); ++target) {
+    for (int target = 0; target < desired.size();) {
         const QString &id = desired.at(target).id;
-        int current = -1;
-        if (present.contains(id)) {
-            for (int i = target; i < m_rooms.size(); ++i) {
-                if (m_rooms.at(i).id == id) { current = i; break; }
+        if (!present.contains(id)) {
+            int end = target;
+            while (end < desired.size() && !desired.at(end).id.isEmpty()
+                   && !present.contains(desired.at(end).id)) {
+                present.insert(desired.at(end).id);
+                ++end;
             }
-        }
-        if (current < 0) {
-            if (!present.contains(id) && !id.isEmpty()) {
-                beginInsertRows({}, target, target);
-                m_rooms.insert(target, desired.at(target));
+            if (end > target) {
+                beginInsertRows({}, target, end - 1);
+                if (target == m_rooms.size()) {
+                    m_rooms.append(desired.mid(target, end - target));
+                } else {
+                    for (int row = target; row < end; ++row)
+                        m_rooms.insert(row, desired.at(row));
+                }
                 endInsertRows();
-                present.insert(id);
             }
-        } else if (current != target) {
-            beginMoveRows({}, current, current, {}, current < target ? target + 1 : target);
+            target = std::max(target + 1, end);
+            continue;
+        }
+        int current = target;
+        while (current < m_rooms.size() && m_rooms.at(current).id != id)
+            ++current;
+        if (current == m_rooms.size()) {
+            ++target;
+            continue;
+        }
+        if (current != target) {
+            beginMoveRows({}, current, current, {}, target);
             m_rooms.move(current, target);
             endMoveRows();
         }
         replaceRoom(target, desired.at(target));
+        ++target;
     }
     truncate(desired.size());
 

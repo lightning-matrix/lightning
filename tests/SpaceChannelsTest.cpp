@@ -1555,6 +1555,43 @@ private Q_SLOTS:
                               SpaceChannelModel::UnreadCountRole).toInt(), 7);
     }
 
+    void changingScopeKeepsTheSharedChannelRow()
+    {
+        Fixture f;
+        f.build(workspace());
+        f.selectSpace(QStringLiteral("!work:x"));
+        const QString backend = QStringLiteral("!backend:x");
+        const int row = f.model.rowForRoom(backend);
+        QVERIFY(row >= 0);
+        const QPersistentModelIndex retained(f.model.index(row));
+        QSignalSpy resets(&f.model, &QAbstractItemModel::modelReset);
+
+        f.selectSpace(QStringLiteral("!eng:x"));
+
+        QCOMPARE(resets.count(), 0);
+        QVERIFY(retained.isValid());
+        QCOMPARE(retained.row(), f.model.rowForRoom(backend));
+        QCOMPARE(retained.data(SpaceChannelModel::RoomIdRole).toString(), backend);
+    }
+
+    void theNarrowListHasRowsWhileTheClassicListIsInUse()
+    {
+        Fixture f;
+        f.build(workspace());
+        f.selectSpace(QStringLiteral("!work:x"));
+        const int all = f.model.rowCount();
+        QVERIFY(all > 0);
+        f.model.setEnabled(false);
+        f.selectSpace(QStringLiteral("!eng:x"));
+        const int before = f.model.rebuildCountForTest();
+        f.selectSpace(QStringLiteral("!work:x"));
+        QCOMPARE(f.model.rebuildCountForTest(), before);
+
+        f.model.setCommandRowsMerged(true);
+        QVERIFY(f.model.rebuildCountForTest() > before);
+        QVERIFY(f.model.rowForRoom(QStringLiteral("!backend:x")) >= 0);
+    }
+
     void aQuietRoomKeepsItsRawUnreadForTheMenu()
     {
         Fixture f;

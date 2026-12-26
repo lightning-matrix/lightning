@@ -92,6 +92,9 @@ public:
     void setSources(MatrixClient *client, SpaceManager *spaces,
                     RailLayoutStore *layout);
     void setSettings(SettingsManager *settings);
+    // Off with the Classic list. The narrow list, which sets
+    // commandRowsMerged, shows this model in either layout.
+    void setEnabled(bool enabled);
     void setDirectAvatarResolver(DirectAvatarResolver *resolver);
 
     int filterMode() const { return m_filterMode; }
@@ -196,6 +199,7 @@ private:
         bool favourite = false;
         bool lowPriority = false;
         bool archived = false;
+        bool collapsed = false;
         QString joinRule;
         int hiddenUnread = 0;
         int hiddenHighlight = 0;
@@ -274,6 +278,9 @@ private:
     bool m_sortPending = false;
     QTimer m_holdCap;
     bool m_accountHasContent = false;
+    bool m_enabled = true;
+    bool shown() const { return m_enabled || m_commandRowsMerged; }
+    void onShownChanged();
     int m_matchCount = 0;
     QSet<QString> m_archived;
     QSet<QString> m_archivedUnread;

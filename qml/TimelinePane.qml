@@ -6568,14 +6568,15 @@ Rectangle {
             }
 
             readonly property bool spaceViewActive:
-                pane.roomId === ""
+                pane.roomId === "" && !app.spaceRoomOpening
                 && app.spaces && app.spaces.activeSpaceId.length > 0
                 && app.spaces.activeSpaceId.charAt(0) === "!"
 
             HomePane {
                 objectName: "homePane"
                 anchors.fill: parent
-                visible: pane.roomId === "" && !parent.spaceViewActive
+                visible: pane.roomId === "" && !app.spaceRoomOpening
+                         && !parent.spaceViewActive
                 onNewMessageRequested: root.newConversationRequested("dm", undefined)
                 onCreateRoomRequested: root.newConversationRequested("room", undefined)
                 onCreateSpaceRequested: root.newConversationRequested("space", undefined)

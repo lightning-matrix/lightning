@@ -868,6 +868,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_globalShortcuts->setLocked(m_appLock->locked());
     connect(m_appLock.get(), &AppLockController::lockedChanged, this, [this] {
         const bool locked = m_appLock->locked();
+        if (locked)
+            cancelSpaceRoomOpen();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
         if (m_ai)
             m_ai->setAccount(!locked && loggedIn()
@@ -2928,6 +2930,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             clearStatusError(true);
     });
     connect(m_spaces.get(), &SpaceManager::activeSpaceIdChanged, this, [this] {
+        if (m_spaceRoomOpening && m_spaces->activeSpaceId() != m_pendingSpaceId)
+            cancelSpaceRoomOpen();
         if (!m_statusErrorOwnNavigation)
             clearStatusError(true);
     });
@@ -3876,6 +3880,12 @@ true, ringSeconds, acceptOffered,
             applyRailSort);
     applyRailSort();
     m_spaceChannels = std::make_unique<SpaceChannelModel>(this);
+    const auto applyRoomNavigationLayout = [this] {
+        m_spaceChannels->setEnabled(m_settings->roomNavigationLayout() == 1);
+    };
+    connect(m_settings.get(), &SettingsManager::roomNavigationLayoutChanged,
+            this, applyRoomNavigationLayout);
+    applyRoomNavigationLayout();
     m_spaceChannels->setSources(m_client.get(), m_spaces.get(),
                                 m_railLayout.get());
     m_spaceChannels->setSettings(m_settings.get());
@@ -9177,6 +9187,8 @@ void AppController::syncFocusedPaneFlags()
 
 void AppController::applyRoomGlobals(const QString &roomId)
 {
+    if (!m_committingSpaceRoom)
+        cancelSpaceRoomOpen();
     const QString previousRoom = m_currentRoomId;
     // A Space page has no current room, but shows its own members.
     const QString infoRoom = m_roomInfo->roomId();
@@ -9288,6 +9300,7 @@ void AppController::openRoomBeside(const QString &roomId)
         || m_client->roomInfo(roomId).membership != RoomInfo::Joined
         || m_client->roomInfo(roomId).id.isEmpty())
         return;
+    cancelSpaceRoomOpen();
     if (m_settings->roomTabsEnabled()) {
         openRoomInNewTab(roomId);
         return;
@@ -9477,6 +9490,8 @@ void AppController::onFocusedPaneChanged()
 {
     ConversationPane *previous = m_lastFocusedPane;
     ConversationPane *pane = focusedPane();
+    if (previous != pane && !m_committingSpaceRoom)
+        cancelSpaceRoomOpen();
     if (previous && previous != pane && previous->thread())
         previous->thread()->closeList();
     m_lastFocusedPane = pane;
@@ -9501,6 +9516,8 @@ void AppController::onFocusedPaneChanged()
 
 void AppController::setCurrentRoomId(const QString &roomId)
 {
+    if (!m_committingSpaceRoom)
+        cancelSpaceRoomOpen();
     ConversationPane *pane = focusedPane();
     if (m_currentRoomId == roomId && pane && pane->roomId() == roomId)
         return;
@@ -10327,6 +10344,7 @@ void AppController::openRoom(const QString &roomId, bool focusComposer)
 
 void AppController::openSpaceHome(const QString &spaceId)
 {
+    cancelSpaceRoomOpen();
     clearRestoreRoom();
     if (m_roomTabs && !m_currentRoomId.isEmpty())
         m_roomTabs->captureAnchor(m_currentRoomId);
@@ -10341,6 +10359,35 @@ void AppController::openSpaceHome(const QString &spaceId)
         setCurrentRoomId(QString());
 }
 
+void AppController::setSpaceRoomOpening(bool opening)
+{
+    if (m_spaceRoomOpening == opening)
+        return;
+    m_spaceRoomOpening = opening;
+    Q_EMIT spaceRoomOpeningChanged();
+}
+
+void AppController::cancelSpaceRoomOpen()
+{
+    if (!m_spaceRoomOpening)
+        return;
+    ++m_spaceRoomRequest;
+    disconnect(m_spaceRoomFrame);
+    m_spaceRoomFrame = {};
+    m_pendingSpaceId.clear();
+    setSpaceRoomOpening(false);
+}
+
+bool AppController::canReopenSpaceRoom(const QString &spaceId,
+                                       const QString &roomId) const
+{
+    if (roomId.isEmpty() || (!spaceId.isEmpty()
+                            && !m_spaces->includesRoom(spaceId, roomId)))
+        return false;
+    const RoomInfo info = m_client->roomInfo(roomId);
+    return !info.id.isEmpty() && info.membership == RoomInfo::Joined;
+}
+
 void AppController::openSpace(const QString &spaceId)
 {
     if (!m_spaces)
@@ -10352,29 +10399,61 @@ void AppController::openSpace(const QString &spaceId)
             openSpaceHome(spaceId);
         return;
     }
-    if (m_settings && !m_settings->reopenSpaceRoom()) {
-        if (spaceId.isEmpty() || SpaceManager::isRealSpaceId(spaceId))
-            openSpaceHome(spaceId);
-        else
-            m_spaces->setActiveSpaceId(spaceId);
-        return;
-    }
-    m_spaces->setActiveSpaceId(spaceId);
+    const bool reopen = !m_settings || m_settings->reopenSpaceRoom();
     const QString remembered =
-        m_settings && m_client && !m_accountSwitching && !m_screenshotDemo
+        reopen && m_settings && m_client && !m_accountSwitching && !m_screenshotDemo
             ? m_settings->lastOpenedRoomInScope(m_client->currentUserId(),
                                                 spaceId)
             : QString();
-    if (!remembered.isEmpty()
-        && (spaceId.isEmpty() || m_spaces->includesRoom(spaceId, remembered))) {
-        const RoomInfo info = m_client->roomInfo(remembered);
-        if (!info.id.isEmpty() && info.membership == RoomInfo::Joined) {
-            openRoom(remembered);
-            return;
+    if (!canReopenSpaceRoom(spaceId, remembered)) {
+        if (SpaceManager::isRealSpaceId(spaceId) || (!reopen && spaceId.isEmpty()))
+            openSpaceHome(spaceId);
+        else {
+            cancelSpaceRoomOpen();
+            m_spaces->setActiveSpaceId(spaceId);
         }
+        return;
     }
-    if (SpaceManager::isRealSpaceId(spaceId))
-        openSpaceHome(spaceId);
+    if (remembered == m_currentRoomId) {
+        cancelSpaceRoomOpen();
+        m_spaces->setActiveSpaceId(spaceId);
+        if (m_currentScreen == SettingsScreen)
+            setCurrentScreen(MainScreen);
+        requestComposerFocus(remembered);
+        return;
+    }
+
+    const quint64 request = ++m_spaceRoomRequest;
+    disconnect(m_spaceRoomFrame);
+    m_spaceRoomFrame = {};
+    m_pendingSpaceId = spaceId;
+    setSpaceRoomOpening(true);
+    m_spaces->setActiveSpaceId(spaceId);
+    if (request != m_spaceRoomRequest)
+        return;
+
+    const auto openRemembered = [this, request, spaceId, remembered] {
+        if (request != m_spaceRoomRequest)
+            return;
+        if (m_shuttingDown) {
+            cancelSpaceRoomOpen();
+        } else if (canReopenSpaceRoom(spaceId, remembered)) {
+            const QScopedValueRollback<bool> committing(m_committingSpaceRoom, true);
+            openRoom(remembered);
+        } else if (SpaceManager::isRealSpaceId(spaceId)) {
+            openSpaceHome(spaceId);
+        }
+        if (request == m_spaceRoomRequest)
+            cancelSpaceRoomOpen();
+    };
+    QQuickWindow *window = mainWindow();
+    if (window && window->isExposed()) {
+        m_spaceRoomFrame = connect(window, &QQuickWindow::frameSwapped, this,
+                                  openRemembered, Qt::QueuedConnection);
+        window->update();
+    }
+    // Hidden or stalled windows may never swap a frame.
+    QTimer::singleShot(m_spaceRoomFrame ? 50 : 0, this, openRemembered);
 }
 
 void AppController::setSpaceMuted(const QString &spaceId, bool mute)
@@ -12304,6 +12383,8 @@ void AppController::setCurrentScreen(Screen s)
 {
     if (m_currentScreen == s)
         return;
+    if (!m_committingSpaceRoom)
+        cancelSpaceRoomOpen();
     qCInfo(lcApp) << "screen change" << int(m_currentScreen) << "->" << int(s)
                   << "(0=Login, 1=Main, 2=Settings, 3=Boot)";
     const Screen previous = m_currentScreen;
@@ -12888,8 +12969,10 @@ void AppController::setAccountSwitching(bool switching)
     if (m_accountSwitching == switching)
         return;
     m_accountSwitching = switching;
-    if (switching)
+    if (switching) {
+        cancelSpaceRoomOpen();
         m_idleLiveTrimTimer.stop();
+    }
     Q_EMIT accountSwitchingChanged();
     if (!switching && m_pendingMatrixLink && !m_pendingMatrixLink->choosing)
         QMetaObject::invokeMethod(this, [this] { dispatchMatrixLink(); },

@@ -209,6 +209,7 @@ private:
         void select(const QString &spaceId)
         {
             spaces.setActiveSpaceId(spaceId);
+            QCoreApplication::processEvents();
         }
     };
 
@@ -230,6 +231,7 @@ private:
         {
             spaces.setActiveSpaceId(spaceId);
             model.setScopeSpaceId(spaceId);
+            QCoreApplication::processEvents();
         }
     };
 
@@ -241,6 +243,7 @@ private Q_SLOTS:
         SpaceManager spaces;
         spaces.setClient(&client);
         spaces.setActiveSpaceId(kWork);
+        QTRY_COMPARE(client.memberRequests.size(), 1);
         const quint64 first = client.nextOp;
         QSignalSpy changes(&spaces, &SpaceManager::spacePermissionsChanged);
         QVERIFY(!spaces.activeSpaceCanManageChildren());
@@ -261,8 +264,10 @@ private Q_SLOTS:
         QVERIFY(!spaces.activeSpaceCanManageChildren());
         client.deliverPermissions(client.nextOp, kWork, true, false);
         QVERIFY(!spaces.activeSpaceCanManageChildren());
+        const quint64 beforeRetry = client.nextOp;
         spaces.setActiveSpaceId(QString());
         spaces.setActiveSpaceId(kWork);
+        QTRY_COMPARE(client.nextOp, beforeRetry + 1);
         client.deliverPermissions(client.nextOp, kWork, true);
         QVERIFY(spaces.activeSpaceCanManageChildren());
         spaces.setActiveSpaceId(SpaceManager::peopleId());
@@ -296,6 +301,7 @@ private Q_SLOTS:
         SpaceManager spaces;
         spaces.setClient(&client);
         spaces.setActiveSpaceId(kWork);
+        QTRY_COMPARE(client.memberRequests.size(), 1);
         const quint64 first = client.nextOp;
         client.deliverPermissions(first, kWork, !allowed);
         QCOMPARE(spaces.activeSpaceCanManageChildren(), !allowed);
@@ -332,6 +338,7 @@ private Q_SLOTS:
         SpaceManager spaces;
         spaces.setClient(&client);
         spaces.setActiveSpaceId(kWork);
+        QTRY_COMPARE(client.memberRequests.size(), 1);
         const quint64 first = client.nextOp;
         client.deliverPermissions(first, kWork, true, true, true);
         Q_EMIT client.roomMemberEventSeen(kWork);
@@ -406,6 +413,23 @@ private Q_SLOTS:
         QCOMPARE(idsOf(f.model), QStringList{ kGeneral });
         f.model.setFilterMode(0);
         QCOMPARE(idsOf(f.model), (QStringList{ kDmIn, kGeneral }));
+    }
+
+    void rapidSpaceSelectionRequestsOnlyTheFinalRoster()
+    {
+        FakeClient client;
+        client.mirror = workspace();
+        const QString second = QStringLiteral("!second:x");
+        client.mirror.append(spaceRoom(second, QStringLiteral("Second"), {}));
+        SpaceManager spaces;
+        spaces.setClient(&client);
+
+        spaces.setActiveSpaceId(kWork);
+        QCOMPARE(spaces.activeSpaceId(), kWork);
+        QVERIFY(client.memberRequests.isEmpty());
+        spaces.setActiveSpaceId(second);
+        QCOMPARE(spaces.activeSpaceId(), second);
+        QTRY_COMPARE(client.memberRequests, QStringList{ second });
     }
 
     void aDirectMessageIsNeverScopedOutsideARealSpace()

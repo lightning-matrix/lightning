@@ -10,6 +10,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPair>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -62,6 +63,7 @@ bool SpaceChannelModel::Row::operator==(const Row &other) const
            && favourite == other.favourite
            && lowPriority == other.lowPriority
            && archived == other.archived
+           && collapsed == other.collapsed
            && joinRule == other.joinRule
            && hiddenUnread == other.hiddenUnread
            && hiddenHighlight == other.hiddenHighlight
@@ -135,17 +137,11 @@ void SpaceChannelModel::setOpenRoomId(const QString &roomId)
 {
     if (roomId == m_hold.openRoomId())
         return;
-    QDateTime liveNow;
-    if (m_client && !roomId.isEmpty()) {
-        for (const RoomInfo &info : m_client->rooms()) {
-            if (info.id == roomId) {
-                liveNow = info.lastActivity;
-                break;
-            }
-        }
-    }
-    const bool hadHold = m_hold.enabled();
-    m_hold.release();
+    const QDateTime liveNow = m_client && !roomId.isEmpty()
+        ? m_client->roomInfo(roomId).lastActivity : QDateTime();
+    const bool hadHold = m_hold.hasHeldChanges();
+    if (hadHold)
+        m_hold.release();
     m_hold.setOpenRoom(roomId, liveNow,
                        m_client ? m_client->currentUserId() : QString());
     m_unreadKeepId = m_filterMode == 3 ? roomId : QString();
@@ -292,7 +288,27 @@ void SpaceChannelModel::sortSpaceChannels(QVector<Row> &rooms)
 
 void SpaceChannelModel::scheduleRebuild()
 {
-    m_rebuildCoalesce.start();
+    if (shown())
+        m_rebuildCoalesce.start();
+}
+
+void SpaceChannelModel::setEnabled(bool enabled)
+{
+    if (m_enabled == enabled)
+        return;
+    m_enabled = enabled;
+    onShownChanged();
+}
+
+void SpaceChannelModel::onShownChanged()
+{
+    m_hold.release();
+    if (shown()) {
+        rebuild();
+    } else {
+        m_rebuildCoalesce.stop();
+        setOrderHeld(false);
+    }
 }
 
 void SpaceChannelModel::setSources(MatrixClient *client, SpaceManager *spaces,
@@ -323,7 +339,10 @@ void SpaceChannelModel::setSources(MatrixClient *client, SpaceManager *spaces,
         connect(m_spaces, &SpaceManager::spacesChanged, this,
                 &SpaceChannelModel::scheduleRebuild);
         connect(m_spaces, &SpaceManager::spaceRosterChanged, this,
-                &SpaceChannelModel::scheduleRebuild);
+                [this](const QString &spaceId) {
+            if (m_filterMode == 1 && spaceId == m_scopeSpaceId)
+                scheduleRebuild();
+        });
     }
     if (m_client) {
         connect(m_client, &QObject::destroyed, this, [this] {
@@ -438,7 +457,10 @@ void SpaceChannelModel::setCommandRowsMerged(bool merged)
         return;
     m_commandRowsMerged = merged;
     Q_EMIT commandRowsMergedChanged();
-    rebuild();
+    if (m_enabled)
+        rebuild();
+    else
+        onShownChanged();
 }
 
 QString SpaceChannelModel::peopleViewId()
@@ -747,8 +769,7 @@ QVariant SpaceChannelModel::data(const QModelIndex &index, int role) const
     case ThreadUnreadKindRole:
         return row.threadUnreadKind;
     case CollapsedRole:
-        return (row.kind == SpaceKind || row.kind == GroupKind)
-               && isCollapsed(row.id);
+        return row.collapsed;
     case HiddenUnreadRole:
         return row.hiddenUnread;
     case HiddenHighlightRole:
@@ -786,8 +807,7 @@ int SpaceChannelModel::attentionRowFrom(int fromRow, int step,
             if (mentionsOnly ? row.highlight > 0
                              : (row.unread > 0 || row.highlight > 0))
                 return i;
-        } else if ((row.kind == SpaceKind || row.kind == GroupKind)
-                   && isCollapsed(row.id)) {
+        } else if (row.collapsed) {
             if (mentionsOnly ? row.hiddenHighlight > 0
                              : (row.hiddenUnread > 0 || row.hiddenHighlight > 0))
                 return i;
@@ -811,7 +831,8 @@ int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
                                    QVector<Row> rooms, bool showHeader)
 {
     const bool searching = !m_searchQuery.trimmed().isEmpty();
-    const bool collapsed = showHeader && !searching && isCollapsed(header.id);
+    header.collapsed = showHeader && isCollapsed(header.id);
+    const bool collapsed = header.collapsed && !searching;
     const bool keepImportant = collapsed && keepImportantRoomsVisible();
 
     QVector<Row> kept;
@@ -1136,6 +1157,8 @@ int SpaceChannelModel::appendSpacePeople(QVector<Row> &rows,
 void SpaceChannelModel::rebuild()
 {
     m_rebuildCoalesce.stop();
+    if (!shown())
+        return;
     ++m_rebuildCount;
     QVector<Row> rows;
     m_accountHasContent = false;
@@ -1191,28 +1214,69 @@ void SpaceChannelModel::rebuild()
 
 void SpaceChannelModel::applyRows(QVector<Row> rows)
 {
-    if (rows.size() == m_rows.size()) {
-        bool sameIds = true;
-        for (int i = 0; i < rows.size(); ++i) {
-            if (rows.at(i).id != m_rows.at(i).id
-                || rows.at(i).kind != m_rows.at(i).kind) {
-                sameIds = false;
-                break;
+    const bool sameOrder = std::equal(rows.cbegin(), rows.cend(),
+                                      m_rows.cbegin(), m_rows.cend(),
+                                      [](const Row &a, const Row &b) {
+        return a.kind == b.kind && a.id == b.id;
+    });
+    if (!sameOrder) {
+        using Identity = QPair<int, QString>;
+        using Key = QPair<Identity, int>;
+        const auto keysFor = [](const QVector<Row> &list) {
+            QHash<Identity, int> occurrences;
+            QList<Key> keys;
+            keys.reserve(list.size());
+            for (const Row &row : list) {
+                const Identity identity{row.kind, row.id};
+                keys.append(Key{identity, occurrences[identity]++});
             }
+            return keys;
+        };
+        QList<Key> current = keysFor(m_rows);
+        const QList<Key> desired = keysFor(rows);
+        const QSet<Key> wanted(desired.cbegin(), desired.cend());
+        QSet<Key> present;
+        for (int end = current.size(); end > 0;) {
+            if (wanted.contains(current.at(end - 1))) {
+                present.insert(current.at(--end));
+                continue;
+            }
+            int first = end - 1;
+            while (first > 0 && !wanted.contains(current.at(first - 1)))
+                --first;
+            beginRemoveRows({}, first, end - 1);
+            current.remove(first, end - first);
+            m_rows.remove(first, end - first);
+            endRemoveRows();
+            end = first;
         }
-        if (sameIds) {
-            if (rows == m_rows) {
-                Q_EMIT countChanged();
-                return;
+        for (int target = 0; target < desired.size();) {
+            if (!present.contains(desired.at(target))) {
+                int end = target + 1;
+                while (end < desired.size() && !present.contains(desired.at(end)))
+                    ++end;
+                beginInsertRows({}, target, end - 1);
+                for (int row = target; row < end; ++row) {
+                    current.insert(row, desired.at(row));
+                    m_rows.insert(row, rows.at(row));
+                }
+                endInsertRows();
+                target = end;
+                continue;
             }
-            m_rows = std::move(rows);
-            Q_EMIT dataChanged(index(0, 0), index(m_rows.size() - 1, 0));
-            Q_EMIT countChanged();
-            return;
+            const int from = current.indexOf(desired.at(target), target);
+            if (from != target) {
+                beginMoveRows({}, from, from, {}, target);
+                current.move(from, target);
+                m_rows.move(from, target);
+                endMoveRows();
+            }
+            ++target;
         }
     }
-    beginResetModel();
-    m_rows = std::move(rows);
-    endResetModel();
+    if (rows != m_rows) {
+        m_rows = std::move(rows);
+        Q_EMIT dataChanged(index(0, 0), index(m_rows.size() - 1, 0));
+    }
     Q_EMIT countChanged();
 }
