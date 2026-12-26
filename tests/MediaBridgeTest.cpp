@@ -853,6 +853,41 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 11);
     }
 
+    void repeatedServerErrorsWaitLongerEachTime()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy failed(&bridge, &MediaBridge::mediaFetchFailed);
+        const QString mxc = QStringLiteral("mxc://dead.example/a");
+        const auto failOnce = [&](const char *category) {
+            bridge.setFailureRetryMsForTest(0);
+            const auto before = client.fetches.size();
+            bridge.avatarSource(mxc, 64);
+            if (client.fetches.size() != before + 1)
+                return qint64(-1);
+            client.fail(client.fetches.last().opId, QLatin1String(category));
+            bridge.setFailureRetryMsForTest(60 * 1000);
+            return bridge.failurePauseMsForTest(failed.last().at(0).toString())
+                   / 60000;
+        };
+        for (const qint64 minutes : {1, 2, 4, 8, 16, 32, 60, 60})
+            QCOMPARE(failOnce("server_error"), minutes);
+
+        Q_EMIT client.homeserverReachable();
+        const QString key = failed.last().at(0).toString();
+        QCOMPARE(bridge.failurePauseMsForTest(key), qint64(60 * 1000));
+        QCOMPARE(failOnce("server_error"), qint64(1));
+        QCOMPARE(failOnce("server_error"), qint64(2));
+
+        // Another kind of failure is not part of the run.
+        QCOMPARE(failOnce("network"), qint64(1));
+        QCOMPARE(failOnce("server_error"), qint64(1));
+        QCOMPARE(failOnce("server_error"), qint64(2));
+        bridge.retry(key);
+        QCOMPARE(failOnce("server_error"), qint64(1));
+    }
+
     void notFoundIsPermanentForTheSession()
     {
         FakeClient client;

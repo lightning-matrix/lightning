@@ -188,6 +188,15 @@ void MediaBridge::setClient(MatrixClient *client)
             if (m_client && generation == m_clientGeneration)
                 onLoggedOut();
         });
+        // The errors may have been our own server going down.
+        connect(m_client.data(), &MatrixClient::homeserverReachable, this,
+                [this, generation] {
+            if (!m_client || generation != m_clientGeneration)
+                return;
+            m_serverErrors.clear();
+            for (FailureMark &mark : m_failed)
+                mark.serverErrors = 0;
+        });
         // Queued: the account-change clear runs synchronously on the same
         // signal and must drop requests parked for the previous account first.
         connect(m_client.data(), &MatrixClient::loginSucceeded, this, [this, generation] {
@@ -506,17 +515,24 @@ QString MediaBridge::avatarFailureCategory(const QString &mxcUri) const
 void MediaBridge::retry(const QString &cacheKey)
 {
     m_failed.remove(cacheKey);
+    m_serverErrors.remove(cacheKey);
 }
 
-qint64 MediaBridge::markExpiryMs(const QString &category,
-                                 qint64 retryAfterMs) const
+qint64 MediaBridge::markExpiryMs(const FailureMark &mark) const
 {
-    if (category == QLatin1String("server_unreachable") && retryAfterMs > 0)
-        return retryAfterMs;
+    if (mark.category == QLatin1String("server_unreachable")
+        && mark.retryAfterMs > 0)
+        return mark.retryAfterMs;
+    // Also the answer for a remote file whose server is gone for good.
+    if (mark.serverErrors > 1) {
+        constexpr qint64 kLongestPauseMs = 60 * 60 * 1000;
+        return qMin(m_failureRetryMs << qMin(mark.serverErrors - 1, 6),
+                    qMax(m_failureRetryMs, kLongestPauseMs));
+    }
     // The homeserver usually finishes fetching a remote file after we stopped
     // waiting, so the next try is quick.
     constexpr qint64 kTimeoutRetryMs = 15 * 1000;
-    if (category == QLatin1String("timeout"))
+    if (mark.category == QLatin1String("timeout"))
         return qMin(m_failureRetryMs, kTimeoutRetryMs);
     return m_failureRetryMs;
 }
@@ -528,7 +544,7 @@ int MediaBridge::failureRetrySeconds(const QString &cacheKey) const
         || it->category != QLatin1String("server_unreachable"))
         return 0;
     const qint64 left = it->markedAtMs
-        + markExpiryMs(it->category, it->retryAfterMs)
+        + markExpiryMs(*it)
         - m_failureClock.elapsed();
     return left <= 0 ? 0 : static_cast<int>((left + 999) / 1000);
 }
@@ -556,7 +572,7 @@ bool MediaBridge::failureBlocks(const QString &cacheKey)
     if (isPermanentCategory(it->category))
         return true;
     if (m_failureClock.elapsed() - it->markedAtMs
-        >= markExpiryMs(it->category, it->retryAfterMs)) {
+        >= markExpiryMs(*it)) {
         m_failed.erase(it);
         return false;
     }
@@ -572,7 +588,7 @@ void MediaBridge::sweepExpiredFailureMarks()
     for (auto it = m_failed.begin(); it != m_failed.end();) {
         if (!isPermanentCategory(it->category)
             && now - it->markedAtMs
-                >= markExpiryMs(it->category, it->retryAfterMs)) {
+                >= markExpiryMs(*it)) {
             retryable.append(it.key());
             it = m_failed.erase(it);
         } else {
@@ -2044,6 +2060,7 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
     }
     ++m_statCompleted;
     m_failed.remove(request.cacheKey);
+    m_serverErrors.remove(request.cacheKey);
     const bool playableWanted = m_playableWanted.contains(request.cacheKey);
     const bool prefetchWanted = m_prefetchWanted.contains(request.cacheKey);
     const bool learnedSize = request.kind == 0 && !isLinkMediaKey(request.mediaKey)
@@ -2480,8 +2497,17 @@ void MediaBridge::markFailed(const Pending &request, const QString &category,
         return;
     if (m_failed.size() >= kMaxFailureMarks)
         m_failed.clear();
+    int serverErrors = 0;
+    if (category == QLatin1String("server_error")) {
+        if (m_serverErrors.size() >= kMaxFailureMarks)
+            m_serverErrors.clear();
+        serverErrors = ++m_serverErrors[request.cacheKey];
+    } else {
+        m_serverErrors.remove(request.cacheKey);
+    }
     m_failed.insert(request.cacheKey,
-                    {category, m_failureClock.elapsed(), retryAfterMs});
+                    {category, m_failureClock.elapsed(), retryAfterMs,
+                     serverErrors});
 }
 
 void MediaBridge::onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
@@ -2534,6 +2560,11 @@ void MediaBridge::onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
                 qUtf8Printable(keyTag(request.cacheKey)),
                 qUtf8Printable(category),
                 static_cast<long long>(retryAfterMs));
+    else if (m_serverErrors.contains(request.cacheKey)
+             && category == QLatin1String("server_error"))
+        qCDebug(lcMediaTrace, "failed again %s category=%s",
+                qUtf8Printable(keyTag(request.cacheKey)),
+                qUtf8Printable(category));
     else
         qCWarning(lcMedia, "failed %s category=%s",
                   qUtf8Printable(keyTag(request.cacheKey)),
@@ -3111,6 +3142,7 @@ void MediaBridge::clear()
     m_saveWrites.clear();
     m_cancelRequestedSaves.clear();
     m_failed.clear();
+    m_serverErrors.clear();
     m_animatedFiles.clear();
     m_animatedSizes.clear();
     m_animatedLru.clear();
@@ -3266,6 +3298,7 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         m_animatedDemanded.remove(key);
         m_motionVerdict.remove(key);
         m_failed.remove(key);
+        m_serverErrors.remove(key);
         m_pinnedPlayables.remove(key);
     }
     QStringList failedScratch;
@@ -3369,6 +3402,7 @@ void MediaBridge::retryAvatar(const QString &mxcUri)
         return;
     const QString cacheKey = mxcCacheKey(mxcUri, kAvatarCanonicalEdge);
     m_failed.remove(cacheKey);
+    m_serverErrors.remove(cacheKey);
     Q_EMIT mediaRetryable(cacheKey);
 }
 

@@ -144,6 +144,8 @@ public:
     Q_INVOKABLE void retry(const QString &cacheKey);
     Q_INVOKABLE int failureRetrySeconds(const QString &cacheKey) const;
     void setFailureRetryMsForTest(qint64 ms) { m_failureRetryMs = ms; }
+    qint64 failurePauseMsForTest(const QString &cacheKey) const
+    { return markExpiryMs(m_failed.value(cacheKey)); }
     // kind: 1 thumb, 2 list_thumb, 0 full; same classes mediaSource() asks for.
     void cacheMediaForTest(const QString &mediaKey, int kind,
                            const QByteArray &bytes);
@@ -319,7 +321,7 @@ private:
     void touch(const QString &cacheKey) const;
     void markFailed(const Pending &request, const QString &category,
                     qint64 retryAfterMs = 0);
-    qint64 markExpiryMs(const QString &category, qint64 retryAfterMs) const;
+    qint64 markExpiryMs(const FailureMark &mark) const;
     bool failureBlocks(const QString &cacheKey);
     void sweepExpiredFailureMarks();
     static bool isPermanentCategory(const QString &category);
@@ -420,8 +422,11 @@ private:
         QString category;
         qint64 markedAtMs = 0;
         qint64 retryAfterMs = 0;
+        int serverErrors = 0;
     };
     QHash<QString, FailureMark> m_failed;
+    // 5xx answers in a row per key; outlives the mark, so the pause can grow.
+    QHash<QString, int> m_serverErrors;
     // Scratch files QFile could not remove; retried by retryMediaEviction().
     QStringList m_failedScratchRemovals;
     QElapsedTimer m_failureClock;
