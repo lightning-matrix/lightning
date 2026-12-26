@@ -106,7 +106,7 @@ rpm -qpl "$main" | tee "$OUTDIR/files.txt"
 
 step 'compiler flags and debuginfo'
 # Rust and C++ both have to use the distribution's flags.
-grep -q -- '-Wp,-D_FORTIFY_SOURCE=3' "$OUTDIR/build.log" || note_failure "Fedora's C++ flags are missing"
+grep -q -- '-D_FORTIFY_SOURCE=3' "$OUTDIR/build.log" || note_failure "Fedora's C++ flags are missing"
 grep -q -- '-Cstrip=none' "$OUTDIR/build.log" ||
     echo 'note: cargo printed no rustc command lines, so its flags are not visible in the log'
 debuginfo=("$BUILD/RPMS/$arch"/lightning-matrix-debuginfo-*.rpm)

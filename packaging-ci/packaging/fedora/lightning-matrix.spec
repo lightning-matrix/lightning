@@ -231,8 +231,8 @@ Provides:       bundled(sqlite) = 3.53.4
 
 %description
 Lightning is a desktop client for Matrix, the open network for secure,
-decentralised communication. It signs in to any homeserver, or to several
-accounts at once, and organises conversations into Spaces, rooms and threads.
+decentralized communication. It signs in to any homeserver, or to several
+accounts at once, and organizes conversations into Spaces, rooms and threads.
 
 Private rooms are end-to-end encrypted through the Matrix Rust SDK, and even
 their history can be searched locally. Voice calls and screen sharing run in
