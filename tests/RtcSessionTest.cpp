@@ -1426,7 +1426,7 @@ void RtcSessionTest::aUrlOnlyFocusIsPlannedOncePerDeployment()
          {member(QStringLiteral("@a:example.org"), sfu)});
     QCOMPARE(native.focusUrlFor(kRoom), sfu);
     QCOMPARE(native.subscriberFocusUrlsFor(kRoom), QStringList{sfu});
-    QVERIFY(native.transportReachableFor(kRoom));
+    QVERIFY(native.joinBlock(kRoom) != RtcController::JoinBlock::NoTransport);
 
     // Both kinds offered: one connection per server, on its token service.
     FakeClient mixedClient;
