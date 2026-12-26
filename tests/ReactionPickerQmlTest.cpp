@@ -28,6 +28,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <optional>
 
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
@@ -925,6 +926,75 @@ private Q_SLOTS:
         QTest::keyClick(&s.window, Qt::Key_Return);
         QTRY_COMPARE(chosen.count(), 1);
         QCOMPARE(chosen.takeFirst().at(0).toString(), stickerUrl);
+    }
+
+    void clickingTextReactionChipJoinsOthersAndTogglesOwnOff()
+    {
+        Scene s;
+        QVERIFY(buildScene(s, QSize(1366, 768)));
+        auto *mock = s.controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        const QString roomId = s.controller.currentRoomId();
+        QList<TimelineEvent> events = textFixture(roomId, 5);
+        Reaction theirs;
+        theirs.key = QStringLiteral("agreed!");
+        theirs.count = 1;
+        theirs.byMe = false;
+        theirs.senders = { QStringLiteral("@bob:mock.local") };
+        Reaction mine;
+        mine.key = QStringLiteral("ship it");
+        mine.count = 1;
+        mine.byMe = true;
+        mine.myEventId = QStringLiteral("$my-rx");
+        mine.senders = { QStringLiteral("@alice:mock.local") };
+        events.last().reactions = { theirs, mine };
+        const QString targetId = events.last().eventId;
+        mock->resetTimelineForTest(roomId, events, 0);
+        QTRY_VERIFY(s.timeline->property("presentationReady").toBool());
+
+        auto findChipFor = [&](const QString &key) -> QQuickItem * {
+            const auto chips = s.timeline->findChildren<QQuickItem *>(
+                QStringLiteral("reactionChip"));
+            for (QQuickItem *chip : chips) {
+                if (!chip->isVisible())
+                    continue;
+                auto *txt = chip->findChild<QQuickItem *>(
+                    QStringLiteral("reactionText"));
+                if (txt && txt->isVisible()
+                    && txt->property("text").toString() == key)
+                    return chip;
+            }
+            return nullptr;
+        };
+
+        auto reactionByKey = [&](const QString &key) -> std::optional<Reaction> {
+            for (const TimelineEvent &ev : mock->timeline(roomId)) {
+                if (ev.eventId != targetId)
+                    continue;
+                for (const Reaction &r : ev.reactions) {
+                    if (r.key == key)
+                        return r;
+                }
+            }
+            return std::nullopt;
+        };
+
+        QQuickItem *theirsChip = nullptr;
+        QQuickItem *mineChip = nullptr;
+        QTRY_VERIFY((theirsChip = findChipFor(QStringLiteral("agreed!"))) != nullptr);
+        QTRY_VERIFY((mineChip = findChipFor(QStringLiteral("ship it"))) != nullptr);
+
+        QPointF theirsPt;
+        QVERIFY(testsupport::settledScenePoint(&s.window, theirsChip, &theirsPt));
+        QTest::mouseClick(&s.window, Qt::LeftButton, Qt::NoModifier, theirsPt.toPoint());
+        QTRY_VERIFY(reactionByKey(QStringLiteral("agreed!")).has_value()
+                    && reactionByKey(QStringLiteral("agreed!"))->byMe
+                    && reactionByKey(QStringLiteral("agreed!"))->count == 2);
+
+        QPointF minePt;
+        QVERIFY(testsupport::settledScenePoint(&s.window, mineChip, &minePt));
+        QTest::mouseClick(&s.window, Qt::LeftButton, Qt::NoModifier, minePt.toPoint());
+        QTRY_VERIFY(!reactionByKey(QStringLiteral("ship it")).has_value());
     }
 };
 

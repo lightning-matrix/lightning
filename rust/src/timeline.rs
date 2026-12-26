@@ -4437,6 +4437,9 @@ impl TimelineRegistry {
         };
         let event_id = EventId::parse(&target_event_id)
             .map_err(|_| "Invalid reaction target event id.".to_owned())?;
+        if key.is_empty() {
+            return Err("Reaction key cannot be empty.".to_owned());
+        }
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
         let guard_key =
             format!("{lifecycle}\u{1f}{room_id}\u{1f}{target_event_id}\u{1f}{key}");

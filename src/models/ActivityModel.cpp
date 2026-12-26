@@ -48,6 +48,56 @@ QString collapse(const QString &text)
         out = out.left(ActivityModel::kPreviewChars - 1) + QChar(0x2026);
     return out;
 }
+
+QString boundReactionKey(const QString &raw)
+{
+    constexpr qsizetype kMaxMxcLen = 256;
+    constexpr int kMaxReactionCodePoints = 64;
+    if (raw.startsWith(QLatin1String("mxc://"))) {
+        bool clean = true;
+        for (const QChar c : raw) {
+            if (c.category() == QChar::Other_Control || c.isSpace()) {
+                clean = false;
+                break;
+            }
+        }
+        if (clean)
+            return raw.left(kMaxMxcLen);
+    }
+    QString out;
+    out.reserve(qMin<qsizetype>(raw.size(), kMaxReactionCodePoints * 2));
+    int codePoints = 0;
+    for (qsizetype i = 0; i < raw.size() && codePoints < kMaxReactionCodePoints; ) {
+        const QChar c = raw.at(i);
+        if (c.isHighSurrogate()) {
+            if (i + 1 < raw.size() && raw.at(i + 1).isLowSurrogate()) {
+                out.append(c);
+                out.append(raw.at(i + 1));
+                ++codePoints;
+                i += 2;
+            } else {
+                ++i;
+            }
+            continue;
+        }
+        if (c.isLowSurrogate()) {
+            ++i;
+            continue;
+        }
+        const char16_t u = c.unicode();
+        if (u == u'\r' || u == u'\n' || u == u'\t' || u == 0x2028 || u == 0x2029) {
+            out.append(QLatin1Char(' '));
+            ++codePoints;
+        } else if (c.category() != QChar::Other_Control
+                   && !(u >= 0x202A && u <= 0x202E)
+                   && !(u >= 0x2066 && u <= 0x2069)) {
+            out.append(c);
+            ++codePoints;
+        }
+        ++i;
+    }
+    return out;
+}
 }
 
 ActivityModel::ActivityModel(QObject *parent)
@@ -1797,7 +1847,9 @@ bool ActivityModel::noteReaction(const QString &rawRoomId, const QString &roomNa
     e.senderId = senderId;
     e.senderName = senderName.isEmpty() ? senderId : senderName;
     e.senderNamePending = e.senderName == e.senderId;
-    e.reactionKey = key.left(32);
+    e.reactionKey = boundReactionKey(key);
+    if (e.reactionKey.isEmpty())
+        return false;
     e.preview = e.reactionKey;
     e.timestampMs = timestampMs;
     e.eventId = targetEventId;

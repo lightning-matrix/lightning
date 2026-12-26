@@ -17937,6 +17937,25 @@ fn install_ui_event_handlers(client: &Client, events: Arc<Mutex<VecDeque<String>
     });
 }
 
+fn bound_reaction_event_key(raw: &str) -> String {
+    if raw.starts_with("mxc://")
+        && !raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return raw.chars().take(256).collect();
+    }
+    raw.chars()
+        .map(|c| match c {
+            '\r' | '\n' | '\t' | '\u{2028}' | '\u{2029}' => ' ',
+            _ => c,
+        })
+        .filter(|&c| {
+            !c.is_control()
+                && !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(64)
+        .collect()
+}
+
 fn install_event_handlers(
     client: &Client,
     events: Arc<Mutex<VecDeque<String>>>,
@@ -18314,7 +18333,7 @@ fn install_event_handlers(
             let events = Arc::clone(&reaction_events);
             let notify = Arc::clone(&reaction_notify);
             async move {
-                let key: String = ev.content.relates_to.key.chars().take(32).collect();
+                let key = bound_reaction_event_key(&ev.content.relates_to.key);
                 let target = &ev.content.relates_to.event_id;
                 let target_is_own =
                     cached_event_sender(&room, target).await.as_deref() == Some(room.own_user_id());
@@ -43208,5 +43227,23 @@ mod search_key_ffi_tests {
         assert_eq!(stats_event(&events, 32)["ok"], true);
         unsafe { mx_rust_destroy(handle) };
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod reaction_event_key_tests {
+    use super::bound_reaction_event_key;
+
+    #[test]
+    fn keeps_64_char_text_full_mxc_and_strips_controls() {
+        let sixty_four = "a".repeat(64);
+        assert_eq!(bound_reaction_event_key(&sixty_four), sixty_four);
+        assert_eq!(bound_reaction_event_key(&"x".repeat(90)), "x".repeat(64));
+        let mxc = "mxc://matrix.example.org/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+        assert_eq!(bound_reaction_event_key(mxc), mxc);
+        assert_eq!(
+            bound_reaction_event_key("hi\nthere\x07\u{202E}<b>ok</b>"),
+            "hi there<b>ok</b>"
+        );
     }
 }

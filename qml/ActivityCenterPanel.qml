@@ -260,13 +260,17 @@ AppDialog {
         return "\u2068" + n + "\u2069"
     }
     function reactionDisplay(key) {
-        var k = key || ""
-        if (k.indexOf("mxc://") !== 0)
-            return k
+        var k = String(key || "")
+        if (k.indexOf("mxc://") !== 0) {
+            return k.replace(/[\r\n\t\u2028\u2029]/g, " ")
+                    .replace(/[\x00-\x1f\x7f-\x9f\u202A-\u202E\u2066-\u2069]/g, "")
+        }
         var code = ""
         if (typeof app !== "undefined" && app.stickers) {
             var rev = app.stickers.revision
-            code = app.stickers.shortcodeForUrl(k)
+            code = typeof app.stickers.reactionLabelForUrl === "function"
+                   ? app.stickers.reactionLabelForUrl(k)
+                   : app.stickers.shortcodeForUrl(k)
         }
         return code && code.length > 0 ? code : qsTr("custom emoji")
     }

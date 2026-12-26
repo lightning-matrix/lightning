@@ -4260,10 +4260,19 @@ Item {
                             border.width: 2
                             border.color: AppTheme.focusRing
                         }
-                        implicitWidth: reactionRow.implicitWidth + 14
+                        implicitWidth: Math.min(reactionChip.maxChipWidth,
+                                                reactionRow.implicitWidth + 14)
                         implicitHeight:
                             Math.max(AppTheme.scaled(AppTheme.reactionChipHeight),
                                      reactionRow.implicitHeight + 4)
+                        readonly property real maxChipWidth:
+                            reactionsFlow.width > 0
+                            ? Math.min(AppTheme.scaled(200), reactionsFlow.width)
+                            : AppTheme.scaled(200)
+                        readonly property real maxKeyWidth:
+                            Math.max(AppTheme.scaled(24),
+                                     maxChipWidth - 14 - reactionRow.spacing
+                                     - reactionCountLabel.implicitWidth)
                         HoverHandler { id: reactionHover }
 
                         readonly property var reactorNames:
@@ -4298,17 +4307,20 @@ Item {
                         }
                         function boundedKey(value) {
                             var chars = Array.from(String(value || "")
-                                                   .substring(0, 66))
-                            return chars.length > 32
-                                   ? chars.slice(0, 32).join("") + "…"
+                                                   .substring(0, 130))
+                            return chars.length > 64
+                                   ? chars.slice(0, 64).join("") + "…"
                                    : chars.join("")
                         }
+                        readonly property bool tipNeeded:
+                            reactionChip.reactorSummary.length > 0
+                            || (reactionChip.isTextReaction && reactionTextLabel.truncated)
                         PlainToolTip {
                             id: reactionTip
                             objectName: "reactionTooltip"
                             text: reactionChip.reactorSummary
                             visible: reactionHover.hovered
-                                     && reactionChip.reactorSummary.length > 0
+                                     && reactionChip.tipNeeded
                             delay: 300
                             width: Math.min(implicitWidth, AppTheme.scaled(320))
                             contentItem: ColumnLayout {
@@ -4322,6 +4334,7 @@ Item {
                                 Text {
                                     objectName: "plainToolTipText"
                                     Layout.fillWidth: true
+                                    visible: reactionTip.text.length > 0
                                     text: reactionTip.text
                                     textFormat: Text.PlainText
                                     font: reactionTip.font
@@ -4378,7 +4391,7 @@ Item {
                                     horizontalAlignment: Text.AlignHCenter
                                     // A key that names no emoji is shown itself.
                                     text: parent.emojiName
-                                          || reactionChip.boundedKey(modelData.key)
+                                          || reactionChip.boundedKey(reactionChip.displayKey)
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                     font.pixelSize: AppTheme.textMeta
@@ -4391,19 +4404,41 @@ Item {
                             typeof modelData.key === "string"
                             && modelData.key.startsWith("mxc://")
                             && modelData.key.length > 6
+                        readonly property string displayKey:
+                            String(modelData.key || "")
+                                .replace(/[\r\n\t\u2028\u2029]/g, " ")
+                                .replace(/[\x00-\x1f\x7f-\x9f\u202A-\u202E\u2066-\u2069]/g, "")
+                        readonly property bool isTextReaction:
+                            !reactionChip.customEmojiReaction
+                            && app.emojiCatalog.emojiOnlySequenceCount(modelData.key) !== 1
                         readonly property string customEmojiName: {
                             if (!reactionChip.customEmojiReaction)
                                 return ""
                             var rev = app.stickers.revision
-                            var code = app.stickers.shortcodeForUrl(modelData.key)
+                            var code = typeof app.stickers.reactionLabelForUrl === "function"
+                                       ? app.stickers.reactionLabelForUrl(modelData.key)
+                                       : app.stickers.shortcodeForUrl(modelData.key)
                             return code.length > 0 ? code : qsTr("custom emoji")
                         }
+                        // Measured apart from reactionTextLabel so eliding never feeds back into chip width.
+                        TextMetrics {
+                            id: reactionTextMetrics
+                            font: reactionTextLabel.font
+                            text: reactionChip.isTextReaction ? reactionChip.displayKey : ""
+                        }
+                        readonly property real textReactionWidth:
+                            reactionChip.isTextReaction
+                            ? Math.min(Math.ceil(Math.max(reactionTextMetrics.advanceWidth,
+                                                          reactionTextMetrics.boundingRect.width)) + 2,
+                                       reactionChip.maxKeyWidth)
+                            : 0
                         RowLayout {
                             id: reactionRow
                             anchors.centerIn: parent
                             spacing: 4
                             Item {
                                 visible: !reactionChip.customEmojiReaction
+                                         && !reactionChip.isTextReaction
                                 Layout.alignment: Qt.AlignVCenter
                                 implicitWidth: reactionEmojiLabel.implicitWidth
                                 implicitHeight:
@@ -4417,14 +4452,37 @@ Item {
                                     y: Math.round(parent.height / 2
                                                   + 0.36 * font.pixelSize
                                                   - baselineOffset)
-                                    text: reactionChip.customEmojiReaction
-                                          ? "" : modelData.key
+                                    text: (!reactionChip.customEmojiReaction
+                                           && !reactionChip.isTextReaction)
+                                          ? modelData.key : ""
                                     // A reaction key is any string the reactor chose.
                                     textFormat: Text.PlainText
                                     font.family: app.emojiFontFamily || ""
                                     font.pixelSize:
                                         AppTheme.scaled(AppTheme.reactionEmojiSize)
                                 }
+                            }
+                            Label {
+                                id: reactionTextLabel
+                                objectName: "reactionText"
+                                visible: reactionChip.isTextReaction
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.preferredWidth: reactionChip.textReactionWidth
+                                Layout.maximumWidth: reactionChip.maxKeyWidth
+                                Layout.preferredHeight:
+                                    AppTheme.scaled(AppTheme.reactionEmojiBox)
+                                text: reactionChip.isTextReaction
+                                      ? reactionChip.displayKey : ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                verticalAlignment: Text.AlignVCenter
+                                color: modelData.byMe
+                                       ? AppTheme.reactionSelectedInk
+                                       : AppTheme.reactionInk
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.textMeta
+                                font.weight: AppTheme.weightMedium
                             }
                             CustomEmojiImage {
                                 id: customEmojiImage
@@ -4441,6 +4499,7 @@ Item {
                                 stillCache: root.mediaPixmapCacheAllowed
                             }
                             Label {
+                                id: reactionCountLabel
                                 Layout.alignment: Qt.AlignVCenter
                                 Layout.preferredHeight: AppTheme.scaled(16)
                                 text: modelData.count
@@ -4463,7 +4522,7 @@ Item {
                         Accessible.role: Accessible.Button
                         readonly property string accessibleKey:
                             reactionChip.customEmojiReaction
-                                ? reactionChip.customEmojiName : modelData.key
+                                ? reactionChip.customEmojiName : reactionChip.displayKey
                         Accessible.name: modelData.byMe
                             ? qsTr("Reaction %1, %2, selected").arg(reactionChip.accessibleKey).arg(modelData.count)
                             : qsTr("Reaction %1, %2").arg(reactionChip.accessibleKey).arg(modelData.count)
