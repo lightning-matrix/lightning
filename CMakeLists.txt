@@ -80,6 +80,14 @@ find_package(ZLIB)
 set(LIGHTNING_INSTALL_TYPE "development" CACHE STRING
     "Package type reported to the updater (see src/update/InstallType.h)")
 
+# Distribution packages: name the desktop file, metainfo and icons after the
+# application id, as the Flatpak does, and report that id at run time.
+option(LIGHTNING_INSTALL_APP_ID_FILES
+    "Install desktop, metainfo and icon files as org.lightning_matrix.Lightning" OFF)
+if(LIGHTNING_INSTALL_APP_ID_FILES)
+    add_compile_definitions(LIGHTNING_APP_ID_FILES=1)
+endif()
+
 # Update-manifest trust root. Empty by default, and an empty key means
 # verification fails closed -- a build with no key compiled in can check for
 # updates but can never accept one. Official builds pass the real value.
@@ -11359,7 +11367,7 @@ endif()
 # name "lightning" matches the desktop file's Icon= key; the generated sizes
 # come from scripts/generate-icons.sh (source artwork in data/icons/).
 include(GNUInstallDirs)
-if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak")
+if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak" OR LIGHTNING_INSTALL_APP_ID_FILES)
     set(_lightning_appid "org.lightning_matrix.Lightning")
 
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/data/lightning.desktop" _lightning_desktop)
@@ -11390,8 +11398,10 @@ if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak")
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/flatpak/${_lightning_appid}.metainfo.xml"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo")
 
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${_lightning_appid}")
+    if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak")
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${_lightning_appid}")
+    endif()
 else()
     install(FILES data/lightning.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")

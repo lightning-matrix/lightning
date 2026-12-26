@@ -2,6 +2,7 @@
 
 #include "matrix/BridgeNetwork.h"
 
+#include "app/AppIdentity.h"
 #include "app/FontManager.h"
 #include "app/LogExport.h"
 #include "app/GuiStallTracer.h"
@@ -9795,7 +9796,7 @@ void AppController::applyAppIcon()
                          << "showing the default icon";
     }
     QGuiApplication::setWindowIcon(QIcon::fromTheme(
-        QStringLiteral("lightning"),
+        lightning::kDesktopId,
         QIcon(QLatin1String(kDefaultIconResource))));
 }
 

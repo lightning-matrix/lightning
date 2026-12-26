@@ -1,5 +1,6 @@
 #include "notifications/NotificationManager.h"
 
+#include "app/AppIdentity.h"
 #include "app/TrayIcon.h"
 
 #include "storage/AppDataPaths.h"
@@ -261,7 +262,7 @@ NotificationManager::DesktopIdentity notificationIdentity()
 }
 #endif
 
-// The fixed name "lightning" resolves only for installed packages. Inside a
+// kDesktopId resolves only for installed packages. Inside a
 // Flatpak the exported entry and icon are renamed to FLATPAK_ID. Inside a
 // snap the host knows the entry as `<snap>_lightning` (snapd prefixes
 // meta/gui/lightning.desktop with the snap name) and cannot resolve a themed
@@ -281,7 +282,7 @@ NotificationManager::DesktopIdentity NotificationManager::desktopIdentityFor(
             snapDir + QStringLiteral("/meta/gui/lightning.png")).toString();
         return identity;
     }
-    identity.desktopEntry = QStringLiteral("lightning");
+    identity.desktopEntry = lightning::kDesktopId;
     return identity;
 }
 

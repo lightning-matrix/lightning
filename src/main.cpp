@@ -1,4 +1,5 @@
 #include "app/AppController.h"
+#include "app/AppIdentity.h"
 #include "app/DesktopEntryQuoting.h"
 #include "calls/CallSoundPlayer.h"
 #include "calls/SoundRegistry.h"
@@ -1073,7 +1074,7 @@ void installRepeatLimiter()
 
 namespace {
 
-constexpr QLatin1String kAppId("lightning");
+constexpr QLatin1String kAppId = lightning::kDesktopId;
 constexpr QLatin1String kWmClass("matrix-client");
 
 QString resolvedAppId()
@@ -2637,7 +2638,7 @@ int main(int argc, char *argv[])
                      qUtf8Printable(missing.join(QStringLiteral(", "))));
     }
     QGuiApplication::setWindowIcon(QIcon::fromTheme(
-        QStringLiteral("lightning"),
+        lightning::kDesktopId,
         QIcon(QStringLiteral(
             ":/qt/qml/MatrixClient/data/icons/hicolor/256x256/apps/lightning.png"))));
 
