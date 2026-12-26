@@ -2357,8 +2357,36 @@ MockMatrixClient::DemoAccount MockMatrixClient::buildDemoAccountAlex()
             { QStringLiteral("🥾"), 3, true, eid() },
             { QStringLiteral("🌊"), 2, false, QString() },
         };
+        const auto photo = [&](const QString &key, int w, int h, int minsAgo) {
+            TimelineEvent e = text(weekend.id, aisha, key + QStringLiteral(".png"), minsAgo);
+            e.type = TimelineEvent::Image;
+            e.mediaMimetype = QStringLiteral("image/png");
+            e.mediaFilename = e.body;
+            e.mediaMxcUrl = QStringLiteral("mxc://lightning.example/") + key;
+            e.mediaWidth = w; e.mediaHeight = h; e.mediaSize = 210000;
+            return e;
+        };
+        auto w13 = text(weekend.id, aisha, QStringLiteral(
+            "Scouted it on Sunday, here is what we are in for:"), 95);
+        const auto w14 = photo(QStringLiteral("coast"), 720, 450, 94);
+        const auto w15 = photo(QStringLiteral("forest-trail"), 1200, 750, 94);
+        const auto w16 = photo(QStringLiteral("lake"), 1200, 750, 94);
+        const auto w17 = photo(QStringLiteral("fallen-leaf"), 1200, 750, 94);
+        auto w18 = text(weekend.id, jordan, QStringLiteral("Voice message"), 92);
+        w18.type = TimelineEvent::Audio;
+        w18.mediaIsVoice = true;
+        w18.mediaMimetype = QStringLiteral("audio/ogg");
+        w18.mediaFilename = QStringLiteral("voice-message.ogg");
+        w18.mediaMxcUrl = QStringLiteral("mxc://lightning.example/voice");
+        w18.mediaDurationMs = 14000; w18.mediaSize = 42000;
+        for (int i = 0; i < 60; ++i)
+            w18.mediaWaveform << 180 + (i * 137 + i * i * 23) % 760;
+        w18.reactions = { { QStringLiteral("😂"), 2, true, eid() } };
+        auto w19 = text(weekend.id, alex, QStringLiteral(
+            "Sold. See you all on Saturday at five ☕"), 90);
         acct.timelines[weekend.id] = { w1, w2, w3, w4, w5, w6, w7,
-                                       w8, w9, w10, w11, w12 };
+                                       w8, w9, w10, w11, w12, w13,
+                                       w14, w15, w16, w17, w18, w19 };
     }
     acct.paginationRemaining[weekend.id] = 0;
 
