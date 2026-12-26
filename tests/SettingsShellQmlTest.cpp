@@ -318,14 +318,12 @@ private:
         QCoreApplication::processEvents();
     }
 
-    bool clickNavRowBody(QQuickItem *row, QQuickItem *chevron)
+    bool clickNavRowBody(QQuickItem *row)
     {
         if (!row || row->width() <= 0 || row->height() <= 0)
             return false;
         const QPointF body(row->width() * 0.35, row->height() * 0.5);
-        if (!row->contains(body)
-            || (chevron && chevron->isVisible()
-                && chevron->contains(chevron->mapFromItem(row, body))))
+        if (!row->contains(body))
             return false;
         clickItem(row, QPointF(0.35, 0.5));
         return true;
@@ -2283,18 +2281,14 @@ private slots:
         auto *screen = item("settingsScreenRoot");
         auto *row = item("settingsNavRow_account");
         auto *chevron = item("settingsNavChevron_account");
-        auto *chevronButton = item("settingsNavChevronButton_account");
         QVERIFY(screen && row);
-        QVERIFY2(chevron && chevronButton, "the Account row has no disclosure chevron");
+        QVERIFY2(chevron, "the Account row has no disclosure chevron");
         callScreen("setOutlineExpanded", QStringLiteral("account"), false);
         QCoreApplication::processEvents();
         QVERIFY(!outlineEntry(QStringLiteral("account"), 0)->isVisible());
-        QVERIFY2(clickNavRowBody(row, chevronButton),
-                 "the body click point misses the Account row or overlaps its chevron");
+        QVERIFY2(clickNavRowBody(row), "the body click point misses the Account row");
         QCOMPARE(screen->property("section").toString(), QStringLiteral("account"));
-        QVERIFY(chevronButton->isVisible());
-        QVERIFY2(chevronButton->width() >= 24 && chevronButton->height() >= 24,
-                 "the chevron's pointer target is smaller than 24px");
+        QVERIFY(chevron->isVisible());
         QCOMPARE(chevron->property("name").toString(),
                  QStringLiteral("expand_more"));
         auto *outline = outlineEntry(QStringLiteral("account"), 0);
@@ -2307,23 +2301,24 @@ private slots:
                     + outline->property("leftPadding").toReal()
                 > row->property("leftPadding").toReal());
 
-        QVERIFY(clickNavRowBody(row, chevronButton));
+        QVERIFY(clickNavRowBody(row));
         QCOMPARE(chevron->property("name").toString(),
                  QStringLiteral("chevron_right"));
         QVERIFY(!outlineEntry(QStringLiteral("account"), 0)->isVisible());
         QCOMPARE(screen->property("section").toString(), QStringLiteral("account"));
 
-        QVERIFY(clickNavRowBody(row, chevronButton));
+        QVERIFY(clickNavRowBody(row));
         QCOMPARE(chevron->property("name").toString(), QStringLiteral("expand_more"));
         QVERIFY(outlineEntry(QStringLiteral("account"), 0)->isVisible());
 
-        clickItem(chevronButton);
+        // The arrow is part of the row, not a second button.
+        clickItem(row, QPointF(0.95, 0.5));
         QCOMPARE(chevron->property("name").toString(),
                  QStringLiteral("chevron_right"));
         QVERIFY(!outlineEntry(QStringLiteral("account"), 0)->isVisible());
         QCOMPARE(screen->property("section").toString(), QStringLiteral("account"));
 
-        clickItem(chevronButton);
+        clickItem(row, QPointF(0.95, 0.5));
         QCOMPARE(chevron->property("name").toString(),
                  QStringLiteral("expand_more"));
         QVERIFY(outlineEntry(QStringLiteral("account"), 0)->isVisible());
@@ -2345,7 +2340,7 @@ private slots:
         openSection(QStringLiteral("appearance"));
     }
 
-    void oneBranchIsOpenAtATimeAndAChevronDoesNotChangeThePage()
+    void oneBranchIsOpenAtATimeAndTheArrowOpensItsPage()
     {
         openSection(QStringLiteral("appearance"));
         auto *screen = item("settingsScreenRoot");
@@ -2355,35 +2350,28 @@ private slots:
         QCoreApplication::processEvents();
 
         auto *privacyRow = item("settingsNavRow_privacy");
-        auto *privacyChevron = item("settingsNavChevronButton_privacy");
-        QVERIFY2(clickNavRowBody(privacyRow, privacyChevron),
-                 "the Privacy body click point overlaps the chevron or misses the row");
+        QVERIFY2(clickNavRowBody(privacyRow), "the Privacy body click point misses the row");
         QCOMPARE(screen->property("section").toString(), QStringLiteral("privacy"));
         QTRY_VERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
         QVERIFY2(!outlineEntry(QStringLiteral("appearance"), 0)->isVisible(),
                  "selecting Privacy left Appearance's sub-sections open");
 
         auto *appearanceRow = item("settingsNavRow_appearance");
-        auto *appearanceChevron = item("settingsNavChevronButton_appearance");
-        QVERIFY(clickNavRowBody(appearanceRow, appearanceChevron));
+        QVERIFY(clickNavRowBody(appearanceRow));
         QCOMPARE(screen->property("section").toString(), QStringLiteral("appearance"));
         QTRY_VERIFY(outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
         QVERIFY(!outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
         QTest::qWait(0);
-        QVERIFY(clickNavRowBody(privacyRow, privacyChevron));
+        QVERIFY(clickNavRowBody(privacyRow));
         QCOMPARE(screen->property("section").toString(), QStringLiteral("privacy"));
         QVERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
 
-        callScreen("setOutlineExpanded", QStringLiteral("notifications"), false);
-        QCoreApplication::processEvents();
-        clickItem(item("settingsNavChevronButton_notifications"));
-        QCOMPARE(screen->property("section").toString(), QStringLiteral("privacy"));
+        QTest::qWait(0);
+        clickItem(item("settingsNavRow_notifications"), QPointF(0.95, 0.5));
+        QCOMPARE(screen->property("section").toString(), QStringLiteral("notifications"));
         QTRY_VERIFY(outlineEntry(QStringLiteral("notifications"), 0)->isVisible());
         QVERIFY(!outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
         QVERIFY(!outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
-        auto *other = item("settingsNavOutline_notifications");
-        QVERIFY(other);
-        QCOMPARE(other->property("activeIndex").toInt(), -1);
 
         auto *search = item("settingsSearchField");
         search->setProperty("text", QStringLiteral("speaker"));
@@ -2402,9 +2390,9 @@ private slots:
         auto *row = item("settingsNavRow_sessions");
         QVERIFY(screen && row);
         QVERIFY(!row->property("hasOutline").toBool());
-        QVERIFY(clickNavRowBody(row, nullptr));
+        QVERIFY(clickNavRowBody(row));
         QCOMPARE(screen->property("section").toString(), QStringLiteral("sessions"));
-        QVERIFY(clickNavRowBody(row, nullptr));
+        QVERIFY(clickNavRowBody(row));
         QCOMPARE(screen->property("section").toString(), QStringLiteral("sessions"));
         openSection(QStringLiteral("appearance"));
     }

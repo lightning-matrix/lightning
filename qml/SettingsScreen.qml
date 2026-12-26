@@ -1868,6 +1868,10 @@ Item {
         onActiveFocusChanged: if (activeFocus) navFlick.ensureVisibleItem(navRow)
         Accessible.name: navLabel
         Accessible.selected: navRow.highlighted
+        // QML has no expanded state to report, so it is said.
+        Accessible.description: !navRow.hasOutline || root.navCollapsed ? ""
+                                : navRow.outlineOpen ? qsTr("Sub-sections shown")
+                                                     : qsTr("Sub-sections hidden")
         function activate() {
             if (!navRow.hasOutline) {
                 root.section = navRow.sectionKey
@@ -1925,53 +1929,20 @@ Item {
                 font.weight: AppTheme.weightMedium
                 wrapMode: Text.WordWrap
             }
-            AbstractButton {
-                id: navChevron
-                objectName: "settingsNavChevronButton_" + navRow.sectionKey
+            // Shows the state only: the whole row is the button.
+            Icon {
+                objectName: "settingsNavChevron_" + navRow.sectionKey
                 visible: navRow.hasOutline && !root.navCollapsed
                 Layout.alignment: Qt.AlignVCenter
-                implicitWidth: 24
-                implicitHeight: 24
-                hoverEnabled: true
-                // Left and Right on the row do the same from the keyboard.
-                focusPolicy: Qt.NoFocus
-                Accessible.role: Accessible.Button
-                Accessible.name: navRow.outlineOpen
-                                 ? qsTr("Collapse %1").arg(navRow.navLabel)
-                                 : qsTr("Expand %1").arg(navRow.navLabel)
-                Accessible.description: navRow.outlineOpen
-                                        ? qsTr("Sub-sections shown")
-                                        : qsTr("Sub-sections hidden")
-                onClicked: root.toggleOutline(navRow.sectionKey)
-                Keys.onReturnPressed: (event) => {
-                    if (!event.isAutoRepeat)
-                        root.toggleOutline(navRow.sectionKey)
-                    event.accepted = true
-                }
-                Keys.onEnterPressed: (event) => {
-                    if (!event.isAutoRepeat)
-                        root.toggleOutline(navRow.sectionKey)
-                    event.accepted = true
-                }
-                background: Rectangle {
-                    radius: AppTheme.radiusSm
-                    color: navChevron.down ? AppTheme.settingsNavSelected
-                         : navChevron.hovered
-                           ? Qt.alpha(AppTheme.settingsNavSelected, 0.7)
-                           : "transparent"
-                    border.width: navChevron.visualFocus ? 2 : 0
-                    border.color: AppTheme.bolt
-                }
-                contentItem: Icon {
-                    objectName: "settingsNavChevron_" + navRow.sectionKey
-                    name: navRow.outlineOpen ? "expand_more"
-                        : (navChevron.mirrored ? "chevron_left" : "chevron_right")
-                    size: 16
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    color: navRow.highlighted ? AppTheme.stormText
-                                              : AppTheme.stormTextMuted
-                }
+                Layout.preferredWidth: 24
+                Accessible.ignored: true
+                name: navRow.outlineOpen ? "expand_more"
+                    : (navRow.mirrored ? "chevron_left" : "chevron_right")
+                size: 16
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                color: navRow.highlighted ? AppTheme.stormText
+                                          : AppTheme.stormTextMuted
             }
             Rectangle {
                 objectName: "settingsNavAlert_" + navRow.sectionKey
