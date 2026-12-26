@@ -26,8 +26,9 @@ note_failure() { printf 'FAILED: %s\n' "$*" >&2; failed+=("$*"); }
 
 step tools
 dnf install -y cargo cargo-vendor-filterer fonts-rpm-macros git-core gzip iproute \
-    python3 rpm-build rpmautospec-rpm-macros rpmdevtools rpmlint tar util-linux xz \
+    python3 redhat-rpm-config rpm-build rpmautospec rpmdevtools rpmlint tar util-linux xz \
     'dnf-command(builddep)'
+[[ "$(rpm -E '%autorelease')" != '%autorelease' ]] || { echo 'no %autorelease macro' >&2; exit 1; }
 id builder >/dev/null 2>&1 || useradd --create-home builder
 BUILD=/home/builder/rpmbuild
 rm -rf "$BUILD"
