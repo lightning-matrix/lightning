@@ -299,7 +299,8 @@ private Q_SLOTS:
 
     void aRoomTitleIsShownButItsRenameFieldIsNot()
     {
-        rooms->refresh();
+        Q_EMIT client->roomsChanged();
+        QTRY_COMPARE(rooms->rowCount(), 2);
         const auto rowOf = [this](const QString &id) {
             for (int row = 0; row < rooms->rowCount(); ++row)
                 if (rooms->data(rooms->index(row), RoomListModel::RoomIdRole).toString() == id)
