@@ -1423,6 +1423,7 @@ Item {
         property string searchText: ""
         function recordUse(emoji) {}
         function variantsFor(baseEmoji) { return [] }
+        function sanitizeTextReaction(raw) { return "" }
     }
 
     QtObject {
@@ -1430,9 +1431,14 @@ Item {
         objectName: "fakeStickers"
         property bool available: false
         property int revision: 0
+        function hasReactionEmoticons() { return false }
+        function hasReactionStickers() { return false }
         function isFavourite(url) { return false }
         function packEmoticons(packId) { return [] }
+        function packStickers(packId) { return [] }
         function reactionEmoticons() { return [] }
+        function reactionLabelForUrl(url) { return "" }
+        function reactionStickers() { return [] }
         function recordCustomUse(row) {}
         function refreshIfStale() {}
         function toggleFavourite(url) {}

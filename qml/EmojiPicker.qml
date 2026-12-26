@@ -11,17 +11,21 @@ AnchoredPopup {
     property string mode: "composer"
     property bool closeAfterSelection: true
     property bool allowCustomEmoji: true
+    property bool allowTextReaction: true
 
     readonly property bool reactionMode: mode === "reaction"
+    readonly property bool textReactionOffered: reactionMode && allowTextReaction
     property bool expanded: false
     property bool openExpanded: false
     readonly property bool compact: reactionMode && !expanded
+    property string activeTab: "emoji"
     signal emojiChosen(string emoji)
     signal customChosen(var row)
     signal toneOpened()
     signal toneClosed()
 
     property string previewEmoji: ""
+    property string previewCustomMxc: ""
     property string previewName: ""
     property Item previewCell: null
 
@@ -109,15 +113,29 @@ AnchoredPopup {
             || (action === "dialog.focusInput" && !compact) ? action : ""
     }
 
+    function activeGrid() {
+        if (activeTab === "custom")
+            return customEmojiGrid
+        if (activeTab === "stickers")
+            return stickerReactionGrid
+        return emojiGrid
+    }
+
     function moveSharedGridHighlight(delta) {
-        if (!opened || compact || tonePopup.visible || emojiGrid.count === 0)
+        if (!opened || compact || tonePopup.visible)
             return
-        const index = emojiGrid.activeFocus
-            ? Math.max(0, Math.min(emojiGrid.count - 1, emojiGrid.currentIndex + delta))
-            : (delta > 0 ? 0 : emojiGrid.count - 1)
-        emojiGrid.currentIndex = index
-        emojiGrid.positionViewAtIndex(index, GridView.Contain)
-        emojiGrid.forceActiveFocus(Qt.ShortcutFocusReason)
+        var grid = activeGrid()
+        if (!grid || grid.count === 0) {
+            if (picker.textReactionActive && textReactionButton)
+                textReactionButton.forceActiveFocus(Qt.ShortcutFocusReason)
+            return
+        }
+        const index = grid.activeFocus
+            ? Math.max(0, Math.min(grid.count - 1, grid.currentIndex + delta))
+            : (delta > 0 ? 0 : grid.count - 1)
+        grid.currentIndex = index
+        grid.positionViewAtIndex(index, GridView.Contain)
+        grid.forceActiveFocus(Qt.ShortcutFocusReason)
     }
 
     function handleSharedKey(event) {
@@ -142,9 +160,21 @@ AnchoredPopup {
                         quickBar.keyboardActive = true
                         quickBar.forceActiveFocus(Qt.ShortcutFocusReason)
                     }
-                } else if (emojiGrid.activeFocus && !searchTimer.running
+                } else if (textReactionButton && textReactionButton.activeFocus
+                        && picker.textReactionActive) {
+                    picker.chooseTextReaction()
+                } else if (picker.activeTab === "emoji" && emojiGrid.activeFocus
+                        && !searchTimer.running
                         && DialogListKeys.visibleOrRevealCurrent(emojiGrid, true, GridView.Contain)) {
                     choose(emojiGrid.currentItem.emoji)
+                } else if (picker.activeTab === "custom" && customEmojiGrid.activeFocus
+                        && DialogListKeys.visibleOrRevealCurrent(customEmojiGrid, true, GridView.Contain)) {
+                    var cRow = customEmojiGrid.currentItem.modelData
+                    chooseCustom(cRow.url, cRow)
+                } else if (picker.activeTab === "stickers" && stickerReactionGrid.activeFocus
+                        && DialogListKeys.visibleOrRevealCurrent(stickerReactionGrid, true, GridView.Contain)) {
+                    var sRow = stickerReactionGrid.currentItem.modelData
+                    chooseCustom(sRow.url, sRow)
                 }
             }
             return
@@ -168,10 +198,46 @@ AnchoredPopup {
             && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)
     }
 
+    readonly property string activeSearchQuery:
+        search ? search.text.trim().toLowerCase() : ""
+    readonly property string textReactionCandidate: {
+        if (!picker.textReactionOffered || !search || search.text.length === 0)
+            return ""
+        if (typeof app.emojiCatalog.sanitizeTextReaction === "function")
+            return app.emojiCatalog.sanitizeTextReaction(search.text)
+        return ""
+    }
+    readonly property bool textReactionActive:
+        picker.textReactionOffered && picker.textReactionCandidate.length > 0
+    readonly property bool activeTabHasMatches:
+        picker.activeTab === "custom" ? picker.filteredCustomEmoji.length > 0
+        : picker.activeTab === "stickers" ? picker.filteredReactionStickers.length > 0
+        : (app.emojiCatalog.count > 0 && (!search || !searchTimer.running))
+
     function chooseFirstResult() {
-        if (searchTimer.running) {
+        if (search.text.length > 0 && picker.activeSearchQuery.length === 0)
+            return
+        if (searchTimer.running || app.emojiCatalog.searchText !== search.text) {
             searchTimer.stop()
             app.emojiCatalog.searchText = search.text
+        }
+        if (picker.activeTab === "custom") {
+            if (picker.filteredCustomEmoji.length > 0) {
+                var customRow = picker.filteredCustomEmoji[0]
+                picker.chooseCustom(customRow.url, customRow)
+            } else if (picker.textReactionActive) {
+                picker.chooseTextReaction()
+            }
+            return
+        }
+        if (picker.activeTab === "stickers") {
+            if (picker.filteredReactionStickers.length > 0) {
+                var stickerRow = picker.filteredReactionStickers[0]
+                picker.chooseCustom(stickerRow.url, stickerRow)
+            } else if (picker.textReactionActive) {
+                picker.chooseTextReaction()
+            }
+            return
         }
         // Read row 0 from the MODEL, not a delegate: the reset above clears
         // the grid's delegates and they are recreated on the next layout
@@ -179,8 +245,11 @@ AnchoredPopup {
         // 257 is EmojiCatalog::EmojiRole (Qt.UserRole + 1), which is exactly
         // the `emoji` the delegate would have shown.
         var m = app.emojiCatalog
-        if (m.rowCount() <= 0)
+        if (m.rowCount() <= 0) {
+            if (picker.textReactionActive)
+                picker.chooseTextReaction()
             return
+        }
         var first = m.data(m.index(0, 0), Qt.UserRole + 1)
         if (first)
             picker.choose(first)
@@ -191,6 +260,15 @@ AnchoredPopup {
         app.emojiCatalog.recordUse(emoji)
         emojiChosen(emoji)
         if (closeAfterSelection) close()
+    }
+
+    function chooseTextReaction() {
+        var key = picker.textReactionCandidate
+        if (!key || key.length === 0)
+            return
+        emojiChosen(key)
+        if (closeAfterSelection)
+            close()
     }
 
     // Custom emoji from the image packs, in both modes. A custom-emoji
@@ -213,6 +291,96 @@ AnchoredPopup {
                 return rows
         }
         return app.stickers.reactionEmoticons()
+    }
+    readonly property bool hasCustomEmoji: {
+        var _live = app.stickers.revision
+        if (!(picker.customEmojiOffered && picker.visible && !picker.compact))
+            return false
+        if (typeof app.stickers.hasReactionEmoticons === "function")
+            return app.stickers.hasReactionEmoticons()
+        return picker.customEmoji.length > 0
+    }
+    readonly property bool reactionStickersOffered:
+        reactionMode && customEmojiOffered
+    property string stickerPackId: ""
+    readonly property bool hasReactionStickers: {
+        var _live = app.stickers.revision
+        if (!(picker.reactionStickersOffered && picker.visible && !picker.compact))
+            return false
+        if (typeof app.stickers.hasReactionStickers === "function")
+            return app.stickers.hasReactionStickers()
+        return false
+    }
+    readonly property var reactionStickers: {
+        var _live = app.stickers.revision
+        if (!(picker.reactionStickersOffered && picker.visible && !picker.compact
+              && picker.activeTab === "stickers"))
+            return []
+        if (typeof app.stickers.reactionStickers !== "function")
+            return []
+        var packId = picker.stickerPackId || ""
+        if (packId.length > 0 && picker.activeSearchQuery.length === 0
+                && typeof app.stickers.packStickers === "function") {
+            var rows = app.stickers.packStickers(packId)
+            if (rows.length > 0)
+                return rows
+        }
+        return app.stickers.reactionStickers()
+    }
+    function filterPackRows(rows, query) {
+        if (!rows || rows.length === 0)
+            return []
+        if (!query || query.length === 0)
+            return rows
+        var words = query.split(/\s+/)
+        var out = []
+        for (var i = 0; i < rows.length; ++i) {
+            var row = rows[i]
+            var hay = ((row.shortcode || "") + " " + (row.body || "") + " "
+                       + (row.packName || "")).toLowerCase()
+            var ok = true
+            for (var w = 0; w < words.length; ++w) {
+                if (words[w].length > 0 && hay.indexOf(words[w]) < 0) {
+                    ok = false
+                    break
+                }
+            }
+            if (ok)
+                out.push(row)
+        }
+        return out
+    }
+    readonly property var filteredCustomEmoji: {
+        var _live = app.stickers.revision
+        if (!(picker.customEmojiOffered && picker.visible && !picker.compact
+              && picker.activeTab === "custom"))
+            return []
+        var base = picker.activeSearchQuery.length > 0
+            ? app.stickers.reactionEmoticons()
+            : picker.customEmoji
+        return picker.filterPackRows(base, picker.activeSearchQuery)
+    }
+    readonly property var filteredReactionStickers:
+        picker.activeTab === "stickers"
+        ? picker.filterPackRows(picker.reactionStickers, picker.activeSearchQuery)
+        : []
+    readonly property bool showTabs:
+        picker.hasCustomEmoji || picker.hasReactionStickers
+    readonly property var tabModel: {
+        var tabs = [{ label: qsTr("Emoji"), value: "emoji", enabled: true }]
+        if (picker.hasCustomEmoji)
+            tabs.push({ label: qsTr("Custom emoji"), value: "custom", enabled: true })
+        if (picker.hasReactionStickers)
+            tabs.push({ label: qsTr("Stickers"), value: "stickers", enabled: true })
+        return tabs
+    }
+    onHasCustomEmojiChanged: if (activeTab === "custom" && !hasCustomEmoji) activeTab = "emoji"
+    onHasReactionStickersChanged: if (activeTab === "stickers" && !hasReactionStickers) activeTab = "emoji"
+    onActiveTabChanged: {
+        previewEmoji = ""
+        previewCustomMxc = ""
+        previewName = ""
+        previewCell = null
     }
     function chooseCustom(url, row) {
         if (!url || url.indexOf("mxc://") !== 0) return
@@ -243,7 +411,7 @@ AnchoredPopup {
 
     Shortcut {
         sequences: ["Alt+V"]
-        enabled: picker.visible && !picker.compact
+        enabled: picker.visible && !picker.compact && picker.activeTab === "emoji"
         onActivated: picker.openTonesForCurrentCell()
     }
     function openTonesForCurrentCell() {
@@ -258,6 +426,7 @@ AnchoredPopup {
     onAboutToShow: {
         expanded = openExpanded
         openExpanded = false
+        activeTab = "emoji"
         if (!anchorItem)
             placeAtPoint()
         search.text = ""
@@ -269,9 +438,11 @@ AnchoredPopup {
             app.emojiCatalog.prepareForPickerOpen("")
         }
         previewEmoji = ""
+        previewCustomMxc = ""
         previewName = ""
         previewCell = null
         customPackId = ""
+        stickerPackId = ""
         quickBar.focusIndex = 0
         if (picker.customEmojiOffered)
             app.stickers.refreshIfStale()
@@ -522,14 +693,27 @@ AnchoredPopup {
             Layout.topMargin: AppTheme.spacing12
             Layout.leftMargin: AppTheme.spacing12
             Layout.rightMargin: AppTheme.spacing12
-            Layout.bottomMargin: AppTheme.spacing10
+            Layout.bottomMargin: picker.showTabs || picker.textReactionActive
+                                 ? AppTheme.spacing6 : AppTheme.spacing10
             searchIcon: true
             storm: true
-            placeholderText: qsTr("Search emoji")
-            Accessible.name: qsTr("Search emoji by name or keyword")
+            placeholderText: picker.activeTab === "custom" ? qsTr("Search custom emoji")
+                           : picker.activeTab === "stickers" ? qsTr("Search stickers")
+                           : qsTr("Search emoji")
+            Accessible.name: picker.activeTab === "custom"
+                             ? qsTr("Search custom emoji by name")
+                             : picker.activeTab === "stickers"
+                               ? qsTr("Search stickers by name")
+                               : qsTr("Search emoji by name or keyword")
             selectByMouse: true
             onTextEdited: searchTimer.restart()
-            Keys.onDownPressed: emojiGrid.forceActiveFocus()
+            Keys.onDownPressed: {
+                var grid = picker.activeGrid()
+                if (grid && grid.count > 0)
+                    grid.forceActiveFocus()
+                else if (picker.textReactionActive)
+                    textReactionButton.forceActiveFocus()
+            }
             Keys.onReturnPressed: (event) => { if (picker.canNativeActivate(event)) picker.chooseFirstResult() }
             Keys.onEnterPressed: (event) => { if (picker.canNativeActivate(event)) picker.chooseFirstResult() }
             Timer {
@@ -540,8 +724,114 @@ AnchoredPopup {
             }
         }
 
+        AbstractButton {
+            id: textReactionButton
+            objectName: "textReactionButton"
+            Keys.forwardTo: [reactionDialogKeySink]
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing12
+            Layout.rightMargin: AppTheme.spacing12
+            Layout.bottomMargin: AppTheme.spacing6
+            Layout.preferredHeight: AppTheme.scaled(32)
+            padding: 0
+            visible: picker.textReactionActive
+            hoverEnabled: true
+            focusPolicy: Qt.TabFocus
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("React with “%1”").arg(picker.textReactionCandidate)
+            onClicked: picker.chooseTextReaction()
+            Keys.onReturnPressed: (event) => {
+                if (picker.canNativeActivate(event))
+                    picker.chooseTextReaction()
+                event.accepted = true
+            }
+            Keys.onEnterPressed: (event) => {
+                if (picker.canNativeActivate(event))
+                    picker.chooseTextReaction()
+                event.accepted = true
+            }
+            Keys.onSpacePressed: (event) => {
+                if (picker.canNativeActivate(event))
+                    picker.chooseTextReaction()
+                event.accepted = true
+            }
+            Keys.onUpPressed: (event) => {
+                search.forceActiveFocus()
+                event.accepted = true
+            }
+            Keys.onDownPressed: (event) => {
+                var grid = picker.activeGrid()
+                if (grid && grid.count > 0) {
+                    grid.forceActiveFocus()
+                    event.accepted = true
+                }
+            }
+            background: Rectangle {
+                radius: AppTheme.radiusControl
+                color: textReactionButton.down || textReactionButton.hovered
+                       || textReactionButton.visualFocus
+                       ? AppTheme.stormSelection : AppTheme.stormInset
+                border.width: textReactionButton.visualFocus ? 2 : 1
+                border.color: textReactionButton.visualFocus
+                              ? AppTheme.bolt : AppTheme.stormBorder
+            }
+            contentItem: RowLayout {
+                spacing: AppTheme.spacing6
+                Icon {
+                    Layout.leftMargin: AppTheme.spacing6
+                    name: "add_reaction"
+                    size: 16
+                    color: AppTheme.bolt
+                }
+                Label {
+                    id: textReactionLabel
+                    objectName: "textReactionLabel"
+                    Layout.fillWidth: true
+                    text: qsTr("React with “%1”").arg(picker.textReactionCandidate)
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    color: AppTheme.stormText
+                    font.family: AppTheme.uiFont
+                    font.pixelSize: AppTheme.textMeta
+                    font.weight: AppTheme.weightMedium
+                    verticalAlignment: Text.AlignVCenter
+                }
+                MenuKeycap {
+                    objectName: "textReactionReturnHint"
+                    Layout.rightMargin: AppTheme.spacing6
+                    iconName: "keyboard_return"
+                    visible: !picker.activeTabHasMatches
+                }
+            }
+            PlainToolTip {
+                visible: textReactionButton.hovered && textReactionLabel.truncated
+                delay: 400
+                text: textReactionLabel.text
+                width: Math.min(implicitWidth, AppTheme.scaled(320))
+            }
+        }
+
+        SegmentedControl {
+            id: pickerTabs
+            objectName: "emojiPickerTabs"
+            visible: picker.showTabs
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing12
+            Layout.rightMargin: AppTheme.spacing12
+            Layout.bottomMargin: AppTheme.spacing6
+            storm: true
+            dense: true
+            fitWidth: true
+            keyForwardTargets: [reactionDialogKeySink]
+            model: picker.tabModel
+            current: picker.activeTab
+            onActivated: (value) => picker.activeTab = value
+        }
+
         ScrollView {
             id: railScroll
+            visible: picker.activeTab === "emoji"
             Layout.fillWidth: true
             Layout.leftMargin: AppTheme.spacing12
             Layout.rightMargin: AppTheme.spacing12
@@ -644,90 +934,7 @@ AnchoredPopup {
 
                 MenuSectionLabel {
                     Layout.fillWidth: true
-                    visible: picker.customEmoji.length > 0
-                    text: qsTr("Custom emoji")
-                }
-                PackChipStrip {
-                    id: customPackStrip
-                    objectName: "customEmojiPackStrip"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: implicitHeight
-                    visible: picker.customEmoji.length > 0 && packCount > 1
-                    usage: "emoticon"
-                    showAll: true
-                    allCurrent: picker.customPackId.length === 0
-                    currentPackId: picker.customPackId
-                    onPackChosen: (packId) => picker.customPackId = packId
-                }
-                ListView {
-                    id: customEmojiStrip
-                    objectName: "customEmojiStrip"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    visible: picker.customEmoji.length > 0
-                    orientation: ListView.Horizontal
-                    clip: true
-                    spacing: AppTheme.spacing4
-                    model: picker.customEmoji
-                    boundsBehavior: Flickable.StopAtBounds
-                    SmoothWheelArea { axis: "horizontal" }
-
-                    delegate: AbstractButton {
-                        id: customCell
-                        required property var modelData
-                        width: 28
-                        height: 28
-                        hoverEnabled: true
-                        focusPolicy: Qt.TabFocus
-                        Accessible.role: Accessible.Button
-                        Accessible.name: customCell.modelData.shortcode
-                        Accessible.description: qsTr("Right-click to add to or "
-                                                     + "remove from favourites")
-                        ToolTip.text: customCell.modelData.packName
-                                      ? ":" + customCell.modelData.shortcode + ":  ·  "
-                                        + customCell.modelData.packName
-                                      : ":" + customCell.modelData.shortcode + ":"
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 400
-                        background: Rectangle {
-                            anchors.fill: parent
-                            radius: AppTheme.radiusControl
-                            color: (customCell.down || customCell.hovered)
-                                   ? AppTheme.hover : "transparent"
-                            border.width: customCell.visualFocus ? 2 : 0
-                            border.color: AppTheme.focusRing
-                        }
-                        contentItem: CustomEmojiImage {
-                            id: customCellImage
-                            objectName: "pickerCustomEmoji"
-                            mxc: customCell.modelData.url || ""
-                            edge: 28
-                            prominent: true
-                        }
-                        onClicked: picker.chooseCustom(customCell.modelData.url,
-                                                       customCell.modelData)
-                        TapHandler {
-                            acceptedButtons: Qt.RightButton
-                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                            gesturePolicy: TapHandler.WithinBounds
-                            onTapped: app.stickers.toggleFavourite(customCell.modelData)
-                        }
-                        onPressAndHold: app.stickers.toggleFavourite(customCell.modelData)
-                        Rectangle {
-                            visible: app.stickers.revision >= 0
-                                     && app.stickers.isFavourite(customCell.modelData.url)
-                            width: 6
-                            height: 6
-                            radius: 3
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            color: AppTheme.accent
-                        }
-                    }
-                }
-
-                MenuSectionLabel {
-                    Layout.fillWidth: true
+                    visible: picker.activeTab === "emoji"
                     text: picker.sectionHeading
                     SmoothWheelArea { scrollTarget: emojiGrid }
                 }
@@ -735,6 +942,7 @@ AnchoredPopup {
                 Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    visible: picker.activeTab === "emoji"
 
                     GridView {
                         id: emojiGrid
@@ -817,6 +1025,7 @@ AnchoredPopup {
                             onActiveFocusChanged: {
                                 if (activeFocus) {
                                     picker.previewEmoji = cell.emoji
+                                    picker.previewCustomMxc = ""
                                     picker.previewName = cell.name
                                     picker.previewCell = cell
                                 } else if (picker.previewEmoji === cell.emoji) {
@@ -865,6 +1074,7 @@ AnchoredPopup {
                                 onHoveredChanged: {
                                     if (hovered) {
                                         picker.previewEmoji = cell.emoji
+                                        picker.previewCustomMxc = ""
                                         picker.previewName = cell.name
                                         picker.previewCell = cell
                                     } else if (picker.previewEmoji === cell.emoji) {
@@ -945,6 +1155,472 @@ AnchoredPopup {
                         Accessible.name: text
                     }
                 }
+
+                PackChipStrip {
+                    id: customPackStrip
+                    objectName: "customEmojiPackStrip"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    visible: picker.activeTab === "custom" && packCount > 1
+                    usage: "emoticon"
+                    showAll: true
+                    allCurrent: picker.customPackId.length === 0
+                                || picker.activeSearchQuery.length > 0
+                    currentPackId: picker.activeSearchQuery.length > 0
+                                   ? "" : picker.customPackId
+                    onPackChosen: (packId) => {
+                        if (search.text.length > 0) {
+                            search.text = ""
+                            app.emojiCatalog.searchText = ""
+                        }
+                        picker.customPackId = packId
+                    }
+                }
+
+                MenuSectionLabel {
+                    Layout.fillWidth: true
+                    visible: picker.activeTab === "custom"
+                    text: picker.activeSearchQuery.length > 0
+                          ? qsTr("Search results") : qsTr("Custom emoji")
+                    SmoothWheelArea { scrollTarget: customEmojiGrid }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: picker.activeTab === "custom"
+
+                    GridView {
+                        id: customEmojiGrid
+                        objectName: "customEmojiGrid"
+                        anchors.fill: parent
+                        clip: true
+                        readonly property int columns: Math.max(
+                            1, Math.floor(width / AppTheme.emojiCellSize))
+                        cellWidth: Math.floor(width / columns)
+                        cellHeight: AppTheme.emojiCellSize
+                        model: picker.filteredCustomEmoji
+                        keyNavigationWraps: false
+                        activeFocusOnTab: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                        SmoothWheelArea {}
+
+                        function navigate(key, ctrl) {
+                            var n = count
+                            if (n <= 0)
+                                return false
+                            var cols = columns
+                            var page = Math.max(1, Math.floor(height / cellHeight) - 1) * cols
+                            var to = currentIndex
+                            switch (key) {
+                            case Qt.Key_Up:
+                                if (currentIndex >= cols)
+                                    return false
+                                search.forceActiveFocus()
+                                return true
+                            case Qt.Key_Home:
+                                to = ctrl ? 0 : currentIndex - currentIndex % cols
+                                break
+                            case Qt.Key_End:
+                                to = ctrl ? n - 1
+                                    : Math.min(n - 1, currentIndex - currentIndex % cols + cols - 1)
+                                break
+                            case Qt.Key_PageUp:
+                                to = Math.max(0, currentIndex - page)
+                                break
+                            case Qt.Key_PageDown:
+                                to = Math.min(n - 1, currentIndex + page)
+                                break
+                            default:
+                                return false
+                            }
+                            currentIndex = to
+                            positionViewAtIndex(to, GridView.Contain)
+                            return true
+                        }
+                        onModelChanged: {
+                            currentIndex = 0
+                            positionViewAtBeginning()
+                        }
+
+                        delegate: AbstractButton {
+                            id: customCell
+                            objectName: "customEmojiCell"
+                            Keys.forwardTo: [reactionDialogKeySink]
+                            required property int index
+                            required property var modelData
+                            width: customEmojiGrid.cellWidth
+                            height: customEmojiGrid.cellHeight
+                            leftPadding: Math.max(2, Math.floor((width - 28) / 2))
+                            rightPadding: leftPadding
+                            topPadding: Math.max(2, Math.floor((height - 28) / 2))
+                            bottomPadding: topPadding
+                            hoverEnabled: true
+                            activeFocusOnTab: false
+                            focusPolicy: Qt.NoFocus
+                            focus: GridView.isCurrentItem
+                            Accessible.role: Accessible.Button
+                            Accessible.name: customCell.modelData.shortcode || qsTr("custom emoji")
+                            Accessible.description: qsTr("Right-click to add to or "
+                                                         + "remove from favourites")
+                            readonly property string previewLabel:
+                                customCell.modelData.packName
+                                ? ":" + customCell.modelData.shortcode + ":  ·  "
+                                  + customCell.modelData.packName
+                                : ":" + customCell.modelData.shortcode + ":"
+                            onHoveredChanged: {
+                                if (hovered) {
+                                    picker.previewEmoji = ""
+                                    picker.previewCustomMxc = customCell.modelData.url || ""
+                                    picker.previewName = customCell.previewLabel
+                                    picker.previewCell = null
+                                } else if (picker.previewCustomMxc === (customCell.modelData.url || "")) {
+                                    picker.previewCustomMxc = ""
+                                    picker.previewName = ""
+                                }
+                            }
+                            onActiveFocusChanged: {
+                                if (activeFocus) {
+                                    picker.previewEmoji = ""
+                                    picker.previewCustomMxc = customCell.modelData.url || ""
+                                    picker.previewName = customCell.previewLabel
+                                    picker.previewCell = null
+                                } else if (picker.previewCustomMxc === (customCell.modelData.url || "")) {
+                                    picker.previewCustomMxc = ""
+                                    picker.previewName = ""
+                                }
+                            }
+                            background: Rectangle {
+                                anchors.centerIn: parent
+                                width: Math.min(customCell.width, customCell.height)
+                                       - AppTheme.spacing4
+                                height: width
+                                radius: AppTheme.radiusControl
+                                color: customCell.activeFocus
+                                       || (customCell.hovered
+                                           && (!picker.reactionMode || !customEmojiGrid.activeFocus))
+                                       || customCell.down
+                                       ? AppTheme.stormSelection : "transparent"
+                                border.width: customCell.activeFocus ? 2 : 0
+                                border.color: AppTheme.bolt
+                            }
+                            contentItem: CustomEmojiImage {
+                                id: customCellImage
+                                objectName: "pickerCustomEmoji"
+                                mxc: customCell.modelData.url || ""
+                                edge: 28
+                                prominent: true
+                            }
+                            onClicked: {
+                                customEmojiGrid.currentIndex = customCell.index
+                                picker.chooseCustom(customCell.modelData.url,
+                                                    customCell.modelData)
+                            }
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                gesturePolicy: TapHandler.WithinBounds
+                                onTapped: app.stickers.toggleFavourite(customCell.modelData)
+                            }
+                            onPressAndHold: app.stickers.toggleFavourite(customCell.modelData)
+                            Keys.onReturnPressed: (event) => {
+                                if (picker.canNativeActivate(event))
+                                    picker.chooseCustom(customCell.modelData.url,
+                                                        customCell.modelData)
+                                event.accepted = true
+                            }
+                            Keys.onEnterPressed: (event) => {
+                                if (picker.canNativeActivate(event))
+                                    picker.chooseCustom(customCell.modelData.url,
+                                                        customCell.modelData)
+                                event.accepted = true
+                            }
+                            Keys.onSpacePressed: (event) => {
+                                if (picker.canNativeActivate(event))
+                                    picker.chooseCustom(customCell.modelData.url,
+                                                        customCell.modelData)
+                                event.accepted = true
+                            }
+                            Keys.onMenuPressed: app.stickers.toggleFavourite(customCell.modelData)
+                            Keys.onPressed: (event) => {
+                                event.accepted = false
+                                if (event.modifiers & (Qt.AltModifier | Qt.MetaModifier))
+                                    return
+                                if (customEmojiGrid.navigate(event.key,
+                                        !!(event.modifiers & Qt.ControlModifier)))
+                                    event.accepted = true
+                            }
+                            Rectangle {
+                                visible: app.stickers.revision >= 0
+                                         && app.stickers.isFavourite(customCell.modelData.url)
+                                width: 6
+                                height: 6
+                                radius: 3
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: AppTheme.spacing4
+                                color: AppTheme.accent
+                            }
+                        }
+                    }
+
+                    MiddleClickScroller {
+                        objectName: "customEmojiGridMiddleClickScroller"
+                        anchors.fill: parent
+                        z: 1
+                        view: customEmojiGrid
+                    }
+
+                    Label {
+                        anchors.centerIn: parent
+                        width: parent.width - AppTheme.spacing24
+                        visible: customEmojiGrid.count === 0
+                        text: picker.activeSearchQuery.length > 0
+                              ? qsTr("No custom emoji found")
+                              : qsTr("No custom emoji")
+                        color: AppTheme.stormTextMuted
+                        font.family: AppTheme.uiFont
+                        font.pixelSize: AppTheme.textBody
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        lineHeight: AppTheme.lineHeightCompact
+                        lineHeightMode: Text.ProportionalHeight
+                        Accessible.name: text
+                    }
+                }
+
+                PackChipStrip {
+                    id: stickerPackStrip
+                    objectName: "stickerReactionPackStrip"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    visible: picker.activeTab === "stickers" && packCount > 1
+                    usage: "sticker"
+                    showAll: true
+                    allCurrent: picker.stickerPackId.length === 0
+                                || picker.activeSearchQuery.length > 0
+                    currentPackId: picker.activeSearchQuery.length > 0
+                                   ? "" : picker.stickerPackId
+                    onPackChosen: (packId) => {
+                        if (search.text.length > 0) {
+                            search.text = ""
+                            app.emojiCatalog.searchText = ""
+                        }
+                        picker.stickerPackId = packId
+                    }
+                }
+
+                MenuSectionLabel {
+                    Layout.fillWidth: true
+                    visible: picker.activeTab === "stickers"
+                    text: picker.activeSearchQuery.length > 0
+                          ? qsTr("Search results") : qsTr("Stickers")
+                    SmoothWheelArea { scrollTarget: stickerReactionGrid }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: picker.activeTab === "stickers"
+
+                    GridView {
+                        id: stickerReactionGrid
+                        objectName: "stickerReactionGrid"
+                        anchors.fill: parent
+                        clip: true
+                        readonly property int columns: Math.max(
+                            1, Math.floor(width / AppTheme.scaled(68)))
+                        cellWidth: Math.floor(width / columns)
+                        cellHeight: AppTheme.scaled(68)
+                        model: picker.filteredReactionStickers
+                        keyNavigationWraps: false
+                        activeFocusOnTab: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                        SmoothWheelArea {}
+
+                        function navigate(key, ctrl) {
+                            var n = count
+                            if (n <= 0)
+                                return false
+                            var cols = columns
+                            var page = Math.max(1, Math.floor(height / cellHeight) - 1) * cols
+                            var to = currentIndex
+                            switch (key) {
+                            case Qt.Key_Up:
+                                if (currentIndex >= cols)
+                                    return false
+                                search.forceActiveFocus()
+                                return true
+                            case Qt.Key_Home:
+                                to = ctrl ? 0 : currentIndex - currentIndex % cols
+                                break
+                            case Qt.Key_End:
+                                to = ctrl ? n - 1
+                                    : Math.min(n - 1, currentIndex - currentIndex % cols + cols - 1)
+                                break
+                            case Qt.Key_PageUp:
+                                to = Math.max(0, currentIndex - page)
+                                break
+                            case Qt.Key_PageDown:
+                                to = Math.min(n - 1, currentIndex + page)
+                                break
+                            default:
+                                return false
+                            }
+                            currentIndex = to
+                            positionViewAtIndex(to, GridView.Contain)
+                            return true
+                        }
+                        onModelChanged: {
+                            currentIndex = 0
+                            positionViewAtBeginning()
+                        }
+
+                        delegate: AbstractButton {
+                            id: stickerCell
+                            objectName: "stickerReactionCell"
+                            Keys.forwardTo: [reactionDialogKeySink]
+                            required property int index
+                            required property var modelData
+                            width: stickerReactionGrid.cellWidth
+                            height: stickerReactionGrid.cellHeight
+                            padding: AppTheme.spacing6
+                            hoverEnabled: true
+                            activeFocusOnTab: false
+                            focusPolicy: Qt.NoFocus
+                            focus: GridView.isCurrentItem
+                            readonly property string label:
+                                (stickerCell.modelData.body && stickerCell.modelData.body.length > 0)
+                                ? stickerCell.modelData.body
+                                : (stickerCell.modelData.shortcode || qsTr("sticker"))
+                            Accessible.role: Accessible.Button
+                            Accessible.name: stickerCell.label
+                            Accessible.description: qsTr("Right-click to add to or "
+                                                         + "remove from favourites")
+                            readonly property string previewLabel:
+                                stickerCell.modelData.packName
+                                ? stickerCell.label + "  ·  "
+                                  + stickerCell.modelData.packName
+                                : stickerCell.label
+                            onHoveredChanged: {
+                                if (hovered) {
+                                    picker.previewEmoji = ""
+                                    picker.previewCustomMxc = stickerCell.modelData.url || ""
+                                    picker.previewName = stickerCell.previewLabel
+                                    picker.previewCell = null
+                                } else if (picker.previewCustomMxc === (stickerCell.modelData.url || "")) {
+                                    picker.previewCustomMxc = ""
+                                    picker.previewName = ""
+                                }
+                            }
+                            onActiveFocusChanged: {
+                                if (activeFocus) {
+                                    picker.previewEmoji = ""
+                                    picker.previewCustomMxc = stickerCell.modelData.url || ""
+                                    picker.previewName = stickerCell.previewLabel
+                                    picker.previewCell = null
+                                } else if (picker.previewCustomMxc === (stickerCell.modelData.url || "")) {
+                                    picker.previewCustomMxc = ""
+                                    picker.previewName = ""
+                                }
+                            }
+                            background: Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                radius: AppTheme.radiusControl
+                                color: stickerCell.activeFocus
+                                       || (stickerCell.hovered
+                                           && (!picker.reactionMode || !stickerReactionGrid.activeFocus))
+                                       || stickerCell.down
+                                       ? AppTheme.stormSelection : "transparent"
+                                border.width: stickerCell.activeFocus ? 2 : 0
+                                border.color: AppTheme.bolt
+                            }
+                            contentItem: CustomEmojiImage {
+                                objectName: "pickerReactionSticker"
+                                mxc: stickerCell.modelData.url || ""
+                                edge: 64
+                                prominent: true
+                            }
+                            onClicked: {
+                                stickerReactionGrid.currentIndex = stickerCell.index
+                                picker.chooseCustom(stickerCell.modelData.url,
+                                                    stickerCell.modelData)
+                            }
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                gesturePolicy: TapHandler.WithinBounds
+                                onTapped: app.stickers.toggleFavourite(stickerCell.modelData)
+                            }
+                            onPressAndHold: app.stickers.toggleFavourite(stickerCell.modelData)
+                            Keys.onReturnPressed: (event) => {
+                                if (picker.canNativeActivate(event))
+                                    picker.chooseCustom(stickerCell.modelData.url,
+                                                        stickerCell.modelData)
+                                event.accepted = true
+                            }
+                            Keys.onEnterPressed: (event) => {
+                                if (picker.canNativeActivate(event))
+                                    picker.chooseCustom(stickerCell.modelData.url,
+                                                        stickerCell.modelData)
+                                event.accepted = true
+                            }
+                            Keys.onSpacePressed: (event) => {
+                                if (picker.canNativeActivate(event))
+                                    picker.chooseCustom(stickerCell.modelData.url,
+                                                        stickerCell.modelData)
+                                event.accepted = true
+                            }
+                            Keys.onMenuPressed: app.stickers.toggleFavourite(stickerCell.modelData)
+                            Keys.onPressed: (event) => {
+                                event.accepted = false
+                                if (event.modifiers & (Qt.AltModifier | Qt.MetaModifier))
+                                    return
+                                if (stickerReactionGrid.navigate(event.key,
+                                        !!(event.modifiers & Qt.ControlModifier)))
+                                    event.accepted = true
+                            }
+                            Rectangle {
+                                visible: app.stickers.revision >= 0
+                                         && app.stickers.isFavourite(stickerCell.modelData.url)
+                                width: 6
+                                height: 6
+                                radius: 3
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: AppTheme.spacing4
+                                color: AppTheme.accent
+                            }
+                        }
+                    }
+
+                    MiddleClickScroller {
+                        objectName: "stickerReactionGridMiddleClickScroller"
+                        anchors.fill: parent
+                        z: 1
+                        view: stickerReactionGrid
+                    }
+
+                    Label {
+                        anchors.centerIn: parent
+                        width: parent.width - AppTheme.spacing24
+                        visible: stickerReactionGrid.count === 0
+                        text: picker.activeSearchQuery.length > 0
+                              ? qsTr("No stickers found")
+                              : qsTr("No stickers")
+                        color: AppTheme.stormTextMuted
+                        font.family: AppTheme.uiFont
+                        font.pixelSize: AppTheme.textBody
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        lineHeight: AppTheme.lineHeightCompact
+                        lineHeightMode: Text.ProportionalHeight
+                        Accessible.name: text
+                    }
+                }
             }
         }
 
@@ -961,21 +1637,44 @@ AnchoredPopup {
             Layout.rightMargin: AppTheme.spacing12
             Layout.topMargin: AppTheme.spacing8
             Layout.bottomMargin: AppTheme.spacing8
-            SmoothWheelArea { scrollTarget: emojiGrid }
+            SmoothWheelArea {
+                enabled: picker.activeTab === "emoji"
+                scrollTarget: emojiGrid
+            }
+            SmoothWheelArea {
+                enabled: picker.activeTab === "custom"
+                scrollTarget: customEmojiGrid
+            }
+            SmoothWheelArea {
+                enabled: picker.activeTab === "stickers"
+                scrollTarget: stickerReactionGrid
+            }
 
             RowLayout {
                 anchors.fill: parent
                 spacing: AppTheme.spacing8
                 visible: picker.previewEmoji.length > 0
+                         || picker.previewCustomMxc.length > 0
                 Label {
+                    visible: picker.previewEmoji.length > 0
                     text: picker.previewEmoji
                     color: AppTheme.stormText
                     font.family: app.emojiFontFamily || ""
                     font.pixelSize: AppTheme.textDisplay
                 }
+                CustomEmojiImage {
+                    visible: picker.previewEmoji.length === 0
+                             && picker.previewCustomMxc.length > 0
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    mxc: picker.previewCustomMxc
+                    edge: 28
+                    prominent: true
+                }
                 Label {
                     Layout.fillWidth: true
                     text: picker.previewName
+                    textFormat: Text.PlainText
                     font.family: AppTheme.uiFont
                     font.pixelSize: AppTheme.textSubtitle
                     font.weight: AppTheme.weightStrong
@@ -990,6 +1689,7 @@ AnchoredPopup {
                 anchors.centerIn: parent
                 spacing: AppTheme.spacing12
                 visible: picker.previewEmoji.length === 0
+                         && picker.previewCustomMxc.length === 0
                 Accessible.role: Accessible.StaticText
                 Accessible.name: qsTr("Enter selects · Alt+V or right-click "
                                       + "opens skin tones · Esc closes")
@@ -1018,11 +1718,11 @@ AnchoredPopup {
                     // Highest priority first.
                     model: [
                         { keys: "", icon: "keyboard_return",
-                          label: qsTr("select"), needsTarget: true },
+                          label: qsTr("select"), needsTarget: true, tonesOnly: false },
                         { keys: "Alt+V", icon: "",
-                          label: qsTr("skin tones"), needsTarget: false },
+                          label: qsTr("skin tones"), needsTarget: false, tonesOnly: true },
                         { keys: "Esc", icon: "",
-                          label: qsTr("close"), needsTarget: false },
+                          label: qsTr("close"), needsTarget: false, tonesOnly: false },
                     ]
                     delegate: Row {
                         id: hint
@@ -1030,7 +1730,12 @@ AnchoredPopup {
                         required property int index
                         objectName: "emojiFooterHint"
                         readonly property bool applicable:
-                            !hint.modelData.needsTarget || emojiGrid.count > 0
+                            (!hint.modelData.tonesOnly || picker.activeTab === "emoji")
+                            && (!hint.modelData.needsTarget
+                                || (picker.activeTab === "emoji" && emojiGrid.count > 0)
+                                || (picker.activeTab === "custom" && customEmojiGrid.count > 0)
+                                || (picker.activeTab === "stickers" && stickerReactionGrid.count > 0)
+                                || picker.textReactionActive)
                         readonly property real naturalWidth:
                             keycap.implicitWidth + hint.spacing
                             + hintLabel.implicitWidth
@@ -1135,6 +1840,7 @@ AnchoredPopup {
             }
             tonePopup.originCell = null
             picker.previewEmoji = ""
+            picker.previewCustomMxc = ""
             picker.previewName = ""
             picker.previewCell = null
             picker.toneClosed()

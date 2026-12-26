@@ -606,6 +606,7 @@ Rectangle {
                     mode: "reaction"
                     openExpanded: true
                     allowCustomEmoji: false
+                    allowTextReaction: false
                     onEmojiChosen: (emoji) => app.groupCall.sendCallReaction(emoji, "")
                 }
 

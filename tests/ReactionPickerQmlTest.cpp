@@ -36,6 +36,7 @@
 #include "models/EmojiCatalog.h"
 #include "models/RoomListModel.h"
 #include "matrix/MockMatrixClient.h"
+#include "stickers/StickerPackManager.h"
 #include "support/SettledClick.h"
 
 namespace {
@@ -132,7 +133,7 @@ class ReactionPickerQmlTest : public QObject
         return out.value<QQuickItem *>();
     }
 
-    static bool buildScene(Scene &s, const QSize &size)
+    static bool buildScene(Scene &s, const QSize &size, bool enableStickers = false)
     {
         const QString roomId = loginAndRoomIdAt(s.controller, 0);
         if (roomId.isEmpty())
@@ -140,6 +141,8 @@ class ReactionPickerQmlTest : public QObject
         auto *mock = s.controller.findChild<MockMatrixClient *>();
         if (!mock)
             return false;
+        if (enableStickers)
+            mock->setSupportsStickerPacksForTest(true);
         s.controller.setCurrentRoomId(roomId);
         s.engine.rootContext()->setContextProperty("app", &s.controller);
         QSignalSpy createdSpy(&s.engine, &QQmlApplicationEngine::objectCreated);
@@ -761,6 +764,167 @@ private Q_SLOTS:
         QTest::keyClick(&s.window, Qt::Key_Escape);
         QTRY_VERIFY(!s.picker->property("visible").toBool());
         QCOMPARE(chosen.size(), 2);
+    }
+
+    void textReactionEntryAndEnterPolicy()
+    {
+        Scene s;
+        QVERIFY(buildScene(s, QSize(1366, 768)));
+        QQuickItem *row = rowNear(s, 0.3, nullptr);
+        QVERIFY(row != nullptr);
+        QSignalSpy chosen(s.picker, SIGNAL(emojiChosen(QString)));
+        QVERIFY(chosen.isValid());
+
+        // Matching search offers the text reaction button, while Enter still picks the first emoji.
+        QVERIFY(openFromRow(s, row));
+        expand(s.picker);
+        auto *search = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiSearch"));
+        auto *btn = s.picker->findChild<QQuickItem *>(QStringLiteral("textReactionButton"));
+        auto *label = s.picker->findChild<QQuickItem *>(QStringLiteral("textReactionLabel"));
+        QVERIFY(search && btn && label);
+        QCOMPARE(label->property("textFormat").toInt(), int(Qt::PlainText));
+        QTRY_VERIFY(search->hasActiveFocus());
+        QVERIFY(!btn->isVisible());
+        for (const char c : { 's', 'm', 'i' })
+            QTest::keyClick(&s.window, c);
+        QTRY_COMPARE(s.controller.emojiCatalog()->searchText(), QStringLiteral("smi"));
+        QVERIFY(btn->isVisible());
+        QVERIFY(label->property("text").toString().contains(QStringLiteral("smi")));
+        QTest::keyClick(&s.window, Qt::Key_Return);
+        QTRY_COMPARE(chosen.count(), 1);
+        const QString pickedEmoji = chosen.takeFirst().at(0).toString();
+        QVERIFY2(pickedEmoji != QLatin1String("smi") && s.controller.emojiCatalog()->contains(pickedEmoji),
+                 qPrintable(pickedEmoji));
+        QTRY_VERIFY(!s.picker->property("visible").toBool());
+
+        // Clicking the text reaction button sends the typed text even when emoji matched.
+        QVERIFY(openFromRow(s, row));
+        expand(s.picker);
+        QTRY_VERIFY(search->hasActiveFocus());
+        for (const char c : { 's', 'm', 'i' })
+            QTest::keyClick(&s.window, c);
+        QTRY_VERIFY(btn->isVisible());
+        QMetaObject::invokeMethod(btn, "clicked");
+        QTRY_COMPARE(chosen.count(), 1);
+        QCOMPARE(chosen.takeFirst().at(0).toString(), QStringLiteral("smi"));
+        QTRY_VERIFY(!s.picker->property("visible").toBool());
+
+        // No emoji match: Enter picks the trimmed plain text reaction.
+        QVERIFY(openFromRow(s, row));
+        expand(s.picker);
+        QTRY_VERIFY(search->hasActiveFocus());
+        search->setProperty("text", QStringLiteral("  <b>LGTM</b>  "));
+        QTRY_VERIFY(btn->isVisible());
+        QCOMPARE(s.picker->property("textReactionCandidate").toString(),
+                 QStringLiteral("<b>LGTM</b>"));
+        QTest::keyClick(&s.window, Qt::Key_Return);
+        QTRY_COMPARE(chosen.count(), 1);
+        QCOMPARE(chosen.takeFirst().at(0).toString(), QStringLiteral("<b>LGTM</b>"));
+        QTRY_VERIFY(!s.picker->property("visible").toBool());
+
+        // Whitespace-only and control characters are refused; >64 chars are capped.
+        QVERIFY(openFromRow(s, row));
+        expand(s.picker);
+        QTRY_VERIFY(search->hasActiveFocus());
+        search->setProperty("text", QStringLiteral("   "));
+        QCoreApplication::processEvents();
+        QVERIFY(!btn->isVisible());
+        QTest::keyClick(&s.window, Qt::Key_Return);
+        QVERIFY(chosen.isEmpty());
+        QVERIFY(s.picker->property("opened").toBool());
+
+        search->setProperty("text", QStringLiteral("bad") + QChar(0x0007) + QStringLiteral("bell"));
+        QCoreApplication::processEvents();
+        QVERIFY(!btn->isVisible());
+        QTest::keyClick(&s.window, Qt::Key_Return);
+        QVERIFY(chosen.isEmpty());
+
+        search->setProperty("text", QString(80, QLatin1Char('z')));
+        QTRY_VERIFY(btn->isVisible());
+        QCOMPARE(s.picker->property("textReactionCandidate").toString(),
+                 QString(64, QLatin1Char('z')));
+        QTest::keyClick(&s.window, Qt::Key_Return);
+        QTRY_COMPARE(chosen.count(), 1);
+        QCOMPARE(chosen.takeFirst().at(0).toString(), QString(64, QLatin1Char('z')));
+    }
+
+    void customEmojiAndStickerTabsSendMxcReactions()
+    {
+        Scene s;
+        QVERIFY(buildScene(s, QSize(1366, 768), true));
+        const QString roomId = s.controller.currentRoomId();
+        const QString emojiUrl = QStringLiteral("mxc://mock.local/blobcat");
+        const QString stickerUrl = QStringLiteral("mxc://mock.local/partycat");
+        auto makeImage = [](const QString &code, const QString &url,
+                            bool isSticker, bool isEmoticon, const QString &body) {
+            return QVariantMap{
+                { QStringLiteral("shortcode"), code },
+                { QStringLiteral("url"), url },
+                { QStringLiteral("body"), body },
+                { QStringLiteral("mimetype"), QStringLiteral("image/png") },
+                { QStringLiteral("width"), 128 },
+                { QStringLiteral("height"), 128 },
+                { QStringLiteral("size"), qlonglong(1024) },
+                { QStringLiteral("isSticker"), isSticker },
+                { QStringLiteral("isEmoticon"), isEmoticon },
+            };
+        };
+        const QVariantList packs{
+            QVariantMap{
+                { QStringLiteral("id"), QStringLiteral("user") },
+                { QStringLiteral("displayName"), QStringLiteral("My Pack") },
+                { QStringLiteral("source"), QStringLiteral("user") },
+                { QStringLiteral("images"), QVariantList{
+                    makeImage(QStringLiteral("blobcat"), emojiUrl, false, true, QStringLiteral("Blob cat")),
+                    makeImage(QStringLiteral("partycat"), stickerUrl, true, false, QStringLiteral("Party cat")),
+                } },
+            },
+        };
+        s.controller.stickers()->applySnapshotForTest(roomId, false, packs);
+
+        QQuickItem *row = rowNear(s, 0.3, nullptr);
+        QVERIFY(row != nullptr);
+        QSignalSpy chosen(s.picker, SIGNAL(emojiChosen(QString)));
+        QVERIFY(chosen.isValid());
+
+        QVERIFY(openFromRow(s, row));
+        expand(s.picker);
+        QQuickItem *customTab = nullptr;
+        QQuickItem *stickerTab = nullptr;
+        auto *customGrid = s.picker->findChild<QQuickItem *>(QStringLiteral("customEmojiGrid"));
+        auto *stickerGrid = s.picker->findChild<QQuickItem *>(QStringLiteral("stickerReactionGrid"));
+        auto *search = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiSearch"));
+        QVERIFY(customGrid && stickerGrid && search);
+        QTRY_VERIFY((customTab = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiPickerTabs_custom"))) != nullptr
+                    && customTab->isVisible());
+        QTRY_VERIFY((stickerTab = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiPickerTabs_stickers"))) != nullptr
+                    && stickerTab->isVisible());
+
+        QMetaObject::invokeMethod(customTab, "clicked");
+        QTRY_VERIFY(customGrid->isVisible());
+        QTRY_COMPARE(customGrid->property("count").toInt(), 1);
+        search->forceActiveFocus();
+        search->setProperty("text", QStringLiteral("blob"));
+        QCoreApplication::processEvents();
+        QTest::keyClick(&s.window, Qt::Key_Return);
+        QTRY_COMPARE(chosen.count(), 1);
+        QCOMPARE(chosen.takeFirst().at(0).toString(), emojiUrl);
+        QTRY_VERIFY(!s.picker->property("visible").toBool());
+
+        QVERIFY(openFromRow(s, row));
+        expand(s.picker);
+        stickerTab = nullptr;
+        QTRY_VERIFY((stickerTab = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiPickerTabs_stickers"))) != nullptr
+                    && stickerTab->isVisible());
+        QMetaObject::invokeMethod(stickerTab, "clicked");
+        QTRY_VERIFY(stickerGrid->isVisible());
+        QTRY_COMPARE(stickerGrid->property("count").toInt(), 1);
+        search->forceActiveFocus();
+        search->setProperty("text", QStringLiteral("party"));
+        QCoreApplication::processEvents();
+        QTest::keyClick(&s.window, Qt::Key_Return);
+        QTRY_COMPARE(chosen.count(), 1);
+        QCOMPARE(chosen.takeFirst().at(0).toString(), stickerUrl);
     }
 };
 
