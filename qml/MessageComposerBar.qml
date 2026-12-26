@@ -2461,6 +2461,10 @@ Item {
                                     color: AppTheme.scrimInk
                                 }
                             }
+                            AttachmentViewAction {
+                                source: model.isImage ? chipLayout.previewSource : ""
+                                title: model.fileName
+                            }
                         }
                         Icon {
                             visible: !chipPreviewTile.visible
@@ -2551,9 +2555,12 @@ Item {
                                      && (model.mime || "") !== "image/svg+xml"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
-                            iconName: "edit_square"
+                            iconName: "palette"
                             iconSize: 14
                             Accessible.name: qsTr("Edit image %1").arg(model.fileName)
+                            ToolTip.text: Accessible.name
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
                             onClicked: attachmentImageEditor.openFor(pane.composer.attachments, index)
                         }
                         IconButton {

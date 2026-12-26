@@ -3068,6 +3068,11 @@ Rectangle {
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                     }
+                                    AttachmentViewAction {
+                                        source: model.isImage
+                                                ? threadChipRow.previewSource : ""
+                                        title: model.fileName
+                                    }
                                 }
                                 Icon {
                                     visible: threadChipRow.previewSource.length === 0
@@ -3135,9 +3140,12 @@ Rectangle {
                                              && (model.mime || "") !== "image/svg+xml"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
-                                    iconName: "edit_square"
+                                    iconName: "palette"
                                     iconSize: 14
                                     Accessible.name: qsTr("Edit image %1").arg(model.fileName)
+                                    ToolTip.text: Accessible.name
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 500
                                     onClicked: threadImageEditor.openFor(pane.thread.attachments, index)
                                 }
                                 IconButton {

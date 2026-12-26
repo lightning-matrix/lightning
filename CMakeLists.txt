@@ -1718,6 +1718,7 @@ set(APP_QML_FILES
     qml/MemberProfilePopover.qml
     qml/Avatar.qml
     qml/AvatarViewAction.qml
+    qml/AttachmentViewAction.qml
     qml/BannerMotion.qml
     # Chat backgrounds and gradient surfaces (2026-10-06).
     qml/ChatBackdrop.qml

@@ -3422,6 +3422,22 @@ private slots:
                      < 0.5,
                  "the attachment tray has a ragged bottom edge");
 
+        QList<QQuickItem *> views;
+        collectItems(m_window->contentItem(),
+                     QStringLiteral("attachmentViewAction"), views);
+        views.removeIf([](QQuickItem *v) { return !v->isVisible(); });
+        QCOMPARE(views.size(), 1);
+        QTest::mouseClick(m_window, Qt::LeftButton, {},
+                          views[0]->mapToScene(QPointF(views[0]->width() / 2,
+                                                       views[0]->height() / 2))
+                              .toPoint());
+        auto *viewer = views[0]->property("viewer").value<QObject *>();
+        QVERIFY2(viewer, "a click on the small picture opened no viewer");
+        QTRY_VERIFY(viewer->property("visible").toBool());
+        QTRY_VERIFY(!viewer->property("loadedImageSource").toString().isEmpty());
+        QMetaObject::invokeMethod(viewer, "close");
+        QTRY_VERIFY(!viewer->property("visible").toBool());
+
         auto *queue = composer->property("attachments").value<QObject *>();
         QVERIFY(queue);
         QMetaObject::invokeMethod(queue, "clearAll");
