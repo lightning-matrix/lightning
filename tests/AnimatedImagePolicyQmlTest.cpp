@@ -1308,6 +1308,68 @@ QtObject {
         QCOMPARE(checked, 2);
     }
 
+    void aStickerStreamsFramesWithoutATimelineRetentionBand()
+    {
+        AppController controller(AppController::MockBackend);
+        auto fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isSticker"), true);
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/gif"));
+        fixture.insert(QStringLiteral("mediaWidth"), 64);
+        fixture.insert(QStringLiteral("mediaHeight"), 64);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        auto *movie = childNamed(d.root, "stickerAnimatedMedia");
+        QVERIFY(movie);
+        QVERIFY(d.root->property("mediaPixmapCacheAllowed").toBool());
+        QCOMPARE(movie->property("cache").toBool(), false);
+    }
+
+    void aPictureStopsRefetchingWhenItsBytesKeepBeingEvicted()
+    {
+        FakeClient client;
+        AppController controller(AppController::MockBackend);
+        auto *bridge = controller.mediaBridge();
+        bridge->setClient(&client);
+        bridge->setCacheLimitBytes(1);
+        bridge->setDecodeGraceMsForTest(0);
+        const QString key = QStringLiteral("$evicted-picture");
+        const QString cacheKey = QStringLiteral("thumb:") + key;
+        auto fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("eventId"), key);
+        fixture.insert(QStringLiteral("isImage"), true);
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        fixture.insert(QStringLiteral("mediaThumbAvailable"), true);
+        fixture.insert(QStringLiteral("mediaKey"), key);
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/png"));
+        fixture.insert(QStringLiteral("mediaWidth"), 64);
+        fixture.insert(QStringLiteral("mediaHeight"), 64);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        auto *picture = childNamed(d.root, "messageStillImage");
+        QVERIFY(picture);
+        auto *box = picture->parentItem();
+        QVERIFY(box);
+        QTRY_COMPARE(client.mediaFetchCount(key), 1);
+        const QByteArray png = solidPng(64, QColor(30, 120, 200));
+        for (int attempt = 0; attempt < 6; ++attempt) {
+            Q_EMIT client.mediaFailed(client.lastMediaFetch(key), key, 1,
+                                      QStringLiteral("unavailable"));
+            bridge->cacheMediaForTest(key, 1, png);
+            const QString source = bridge->cachedSource(cacheKey);
+            QVERIFY(!source.isEmpty());
+            bridge->cacheMediaForTest(QStringLiteral("$evicting-picture"), 1, png);
+            QVERIFY(bridge->cachedSource(cacheKey).isEmpty());
+            QVERIFY(box->setProperty("bridgeSource", source));
+            if (attempt < 5) {
+                QTRY_COMPARE(client.mediaFetchCount(key), attempt + 2);
+            } else {
+                QTRY_COMPARE(picture->property("status").toInt(), 3);
+                QTest::qWait(50);
+                QCOMPARE(client.mediaFetchCount(key), 6);
+            }
+        }
+    }
+
     void dontPlayLeavesVideoPreloadToItsOwnSwitch()
     {
         FakeClient bridgeClient;

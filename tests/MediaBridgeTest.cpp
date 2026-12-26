@@ -1072,6 +1072,25 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.last().key, QStringLiteral("mxc://example.org/a599"));
     }
 
+    void droppedParkedRequestsReleaseTheirPrefetchInterest()
+    {
+        FakeClient client;
+        client.loggedIn = false;
+        client.rejectFetches = true;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString key = QStringLiteral("$parked-video");
+        bridge.prefetchPlayable(key, 1024);
+        QVERIFY(bridge.hasPrefetch(key));
+        for (int i = 0; i < 512; ++i)
+            bridge.avatarSource(QStringLiteral("mxc://example.org/a%1").arg(i), 64);
+        QVERIFY(!bridge.hasPrefetch(key));
+        bridge.prefetchPlayable(key, 1024);
+        QVERIFY(bridge.hasPrefetch(key));
+        client.signInFailed();
+        QVERIFY(!bridge.hasPrefetch(key));
+    }
+
     void retryAvatarAsksForOneKeyAndNeverForAnOlderAccountsAvatar()
     {
         const QString oldMxc = QStringLiteral("mxc://old.example/avatar");
@@ -1159,6 +1178,19 @@ private Q_SLOTS:
         const QString url2 = bridge.avatarSource(kMxc, 64);
         QVERIFY(!url2.isEmpty());
         QVERIFY2(url2 != url1, "re-cached bytes must yield a NEW source string");
+    }
+
+    void tinyPayloadsAndTheirRevisionsFitTheEntryLimit()
+    {
+        MediaBridge bridge;
+        for (int i = 0; i < 4200; ++i)
+            bridge.cacheMediaForTest(QString::number(i), 0, QByteArrayLiteral("x"));
+        const auto snapshot = bridge.healthSnapshot();
+        QCOMPARE(snapshot.value(QStringLiteral("cacheEntries")).toLongLong(), 4096);
+        QCOMPARE(snapshot.value(QStringLiteral("revisionEntries")).toLongLong(), 4096);
+        QCOMPARE(bridge.cacheBytesUsed(), 4096);
+        QVERIFY(bridge.cachedSource(QStringLiteral("full:0")).isEmpty());
+        QVERIFY(!bridge.cachedSource(QStringLiteral("full:4199")).isEmpty());
     }
 
     void stuckRequestTimesOutAndReclaimsSlot()

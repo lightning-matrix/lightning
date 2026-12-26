@@ -398,6 +398,7 @@ private:
     qint64 m_decodeShieldBudget = 4 * 1024 * 1024;
     qint64 m_cacheLimit = 32 * 1024 * 1024;
     qint64 m_avatarCacheLimit = 8 * 1024 * 1024;
+    static constexpr qsizetype kCacheMaxEntries = 4096;
     qint64 m_cacheBytesMain = 0;
     qint64 m_cacheBytesAvatar = 0;
     QHash<QString, QImage> m_artworkCache;
@@ -405,8 +406,9 @@ private:
     QHash<QString, QString> m_artworkMediaKeys;
     QList<QString> m_artworkLru;
     qint64 m_artworkBytes = 0;
-    QHash<QString, quint32> m_revision;
-    struct ContentHashEntry { QString hex; quint32 revision = 0; };
+    quint64 m_nextRevision = 0;
+    QHash<QString, quint64> m_revision;
+    struct ContentHashEntry { QString hex; quint64 revision = 0; };
     mutable QHash<QString, ContentHashEntry> m_contentHashCache;
 
     QHash<quint64, Pending> m_inflight;
@@ -451,6 +453,7 @@ private:
     qint64 m_windowRefetchTotal = 0;
     qint64 m_windowEvictions = 0;
     std::atomic<qint64> m_windowDecodeMisses{0};
+    std::atomic<qint64> m_totalDecodeMisses{0};
     void noteDispatched(const QString &cacheKey);
 
     std::function<QByteArray(const QString &)> m_stagedBytes;

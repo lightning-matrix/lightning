@@ -195,8 +195,11 @@ void MediaBridge::setClient(MatrixClient *client)
                 onClientReady();
         }, Qt::QueuedConnection);
         connect(m_client.data(), &MatrixClient::loginFailed, this, [this, generation] {
-            if (m_client && generation == m_clientGeneration)
-                m_parked.clear();
+            if (!m_client || generation != m_clientGeneration)
+                return;
+            for (const Pending &request : std::as_const(m_parked))
+                dropInterestSets(request.cacheKey);
+            m_parked.clear();
         });
     }
     Q_EMIT supportedChanged();
@@ -352,7 +355,7 @@ QString MediaBridge::audioArtworkSource(const QString &mediaKey,
         + QString::fromLatin1(
             QCryptographicHash::hash(mediaKey.toUtf8(),
                                      QCryptographicHash::Sha256).toHex());
-    int revision = 1;
+    quint64 revision = 0;
     {
         QMutexLocker lock(&m_cacheMutex);
         if (!m_artworkCache.contains(cacheKey)) {
@@ -363,13 +366,14 @@ QString MediaBridge::audioArtworkSource(const QString &mediaKey,
                 const QString victim = m_artworkLru.takeLast();
                 const auto removed = m_artworkCache.take(victim);
                 m_artworkMediaKeys.remove(victim);
+                m_revision.remove(victim);
                 m_artworkBytes -= static_cast<qint64>(removed.sizeInBytes());
             }
             m_artworkCache.insert(cacheKey, image);
             m_artworkMediaKeys.insert(cacheKey, mediaKey);
             m_artworkLru.prepend(cacheKey);
             m_artworkBytes += bytes;
-            ++m_revision[cacheKey];
+            m_revision.insert(cacheKey, ++m_nextRevision);
         } else {
             m_artworkLru.removeOne(cacheKey);
             m_artworkLru.prepend(cacheKey);
@@ -400,6 +404,7 @@ QByteArray MediaBridge::bytesForDecode(const QString &cacheKey)
     const auto it = m_cache.constFind(cacheKey);
     if (it == m_cache.constEnd()) {
         m_windowDecodeMisses.fetch_add(1, std::memory_order_relaxed);
+        m_totalDecodeMisses.fetch_add(1, std::memory_order_relaxed);
         return {};
     }
     const QByteArray bytes = it.value();
@@ -431,7 +436,7 @@ void MediaBridge::insertCache(const QString &cacheKey, const QByteArray &bytes)
         classTotal -= existing.value().size();
     m_cache.insert(cacheKey, bytes);
     classTotal += bytes.size();
-    ++m_revision[cacheKey];
+    m_revision.insert(cacheKey, ++m_nextRevision);
     touch(cacheKey);
     trimClassLocked(avatarClass, cacheKey);
 }
@@ -447,7 +452,9 @@ void MediaBridge::trimClassLocked(bool avatarClass, const QString &keep)
     for (int pass = 0; pass < 2; ++pass) {
         const bool shielded = pass == 0;
         const qint64 ceiling = shielded ? limit : limit + m_decodeShieldBudget;
-        for (qsizetype i = lru.size() - 1; i >= 0 && classTotal > ceiling; --i) {
+        for (qsizetype i = lru.size() - 1;
+             i >= 0 && (classTotal > ceiling || lru.size() > kCacheMaxEntries);
+             --i) {
             const QString victim = lru.at(i);
             if (victim == keep)
                 continue;
@@ -459,6 +466,7 @@ void MediaBridge::trimClassLocked(bool avatarClass, const QString &keep)
             }
             classTotal -= m_cache.value(victim).size();
             m_cache.remove(victim);
+            m_revision.remove(victim);
             m_contentHashCache.remove(victim);
             lru.removeAt(i);
             ++m_windowEvictions;
@@ -1733,7 +1741,7 @@ void MediaBridge::dispatch(const Pending &request)
     if (opId == 0 && !m_client->isLoggedIn() && !tracked.saveRequest
         && !tracked.starRequest && !isLinkMediaKey(tracked.mediaKey)) {
         if (m_parked.size() >= kMaxParked)
-            m_parked.removeFirst();
+            dropInterestSets(m_parked.takeFirst().cacheKey);
         m_parked.append(request);
         return;
     }
@@ -1951,7 +1959,21 @@ QVariantMap MediaBridge::healthSnapshot() const
     out.insert(QStringLiteral("pendingPlayableWriteBytes"),
                pendingPlayableWriteBytes());
     out.insert(QStringLiteral("playableWritesRefused"), m_statPlayableWritesRefused);
-    out.insert(QStringLiteral("cacheBytes"), cacheBytesUsed());
+    {
+        QMutexLocker lock(&m_cacheMutex);
+        out.insert(QStringLiteral("cacheBytes"), m_cacheBytesMain + m_cacheBytesAvatar);
+        out.insert(QStringLiteral("cacheEntries"), m_cache.size());
+        out.insert(QStringLiteral("revisionEntries"), m_revision.size());
+        out.insert(QStringLiteral("avatarBytes"), m_cacheBytesAvatar);
+        out.insert(QStringLiteral("artworkBytes"), m_artworkBytes);
+    }
+    qint64 animationBytes = 0;
+    for (qint64 bytes : m_animatedSizes)
+        animationBytes += bytes;
+    out.insert(QStringLiteral("animationFiles"), m_animatedFiles.size());
+    out.insert(QStringLiteral("animationHolds"), m_animationHolds.size());
+    out.insert(QStringLiteral("animationBytes"), animationBytes);
+    out.insert(QStringLiteral("decodeMisses"), m_totalDecodeMisses.load(std::memory_order_relaxed));
     return out;
 }
 
@@ -2832,7 +2854,7 @@ QString MediaBridge::cachedFullContentHash(const QString &mediaKey) const
         return {};
     const QString cacheKey = mediaCacheKey(mediaKey, 0);
     QByteArray bytes;
-    quint32 rev = 0;
+    quint64 rev = 0;
     {
         QMutexLocker lock(&m_cacheMutex);
         const auto it = m_cache.constFind(cacheKey);

@@ -2388,6 +2388,7 @@ Item {
                                 source: visible ? model.localUrl : ""
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
+                                cache: false
                                 playing: visible
                                          && MotionPolicy.plays(gifChipHover.hovered)
                                          && !MotionPolicy.suspended

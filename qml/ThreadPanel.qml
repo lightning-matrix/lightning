@@ -1808,7 +1808,7 @@ Rectangle {
                         layoutTraceDebounce.restart()
                     // A banner opening below the list shrinks it from the
                     // bottom; a reader at the end stays at the end.
-                    if (followLatest && count > 0 && !moving)
+                    if (followLatest && count > 0 && !moving && !endSettle.running)
                         queueEndPin()
                 }
                 anchors.top: threadSearchRow.bottom
@@ -2388,10 +2388,7 @@ Rectangle {
                 }
                 function scrollToEndDeferredIfFollowing() {
                     if (followLatest && count > 0) {
-                        Qt.callLater(function() {
-                            if (replyList.followLatest)
-                                replyList.positionViewAtEnd()
-                        })
+                        queueEndPin()
                         pane.thread.markRead()
                     }
                 }
@@ -2430,6 +2427,7 @@ Rectangle {
                 onFollowLatestChanged: noteNewestReply()
                 property bool endPinQueued: false
                 property real lastContentHeight: 0
+                readonly property int maxEndSettleTries: 12
                 onContentHeightChanged: {
                     var previous = lastContentHeight
                     lastContentHeight = contentHeight
@@ -2437,6 +2435,7 @@ Rectangle {
                                    >= originY + previous - bottomFollowSlack
                     if (!followLatest || !wasAtEnd || count <= 0 || moving
                             || dragging || flicking
+                            || endSettle.running || endSettleTries >= maxEndSettleTries
                             || pane.threadScroll.motionActive)
                         return
                     queueEndPin()
@@ -2470,7 +2469,7 @@ Rectangle {
                             return
                         }
                     }
-                    positionViewAtEnd()
+                    positionViewAtIndex(count - 1, ListView.End)
                 }
                 // ListView keeps the first built row's top when it resizes. A row built tall
                 // above the end then shrinks, drags the rows below out of the cache buffer and
@@ -2502,10 +2501,10 @@ Rectangle {
                     first.y = edge - total
                 }
                 function pinToEnd() {
-                    followEnd()
                     endSettleTries = 0
                     endStableTicks = 0
                     endSettle.restart()
+                    followEnd()
                 }
                 Timer {
                     id: endSettle
@@ -2528,7 +2527,7 @@ Rectangle {
                         replyList.endStableTicks = 0
                         replyList.followEnd()
                         replyList.endSettleTries += 1
-                        if (replyList.endSettleTries >= 12)
+                        if (replyList.endSettleTries >= replyList.maxEndSettleTries)
                             stop()
                     }
                 }

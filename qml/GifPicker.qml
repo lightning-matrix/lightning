@@ -606,7 +606,7 @@ AnchoredPopup {
                                 : tile.previewSource
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        cache: true
+                        cache: false
                         playing: picker.visible
                                  && MotionPolicy.plays(tileHover.hovered)
                                  && !MotionPolicy.suspended

@@ -8194,6 +8194,7 @@ Item {
             property string bridgeSource: ""
             property bool bridgeFailed: false
             property int retrySeconds: 0
+            property int decodeRefetches: 0
 
             function refreshBridgeSource() {
                 if (!usesBridge || !model.mediaKey) return
@@ -8221,13 +8222,13 @@ Item {
             }
             onUsesBridgeChanged: refreshMissingSource()
             onBridgeCacheKeyChanged: refreshMissingSource()
-            // A released picture re-reads the bridge's in-memory bytes, which
-            // may have been evicted meanwhile; fetch them again.
             function reloadEvictedBytes() {
-                if (!usesBridge || bridgeSource.length === 0
+                if (!usesBridge || !root.mediaInBand || !root.mediaPixmapRetained
+                    || decodeRefetches >= 5 || bridgeSource.length === 0
                     || img.status !== Image.Error
                     || app.mediaBridge.cachedSource(bridgeCacheKey).length > 0)
                     return
+                ++decodeRefetches
                 bridgeSource = ""
                 refreshBridgeSource()
             }
@@ -8258,6 +8259,7 @@ Item {
             }
             onGifModeChanged: if (isGif) refreshBridgeSource()
             onMediaIdentityChanged: {
+                decodeRefetches = 0
                 animatedSource = ""
                 bridgeSource = ""
                 bridgeFailed = false
@@ -8266,6 +8268,10 @@ Item {
             }
             Connections {
                 target: root
+                function onMediaPixmapRetainedChanged() {
+                    if (!root.mediaPixmapRetained)
+                        imageBox.decodeRefetches = 0
+                }
                 function onMediaInBandChanged() {
                     if (root.mediaInBand && imageBox.bridgeSource.length === 0
                         && imageBox.animatedSource.length === 0)
@@ -8414,7 +8420,7 @@ Item {
                 source: imageBox.animateGif && root.mediaPixmapRetained
                         ? imageBox.animatedSource : ""
                 asynchronous: true
-                cache: root.mediaPixmapCacheAllowed
+                cache: false
                 playing: imageBox.animateGif && root.rowOnScreen
                          && !MotionPolicy.suspended
                 AnimationFileHold {}
@@ -8794,7 +8800,7 @@ Item {
                 playing: animating && root.rowOnScreen
                          && !MotionPolicy.suspended
                 asynchronous: true
-                cache: root.mediaPixmapCacheAllowed
+                cache: false
                 AnimationFileHold {}
             }
             Loader {
@@ -8954,17 +8960,28 @@ Item {
                     && !bridgeFailed)
                     videoSourceRefresh.restart()
             }
+            property int decodeRefetches: 0
             function reloadEvictedBytes() {
-                if (!usesBridge || bridgeSource.length === 0
+                if (!usesBridge || !root.mediaInBand || !root.mediaPixmapRetained
+                    || decodeRefetches >= 5 || bridgeSource.length === 0
                     || thumbImg.status !== Image.Error
                     || app.mediaBridge.cachedSource(bridgeCacheKey).length > 0)
                     return
+                ++decodeRefetches
                 bridgeSource = ""
                 refreshBridgeSource()
+            }
+            Connections {
+                target: root
+                function onMediaPixmapRetainedChanged() {
+                    if (!root.mediaPixmapRetained)
+                        videoBox.decodeRefetches = 0
+                }
             }
             function resetForMedia() {
                 app.mediaBridge.releaseVideoPoster(videoBox)
                 playerActive = false
+                decodeRefetches = 0
                 bridgeSource = ""
                 bridgeFailed = false
                 videoSourceRefresh.restart()

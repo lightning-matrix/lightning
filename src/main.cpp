@@ -136,6 +136,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
+#include <psapi.h>
 #endif
 
 namespace {
@@ -3053,6 +3054,62 @@ int main(int argc, char *argv[])
         scrollMemoryTimer.setInterval(5000);
         scrollMemoryTimer.start();
     }
+
+    QTimer memorySummaryTimer;
+    QElapsedTimer memorySummaryClock;
+    memorySummaryClock.start();
+    QObject::connect(&memorySummaryTimer, &QTimer::timeout, &app,
+                     [&controller, &memorySummaryClock, floorKiB = qint64(-1)]() mutable {
+        qint64 rssKiB = lightning::residentSetKiB();
+        qint64 privateCommitKiB = -1;
+#ifdef Q_OS_WIN
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        counters.cb = sizeof(counters);
+        if (K32GetProcessMemoryInfo(GetCurrentProcess(),
+                                    reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters),
+                                    sizeof(counters))) {
+            rssKiB = static_cast<qint64>(counters.WorkingSetSize / 1024);
+            privateCommitKiB = static_cast<qint64>(counters.PrivateUsage / 1024);
+        }
+#endif
+        const qint64 usageKiB = privateCommitKiB >= 0 ? privateCommitKiB : rssKiB;
+        const qint64 growthKiB = floorKiB >= 0 ? usageKiB - floorKiB : 0;
+        const bool largeFirstSample = floorKiB < 0 && usageKiB >= 1024 * 1024;
+        if (usageKiB >= 0 && (floorKiB < 0 || usageKiB < floorKiB))
+            floorKiB = usageKiB;
+        if (!largeFirstSample && growthKiB < 256 * 1024
+            && !memorySummaryClock.hasExpired(60 * 60 * 1000))
+            return;
+        floorKiB = usageKiB;
+        memorySummaryClock.restart();
+        const QVariantMap media = controller.mediaBridge()->healthSnapshot();
+        const auto count = [&media](const char *key) {
+            return media.value(QString::fromLatin1(key)).toLongLong();
+        };
+        qInfo().nospace()
+            << "memory-summary rssKiB=" << rssKiB
+            << " privateCommitKiB=" << privateCommitKiB
+            << " rooms=" << controller.roomList()->rowCount()
+            << " rows=" << controller.timeline()->rowCount()
+            << " viewRows=" << controller.timelineView()->rowCount()
+            << " threadRows=" << controller.thread()->model()->rowCount()
+            << " mediaEntries=" << count("cacheEntries")
+            << " mediaBytes=" << count("cacheBytes")
+            << " avatarBytes=" << count("avatarBytes")
+            << " artworkBytes=" << count("artworkBytes")
+            << " mediaQueue=" << count("queued")
+            << " mediaInFlight=" << count("inflight")
+            << " mediaFailures=" << count("failureMarks")
+            << " mediaMisses=" << count("cacheMisses")
+            << " decodeMisses=" << count("decodeMisses")
+            << " animationFiles=" << count("animationFiles")
+            << " animationFileBytes=" << count("animationBytes")
+            << " animationHolds=" << count("animationHolds")
+            << " pendingPlayableBytes=" << count("pendingPlayableWriteBytes")
+            << " qtPixmapLimitKiB=" << QPixmapCache::cacheLimit();
+    });
+    memorySummaryTimer.setTimerType(Qt::VeryCoarseTimer);
+    memorySummaryTimer.start(15 * 1000);
 
     const int status = app.exec();
     CallSoundPlayer::setExitStatus(status);
