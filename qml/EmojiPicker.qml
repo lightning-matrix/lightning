@@ -212,7 +212,8 @@ AnchoredPopup {
     readonly property bool activeTabHasMatches:
         picker.activeTab === "custom" ? picker.filteredCustomEmoji.length > 0
         : picker.activeTab === "stickers" ? picker.filteredReactionStickers.length > 0
-        : (app.emojiCatalog.count > 0 && (!search || !searchTimer.running))
+        : (app.emojiCatalog.count > 0
+           || (search && (searchTimer.running || app.emojiCatalog.searchText !== search.text)))
 
     function chooseFirstResult() {
         if (search.text.length > 0 && picker.activeSearchQuery.length === 0)
@@ -708,6 +709,11 @@ AnchoredPopup {
             selectByMouse: true
             onTextEdited: searchTimer.restart()
             Keys.onDownPressed: {
+                if (picker.activeTab === "emoji"
+                        && (searchTimer.running || app.emojiCatalog.searchText !== search.text)) {
+                    searchTimer.stop()
+                    app.emojiCatalog.searchText = search.text
+                }
                 var grid = picker.activeGrid()
                 if (grid && grid.count > 0)
                     grid.forceActiveFocus()
@@ -787,7 +793,8 @@ AnchoredPopup {
                     id: textReactionLabel
                     objectName: "textReactionLabel"
                     Layout.fillWidth: true
-                    text: qsTr("React with “%1”").arg(picker.textReactionCandidate)
+                    text: qsTr("React with “%1”")
+                          .arg("\u2068" + picker.textReactionCandidate + "\u2069")
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     maximumLineCount: 1
@@ -1242,6 +1249,10 @@ AnchoredPopup {
                         onModelChanged: {
                             currentIndex = 0
                             positionViewAtBeginning()
+                            if (picker.previewCustomMxc.length > 0) {
+                                picker.previewCustomMxc = ""
+                                picker.previewName = ""
+                            }
                         }
 
                         delegate: AbstractButton {
@@ -1317,11 +1328,11 @@ AnchoredPopup {
                                 picker.chooseCustom(customCell.modelData.url,
                                                     customCell.modelData)
                             }
-                            TapHandler {
+                            // Accepts right-click before the background sink cancels it.
+                            MouseArea {
+                                anchors.fill: parent
                                 acceptedButtons: Qt.RightButton
-                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                                gesturePolicy: TapHandler.WithinBounds
-                                onTapped: app.stickers.toggleFavourite(customCell.modelData)
+                                onClicked: app.stickers.toggleFavourite(customCell.modelData)
                             }
                             onPressAndHold: app.stickers.toggleFavourite(customCell.modelData)
                             Keys.onReturnPressed: (event) => {
@@ -1476,6 +1487,10 @@ AnchoredPopup {
                         onModelChanged: {
                             currentIndex = 0
                             positionViewAtBeginning()
+                            if (picker.previewCustomMxc.length > 0) {
+                                picker.previewCustomMxc = ""
+                                picker.previewName = ""
+                            }
                         }
 
                         delegate: AbstractButton {
@@ -1549,11 +1564,11 @@ AnchoredPopup {
                                 picker.chooseCustom(stickerCell.modelData.url,
                                                     stickerCell.modelData)
                             }
-                            TapHandler {
+                            // Accepts right-click before the background sink cancels it.
+                            MouseArea {
+                                anchors.fill: parent
                                 acceptedButtons: Qt.RightButton
-                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                                gesturePolicy: TapHandler.WithinBounds
-                                onTapped: app.stickers.toggleFavourite(stickerCell.modelData)
+                                onClicked: app.stickers.toggleFavourite(stickerCell.modelData)
                             }
                             onPressAndHold: app.stickers.toggleFavourite(stickerCell.modelData)
                             Keys.onReturnPressed: (event) => {
@@ -1691,8 +1706,11 @@ AnchoredPopup {
                 visible: picker.previewEmoji.length === 0
                          && picker.previewCustomMxc.length === 0
                 Accessible.role: Accessible.StaticText
-                Accessible.name: qsTr("Enter selects · Alt+V or right-click "
-                                      + "opens skin tones · Esc closes")
+                Accessible.name: picker.activeTab === "emoji"
+                    ? qsTr("Enter selects · Alt+V or right-click "
+                           + "opens skin tones · Esc closes")
+                    : qsTr("Enter selects · Right-click toggles "
+                           + "favourite · Esc closes")
 
                 // How many leading hints fit the footer. Measured from the
                 // contents, which keep their size while a hint is hidden.

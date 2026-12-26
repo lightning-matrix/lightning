@@ -17,6 +17,7 @@
 
 #include <QGuiApplication>
 #include <QLineF>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -782,14 +783,17 @@ private Q_SLOTS:
         auto *search = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiSearch"));
         auto *btn = s.picker->findChild<QQuickItem *>(QStringLiteral("textReactionButton"));
         auto *label = s.picker->findChild<QQuickItem *>(QStringLiteral("textReactionLabel"));
-        QVERIFY(search && btn && label);
+        auto *retHint = s.picker->findChild<QQuickItem *>(QStringLiteral("textReactionReturnHint"));
+        QVERIFY(search && btn && label && retHint);
         QCOMPARE(label->property("textFormat").toInt(), int(Qt::PlainText));
         QTRY_VERIFY(search->hasActiveFocus());
         QVERIFY(!btn->isVisible());
         for (const char c : { 's', 'm', 'i' })
             QTest::keyClick(&s.window, c);
+        QVERIFY(!retHint->isVisible());
         QTRY_COMPARE(s.controller.emojiCatalog()->searchText(), QStringLiteral("smi"));
         QVERIFY(btn->isVisible());
+        QVERIFY(!retHint->isVisible());
         QVERIFY(label->property("text").toString().contains(QStringLiteral("smi")));
         QTest::keyClick(&s.window, Qt::Key_Return);
         QTRY_COMPARE(chosen.count(), 1);
@@ -810,10 +814,17 @@ private Q_SLOTS:
         QCOMPARE(chosen.takeFirst().at(0).toString(), QStringLiteral("smi"));
         QTRY_VERIFY(!s.picker->property("visible").toBool());
 
-        // No emoji match: Enter picks the trimmed plain text reaction.
+        // No emoji match: Return hint appears, Down reaches the button, and Enter picks it.
         QVERIFY(openFromRow(s, row));
         expand(s.picker);
         QTRY_VERIFY(search->hasActiveFocus());
+        for (const char c : { 'q', 'z', 'x', 'j' })
+            QTest::keyClick(&s.window, c);
+        QTRY_COMPARE(s.controller.emojiCatalog()->searchText(), QStringLiteral("qzxj"));
+        QTRY_VERIFY(btn->isVisible() && retHint->isVisible());
+        QTest::keyClick(&s.window, Qt::Key_Down);
+        QTRY_VERIFY(btn->hasActiveFocus());
+        search->forceActiveFocus();
         search->setProperty("text", QStringLiteral("  <b>LGTM</b>  "));
         QTRY_VERIFY(btn->isVisible());
         QCOMPARE(s.picker->property("textReactionCandidate").toString(),
@@ -904,6 +915,20 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(customTab, "clicked");
         QTRY_VERIFY(customGrid->isVisible());
         QTRY_COMPARE(customGrid->property("count").toInt(), 1);
+        QPointer<QQuickItem> customCell;
+        QTRY_VERIFY((customCell = customGrid->property("currentItem").value<QQuickItem *>()) != nullptr
+                    && customCell->isVisible());
+        QPointF customPt;
+        QVERIFY(testsupport::settledScenePoint(&s.window, customCell.data(), &customPt));
+        QTest::mouseClick(&s.window, Qt::RightButton, Qt::NoModifier, customPt.toPoint());
+        QTRY_VERIFY(s.controller.stickers()->isFavourite(emojiUrl));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QQuickItem *nextCell = nullptr;
+        QTRY_VERIFY((nextCell = customGrid->property("currentItem").value<QQuickItem *>()) != nullptr
+                    && nextCell != customCell.data() && nextCell->isVisible());
+        QVERIFY(testsupport::settledScenePoint(&s.window, nextCell, &customPt));
+        QTest::mouseClick(&s.window, Qt::RightButton, Qt::NoModifier, customPt.toPoint());
+        QTRY_VERIFY(!s.controller.stickers()->isFavourite(emojiUrl));
         search->forceActiveFocus();
         search->setProperty("text", QStringLiteral("blob"));
         QCoreApplication::processEvents();
@@ -980,9 +1005,9 @@ private Q_SLOTS:
         };
 
         QQuickItem *theirsChip = nullptr;
-        QQuickItem *mineChip = nullptr;
+        QPointer<QQuickItem> oldMineChip;
         QTRY_VERIFY((theirsChip = findChipFor(QStringLiteral("agreed!"))) != nullptr);
-        QTRY_VERIFY((mineChip = findChipFor(QStringLiteral("ship it"))) != nullptr);
+        QTRY_VERIFY((oldMineChip = findChipFor(QStringLiteral("ship it"))) != nullptr);
 
         QPointF theirsPt;
         QVERIFY(testsupport::settledScenePoint(&s.window, theirsChip, &theirsPt));
@@ -991,6 +1016,11 @@ private Q_SLOTS:
                     && reactionByKey(QStringLiteral("agreed!"))->byMe
                     && reactionByKey(QStringLiteral("agreed!"))->count == 2);
 
+        // First click rebuilds shownReactions and replaces the Repeater delegates.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QQuickItem *mineChip = nullptr;
+        QTRY_VERIFY((mineChip = findChipFor(QStringLiteral("ship it"))) != nullptr
+                    && mineChip != oldMineChip.data());
         QPointF minePt;
         QVERIFY(testsupport::settledScenePoint(&s.window, mineChip, &minePt));
         QTest::mouseClick(&s.window, Qt::LeftButton, Qt::NoModifier, minePt.toPoint());
