@@ -8,8 +8,8 @@ namespace matrix::presentable_name {
 
 // A display name as shown: format characters (bidi controls, zero-width
 // characters, BOM) and other default-ignorables dropped, control characters
-// and line breaks flattened, at most 64 characters. Ambiguity is judged on
-// this form, the one the user sees.
+// and line breaks flattened, at most maxUnits characters. Ambiguity is judged
+// on this form, the one the user sees.
 //
 // Format characters (Unicode Cf) are dropped: the bidirectional controls that
 // could reorder the sentence, and the zero-width space, joiners, word joiner,
@@ -19,7 +19,7 @@ namespace matrix::presentable_name {
 // ZWJ fall apart, variation selectors go (emoji fall back to text
 // presentation, CJK glyph variants and Mongolian letter forms change), and
 // ZWNJ goes, which can change how a Persian or Indic name is shaped.
-inline QString sanitized(const QString &displayName)
+inline QString sanitized(const QString &displayName, qsizetype maxUnits = 64)
 {
     const QList<uint> points = displayName.left(256).toUcs4();
     QString name;
@@ -42,8 +42,8 @@ inline QString sanitized(const QString &displayName)
         name.append(QString::fromUcs4(&unit, 1));
     }
     name = name.simplified();
-    if (name.size() > 64) {
-        name.truncate(64);
+    if (name.size() > maxUnits) {
+        name.truncate(maxUnits);
         if (name.back().isHighSurrogate())
             name.chop(1);
     }

@@ -3612,6 +3612,30 @@ QString mutedSendersKey(const QString &slug)
     return QLatin1String(kAccountsGroup) + QLatin1Char('/') + slug
         + QStringLiteral("/notifications/muted-senders");
 }
+
+QString personalNamesKey(const QString &slug)
+{
+    return QLatin1String(kAccountsGroup) + QLatin1Char('/') + slug
+        + QStringLiteral("/personal-names");
+}
+}
+
+QVariantMap SettingsManager::personalNamesMirror(const QString &accountUserId) const
+{
+    const QString slug = slugForAccountScope(accountUserId);
+    return slug.isEmpty() ? QVariantMap{} : m_store->value(personalNamesKey(slug)).toMap();
+}
+
+void SettingsManager::setPersonalNamesMirror(const QString &accountUserId,
+                                             const QVariantMap &names)
+{
+    const QString slug = slugForAccountScope(accountUserId);
+    if (slug.isEmpty())
+        return;
+    if (names.isEmpty())
+        m_store->remove(personalNamesKey(slug));
+    else
+        m_store->setValue(personalNamesKey(slug), names);
 }
 
 QVariantList SettingsManager::mutedSenders() const

@@ -624,6 +624,11 @@ public:
     void setQuietHoursAllowDirect(bool on);
     QStringList quietHoursRooms() const;
     Q_INVOKABLE void setQuietHoursRoomAllowed(const QString &roomId, bool on);
+    // The last read copy of the account's own names for people, for an offline
+    // start. Never exported or synced.
+    QVariantMap personalNamesMirror(const QString &accountUserId) const;
+    void setPersonalNamesMirror(const QString &accountUserId, const QVariantMap &names);
+
     QVariantList mutedSenders() const;
     Q_INVOKABLE bool isSenderMuted(const QString &userId) const;
     Q_INVOKABLE void muteSender(const QString &userId, const QString &name);
