@@ -189,7 +189,10 @@ FocusScope {
             player.playbackRate = r
     }
     function applyPendingResume() {
-        if (pendingResumeMs <= 0 || !player.seekable)
+        // A position set while the file still loads is dropped without a word.
+        if (pendingResumeMs <= 0 || !player.seekable
+                || player.mediaStatus === MediaPlayer.NoMedia
+                || player.mediaStatus === MediaPlayer.LoadingMedia)
             return
         player.position = pendingResumeMs
         pendingResumeMs = 0
