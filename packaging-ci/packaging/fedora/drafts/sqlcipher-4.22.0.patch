@@ -1,0 +1,148 @@
+DRAFT for Fedora's rpms/sqlcipher (rawhide). Not sent, not built.
+
+Update to 4.22.0 and enable FTS5
+
+Why
+- 4.5.2 is from August 2022 and based on SQLite 3.39.2. CVE-2026-51936 (Fedora
+  bug 2543788, open) is fixed in 4.15.0.
+- Fedora's sqlite package enables FTS3, FTS4, FTS5, R*Tree and column metadata;
+  sqlcipher enables none of them. Applications that search an encrypted
+  database need FTS5.
+- Current libsqlite3-sys (Rust) refuses anything older than SQLite 3.45.3, so
+  Rust programs, Lightning among them, have to bundle SQLCipher. Lightning needs
+  SQLCipher 4.14.0 or newer with FTS5 and column metadata. The flag alone, on
+  4.5.2, does not help it.
+
+What needs care
+- The soname changes from libsqlcipher-3.39.2.so.0 to libsqlcipher.so.0, so the
+  users have to be rebuilt once, in one side tag. In rawhide on 2026-12-26 they
+  are: kmymoney, libgda, qtox, skrooge, sqlitebrowser. The old name changed with
+  every SQLite version; the new one does not.
+- Since 4.7.0 no SELECT, not even "SELECT 1", works on an encrypted database
+  before the key is set. Programs that probe a database before PRAGMA key have
+  to be tried.
+- The 4.x file format is the same, so existing databases open.
+- Rawhide first. Whether a stable branch gets it is the maintainer's decision;
+  the CVE may need a separate fix there. EPEL is not covered here.
+
+Checked: every flag and file name against the 4.22.0 sources; Arch Linux builds
+4.18.0 the same way. Not checked: a build, %check, the five users.
+
+diff --git a/sources b/sources
+index 22876c1..3b6e172 100644
+--- a/sources
++++ b/sources
+@@ -1 +1 @@
+-SHA512 (sqlcipher-4.5.2.tar.gz) = 1de5b219392bb976631857e32b4523258fd660fedb558d478e536b7e10c711c72c7e7c9062e45bd8a5ceaecbc1fee717935d2357f6811c3ddf76702167f4601b
++SHA512 (sqlcipher-4.22.0.tar.gz) = 88e612f00b62ff574edc37e24693eb3a4e9e6353256b944faea52af1c2e663e7e8985ce05136b237832dbd501ebb61730dc0d707ccdd8f40b23a369293fa85ab
+diff --git a/sqlcipher.spec b/sqlcipher.spec
+index da40eee..79ad71a 100644
+--- a/sqlcipher.spec
++++ b/sqlcipher.spec
+@@ -1,9 +1,10 @@
+ Name:           sqlcipher
+-Version:        4.5.2
+-Release:        10%{?dist}
++Version:        4.22.0
++Release:        1%{?dist}
+ Summary:        Fork of the SQLite database library that adds 256 bit AES encryption
+ 
+-License:        BSD-3-Clause
++# SQLCipher is BSD-3-Clause, the SQLite it is built on is blessing.
++License:        BSD-3-Clause AND blessing
+ URL:            https://github.com/sqlcipher/sqlcipher
+ Source:         %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
+ 
+@@ -35,18 +36,27 @@ developing applications that use %{name}.
+ 
+ 
+ %build
+-# recommended in README.md ## Compiling section
+-CFLAGS="%{optflags} -DSQLITE_HAS_CODEC -DSQLITE_TEMP_STORE=2"
+-LDFLAGS="%{?__global_ldflags} -lcrypto"
++# Named libsqlcipher by hand: since 4.7.0 upstream's build produces libsqlite3.
++# --soname only takes names that start with libsqlite3.
+ %configure \
+-    --enable-tempstore=yes \
+-    --enable-releasemode \
++    --with-tempstore=yes \
++    --enable-threadsafe \
++    --enable-load-extension \
++    --enable-column-metadata \
++    --enable-fts3 \
++    --enable-fts4 \
++    --enable-fts5 \
++    --enable-rtree \
++    --dll-basename=libsqlcipher \
+     --disable-static \
+-    --disable-tcl
+-
+-# fix/workaround hard-coded rpaths
+-sed -i 's|^hardcode_libdir_flag_spec=.*|hardcode_libdir_flag_spec=""|g' libtool
+-sed -i 's|^runpath_var=LD_RUN_PATH|runpath_var=DIE_RPATH_DIE|g' libtool
++    --disable-tcl \
++    --disable-rpath \
++    CFLAGS="$CFLAGS -DSQLITE_HAS_CODEC \
++        -DSQLITE_EXTRA_INIT=sqlcipher_extra_init \
++        -DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init \
++        -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown \
++        -DSQLITE_ENABLE_UNLOCK_NOTIFY" \
++    LDFLAGS="$LDFLAGS -lcrypto -Wl,-soname,libsqlcipher.so.0"
+ 
+ %make_build
+ 
+@@ -54,14 +64,39 @@ sed -i 's|^runpath_var=LD_RUN_PATH|runpath_var=DIE_RPATH_DIE|g' libtool
+ %install
+ %make_install
+ 
+-rm -fv %{buildroot}%{_libdir}/lib*.la
++# Do not collide with the sqlite package.
++mv %{buildroot}%{_bindir}/sqlite3 %{buildroot}%{_bindir}/sqlcipher
++rm %{buildroot}%{_mandir}/man1/sqlite3.1*
++install -Dpm0644 sqlcipher.1 %{buildroot}%{_mandir}/man1/sqlcipher.1
++install -d %{buildroot}%{_includedir}/sqlcipher
++mv %{buildroot}%{_includedir}/sqlite3*.h %{buildroot}%{_includedir}/sqlcipher/
++mv %{buildroot}%{_libdir}/pkgconfig/sqlite3.pc \
++    %{buildroot}%{_libdir}/pkgconfig/sqlcipher.pc
++sed -i -e 's/^Name: .*/Name: SQLCipher/' -e 's/-lsqlite3/-lsqlcipher/' \
++    -e 's|^Cflags: .*|Cflags: -I${includedir}/sqlcipher|' \
++    %{buildroot}%{_libdir}/pkgconfig/sqlcipher.pc
++
++
++%check
++# Encryption works, the file is not readable without the key, and FTS5 is there.
++export LD_LIBRARY_PATH=%{buildroot}%{_libdir}
++sqlcipher=%{buildroot}%{_bindir}/sqlcipher
++rm -f check.db
++$sqlcipher check.db "PRAGMA key='k'; CREATE VIRTUAL TABLE t USING fts5(a);
++    INSERT INTO t VALUES('hello world');"
++$sqlcipher check.db "PRAGMA key='k'; SELECT a FROM t WHERE t MATCH 'hello';" |
++    grep -x 'hello world'
++if $sqlcipher check.db "SELECT * FROM t;"; then exit 1; fi
++if grep -q 'SQLite format 3' check.db; then exit 1; fi
+ 
+ 
+ %files
+ %doc README.md
+-%license LICENSE
++%license LICENSE.md
+ %{_bindir}/sqlcipher
+-%{_libdir}/libsqlcipher-3.39.2.so.0*
++%{_mandir}/man1/sqlcipher.1*
++%{_libdir}/libsqlcipher.so.0
++%{_libdir}/libsqlcipher.so.3.55.0
+ 
+ %files devel
+ %{_includedir}/sqlcipher
+@@ -70,6 +105,11 @@ rm -fv %{buildroot}%{_libdir}/lib*.la
+ 
+ 
+ %changelog
++* DATE NAME <EMAIL> - 4.22.0-1
++- Update to 4.22.0, on SQLite 3.55.0 (fixes CVE-2026-51936, rhbz#2543788)
++- Enable FTS5, FTS3, FTS4, R*Tree and column metadata, as the sqlite package does
++- Use the soname libsqlcipher.so.0, which does not change with every release
++
+ * Fri Jul 17 2026 Fedora Release Engineering <releng@fedoraproject.org> - 4.5.2-10
+ - Rebuilt for https://fedoraproject.org/wiki/Fedora_45_Mass_Rebuild
+ 
