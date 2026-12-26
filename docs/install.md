@@ -13,7 +13,7 @@ Replace `0.11.1` below with the version you downloaded.
 
 - [Linux](#linux)
 - [NixOS](#nixos)
-- [Windows](#windows-x86-64-windows-10-or-later)
+- [Windows](#windows-x86-64-windows-11-or-later)
 - [macOS](#macos-apple-silicon-macos-26-or-newer)
 - [Afterwards](#afterwards)
 
@@ -200,7 +200,7 @@ card. Lightning shows a one-time notice per version when it detects a software
 renderer. It stays quiet if you chose software rendering yourself with
 `QT_QUICK_BACKEND=software`.
 
-## Windows (x86-64, Windows 10 or later)
+## Windows (x86-64, Windows 11 or later)
 
 Windows packages ship with every release from v0.6.3.
 
