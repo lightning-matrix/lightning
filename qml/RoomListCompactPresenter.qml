@@ -108,7 +108,7 @@ Item {
                        ? "" : (model.avatarUrl || "")
             identityColorKey: model.identityColorKey || ""
             direct: model.isDirect === true
-            selected: model.roomId === app.currentRoomId
+            selected: model.roomId === app.markedRoomId
             unreadCount: model.unreadCount || 0
             highlightCount: model.highlightCount || 0
             hasUnread: model.hasUnread || model.markedUnread
@@ -158,7 +158,7 @@ Item {
             avatarUrl: model.avatarUrl || ""
             identityColorKey: model.identityColorKey || ""
             direct: model.isDirect === true
-            selected: kind === "room" && model.roomId === app.currentRoomId
+            selected: kind === "room" && model.roomId === app.markedRoomId
             folder: kind === "space" || kind === "group"
             folderCollapsed: model.collapsed === true
             spaceHeader: kind === "space"

@@ -1142,7 +1142,7 @@ Rectangle {
                 active: !root.compact && !parent.channelsUsable
                 visible: active
                 sourceComponent: RoomListClassicPresenter {
-                    currentRoomId: app.currentRoomId
+                    currentRoomId: app.markedRoomId
                     onRoomActivated: (roomId) => app.openRoom(roomId, false)
                     onRoomOpenedByPointer: (roomId) => app.requestComposerFocus(roomId)
                     onCreateRequested: newConversationDialog.openDialog()
@@ -1167,7 +1167,7 @@ Rectangle {
                 active: !root.compact && parent.channelsUsable
                 visible: active
                 sourceComponent: RoomChannelsPresenter {
-                    currentRoomId: app.currentRoomId
+                    currentRoomId: app.markedRoomId
                     onRoomActivated: (roomId) => app.openRoom(roomId, false)
                     onRoomOpenedByPointer: (roomId) => app.requestComposerFocus(roomId)
                     onLobbyActivated: app.openLobby()

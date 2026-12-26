@@ -2930,6 +2930,10 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         if (!m_statusErrorOwnNavigation)
             clearStatusError(true);
     });
+    connect(this, &AppController::currentRoomIdChanged, this,
+            &AppController::markedRoomIdChanged);
+    connect(this, &AppController::spaceRoomOpeningChanged, this,
+            &AppController::markedRoomIdChanged);
     connect(m_spaces.get(), &SpaceManager::activeSpaceIdChanged, this, [this] {
         if (m_spaceRoomOpening && m_spaces->activeSpaceId() != m_pendingSpaceId)
             cancelSpaceRoomOpen();
@@ -10428,6 +10432,10 @@ void AppController::openSpace(const QString &spaceId)
     disconnect(m_spaceRoomFrame);
     m_spaceRoomFrame = {};
     m_pendingSpaceId = spaceId;
+    m_pendingSpaceRoomId = remembered;
+    // A second click while the first is still opening changes only the target.
+    if (m_spaceRoomOpening)
+        Q_EMIT markedRoomIdChanged();
     setSpaceRoomOpening(true);
     m_spaces->setActiveSpaceId(spaceId);
     if (request != m_spaceRoomRequest)

@@ -309,7 +309,7 @@ Item {
             id: rowDelegate
             sharedRowMenu: sharedRowMenuHost
             width: ListView.view.width
-            selected: model.roomId === app.currentRoomId
+            selected: model.roomId === app.markedRoomId
                       || (app.roomBatch.selectionCount >= 0 && app.roomBatch.isSelected(model.roomId))
             activeFocusOnTab: ListView.view.currentIndex < 0
                               ? index === 0

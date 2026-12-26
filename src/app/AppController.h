@@ -211,6 +211,9 @@ class AppController : public QObject
     Q_PROPERTY(Screen currentScreen READ currentScreen NOTIFY currentScreenChanged)
     Q_PROPERTY(QString currentRoomId READ currentRoomId WRITE setCurrentRoomId NOTIFY currentRoomIdChanged)
     Q_PROPERTY(bool spaceRoomOpening READ spaceRoomOpening NOTIFY spaceRoomOpeningChanged)
+    // The room the lists mark as open: the one a Space switch is about to open,
+    // so the mark does not stop on the old room first.
+    Q_PROPERTY(QString markedRoomId READ markedRoomId NOTIFY markedRoomIdChanged)
     Q_PROPERTY(RoomTabsController* roomTabs READ roomTabs CONSTANT)
     Q_PROPERTY(bool roomTabsRestoringAnchor READ roomTabsRestoringAnchor
                    NOTIFY roomTabsRestoreChanged)
@@ -1115,6 +1118,8 @@ public Q_SLOTS:
     // to openSpaceHome's behaviour when nothing joinable is remembered.
     Q_INVOKABLE void openSpace(const QString &spaceId);
     bool spaceRoomOpening() const { return m_spaceRoomOpening; }
+    QString markedRoomId() const
+    { return m_spaceRoomOpening ? m_pendingSpaceRoomId : m_currentRoomId; }
     Q_INVOKABLE void openLobby();
     Q_INVOKABLE bool navigateBack();
     Q_INVOKABLE bool navigateRoomBack();
@@ -1459,6 +1464,7 @@ Q_SIGNALS:
     void ownDisplayNameSaved();
     void currentRoomIdChanged();
     void spaceRoomOpeningChanged();
+    void markedRoomIdChanged();
     void roomTabsRestoreChanged();
     void roomTabsRestoreFailed();
     void focusedPaneChanged();
@@ -1743,6 +1749,7 @@ private:
     QPointer<QQuickWindow> m_mainWindow;
     QMetaObject::Connection m_spaceRoomFrame;
     QString m_pendingSpaceId;
+    QString m_pendingSpaceRoomId;
     quint64 m_spaceRoomRequest = 0;
     bool m_spaceRoomOpening = false;
     bool m_committingSpaceRoom = false;
