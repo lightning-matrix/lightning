@@ -738,7 +738,7 @@ Item {
     }
 
     function _pushMentionStyle() {
-        var accent = "" + AppTheme.selfMentionInk
+        var accent = "" + AppTheme.selfMentionText
         var soft = "" + AppTheme.accentSoft
         var code = "" + AppTheme.codeBlock
         var linkInk = "" + AppTheme.link

@@ -8275,12 +8275,12 @@ Item {
             }
             onGifModeChanged: if (isGif) refreshBridgeSource()
             onMediaIdentityChanged: {
-                decodeRefetches = 0
                 animatedSource = ""
                 bridgeSource = ""
                 bridgeFailed = false
                 refreshBridgeSource()
                 refreshStarredState()
+                decodeRefetches = 0
             }
             Connections {
                 target: root
@@ -8987,13 +8987,8 @@ Item {
                 bridgeSource = ""
                 refreshBridgeSource()
             }
-            Connections {
-                target: root
-                function onMediaPixmapRetainedChanged() {
-                    if (!root.mediaPixmapRetained)
-                        videoBox.decodeRefetches = 0
-                }
-            }
+            readonly property bool pixmapRetained: root.mediaPixmapRetained
+            onPixmapRetainedChanged: if (!pixmapRetained) decodeRefetches = 0
             function resetForMedia() {
                 app.mediaBridge.releaseVideoPoster(videoBox)
                 playerActive = false

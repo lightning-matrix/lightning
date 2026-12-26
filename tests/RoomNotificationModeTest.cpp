@@ -168,6 +168,10 @@ private Q_SLOTS:
         QSKIP("The tag confirmation comes from the Rust backend.");
 #else
         AppController app(AppController::RustBackend);
+        const int savedLayout = app.settings()->roomNavigationLayout();
+        const auto restoreLayout = qScopeGuard(
+            [&] { app.settings()->setRoomNavigationLayout(savedLayout); });
+        app.settings()->setRoomNavigationLayout(1);
         auto *rust = rustClient(app);
         QVERIFY(rust);
         const QString ordinary = QStringLiteral("!ordinary:example.org");

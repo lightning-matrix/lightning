@@ -731,7 +731,7 @@ private Q_SLOTS:
     }
 
     // The pill now shows a different name than the body was sent with; the
-    // body is still the message's Markdown and must keep its structure.
+    // structure stays, and the mention survives under its present name.
     void aRenamedMentionDoesNotTurnTheBodyIntoAFallback()
     {
         const QString body = QStringLiteral(
@@ -742,7 +742,9 @@ private Q_SLOTS:
                 "<p>First <a href=\"https://matrix.to/#/@giuseppe:hs\">"
                 "@Giuseppe Verdi</a> para</p>\n<ul>\n<li>item one</li>\n"
                 "<li>item two</li>\n</ul>")));
-        QCOMPARE(m_composer->text(), body);
+        QCOMPARE(m_composer->text(),
+                 QStringLiteral("First @giuseppe para\n\n- item one\n- item two"));
+        QCOMPARE(m_composer->mentionRanges().size(), 1);
     }
 
     void aLongFallbackParagraphKeepsItsMentionOnOneLine()
