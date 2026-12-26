@@ -10180,6 +10180,19 @@ if(BUILD_TESTING)
         PRIVATE lightning-app-testlib Qt6::Test)
     add_test(NAME sso-callback COMMAND sso-callback-test)
 
+    # A name the reader gave someone is shown, and is in nothing that leaves
+    # the app: copies, quotes, edits, forwards, mentions, exports, reports,
+    # room renames, summaries, directory searches.
+    qt_add_executable(personal-names-leak-test
+        tests/PersonalNamesLeakTest.cpp
+    )
+    target_include_directories(personal-names-leak-test PRIVATE src tests)
+    target_link_libraries(personal-names-leak-test
+        PRIVATE lightning-app-testlib Qt6::Test)
+    add_test(NAME personal-names-leak COMMAND personal-names-leak-test)
+    set_tests_properties(personal-names-leak PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The homeserver field: every typed form of a server address becomes one
     # form for every sign-in path, and never a guessed client API URL.
     qt_add_executable(server-address-input-test

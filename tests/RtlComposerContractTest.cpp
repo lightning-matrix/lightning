@@ -56,7 +56,7 @@ private slots:
         QVERIFY2(src.mid(preview, 1600).contains(
                      QStringLiteral("horizontalAlignment: Text.AlignLeft")),
                  "the preview label has no explicit alignment");
-        const int name = src.indexOf(QStringLiteral("text: model.name"));
+        const int name = src.indexOf(QStringLiteral("text: root.shownName"));
         QVERIFY(name > 0);
         QVERIFY2(src.mid(name, 2200).contains(
                      QStringLiteral("horizontalAlignment: Text.AlignLeft")),

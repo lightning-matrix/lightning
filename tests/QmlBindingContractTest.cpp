@@ -844,7 +844,7 @@ private Q_SLOTS:
         QVERIFY(delegate.contains(QStringLiteral(
             "latestKind: model.threadLatestKind")));
         QVERIFY(delegate.contains(QStringLiteral(
-            "latestSender: model.threadLatestSenderDisplayName")));
+            "latestSender: model.shownThreadLatestSender")));
         QVERIFY(delegate.contains(QStringLiteral(
             "onActivated: root.showThread(")));
         QVERIFY(delegate.contains(QStringLiteral(
@@ -1249,7 +1249,7 @@ private Q_SLOTS:
         QVERIFY(delegate.contains(QStringLiteral(
             "mxc: model.senderAvatarMxc || \"\"")));
         QVERIFY(delegate.contains(QStringLiteral(
-            "name: model.senderDisplayName || model.senderInitials")));
+            "name: root.shownSender || model.senderInitials")));
         QVERIFY(delegate.contains(QStringLiteral(
             "objectName: \"senderName\"")));
         QVERIFY(delegate.contains(QStringLiteral(

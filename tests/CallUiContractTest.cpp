@@ -5359,7 +5359,7 @@ ApplicationWindow {
         QVERIFY(bubbles.contains(QStringLiteral("required property bool speaking")));
         QVERIFY(bubbles.contains(QStringLiteral("opacity: bubble.speaking ? 1 : 0")));
         QVERIFY(bubbles.contains(QStringLiteral("border.color: AppTheme.success")));
-        QVERIFY(bubbles.contains(QStringLiteral("name: bubble.displayName")));
+        QVERIFY(bubbles.contains(QStringLiteral("name: bubble.shownName")));
         QVERIFY2(!bubbles.contains(QStringLiteral("modelData")),
                  "the bubble strip is bound to a JS array again");
         QVERIFY(bubbles.contains(
