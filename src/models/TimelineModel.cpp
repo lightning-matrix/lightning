@@ -830,11 +830,14 @@ void TimelineModel::setProfileResolver(UserProfileResolver *resolver)
                         QList<int> roles;
                         if (event.sender == userId)
                             roles << SenderDisplayNameRole
+                                  << ShownSenderNameRole
                                   << SenderInitialsRole;
                         if (event.threadLatestSender == userId)
-                            roles << ThreadLatestSenderDisplayNameRole;
+                            roles << ThreadLatestSenderDisplayNameRole
+                                  << ShownThreadLatestSenderRole;
                         if (replySenderUserId(event) == userId)
-                            roles << ReplyToSenderRole;
+                            roles << ReplyToSenderRole
+                                  << ShownReplyToSenderRole;
                         for (const auto &reaction : event.reactions) {
                             if (reaction.senders.contains(userId)) {
                                 roles << ReactionsRole;
@@ -3606,11 +3609,13 @@ void TimelineModel::onMembersChanged(const QString &roomId)
     const int exposed = rowCount();
     if (exposed > 0) {
         Q_EMIT dataChanged(index(0), index(exposed - 1),
-                           { SenderDisplayNameRole, SenderInitialsRole,
+                           { SenderDisplayNameRole, ShownSenderNameRole,
+                             SenderInitialsRole,
                              SenderAvatarMxcRole,
-                             ReplyToSenderRole,
+                             ReplyToSenderRole, ShownReplyToSenderRole,
                              BodyRole, StateGroupEntriesRole,
                              ThreadLatestSenderDisplayNameRole,
+                             ShownThreadLatestSenderRole,
                              ReadReceiptsRole, ReactionsRole });
     }
     refreshTypingText();
@@ -3862,7 +3867,8 @@ void TimelineModel::refreshQuotesOfRepliesTo(const QSet<QString> &inserted)
 {
     if (inserted.isEmpty())
         return;
-    const QList<int> roles = { ReplyToSenderRole, ReplyToSenderIdRole,
+    const QList<int> roles = { ReplyToSenderRole, ShownReplyToSenderRole,
+                               ReplyToSenderIdRole,
                                ReplyToPreviewRole, ReplyToMediaKeyRole,
                                ReplyToRedactedRole, ReplyToMeRole,
                                ReplyToKindRole, ReplyToCountRole };

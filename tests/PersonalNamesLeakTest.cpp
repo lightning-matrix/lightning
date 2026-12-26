@@ -365,6 +365,20 @@ private Q_SLOTS:
             QStringLiteral("Zorro Bee")));
     }
 
+    void aPublicNameThatArrivesLateRefreshesTheShownRolesToo()
+    {
+        QSignalSpy changed(timeline.get(), &QAbstractItemModel::dataChanged);
+        client->names.insert(kMe, QStringLiteral("Me Again"));
+        Q_EMIT client->membersChanged(kDm);
+        QList<int> roles;
+        for (const QList<QVariant> &call : changed)
+            roles += call.at(2).value<QList<int>>();
+        QVERIFY(roles.contains(TimelineModel::SenderDisplayNameRole));
+        QVERIFY(roles.contains(TimelineModel::ShownSenderNameRole));
+        QVERIFY(roles.contains(TimelineModel::ShownReplyToSenderRole));
+        QVERIFY(roles.contains(TimelineModel::ShownThreadLatestSenderRole));
+    }
+
     void aChangeRefreshesOnlyTheShownRoles()
     {
         QSignalSpy changed(timeline.get(), &QAbstractItemModel::dataChanged);
