@@ -384,11 +384,14 @@ void RemindersController::post(const Reminder &reminder, bool found,
                       reminder.roomId, reminder.eventId, reminder.rootId);
         return;
     }
-    QString room = m_client ? m_client->roomInfo(reminder.roomId).name : QString();
+    const RoomInfo info = m_client ? m_client->roomInfo(reminder.roomId) : RoomInfo{};
+    QString room = personalNameOr(m_personalNames, info.namePeerId, info.name);
     if (room.isEmpty())
         room = tr("a room");
     const QString name = found && !sender.isEmpty() && m_client
-        ? m_client->displayNameFor(reminder.roomId, sender) : QString();
+        ? personalNameOr(m_personalNames, sender,
+                         m_client->displayNameFor(reminder.roomId, sender))
+        : QString();
     QString body;
     if (preview == SenderAndMessage && !text.isEmpty() && !name.isEmpty())
         body = tr("%1: %2").arg(isolate(name), text);

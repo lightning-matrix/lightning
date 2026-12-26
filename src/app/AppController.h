@@ -98,6 +98,7 @@
 #include "profile/ProfileBadges.h"
 #include "profile/ProfileBioManager.h"
 #include "profile/ProfileFieldsManager.h"
+#include "profile/PersonalNames.h"
 #include "profile/UserProfileResolver.h"
 #include "app/AccountAvatarStore.h"
 #include "media/MediaBridge.h"
@@ -390,6 +391,7 @@ class AppController : public QObject
     Q_PROPERTY(ProfileBioManager* bio READ bio CONSTANT)
     Q_PROPERTY(ProfileFieldsManager* profileFields READ profileFields CONSTANT)
     Q_PROPERTY(UserProfileResolver* userProfiles READ userProfiles CONSTANT)
+    Q_PROPERTY(PersonalNames* personalNames READ personalNames CONSTANT)
     Q_PROPERTY(ProfileBadges* badges READ badges CONSTANT)
     Q_PROPERTY(ImageCropper* imageCrop READ imageCrop CONSTANT)
     Q_PROPERTY(AuthManager* auth READ auth CONSTANT)
@@ -742,6 +744,7 @@ public:
     ProfileBioManager *bio() const;
     ProfileFieldsManager *profileFields() const;
     UserProfileResolver *userProfiles() const { return m_userProfiles.get(); }
+    PersonalNames *personalNames() const { return m_personalNames.get(); }
     ProfileBadges *badges() const;
     ImageCropper *imageCrop() { return &m_imageCrop; }
     AuthManager *auth() const;
@@ -1892,6 +1895,13 @@ private:
     std::unique_ptr<ProfileBioManager> m_bio;
     std::unique_ptr<ProfileFieldsManager> m_profileFields;
     std::unique_ptr<UserProfileResolver> m_userProfiles;
+    std::unique_ptr<PersonalNames> m_personalNames;
+    PersonalNameLookup personalNameLookup() const;
+    void wirePersonalNames(TimelineModel *model);
+    void wirePersonalNames(ConversationPane *pane);
+    // For text shown to this user only, never for anything sent or stored.
+    QString shownUserName(const QString &userId, const QString &publicName) const;
+    QString shownRoomName(const RoomInfo &room) const;
     std::unique_ptr<ProfileBadges> m_badges;
     bool m_shuttingDown = false;
     bool m_screenshotDemoActive = false;

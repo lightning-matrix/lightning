@@ -39,6 +39,7 @@ struct NotificationContextInputs {
     bool senderMuted = false;
     QString senderMemberName;
     QString senderProfileName;
+    QString senderPersonalName;
 };
 
 struct NotificationContextBuilder {

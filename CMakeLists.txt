@@ -1139,6 +1139,9 @@ set(APP_SOURCES
     src/profile/ProfileFieldsManager.cpp
     src/profile/UserProfileResolver.h
     src/profile/UserProfileResolver.cpp
+    src/profile/PersonalNameLookup.h
+    src/profile/PersonalNames.h
+    src/profile/PersonalNames.cpp
     src/profile/ProfileBadges.h
     src/profile/ProfileBadges.cpp
     # Chat backgrounds: shared (room/Space state) and personal, plus the
@@ -1605,6 +1608,7 @@ set(APP_QML_FILES
     qml/MediaHiddenPlaceholder.qml
     qml/SpoilerCover.qml
     qml/SpoilerState.qml
+    qml/ShownNames.qml
     # One-line summary for a collapsed media or link embed.
     qml/CollapsedEmbedRow.qml
     # A link that is itself a video, or an image too large to inline.
@@ -1918,6 +1922,8 @@ set_source_files_properties(qml/DownloadNotices.qml
 set_source_files_properties(qml/MotionPolicy.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/SpoilerState.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/ShownNames.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # Development-only demo media fixtures (scripts/generate-demo-media.sh),
@@ -5697,6 +5703,18 @@ if(BUILD_TESTING)
     target_include_directories(saved-messages-test PRIVATE src)
     target_link_libraries(saved-messages-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME saved-messages COMMAND saved-messages-test)
+
+    qt_add_executable(personal-names-test
+        tests/PersonalNamesTest.cpp
+        src/profile/PersonalNameLookup.h
+        src/profile/PersonalNames.h
+        src/profile/PersonalNames.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+    )
+    target_include_directories(personal-names-test PRIVATE src)
+    target_link_libraries(personal-names-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME personal-names COMMAND personal-names-test)
 
     # One search-normalization corpus for the shared textfold policy every
     # surface uses, so multilingual queries behave the same everywhere.

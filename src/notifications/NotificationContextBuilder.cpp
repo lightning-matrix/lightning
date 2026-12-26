@@ -42,6 +42,7 @@ NotificationContextBuilder::build(const NotificationContextInputs &in)
     context.senderMuted = in.senderMuted;
     context.senderMemberName = in.senderMemberName;
     context.senderProfileName = in.senderProfileName;
+    context.senderPersonalName = in.senderPersonalName;
     context.accountUserId = in.accountUserId;
     context.accountLabel = in.accountLabel;
     return context;

@@ -577,6 +577,14 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_bio = std::make_unique<ProfileBioManager>(this);
     m_profileFields = std::make_unique<ProfileFieldsManager>(this);
     m_userProfiles = std::make_unique<UserProfileResolver>(this);
+    m_personalNames = std::make_unique<PersonalNames>(this);
+    m_personalNames->setMirror(
+        [this](const QString &account) {
+            return m_settings->personalNamesMirror(account);
+        },
+        [this](const QString &account, const QVariantMap &names) {
+            m_settings->setPersonalNamesMirror(account, names);
+        });
     m_badges = std::make_unique<ProfileBadges>(this);
     // The cropper previews through the in-memory staged-image store, so QML
     // never loads a user-chosen file:// path (which could render an SVG).
@@ -608,6 +616,11 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 m_roomList->inviterNameChanged(userId);
             });
     m_allRooms->setDirectAvatarResolver(m_directAvatars.get());
+    for (RoomListModel *rooms : { m_roomList.get(), m_allRooms.get() }) {
+        rooms->setPersonalNames(personalNameLookup());
+        connect(m_personalNames.get(), &PersonalNames::changed, rooms,
+                &RoomListModel::personalNameChanged);
+    }
     m_roomTabs->setRoomSummaryProvider([this](const QString &roomId) {
         QVariantMap room = m_roomList->findRoom(roomId);
         const RoomInfo info = m_client->roomInfo(roomId);
@@ -618,6 +631,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         return room;
     });
     m_quickSwitcher = std::make_unique<QuickSwitcherModel>(this);
+    m_quickSwitcher->setPersonalNames(personalNameLookup());
+    connect(m_personalNames.get(), &PersonalNames::changed, m_quickSwitcher.get(),
+            &QuickSwitcherModel::personalNamesChanged);
     m_primaryAnchorStore = std::make_unique<ScrollAnchorStore>(this);
     m_primaryPane = std::make_unique<ConversationPane>(this);
     m_panes = std::make_unique<PaneManager>(this);
@@ -2264,7 +2280,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         const RoomInfo info = m_client->roomInfo(roomId);
         m_notifications->showGeneric(
             tr("New mentions"),
-            notices::highlightSummaryBody(preview, count, info.name),
+            notices::highlightSummaryBody(preview, count, shownRoomName(info)),
             roomId,
             notices::showsRoomAvatar(preview)
                 ? m_roomList->findRoom(roomId)
@@ -3081,8 +3097,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             return;
         const int preview = noticePreviewFor(roomId);
         const RoomInfo info = m_client->roomInfo(roomId);
-        const QString caller =
-            CallController::callerNameIn(m_client.get(), roomId, senderId);
+        const QString caller = shownUserName(
+            senderId, CallController::callerNameIn(m_client.get(), roomId, senderId));
         const QString key = notices::callStartedKey(roomId);
         m_notifications->showGeneric(
             tr("Call started"),
@@ -3126,10 +3142,10 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 }
                 const int preview = noticePreviewFor(roomId);
                 const RoomInfo info = m_client->roomInfo(roomId);
-                const QString roomName = info.name;
-                const QString caller =
-                    CallController::callerNameIn(m_client.get(), roomId,
-                                                 senderId);
+                const QString roomName = shownRoomName(info);
+                const QString caller = shownUserName(
+                    senderId,
+                    CallController::callerNameIn(m_client.get(), roomId, senderId));
                 const bool video = m_callVideoIntent.value(callId, false);
                 const QString title = notices::incomingCallTitle(video);
                 const QString body = notices::incomingCallBody(
@@ -3336,7 +3352,7 @@ true, ringSeconds, acceptOffered,
                 const RoomInfo info = m_client->roomInfo(roomId);
                 m_notifications->showGeneric(
                     tr("Missed call"),
-                    notices::missedCallBody(preview, caller, info.name,
+                    notices::missedCallBody(preview, caller, shownRoomName(info),
                                             info.isDirect, video),
                     roomId,
                     notices::showsRoomAvatar(preview)
@@ -3400,6 +3416,7 @@ true, ringSeconds, acceptOffered,
     primaryPane()->roomPolls()->setClient(m_client.get());
     m_savedMessages->setClient(m_client.get());
     m_reminders->setClient(m_client.get());
+    m_reminders->setPersonalNames(personalNameLookup());
     m_messageExpiry->setClient(m_client.get());
     m_notificationTroubleshooter->setClient(m_client.get());
     m_roomUpgrade->setClient(m_client.get());
@@ -3919,6 +3936,8 @@ true, ringSeconds, acceptOffered,
     primaryPane()->timeline()->setProfileResolver(m_userProfiles.get());
     primaryPane()->composer()->setClient(m_client.get());
     primaryPane()->mentionSuggestions()->setClient(m_client.get());
+    wirePersonalNames(primaryPane());
+    wirePersonalNames(m_eventContext->model());
     m_banners->setClient(m_client.get());
     m_backdrops->setClient(m_client.get());
     m_settingsSync->setClient(m_client.get());
@@ -3933,8 +3952,13 @@ true, ringSeconds, acceptOffered,
     m_bio->setClient(m_client.get());
     m_profileFields->setClient(m_client.get());
     m_userProfiles->setClient(m_client.get());
+    m_personalNames->setClient(m_client.get());
     m_media->setClient(m_client.get());
     m_conversations->setClient(m_client.get());
+    m_conversations->userSearch()->setPersonalNameSearch([this](const QString &query) {
+        return m_personalNames ? m_personalNames->matching(query)
+                               : QList<PersonalNameMatch>{};
+    });
     m_discovery->setClient(m_client.get());
     m_messageSearch->setClient(m_client.get());
     m_messageSearch->setSettings(m_settings.get());
@@ -3953,6 +3977,9 @@ true, ringSeconds, acceptOffered,
     m_bulkRedaction->setClient(m_client.get());
     m_forward->setMediaBridge(m_mediaBridge.get());
     m_roomInfo->setClient(m_client.get());
+    m_roomInfo->setPersonalNames(personalNameLookup());
+    connect(m_personalNames.get(), &PersonalNames::changed, m_roomInfo.get(),
+            &RoomInfoController::personalNamesChanged);
     m_roomBatch->configure(m_client.get(), m_roomList.get(), m_roomInfo.get(),
                            [this](const QString &id, int mode) {
         setRoomNotificationMode(id, mode);
@@ -5688,6 +5715,7 @@ void AppController::wireExtraPane(ConversationPane *pane)
 
     ThreadController *thread = pane->thread();
     thread->setClient(m_client.get());
+    wirePersonalNames(pane);
     thread->setDraftStore(m_draftStore.get());
     thread->attachments()->setStagedImages(&m_stagedImages);
     if (m_resourcePolicy) {
@@ -9488,6 +9516,7 @@ ConversationPane *AppController::createDetachedPaneForTest()
     pane->composer()->attachments()->setStagedImages(&m_stagedImages);
     pane->mentionSuggestions()->setClient(m_client.get());
     pane->thread()->setClient(m_client.get());
+    wirePersonalNames(pane.get());
     pane->thread()->setDraftStore(m_draftStore.get());
     pane->thread()->attachments()->setStagedImages(&m_stagedImages);
     if (m_resourcePolicy) {
@@ -10085,8 +10114,10 @@ void AppController::handleLiveEvent(const QString &composedRoomId,
         && NotificationManager::decide(event, context).notify)
         m_userProfiles->request(event.sender);
     m_notifications->processEvent(event, context);
-    if (!context.senderIsIgnored)
-        m_activity->ingest(event, context.roomName);
+    if (!context.senderIsIgnored) {
+        const QString publicRoomName = m_client->roomInfo(roomId).name;
+        m_activity->ingest(event, publicRoomName.isEmpty() ? roomId : publicRoomName);
+    }
 }
 
 NotificationManager::Context AppController::notificationContextFor(
@@ -10097,7 +10128,7 @@ NotificationManager::Context AppController::notificationContextFor(
     in.selfUserId = m_client->currentUserId();
     in.roomId = roomId;
     const RoomInfo info = m_client->roomInfo(roomId);
-    in.roomInfoName = info.name;
+    in.roomInfoName = shownRoomName(info);
     in.roomIsDirect = info.isDirect;
     const QVariantMap notifyRoomRow = m_roomList->findRoom(roomId);
     in.avatarMxc = notifyRoomRow.value(QStringLiteral("avatarUrl")).toString();
@@ -10124,10 +10155,47 @@ NotificationManager::Context AppController::notificationContextFor(
     in.senderIsIgnored = m_moderation && m_moderation->isIgnored(event.sender);
     in.senderMuted = m_settings->isSenderMutedFor(uid, event.sender);
     in.senderMemberName = m_client->displayNameFor(roomId, event.sender);
+    in.senderPersonalName = shownUserName(event.sender, QString());
     in.senderProfileName =
         m_userProfiles ? m_userProfiles->profile(event.sender).displayName
                        : QString();
     return lightning::notifications::NotificationContextBuilder::build(in);
+}
+
+PersonalNameLookup AppController::personalNameLookup() const
+{
+    return [this](const QString &userId) {
+        return m_personalNames ? m_personalNames->nameFor(userId) : QString();
+    };
+}
+
+void AppController::wirePersonalNames(TimelineModel *model)
+{
+    model->setPersonalNames(personalNameLookup());
+    connect(m_personalNames.get(), &PersonalNames::changed, model,
+            &TimelineModel::personalNameChanged, Qt::UniqueConnection);
+}
+
+void AppController::wirePersonalNames(ConversationPane *pane)
+{
+    wirePersonalNames(pane->timeline());
+    if (pane->thread())
+        wirePersonalNames(pane->thread()->model());
+    MentionSuggestionModel *mentions = pane->mentionSuggestions();
+    mentions->setPersonalNames(personalNameLookup());
+    connect(m_personalNames.get(), &PersonalNames::changed, mentions,
+            &MentionSuggestionModel::personalNamesChanged, Qt::UniqueConnection);
+}
+
+QString AppController::shownUserName(const QString &userId,
+                                     const QString &publicName) const
+{
+    return m_personalNames ? m_personalNames->shown(userId, publicName) : publicName;
+}
+
+QString AppController::shownRoomName(const RoomInfo &room) const
+{
+    return shownUserName(room.namePeerId, room.name);
 }
 
 int AppController::noticePreviewFor(const QString &roomId) const

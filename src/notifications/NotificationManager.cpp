@@ -492,6 +492,8 @@ QString NotificationManager::senderLabel(const TimelineEvent &event,
         const QString trimmed = name.trimmed();
         return !trimmed.isEmpty() && trimmed != event.sender;
     };
+    if (named(context.senderPersonalName))
+        return context.senderPersonalName;
     if (named(event.senderDisplayName))
         return event.senderDisplayName;
     if (named(context.senderMemberName))

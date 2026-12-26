@@ -1,5 +1,7 @@
 #pragma once
 
+#include "profile/PersonalNameLookup.h"
+
 #include <QHash>
 #include <QObject>
 #include <QString>
@@ -8,6 +10,7 @@
 #include <QVector>
 
 #include <functional>
+#include <utility>
 
 class MatrixClient;
 
@@ -24,6 +27,7 @@ public:
 
     explicit RemindersController(QObject *parent = nullptr);
     void setClient(MatrixClient *client);
+    void setPersonalNames(PersonalNameLookup lookup) { m_personalNames = std::move(lookup); }
     void setPreviewPolicy(std::function<int(const QString &roomId)> policy)
     { m_previewFor = std::move(policy); }
 
@@ -85,6 +89,7 @@ private:
     void bump();
 
     MatrixClient *m_client = nullptr;
+    PersonalNameLookup m_personalNames;
     std::function<int(const QString &)> m_previewFor;
     QString m_path;
     QVector<Reminder> m_reminders;

@@ -101,6 +101,8 @@ public:
         bool senderMuted = false;
         QString senderMemberName;
         QString senderProfileName;
+        // The active account's own name for the sender; wins when set.
+        QString senderPersonalName;
         bool localModeUnsynced = false;
         QString avatarMxc;
         QString avatarColorKey;
