@@ -202,12 +202,17 @@ public:
     Q_INVOKABLE bool isSaved(const QString &url) const;
     Q_INVOKABLE bool canSave(const QString &url) const;
 
+    Q_INVOKABLE bool hasReactionEmoticons() const;
+    Q_INVOKABLE bool hasReactionStickers() const;
     Q_INVOKABLE QVariantList reactionEmoticons() const;
     Q_INVOKABLE QVariantList packEmoticons(const QString &packId) const;
+    Q_INVOKABLE QVariantList reactionStickers() const;
+    Q_INVOKABLE QVariantList packStickers(const QString &packId) const;
 
     Q_INVOKABLE QVariantList findEmoticons(const QString &prefix,
                                            int limit) const;
     Q_INVOKABLE QString shortcodeForUrl(const QString &url) const;
+    Q_INVOKABLE QString reactionLabelForUrl(const QString &url) const;
     Q_INVOKABLE QVariantMap emoticon(const QString &shortcode) const;
     Q_INVOKABLE QString uniqueEmoticonUrl(const QString &shortcode) const;
 
@@ -347,6 +352,7 @@ private:
     QVariantList collectEmoticons(const QString &prefix, int limit,
                                   bool uniqueShortcodes,
                                   const QString &packId = QString()) const;
+    QVariantList collectStickers(const QString &packId = QString()) const;
 
     MatrixClient *m_client = nullptr;
     StickerPackModel *m_packs = nullptr;
@@ -401,6 +407,8 @@ private:
     mutable QHash<QString, QVariantList> m_localMemory;
     mutable QVariantList m_reactionRows;
     mutable int m_reactionRowsRevision = -1;
+    mutable QVariantList m_reactionStickerRows;
+    mutable int m_reactionStickerRowsRevision = -1;
     QString localGroup() const;
     QVariantList readLocalList(const QString &name) const;
     void writeLocalList(const QString &name, const QVariantList &list);

@@ -2887,7 +2887,8 @@ void MessageComposer::cancelReplyOrEdit()
 
 void MessageComposer::reactTo(const QString &targetEventId, const QString &key)
 {
-    if (!m_client || m_roomId.isEmpty()) return;
+    if (!m_client || m_roomId.isEmpty() || targetEventId.isEmpty() || key.isEmpty())
+        return;
     m_client->toggleReaction(m_roomId, targetEventId, key);
 }
 

@@ -562,6 +562,9 @@ public:
     void setRefuseMediaWhileSignedOutForTest(bool on) { m_refuseMediaSignedOut = on; }
     void setSupportsMediaBridgeForTest(bool on)
     { m_mediaBridgeSupportedForTest = on; }
+    bool supportsStickerPacks() const override { return m_stickerPacksSupportedForTest; }
+    void setSupportsStickerPacksForTest(bool on)
+    { m_stickerPacksSupportedForTest = on; }
     void setMediaBytesForTest(const QString &mediaKey, const QByteArray &bytes,
                               const QString &mime)
     { m_mediaBytesForTest.insert(mediaKey, { bytes, mime }); }
@@ -680,6 +683,7 @@ private:
     int m_restoreCalls = 0;
 
     bool m_mediaBridgeSupportedForTest = false;
+    bool m_stickerPacksSupportedForTest = false;
     bool m_refuseMediaSignedOut = false;
     struct AvatarBytesFixture {
         QByteArray bytes;

@@ -331,6 +331,45 @@ private Q_SLOTS:
         catalog.clearRecent();
         QCOMPARE(settings.recentEmoji().size(), 0);
     }
+
+    void sanitizeTextReactionValidatesAndCaps_data()
+    {
+        QTest::addColumn<QString>("input");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("empty") << QString() << QString();
+        QTest::newRow("spaces") << QStringLiteral("   ") << QString();
+        QTest::newRow("trimmed") << QStringLiteral("  LGTM!  ") << QStringLiteral("LGTM!");
+        QTest::newRow("plain-markup") << QStringLiteral("<b>bold</b> &amp;") << QStringLiteral("<b>bold</b> &amp;");
+        QTest::newRow("zwj-emoji") << QStringLiteral("👨‍👩‍👧‍👦") << QStringLiteral("👨‍👩‍👧‍👦");
+        QTest::newRow("nul") << QString::fromLatin1("a\0b", 3) << QString();
+        QTest::newRow("newline") << QStringLiteral("a\nb") << QString();
+        QTest::newRow("trailing-newline") << QStringLiteral("ok\n") << QString();
+        QTest::newRow("tab") << QStringLiteral("a\tb") << QString();
+        QTest::newRow("bell") << QStringLiteral("a") + QChar(0x0007) + QStringLiteral("b") << QString();
+        QTest::newRow("del") << QStringLiteral("a") + QChar(0x007F) + QStringLiteral("b") << QString();
+        QTest::newRow("c1-control") << QStringLiteral("a") + QChar(0x0085) + QStringLiteral("b") << QString();
+        QTest::newRow("line-sep") << QStringLiteral("a") + QChar(0x2028) + QStringLiteral("b") << QString();
+        QTest::newRow("bidi-rlo") << QStringLiteral("a") + QChar(0x202E) + QStringLiteral("b") << QString();
+        QTest::newRow("control-past-cap") << QString(70, QLatin1Char('a')) + QLatin1Char('\n') << QString();
+        QTest::newRow("exact-64") << QString(64, QLatin1Char('x')) << QString(64, QLatin1Char('x'));
+        QTest::newRow("over-64") << QString(80, QLatin1Char('x')) << QString(64, QLatin1Char('x'));
+        QTest::newRow("over-64-trailing-space")
+            << (QString(63, QLatin1Char('a')) + QStringLiteral("  z"))
+            << QString(63, QLatin1Char('a'));
+        QTest::newRow("astral-64")
+            << QStringLiteral("😀").repeated(70)
+            << QStringLiteral("😀").repeated(64);
+        QTest::newRow("zwj-boundary")
+            << (QString(63, QLatin1Char('a')) + QStringLiteral("👨‍👩‍👧‍👦"))
+            << QString(63, QLatin1Char('a'));
+    }
+
+    void sanitizeTextReactionValidatesAndCaps()
+    {
+        QFETCH(QString, input);
+        QFETCH(QString, expected);
+        QCOMPARE(EmojiCatalog::sanitizeTextReaction(input), expected);
+    }
 };
 
 QTEST_MAIN(EmojiCatalogTest)

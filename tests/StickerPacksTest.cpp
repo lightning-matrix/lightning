@@ -434,6 +434,37 @@ private Q_SLOTS:
         QVERIFY(manager.packEmoticons(QStringLiteral("nope")).isEmpty());
     }
 
+    void reactionStickersAndLabelsStaySeparateFromEmoticons()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        QVERIFY(!manager.hasReactionEmoticons());
+        QVERIFY(!manager.hasReactionStickers());
+        manager.applySnapshotForTest(kRoom, false, twoPacks());
+
+        QVERIFY(manager.hasReactionEmoticons());
+        QVERIFY(manager.hasReactionStickers());
+        const QVariantList allStickers = manager.reactionStickers();
+        QCOMPARE(allStickers.size(), 2);
+        QCOMPARE(allStickers.first().toMap().value(QStringLiteral("url")).toString(), kMxcA);
+
+        const QVariantList userStickers = manager.packStickers(QStringLiteral("user"));
+        QCOMPARE(userStickers.size(), 1);
+        QCOMPARE(userStickers.first().toMap().value(QStringLiteral("shortcode")).toString(),
+                 QStringLiteral("cat"));
+        QVERIFY(manager.packStickers(QString()).isEmpty());
+        QVERIFY(manager.packStickers(QStringLiteral("nope")).isEmpty());
+
+        QCOMPARE(manager.reactionLabelForUrl(kMxcB), QStringLiteral("wave"));
+        QVERIFY(manager.shortcodeForUrl(kMxcA).isEmpty());
+        QCOMPARE(manager.reactionLabelForUrl(kMxcA), QStringLiteral("cat"));
+
+        manager.setPackHidden(QStringLiteral("user"), true);
+        QCOMPARE(manager.packStickers(QStringLiteral("user")).size(), 0);
+        QCOMPARE(manager.reactionStickers().size(), 1);
+    }
+
     void theEditorListsEveryImageWhateverTheGridUsageIs()
     {
         FakeClient client;

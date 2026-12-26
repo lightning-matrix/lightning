@@ -289,6 +289,66 @@ int EmojiCatalog::emojiOnlySequenceCount(const QString &text) const
     return count;
 }
 
+QString EmojiCatalog::sanitizeTextReaction(const QString &raw)
+{
+    qsizetype begin = 0;
+    qsizetype end = raw.size();
+    while (begin < end && raw.at(begin).category() == QChar::Separator_Space)
+        ++begin;
+    while (end > begin && raw.at(end - 1).category() == QChar::Separator_Space)
+        --end;
+    if (begin >= end)
+        return {};
+    const QString trimmed = raw.mid(begin, end - begin);
+    for (qsizetype i = 0; i < trimmed.size(); ) {
+        const QChar c = trimmed.at(i);
+        if (c.isHighSurrogate()) {
+            if (i + 1 >= trimmed.size() || !trimmed.at(i + 1).isLowSurrogate())
+                return {};
+            i += 2;
+            continue;
+        }
+        if (c.isLowSurrogate())
+            return {};
+        const auto cat = c.category();
+        const char16_t u = c.unicode();
+        if (cat == QChar::Other_Control || cat == QChar::Separator_Line
+            || cat == QChar::Separator_Paragraph
+            || (u >= 0x202A && u <= 0x202E)
+            || (u >= 0x2066 && u <= 0x2069)) {
+            return {};
+        }
+        ++i;
+    }
+    int codePoints = 0;
+    qsizetype cut = trimmed.size();
+    for (qsizetype i = 0; i < trimmed.size(); ) {
+        const qsizetype step = trimmed.at(i).isHighSurrogate() ? 2 : 1;
+        if (codePoints == kMaxTextReactionChars) {
+            cut = i;
+            break;
+        }
+        ++codePoints;
+        i += step;
+    }
+    if (cut < trimmed.size()) {
+        // Only inspect a small window around the cut so huge pastes stay bounded.
+        const QString head =
+            trimmed.left(qMin<qsizetype>(trimmed.size(), cut + 32));
+        QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, head);
+        finder.setPosition(int(cut));
+        if (!finder.isAtBoundary()) {
+            const qsizetype prev = finder.toPreviousBoundary();
+            if (prev > 0)
+                cut = prev;
+        }
+    }
+    QString out = trimmed.left(cut);
+    while (!out.isEmpty() && out.back().category() == QChar::Separator_Space)
+        out.chop(1);
+    return out;
+}
+
 bool EmojiCatalog::contains(const QString &emoji) const { return indexOf(emoji) >= 0; }
 
 QString EmojiCatalog::nameFor(const QString &emoji) const
