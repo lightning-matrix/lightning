@@ -732,7 +732,7 @@ bool PaneManager::reopenRoomViews()
 {
     if (!m_client || m_entries.size() <= 1)
         return false;
-    const QSet<QString> open = m_openRooms;
+    const QSet<QString> open = std::exchange(m_openRooms, {});
     for (const QString &room : open)
         m_client->closeRoomView(room);
     refreshAvailability();
