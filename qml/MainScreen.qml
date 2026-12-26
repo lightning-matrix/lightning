@@ -738,7 +738,9 @@ Item {
     }
 
     function _pushMentionStyle() {
-        var accent = "" + AppTheme.selfMentionText
+        // A followed accent is lifted to readable; a chosen colour stays.
+        var accent = "" + (Qt.colorEqual(AppTheme.selfMentionInk, AppTheme.accent)
+                           ? AppTheme.accentInk : AppTheme.selfMentionInk)
         var soft = "" + AppTheme.accentSoft
         var code = "" + AppTheme.codeBlock
         var linkInk = "" + AppTheme.link

@@ -1532,6 +1532,7 @@ Window {
                                 { "unreadCountFill", 1 }, { "unreadCountInk", 1 },
                                 { "unreadDot", 1 }, { "unreadDotRing", 1 } } },
             { "SpacesRail.qml", { { "mentionBadgeFill", 1 }, { "mentionBadgeInk", 1 },
+                                  { "unreadCountFill", 1 }, { "unreadCountInk", 1 },
                                   { "mentionDot", 1 }, { "mentionDotRing", 1 },
                                   { "railUnreadDot", 2 }, { "railUnreadDotRing", 2 } } },
             { "ThreadUnreadBadge.qml", { { "mentionBadgeFill", 1 }, { "mentionBadgeInk", 1 },

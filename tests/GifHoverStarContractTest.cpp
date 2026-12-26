@@ -248,6 +248,7 @@ private Q_SLOTS:
             "                bridgeFailed = false\n"
             "                refreshBridgeSource()\n"
             "                refreshStarredState()\n"
+            "                decodeRefetches = 0\n"
             "            }")));
     }
 

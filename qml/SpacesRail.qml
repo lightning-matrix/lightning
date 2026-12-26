@@ -1029,8 +1029,8 @@ Rectangle {
                                  && spaceItem.mentionCount === 0
                                  && !spaceItem.isActive
                         count: spaceItem.unreadTotal
-                        color: AppTheme.railUnreadDot
-                        ink: AppTheme.badgeInk(color, AppTheme.unreadBadgeText)
+                        color: AppTheme.unreadCountFill
+                        ink: AppTheme.unreadCountInk
                     }
                     Rectangle {
                         objectName: "railUnreadDot"

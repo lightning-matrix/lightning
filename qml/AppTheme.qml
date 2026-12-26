@@ -1145,10 +1145,6 @@ QtObject {
     }
     readonly property color selfMentionInk:      _p.selfMentionInk !== undefined
                                                  ? _p.selfMentionInk : accent
-    // What a mention is drawn with: a colour of its own as chosen, a followed
-    // accent lifted to readable.
-    readonly property color selfMentionText:
-        Qt.colorEqual(selfMentionInk, accent) ? accentInk : selfMentionInk
     readonly property color undecryptableText:   textMuted
     readonly property color pressedSurface:      selectedHover
     readonly property color messageHighlight:    _p.messageHighlight !== undefined

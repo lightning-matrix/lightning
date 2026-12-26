@@ -7502,6 +7502,15 @@ Item {
             }
 
             Component {
+                id: tileSkeleton
+                Skeleton {
+                    objectName: "pictureTileSkeleton"
+                    radius: parent && parent.corners !== 0
+                            ? AppTheme.radiusMd - 1 : 0
+                }
+            }
+
+            Component {
                 id: gridTileComponent
                 Rectangle {
                     id: gridTile
@@ -7679,10 +7688,8 @@ Item {
                         active: root.rowOnScreen && gridTile.wanted && gridTile.usesBridge
                                 && !gridTile.failed && tileImage.status !== Image.Ready
                                 && tileImage.status !== Image.Error
-                        sourceComponent: Skeleton {
-                            objectName: "pictureTileSkeleton"
-                            radius: gridTile.corners !== 0 ? AppTheme.radiusMd - 1 : 0
-                        }
+                        readonly property int corners: gridTile.corners
+                        sourceComponent: tileSkeleton
                     }
                     Image {
                         id: tileImage
@@ -7897,6 +7904,15 @@ Item {
             }
 
             Component {
+                id: tileSkeleton
+                Skeleton {
+                    objectName: "pictureTileSkeleton"
+                    radius: parent && parent.corners !== 0
+                            ? AppTheme.radiusMd - 1 : 0
+                }
+            }
+
+            Component {
                 id: galleryTileComponent
                 Rectangle {
                     id: galleryTile
@@ -7958,10 +7974,8 @@ Item {
                         active: root.rowOnScreen && galleryTile.wanted && galleryTile.drawable
                                 && !galleryTile.failed && galleryImage.status !== Image.Ready
                                 && galleryImage.status !== Image.Error
-                        sourceComponent: Skeleton {
-                            objectName: "pictureTileSkeleton"
-                            radius: galleryTile.corners !== 0 ? AppTheme.radiusMd - 1 : 0
-                        }
+                        readonly property int corners: galleryTile.corners
+                        sourceComponent: tileSkeleton
                     }
                     Image {
                         id: galleryImage
