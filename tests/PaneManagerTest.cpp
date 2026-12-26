@@ -1063,6 +1063,119 @@ private Q_SLOTS:
         QVERIFY(mock->openThreadViewsForTest().isEmpty());
     }
 
+    void openingASpaceHomeClosesOnlyTheFocusedPanesView()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        ConversationPane *first = app.panes()->paneForRoom(kRoomA);
+        ConversationPane *second = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(first && second);
+        QVERIFY(app.panes()->focusPane(first->paneId()));
+        mock->clearViewCallLogForTest();
+
+        app.openSpaceHome(kRoomD);
+        QVERIFY(app.currentRoomId().isEmpty());
+        QVERIFY(first->roomId().isEmpty());
+        QCOMPARE(mock->roomTimelineClosesForTest(), 0);
+        QCOMPARE(mock->roomViewClosesForTest(), 1);
+        QCOMPARE(mock->openRoomViews(), QStringList{kRoomB});
+        QCOMPARE(app.panes()->openRoomViewsForTest(), QStringList{kRoomB});
+        QVERIFY(second->isVisible());
+        QVERIFY(!paneBodies(second).isEmpty());
+    }
+
+    void openingASpaceHomeKeepsARoomAnotherPaneStillShows()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        ConversationPane *roomPane = app.focusedPane();
+        const QString root = firstThreadRoot(mock, kRoomA);
+        QVERIFY(!root.isEmpty());
+        app.workspaces()->openInNewPane(kRoomA, root);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QVERIFY(app.panes()->focusPane(roomPane->paneId()));
+
+        app.openSpaceHome(QString());
+        QVERIFY(roomPane->roomId().isEmpty());
+        QCOMPARE(mock->openRoomViews(), QStringList{kRoomA});
+        QCOMPARE(mock->openThreadViewsForTest().size(), 1);
+    }
+
+    void openingASpaceHomeInASinglePaneClosesTheTimeline()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        QCOMPARE(app.panes()->rowCount(), 1);
+        mock->clearViewCallLogForTest();
+
+        app.openSpaceHome(QString());
+        QCOMPARE(mock->roomTimelineClosesForTest(), 1);
+        QVERIFY(mock->openRoomViews().isEmpty());
+        QVERIFY(app.panes()->openRoomViewsForTest().isEmpty());
+
+        QSignalSpy focus(&app, &AppController::composerFocusRequested);
+        app.openRoom(kRoomA);
+        QCOMPARE(app.currentRoomId(), kRoomA);
+        QCOMPARE(mock->openRoomViews(), QStringList{kRoomA});
+        QTRY_VERIFY_WITH_TIMEOUT(focus.count() > 0, 3000);
+    }
+
+    void aViewTheClientClosedIsReopenedForItsPane()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QCOMPARE(mock->openRoomViews().size(), 2);
+
+        mock->closeRoomTimeline();
+        QVERIFY(mock->openRoomViews().isEmpty());
+        QVERIFY(app.panes()->openRoomViewsForTest().isEmpty());
+        app.panes()->refreshAvailability();
+        QCOMPARE(mock->openRoomViews().size(), 2);
+        QVERIFY(mock->openRoomViews().contains(kRoomA));
+        QVERIFY(mock->openRoomViews().contains(kRoomB));
+    }
+
+    void reloadingRestartsEveryPanesView()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+
+        const auto restartedBoth = [&] {
+            return mock->roomViewClosesForTest() == 2
+                && mock->roomViewOpensForTest() == 2
+                && mock->roomTimelineClosesForTest() == 0
+                && mock->openRoomViews().size() == 2;
+        };
+        mock->clearViewCallLogForTest();
+        app.reloadCurrentRoomTimeline();
+        QVERIFY(restartedBoth());
+
+        mock->clearViewCallLogForTest();
+        app.settings()->setShowHiddenEvents(!app.settings()->showHiddenEvents());
+        QVERIFY(restartedBoth());
+    }
+
     void movingAFocusedExtraPaneToRowZeroKeepsAliasesAndDrafts()
     {
         AppController app(AppController::MockBackend, false, inMemoryKeyring());

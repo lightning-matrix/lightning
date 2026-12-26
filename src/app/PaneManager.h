@@ -116,6 +116,12 @@ public:
     bool isCurrent(const PaneSourceRef &source) const;
 
     void clearForAccountSwitch();
+    // Closes the sole backend timeline. A no-op beside other panes: a view
+    // there closes once no pane shows its room.
+    void closeSoleTimeline();
+    // Restarts every open view; false for a single pane, whose timeline the
+    // caller reopens.
+    bool reopenRoomViews();
 
 Q_SIGNALS:
     void countChanged();

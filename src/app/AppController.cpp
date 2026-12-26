@@ -5815,15 +5815,20 @@ void AppController::applyShowHiddenEvents(bool reopen)
 
 void AppController::reopenCurrentRoomTimeline()
 {
+    // openRoomTimeline() leaves the client with one view, so not beside panes.
+    const bool reopened = m_panes && m_panes->reopenRoomViews();
     if (!m_client || m_currentRoomId.isEmpty())
         return;
 #ifdef ENABLE_RUST_SDK_BACKEND
     if (m_backend == RustBackend) {
+        if (reopened)
+            return;
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
             rust->openRoomTimeline(m_currentRoomId);
         return;
     }
 #endif
+    Q_UNUSED(reopened);
     primaryPane()->timeline()->reloadFromBackend();
 }
 
@@ -9122,10 +9127,8 @@ void AppController::closeCurrentRoomNoLongerIn(const QString &roomId)
         m_panes->refreshAvailability();
     } else if (m_currentRoomId == roomId) {
         qCInfo(lcApp) << "open room closed: no longer joined or invited";
-#ifdef ENABLE_RUST_SDK_BACKEND
-        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
-            rust->closeRoomTimeline();
-#endif
+        if (m_panes)
+            m_panes->closeSoleTimeline();
         setCurrentRoomId(QString());
     }
     if (m_roomInfo->roomId() == roomId)
@@ -10328,10 +10331,8 @@ void AppController::openSpaceHome(const QString &spaceId)
     if (m_roomTabs && !m_currentRoomId.isEmpty())
         m_roomTabs->captureAnchor(m_currentRoomId);
     if (!m_currentRoomId.isEmpty()) {
-#ifdef ENABLE_RUST_SDK_BACKEND
-        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
-            rust->closeRoomTimeline();
-#endif
+        if (m_panes)
+            m_panes->closeSoleTimeline();
         m_roomInfo->setRoomId(QString());
     }
     if (m_spaces)
@@ -11003,7 +11004,8 @@ bool AppController::trimHistoryAndJumpToLive()
         return false;
     }
     auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get());
-    if (!rust)
+    // The trim restarts the room as the client's only view.
+    if (!rust || rust->openRoomViews().size() > 1)
         return false;
     qCInfo(lcApp) << "jump-to-live history trim rows="
                   << primaryPane()->timeline()->rowCount();
@@ -11100,6 +11102,8 @@ void AppController::retryDecryptionInCurrentRoom()
 
 void AppController::reloadCurrentRoomTimeline(int limit)
 {
+    if (m_panes && m_panes->reopenRoomViews())
+        return;
 #ifdef ENABLE_RUST_SDK_BACKEND
     if (m_backend != RustBackend || !m_client || m_currentRoomId.isEmpty())
         return;

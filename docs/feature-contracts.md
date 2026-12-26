@@ -753,6 +753,8 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   flush the leave-time fully-read marker. Visible unfocused panes follow the
   normal window-active/near-bottom rule; notifications are suppressed only for
   rooms visible at latest.
+  Going to a Space home closes only the focused pane's view, and a timeline
+  reload restarts every open one.
 - **Persistence.** One `accounts/<slug>/workspaces` QSettings value holds the
   JSON record (v1) and is written debounced; invalid panes drop individually,
   a newer or damaged file loads the default and is not overwritten until the

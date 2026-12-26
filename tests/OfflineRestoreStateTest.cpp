@@ -446,6 +446,53 @@ private slots:
 #endif
     }
 
+    void openingASpaceHomeKeepsTheOtherPanesTimeline()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("The offline restore path exists on the Rust backend only.");
+#else
+        QCoreApplication::setApplicationName(
+            QStringLiteral("offline-restore-spacehome"));
+        const QString alice = QStringLiteral("@alice-panes:example.org");
+        const QString first = QStringLiteral("!pane-first:example.org");
+        const QString second = QStringLiteral("!pane-second:example.org");
+        AppController app(AppController::RustBackend);
+        auto *rust = app.findChild<RustSdkMatrixClient *>();
+        QVERIFY(rust);
+        rust->setOpenRoomTimelineForTest(true);
+        QVERIFY(restoredOfflineInRoom(app, rust, alice, first));
+        QJsonArray rooms;
+        for (const QString &id : {first, second}) {
+            rooms.append(QJsonObject{
+                {QStringLiteral("id"), id},
+                {QStringLiteral("name"), id},
+                {QStringLiteral("last_activity_ms"), 1900000000000.0},
+                {QStringLiteral("membership"), QStringLiteral("joined")}});
+        }
+        rust->handleRustEventForTest(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("rooms")},
+            {QStringLiteral("rooms"), rooms}});
+        QTRY_COMPARE_WITH_TIMEOUT(rust->roomInfo(second).id, second, 3000);
+
+        app.openRoom(first);
+        ConversationPane *left = app.focusedPane();
+        QVERIFY(left);
+        QTRY_VERIFY_WITH_TIMEOUT(rust->openRoomViews().contains(first), 3000);
+        app.workspaces()->openInNewPane(second);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(rust->openRoomViews().size(), 2, 3000);
+
+        QVERIFY(app.panes()->focusPane(left->paneId()));
+        app.openSpaceHome(QString());
+        QVERIFY(left->roomId().isEmpty());
+        QCOMPARE(rust->openRoomViews(), QStringList{second});
+
+        app.openRoom(first);
+        QCOMPARE(app.focusedPane(), left);
+        QCOMPARE(rust->openRoomViews().size(), 2);
+#endif
+    }
+
 private:
     QTemporaryDir m_home;
 };

@@ -5825,7 +5825,8 @@ void RustSdkMatrixClient::retireThreadView(const QString &roomId,
 
 bool RustSdkMatrixClient::openRoomView(const QString &roomId)
 {
-    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
+    if (!m_loggedIn || roomId.isEmpty()
+        || (!m_rustHandle && !m_openRoomTimelineForTest))
         return false;
     if (m_timelineTrackers.contains(roomId)) {
         ++m_roomViewRefs[roomId];
@@ -5837,8 +5838,9 @@ bool RustSdkMatrixClient::openRoomView(const QString &roomId)
     qCInfo(lcRust) << "timeline view open room="
                    << matrix::e2ee::redactId(roomId);
     const QByteArray roomBytes = roomId.toUtf8();
-    const QString result = takeRustString(
-        mx_rust_timeline_view_open(m_rustHandle, roomBytes.constData()));
+    const QString result = m_rustHandle
+        ? takeRustString(mx_rust_timeline_view_open(m_rustHandle, roomBytes.constData()))
+        : QString{};
     if (!result.isEmpty()) {
         retireRoomView(roomId);
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))

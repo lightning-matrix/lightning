@@ -99,6 +99,13 @@ void PaneManager::setClient(MatrixClient *client)
                 this, &PaneManager::refreshAvailability);
         connect(m_client, &MatrixClient::roomUpdated,
                 this, &PaneManager::refreshAvailability);
+        // A single pane's timeline is reopened by AppController, which keeps
+        // the room owned here so that leaving it still closes the view.
+        connect(m_client, &MatrixClient::roomViewClosed, this,
+                [this](const QString &roomId) {
+                    if (m_entries.size() > 1)
+                        m_openRooms.remove(roomId);
+                });
     }
     refreshAvailability();
 }
@@ -704,15 +711,42 @@ void PaneManager::rebuildBackendViews()
 
 void PaneManager::releaseAllViews()
 {
+    const QSet<QString> open = std::exchange(m_openRooms, {});
     if (m_client) {
-        for (const QString &room : std::as_const(m_openRooms))
+        for (const QString &room : open)
             m_client->closeRoomView(room);
     }
-    m_openRooms.clear();
     m_roomRefs.clear();
     m_pendingSingleOpen.clear();
     m_lastVisibleCount = 0;
     m_everVisible = false;
+}
+
+void PaneManager::closeSoleTimeline()
+{
+    if (m_client && m_entries.size() <= 1)
+        m_client->closeRoomTimeline();
+}
+
+bool PaneManager::reopenRoomViews()
+{
+    if (!m_client || m_entries.size() <= 1)
+        return false;
+    const QSet<QString> open = m_openRooms;
+    for (const QString &room : open)
+        m_client->closeRoomView(room);
+    refreshAvailability();
+    // Closing a room's view also ended its threads and thread list.
+    const QList<ConversationPane *> shown = panes();
+    for (ConversationPane *pane : shown) {
+        if (!pane || !pane->thread())
+            continue;
+        if (pane->thread()->active())
+            pane->thread()->reopen();
+        if (pane->thread()->listOpen())
+            pane->thread()->openList(pane->roomId());
+    }
+    return true;
 }
 
 void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
