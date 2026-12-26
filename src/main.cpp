@@ -2641,6 +2641,7 @@ int main(int argc, char *argv[])
         QIcon(QStringLiteral(
             ":/qt/qml/MatrixClient/data/icons/hicolor/256x256/apps/lightning.png"))));
 
+#ifndef LIGHTNING_SYSTEM_FONTS
     for (const char *font : { "Manrope[wght].ttf", "JetBrainsMono[wght].ttf",
                               "Inter[wght].ttf", "IBMPlexSans[wght].ttf",
                               "SourceSans3[wght].ttf",
@@ -2654,8 +2655,10 @@ int main(int argc, char *argv[])
         if (file.open(QIODevice::ReadOnly))
             QFontDatabase::addApplicationFontFromData(file.readAll());
     }
+#endif
+    FontManager::warnIfIconFontMissing();
     QGuiApplication::setFont(
-        FontManager::withEmojiFallback(QStringLiteral("Manrope"), 14));
+        FontManager::withEmojiFallback(FontManager::defaultUiFamily(), 14));
     if (FontManager::emojiFallbackNeeded(QLibraryInfo::version()))
         FontManager::installEmojiFallback(FontManager::emojiFamily());
 

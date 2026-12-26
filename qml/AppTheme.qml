@@ -1908,7 +1908,7 @@ QtObject {
         "Consolas",
         "monospace"
     ]
-    readonly property string brandFont:         "Space Grotesk"
+    property string brandFont:                  "Space Grotesk"
     readonly property var    brandFontFamilies: [
         "Space Grotesk",
         "Manrope",

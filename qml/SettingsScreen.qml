@@ -3875,7 +3875,10 @@ Item {
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing4
                             Repeater {
-                                model: app.settings.uiFontChoices()
+                                model: root.fontManager && root.fontManager.systemFonts
+                                       ? root.fontManager.installedFamilies(
+                                             app.settings.uiFontChoices())
+                                       : app.settings.uiFontChoices()
                                 ItemDelegate {
                                     id: fontRow
                                     required property string modelData

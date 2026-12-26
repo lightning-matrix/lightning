@@ -21,6 +21,12 @@
 #include <utility>
 #include <vector>
 
+#ifdef LIGHTNING_SYSTEM_FONTS
+static const QString kDefaultUiFont = QStringLiteral("Inter");
+#else
+static const QString kDefaultUiFont = QStringLiteral("Manrope");
+#endif
+
 class FakeSecretStore final : public SecretStore
 {
     Q_OBJECT
@@ -2112,7 +2118,7 @@ void SettingsSessionTest::uiFontPersistsPerAccountAndValidates()
                          QStringLiteral("BOBDEVICE"),
                          QStringLiteral("bob-token-fixture"));
 
-    QCOMPARE(settings.uiFont(), QStringLiteral("Manrope"));
+    QCOMPARE(settings.uiFont(), kDefaultUiFont);
     const QStringList choices = SettingsManager::uiFontChoices();
     QVERIFY(choices.contains(QStringLiteral("Inter")));
     QVERIFY(choices.contains(QStringLiteral("IBM Plex Sans")));
@@ -2128,7 +2134,7 @@ void SettingsSessionTest::uiFontPersistsPerAccountAndValidates()
     settings.setUiFont(QStringLiteral("Comic Sans MS"));
     QCOMPARE(settings.uiFont(), QStringLiteral("Comic Sans MS"));
     settings.setUiFont(QStringLiteral("evil\"; color:red }"));
-    QCOMPARE(settings.uiFont(), QStringLiteral("Manrope"));
+    QCOMPARE(settings.uiFont(), kDefaultUiFont);
 
     settings.setUiFont(QStringLiteral("Plus Jakarta Sans"));
 

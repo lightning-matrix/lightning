@@ -10,6 +10,17 @@
 
 namespace {
 
+// What an account without a stored choice reads, and what a missing choice draws.
+#ifdef LIGHTNING_SYSTEM_FONTS
+const QString kDefaultUi = QStringLiteral("Inter");
+QString drawnUi() { return FontManager::defaultUiFamily(); }
+QString drawnMono() { return FontManager::defaultMonospaceFamily(); }
+#else
+const QString kDefaultUi = QStringLiteral("Manrope");
+QString drawnUi() { return QStringLiteral("Manrope"); }
+QString drawnMono() { return QStringLiteral("JetBrains Mono"); }
+#endif
+
 const char *kRealFont = SOURCE_DIR "/data/fonts/Manrope[wght].ttf";
 
 QByteArray readAll(const QString &path)
@@ -117,7 +128,7 @@ private Q_SLOTS:
         settings.saveSession(QStringLiteral("https://example.org"), bob,
                              QStringLiteral("B"), QStringLiteral("t2"));
 
-        QCOMPARE(settings.uiFont(), QStringLiteral("Manrope"));
+        QCOMPARE(settings.uiFont(), kDefaultUi);
         QCOMPARE(settings.monoFont(), QStringLiteral("JetBrains Mono"));
 
         settings.setActiveAccountUserId(alice);
@@ -131,7 +142,7 @@ private Q_SLOTS:
         QCOMPARE(settings.monoFont(), QStringLiteral("Fira Code"));
 
         settings.setActiveAccountUserId(bob);
-        QCOMPARE(settings.uiFont(), QStringLiteral("Manrope"));
+        QCOMPARE(settings.uiFont(), kDefaultUi);
         settings.setUiFont(QStringLiteral("Source Sans 3"));
         settings.setActiveAccountUserId(alice);
         QCOMPARE(settings.uiFont(), QStringLiteral("Inter"));
@@ -147,7 +158,7 @@ private Q_SLOTS:
         settings.setUiFont(QStringLiteral("Inter"));
         QCOMPARE(settings.uiFont(), QStringLiteral("Inter"));
         settings.setUiFont(QStringLiteral("evil\"; }"));
-        QCOMPARE(settings.uiFont(), QStringLiteral("Manrope"));
+        QCOMPARE(settings.uiFont(), kDefaultUi);
     }
 
     void aMissingFamilyRendersTheBundledFaceAndKeepsTheStoredChoice()
@@ -157,8 +168,8 @@ private Q_SLOTS:
         settings.setUiFont(QStringLiteral("A Font Nobody Has 12345"));
         settings.setMonoFont(QStringLiteral("Another Absent Face 67890"));
 
-        QCOMPARE(fonts.uiFamily(), QStringLiteral("Manrope"));
-        QCOMPARE(fonts.monospaceFamily(), QStringLiteral("JetBrains Mono"));
+        QCOMPARE(fonts.uiFamily(), drawnUi());
+        QCOMPARE(fonts.monospaceFamily(), drawnMono());
         QVERIFY(!fonts.uiFamilyAvailable());
         QVERIFY(!fonts.monospaceFamilyAvailable());
         QCOMPARE(fonts.storedUiFamily(),
@@ -166,6 +177,40 @@ private Q_SLOTS:
         QCOMPARE(settings.uiFont(), QStringLiteral("A Font Nobody Has 12345"));
         QCOMPARE(settings.monoFont(),
                  QStringLiteral("Another Absent Face 67890"));
+    }
+
+    void theFirstInstalledFamilyWinsAndSomethingIsAlwaysNamed()
+    {
+        const QStringList wanted{ QStringLiteral("Inter"), QStringLiteral("Inter Variable") };
+        const QString system = QStringLiteral("Cantarell");
+        QCOMPARE(FontManager::firstInstalled(
+                     { QStringLiteral("Cantarell"), QStringLiteral("Inter Variable"),
+                       QStringLiteral("inter") }, wanted, system),
+                 QStringLiteral("inter"));
+        QCOMPARE(FontManager::firstInstalled({ QStringLiteral("Inter Variable") }, wanted, system),
+                 QStringLiteral("Inter Variable"));
+        QCOMPARE(FontManager::firstInstalled({ system }, wanted, system), system);
+        QCOMPARE(FontManager::firstInstalled({}, wanted, QString()), QStringLiteral("Inter"));
+    }
+
+    void theChoiceRowsDropMissingFamiliesAndAreNeverEmpty()
+    {
+        SettingsManager settings;
+        FontManager fonts(&settings);
+        const QString missing = QStringLiteral("A Font Nobody Has 12345");
+        const QString present = QFontDatabase::families().value(0);
+        QVERIFY(!present.isEmpty());
+        QCOMPARE(fonts.installedFamilies({ missing, present }), QStringList{ present });
+        QCOMPARE(fonts.installedFamilies({ missing }), QStringList{ drawnUi() });
+        QVERIFY(!fonts.brandFamily().isEmpty());
+#ifdef LIGHTNING_SYSTEM_FONTS
+        QVERIFY(fonts.systemFonts());
+        QVERIFY(!drawnUi().isEmpty() && !drawnMono().isEmpty());
+        QVERIFY(!QFile::exists(QString::fromLatin1(FontManager::kFlagFontResource)));
+#else
+        QVERIFY(!fonts.systemFonts());
+        QCOMPARE(fonts.brandFamily(), QStringLiteral("Space Grotesk"));
+#endif
     }
 
     void anInstalledFamilyIsUsedAsChosen()
@@ -250,11 +295,11 @@ private Q_SLOTS:
         QVERIFY(!manager.monospaceFamilyAvailable());
         QCOMPARE(manager.monospaceFamilyUnavailableReason(),
                  QStringLiteral("unusable"));
-        QCOMPARE(manager.monospaceFamily(), QStringLiteral("JetBrains Mono"));
+        QCOMPARE(manager.monospaceFamily(), drawnMono());
         settings.setUiFont(QStringLiteral("Material Symbols Rounded"));
         QVERIFY(!manager.uiFamilyAvailable());
         QCOMPARE(manager.uiFamilyUnavailableReason(), QStringLiteral("unusable"));
-        QCOMPARE(manager.uiFamily(), QStringLiteral("Manrope"));
+        QCOMPARE(manager.uiFamily(), drawnUi());
 
         settings.setMonoFont(QStringLiteral("A Font Nobody Has 12345"));
         QCOMPARE(manager.monospaceFamilyUnavailableReason(),
@@ -292,8 +337,8 @@ private Q_SLOTS:
         int checked = 0;
         for (const QString &family : QFontDatabase::families()) {
             if (SettingsManager::acceptableFontFamily(family).isEmpty()
-                || family.compare(QStringLiteral("Manrope"), Qt::CaseInsensitive) == 0
-                || family.compare(QStringLiteral("JetBrains Mono"), Qt::CaseInsensitive) == 0)
+                || family.compare(drawnUi(), Qt::CaseInsensitive) == 0
+                || family.compare(drawnMono(), Qt::CaseInsensitive) == 0)
                 continue;
             settings.setUiFont(family);
             settings.setMonoFont(family);
@@ -317,7 +362,7 @@ private Q_SLOTS:
         SettingsManager settings;
         FontManager fonts(&settings);
         for (const QString &f : fonts.uiFamilies()) {
-            if (f == QLatin1String("Manrope"))
+            if (f == drawnUi())
                 continue;
             QVERIFY2(QFontDatabase::isSmoothlyScalable(f), qPrintable(f));
             QVERIFY2(!f.contains(QLatin1String("Rotated"), Qt::CaseInsensitive), qPrintable(f));
@@ -329,7 +374,7 @@ private Q_SLOTS:
             settings.setUiFont(f);
             QVERIFY2(!fonts.uiFamilyAvailable(), qPrintable(f));
             QCOMPARE(fonts.uiFamilyUnavailableReason(), QStringLiteral("unusable"));
-            QCOMPARE(fonts.uiFamily(), QStringLiteral("Manrope"));
+            QCOMPARE(fonts.uiFamily(), drawnUi());
             break;
         }
     }
