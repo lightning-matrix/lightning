@@ -468,6 +468,9 @@ endif()
 # Vendored RNNoise (third_party/rnnoise): option, C library, C++ wrapper.
 include(cmake/ThirdPartyRnnoise.cmake)
 
+# System SQLCipher and OpenSSL for the Rust backend instead of vendored copies.
+include(cmake/LightningSystemCrypto.cmake)
+
 # Vendored DeepFilterNet (third_party/deepfilternet): option, cargo feature
 # arguments, C++ wrapper. Must precede the Rust block and the noise block.
 include(cmake/ThirdPartyDeepFilterNet.cmake)
@@ -2223,9 +2226,9 @@ endfunction()
 include(cmake/LightningDocumentWorker.cmake)
 find_package(Python3 COMPONENTS Interpreter)
 if(ENABLE_RUST_SDK_BACKEND)
-    # No find_package(SQLite3): the Rust staticlib bundles SQLite (matrix-sdk
-    # `bundled-sqlite`), and linking the system library too would put two
-    # SQLite implementations in one process.
+    # No find_package(SQLite3): the Rust staticlib bundles SQLite, or links the
+    # system SQLCipher (LIGHTNING_SYSTEM_SQLCIPHER), and linking the system
+    # SQLite too would put two SQLite implementations in one process.
 
     find_program(CARGO_EXECUTABLE cargo)
     if(NOT CARGO_EXECUTABLE)
@@ -2272,6 +2275,7 @@ if(ENABLE_RUST_SDK_BACKEND)
         OUTPUT ${_rust_staticlib} "${_rust_document_worker}"
         COMMAND ${CMAKE_COMMAND} -E env
             CARGO_TARGET_DIR=${_rust_out_dir}
+            ${LIGHTNING_CARGO_ENV}
             ${CARGO_EXECUTABLE} build ${_cargo_profile_flag}
                 --offline --locked
                 ${LIGHTNING_CARGO_FEATURE_ARGS}
@@ -2301,6 +2305,9 @@ if(ENABLE_RUST_SDK_BACKEND)
         # system libcrypto, and Rust 1.98's std imports NtCreateNamedPipeFile.
         set_target_properties(matrix-client-rust PROPERTIES
             INTERFACE_LINK_LIBRARIES "OpenSSL::Crypto;ntdll")
+    elseif(LIGHTNING_RUST_SYSTEM_LIBRARIES)
+        set_target_properties(matrix-client-rust PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${LIGHTNING_RUST_SYSTEM_LIBRARIES}")
     endif()
 
     message(STATUS "Rust SDK backend enabled (cargo profile: ${_cargo_profile}); initial E2EE gate open")
@@ -3292,6 +3299,21 @@ if(BUILD_TESTING)
     target_include_directories(rust-session-lifecycle-test PRIVATE src)
     target_link_libraries(rust-session-lifecycle-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-session-lifecycle COMMAND rust-session-lifecycle-test)
+
+    # LIGHTNING_SYSTEM_SQLCIPHER's configure check must refuse a plain SQLite.
+    if(PkgConfig_FOUND)
+        pkg_check_modules(LIGHTNING_PLAIN_SQLITE QUIET IMPORTED_TARGET sqlite3)
+        if(LIGHTNING_PLAIN_SQLITE_FOUND)
+            add_executable(system-sqlcipher-probe-test cmake/SystemSqlCipherProbe.cpp)
+            target_link_libraries(system-sqlcipher-probe-test PRIVATE
+                PkgConfig::LIGHTNING_PLAIN_SQLITE)
+            add_test(NAME system-sqlcipher-probe
+                COMMAND system-sqlcipher-probe-test
+                    "${CMAKE_CURRENT_BINARY_DIR}/system-sqlcipher-probe-test.sqlite3")
+            set_tests_properties(system-sqlcipher-probe PROPERTIES
+                PASS_REGULAR_EXPRESSION "missing: SQLCipher itself")
+        endif()
+    endif()
 
     # Offline proof for the pinned Automerge source (rust/tests/offline/run.sh).
     # Registered only where its tools and fixture exist; the script itself still

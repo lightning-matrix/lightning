@@ -425,7 +425,7 @@ system SQLite.
   resolve OpenSSL on every lane. **Windows is the exception**: its package
   already ships and links the MinGW `libcrypto` DLL, and a vendored copy
   collided with that import library at link time and embedded build-tree
-  `OPENSSLDIR`/`ENGINESDIR` paths, so Windows builds `sqlcipher` without the
+  `OPENSSLDIR`/`ENGINESDIR` paths, so Windows builds `bundled-sqlcipher` without the
   `vendored-openssl` feature (`cmake/ThirdPartyDeepFilterNet.cmake`).
 - A second `libsqlite3-sys` version or a second SQLite in the package: two
   providers in one process, the failure the acceptance criteria exclude.
@@ -469,12 +469,32 @@ expected to compile with MSVC and Apple clang, but neither lane was built, so
 neither may be reported as supported. An untested lane stays blocked for
 migration availability.
 
-**Feature off.** Without `sqlcipher`, the crate builds the unchanged plain
+**Feature off.** With `--no-default-features --features bundled-sqlite`, the
+crate builds the unchanged plain
 bundled SQLite amalgamation. The two unkeyed cases in
 `localsearch::sqlcipher_spike` exercise it, and the keyed cases are bypassed. The default
-set enables `sqlcipher`; disabling it is the escape hatch if a lane cannot build
+set enables `bundled-sqlcipher`; leaving it out is the escape hatch if a lane cannot build
 the vendored crypto. The plain configuration is not a second provider: it is
 the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
+
+**System SQLCipher (distribution packages).** `LIGHTNING_SYSTEM_SQLCIPHER=ON`
+selects the `system-sqlcipher` crate feature instead of `bundled-sqlcipher`.
+Configure runs `cmake/SystemSqlCipherProbe.cpp` against the installed library
+and stops when a need is missing; there is no plain-SQLite fallback, and the
+run-time `cipher_version` checks above stay. The floor is SQLCipher 4.14.0
+(SQLite 3.51.3):
+
+| Need | From |
+|---|---|
+| SQLite 3.45.0 | the index's `trigram remove_diacritics 2` tokenizer |
+| SQLite 3.45.3 (SQLCipher 4.5.7) | `libsqlite3-sys` 0.39.1's bindings and pkg-config check |
+| SQLite 3.51.3 (SQLCipher 4.14.0) | the WAL-reset corruption fix; the stores are WAL databases with several connections |
+| `SQLITE_ENABLE_FTS5` | the search index |
+| `SQLITE_ENABLE_COLUMN_METADATA` | Qt's SQLite driver binds to libsqlcipher's symbols in this process and calls `sqlite3_column_table_name16()` |
+| `SQLITE_TEMP_STORE` 2 or 3, thread-safe build | no decrypted temporary files; rusqlite |
+
+`LIGHTNING_SYSTEM_OPENSSL=ON` keeps the bundled SQLCipher and links the
+installed libcrypto.
 
 ### 6.2 Measured resource and package gate (PJ-EHM-18)
 
