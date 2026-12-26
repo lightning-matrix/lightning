@@ -504,6 +504,20 @@ private Q_SLOTS:
         QVERIFY(matrix::rust_rooms::roomInfoFromJson(resolved, previous).nameResolved);
     }
 
+    void theTitlePeerIsReplacedByEveryPayload()
+    {
+        QJsonObject dm = roomJson(roomId(0));
+        dm.insert(QStringLiteral("name_peer_id"), QStringLiteral("@bob:example.org"));
+        const RoomInfo room = matrix::rust_rooms::roomInfoFromJson(dm, RoomInfo{});
+        QCOMPARE(room.namePeerId, QStringLiteral("@bob:example.org"));
+
+        // A room given its own name must not keep the peer from the last payload.
+        dm.insert(QStringLiteral("name_peer_id"), QString());
+        const RoomInfo named = matrix::rust_rooms::roomInfoFromJson(dm, room);
+        QVERIFY(named.namePeerId.isEmpty());
+        QVERIFY(named != room);
+    }
+
     void theActiveMemberCountReachesTheRoom()
     {
         QHash<QString, RoomInfo> map;

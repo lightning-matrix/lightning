@@ -83,6 +83,7 @@ RoomInfo roomInfoFromJson(const QJsonObject &obj, const RoomInfo &previous)
     room.isArchived = obj.value(QStringLiteral("is_archived")).toBool(false);
     room.nameResolved =
         obj.value(QStringLiteral("name_resolved")).toBool(room.nameResolved);
+    room.namePeerId = obj.value(QStringLiteral("name_peer_id")).toString();
     room.isDirect = obj.value(QStringLiteral("is_direct")).toBool(false);
     room.directUserId = obj.value(QStringLiteral("direct_user_id")).toString();
     room.directUserIds.clear();

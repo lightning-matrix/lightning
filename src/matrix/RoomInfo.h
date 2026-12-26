@@ -26,6 +26,9 @@ struct RoomInfo {
     QString name;
     // false when `name` is the SDK's generated fallback ("Empty Room", the id).
     bool nameResolved = true;
+    // The one person whose own name `name` is; empty for a name the room was
+    // given and whenever that is not certain.
+    QString namePeerId;
     QString topic;
     QString avatarUrl;
     QString lastMessagePreview;
@@ -151,6 +154,7 @@ inline bool operator==(const RoomInfo &a, const RoomInfo &b)
         && a.lowPriority == b.lowPriority
         && a.isArchived == b.isArchived
         && a.nameResolved == b.nameResolved
+        && a.namePeerId == b.namePeerId
         && a.isDirect == b.isDirect && a.directUserId == b.directUserId
         && a.directUserIds == b.directUserIds
         && a.activeMemberCount == b.activeMemberCount
