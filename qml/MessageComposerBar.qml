@@ -3943,7 +3943,7 @@ Item {
                         MentionHighlighter {
                             document: input.textDocument
                             ranges: root.mentionHighlightRanges
-                            accentColor: AppTheme.accent
+                            accentColor: AppTheme.accentInk
                             // Named, because Qt 6.8 picks a monochrome emoji
                             // face; per-range, so surrounding words keep the UI
                             // face.

@@ -3871,7 +3871,7 @@ Rectangle {
                             MentionHighlighter {
                                 document: threadComposerInput.textDocument
                                 ranges: panel.threadMentionHighlightRanges
-                                accentColor: AppTheme.accent
+                                accentColor: AppTheme.accentInk
                                 // Named, because Qt 6.8 picks a monochrome
                                 // emoji face; per-range, so the surrounding
                                 // words keep the UI face.

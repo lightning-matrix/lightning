@@ -1129,8 +1129,22 @@ QtObject {
     readonly property color mentionChipBorder:   "transparent"
     readonly property color mentionSelfFill:     accentSoft
     readonly property color mentionSelfInk:      textPrimary
+    // The accent as text or a thin icon: an accent dark enough to fill a
+    // button can be too dark to read on a dark surface.
+    readonly property color accentInk:
+        dark ? _liftForContrast(accent, _lightestInkSurface, 4.5) : accent
+    readonly property color _lightestInkSurface: {
+        var best = _asColor(_p.background)
+        var others = [_p.surface, _p.inputBg, _p.otherBubble, _p.cardElevated]
+        for (var i = 0; i < others.length; ++i) {
+            var c = _asColor(others[i])
+            if (c.a === 1 && relativeLuminance(c) > relativeLuminance(best))
+                best = c
+        }
+        return best
+    }
     readonly property color selfMentionInk:      _p.selfMentionInk !== undefined
-                                                 ? _p.selfMentionInk : accent
+                                                 ? _p.selfMentionInk : accentInk
     readonly property color undecryptableText:   textMuted
     readonly property color pressedSurface:      selectedHover
     readonly property color messageHighlight:    _p.messageHighlight !== undefined

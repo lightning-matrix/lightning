@@ -213,7 +213,7 @@ Menu {
                     anchors.verticalCenter: parent.verticalCenter
                     name: "bolt"
                     size: 13
-                    color: AppTheme.bolt
+                    color: AppTheme.menuHighlightIcon
                 }
                 Text {
                     anchors.left: root.contextBolt ? contextBoltIcon.right

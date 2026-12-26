@@ -1926,7 +1926,7 @@ Item {
     readonly property color inlineLinkInk:
         drawsOnOwnBubble ? AppTheme.ownBubbleText : AppTheme.link
     readonly property color replySenderInk:
-        replyTargetsMe && !replyOnOwnBubble ? AppTheme.accent
+        replyTargetsMe && !replyOnOwnBubble ? AppTheme.accentInk
         : replyOnOwnBubble ? AppTheme.ownBubbleText
                            : AppTheme.userColor(replySenderKey)
     readonly property color replyBodyInk:
