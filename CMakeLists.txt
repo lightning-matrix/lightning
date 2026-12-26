@@ -11402,6 +11402,11 @@ if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak" OR LIGHTNING_INSTALL_APP_ID_F
         install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${_lightning_appid}")
     endif()
+    # Not in the other builds: the RPM specs fail on a file they do not list.
+    if(LIGHTNING_INSTALL_APP_ID_FILES AND UNIX AND NOT APPLE)
+        install(FILES data/man/lightning-matrix.1
+            DESTINATION "${CMAKE_INSTALL_MANDIR}/man1")
+    endif()
 else()
     install(FILES data/lightning.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")

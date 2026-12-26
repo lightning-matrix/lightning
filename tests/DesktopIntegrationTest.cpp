@@ -311,6 +311,27 @@ private Q_SLOTS:
 #endif
     }
 
+    void theManPageNamesOnlyRealOptions()
+    {
+        const QString page = readAll(QStringLiteral(SOURCE_DIR "/data/man/lightning-matrix.1"))
+                                 .replace(QStringLiteral("\\-"), QStringLiteral("-"));
+        QVERIFY(!page.isEmpty());
+        QVERIFY(readAll(QStringLiteral(SOURCE_DIR "/CMakeLists.txt"))
+                    .contains(QStringLiteral("data/man/lightning-matrix.1")));
+        const QString main = readAll(QStringLiteral(SOURCE_DIR "/src/main.cpp"));
+        const qsizetype usage = main.indexOf(QStringLiteral("Usage: lightning-matrix [options]"));
+        QVERIFY(usage > 0);
+        const QString help = main.mid(
+            usage, main.indexOf(QStringLiteral("See docs/build-and-test.md"), usage) - usage);
+        static const QRegularExpression option(QStringLiteral("--[a-z][a-z-]+"));
+        QSet<QString> named;
+        for (auto it = option.globalMatch(page); it.hasNext();)
+            named.insert(it.next().captured());
+        QVERIFY(named.size() >= 10);
+        for (const QString &name : std::as_const(named))
+            QVERIFY2(help.contains(name), qPrintable(name));
+    }
+
     void theAppIdFollowsTheEntryAFlatpakActuallyExports()
     {
         const QString main =
