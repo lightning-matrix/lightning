@@ -1305,6 +1305,59 @@ pub(crate) fn legacy_state(store_path: &Path, now: SystemTime) -> Legacy {
     }
 }
 
+/// The user's own clear, for a store that did not open: nothing else ever makes
+/// way for a new one, so media would stay in memory for good. Deleted only when
+/// it can be read and holds no attachment waiting for its upload; otherwise it is
+/// moved aside. The next start creates a new store. `None` when `state` is not
+/// one of a preserved store, else whether every directory made way.
+pub(crate) fn clear_unopened(store_path: &Path, state: Active) -> Option<bool> {
+    let real_dir = |path: &Path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+    let dirs = match state {
+        Active::KeyMismatchPreserved | Active::UnreadablePreserved => {
+            vec![crate::cachelayout::placement_of(store_path).media_store.join(DIR_NAME)]
+        }
+        Active::LayoutBlocked => {
+            let both = vec![
+                store_path.join(DIR_NAME),
+                store_path.join(crate::cachelayout::CACHE_DIR).join(DIR_NAME),
+            ];
+            if !both.iter().all(|dir| real_dir(dir)) {
+                return None;
+            }
+            both
+        }
+        _ => return None,
+    };
+    let now = SystemTime::now();
+    let mut all = true;
+    for dir in dirs {
+        if !real_dir(&dir) {
+            all &= fs::symlink_metadata(&dir)
+                .is_err_and(|err| err.kind() == io::ErrorKind::NotFound);
+            continue;
+        }
+        let disposable = matches!(legacy_state(&dir, now), Legacy::Idle | Legacy::Absent);
+        let gone = if disposable {
+            fs::remove_dir_all(&dir).is_ok()
+        } else {
+            let stamp = now
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis());
+            fs::rename(&dir, dir.with_file_name(format!("{DIR_NAME}.kept-{stamp}"))).is_ok()
+        };
+        eprintln!(
+            "lightning: media store: a store that did not open was {}",
+            match (gone, disposable) {
+                (true, true) => "removed at the user's request",
+                (true, false) => "moved aside at the user's request",
+                (false, _) => "not cleared; its directory could not be changed",
+            }
+        );
+        all &= gone;
+    }
+    Some(all)
+}
+
 fn remove_if_present(path: &Path) -> bool {
     match fs::remove_file(path) {
         Ok(()) => true,
@@ -2393,6 +2446,58 @@ mod tests {
         assert!(remove_legacy(&store.0));
         assert_eq!(legacy_state(&store.0, now), Legacy::Absent);
         assert!(remove_legacy(&store.0));
+    }
+
+    /// A store under another key blocked every later start, and the user's clear
+    /// only reached the store in memory.
+    #[tokio::test]
+    async fn the_users_clear_makes_way_for_a_new_store() {
+        async fn plant(store: &Path, key: [u8; 32], pinned: bool) {
+            let dir = store.join(DIR_NAME);
+            ensure_marked(&dir, &key).unwrap();
+            let config = SqliteStoreConfig::new(&dir).key(Some(&key));
+            let media = SqliteMediaStore::open_with_config(&config).await.unwrap();
+            let policy = if pinned {
+                IgnoreMediaRetentionPolicy::Yes
+            } else {
+                IgnoreMediaRetentionPolicy::No
+            };
+            media.add_media_content(&request(URI), MARKER.to_vec(), policy).await.unwrap();
+            media.close().await.unwrap();
+        }
+        let (old, new) = ([1u8; 32], [2u8; 32]);
+
+        let store = Store::new("clear-unopened");
+        plant(&store.0, old, false).await;
+        assert_eq!(prepare_preserving_caches(&store.0, Some(&new), false),
+                   Prepared::KeyMismatchPreserved);
+        assert_eq!(clear_unopened(&store.0, Active::KeyMismatchPreserved), Some(true));
+        assert!(entries_of(&store.0).is_empty(), "{:?}", entries_of(&store.0));
+        assert_eq!(prepare_preserving_caches(&store.0, Some(&new), false), Prepared::Encrypted);
+
+        // An attachment still waiting for its upload is moved, never deleted.
+        let pinned = Store::new("clear-unopened-pinned");
+        plant(&pinned.0, old, true).await;
+        assert_eq!(clear_unopened(&pinned.0, Active::KeyMismatchPreserved), Some(true));
+        let names = entries_of(&pinned.0);
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert!(names[0].starts_with("lightning-media-store.kept-"), "{names:?}");
+        assert!(pinned.0.join(&names[0]).join(MEDIA_DB).is_file());
+
+        // A store in use, or one that only lacks its key today, is not touched.
+        let healthy = Store::new("clear-unopened-healthy");
+        plant(&healthy.0, old, false).await;
+        for state in [Active::Encrypted { admits_encrypted: true }, Active::Memory,
+                      Active::TemporarilyUnavailable, Active::Legacy] {
+            assert_eq!(clear_unopened(&healthy.0, state), None);
+        }
+        assert!(healthy.0.join(DIR_NAME).join(MEDIA_DB).is_file());
+    }
+
+    fn entries_of(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir).unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
     }
 
     /// The old expectation deleted a pinned store after seven idle days. That

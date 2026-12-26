@@ -7421,7 +7421,8 @@ Item {
                                             return qsTr("Not kept this session: "
                                                         + "the media store on this "
                                                         + "device could not be "
-                                                        + "opened.")
+                                                        + "opened. Clear kept media, "
+                                                        + "then restart Lightning.")
                                         }
                                         return ""
                                     }
@@ -7496,6 +7497,10 @@ Item {
                                                 + "removed. Try again. "
                                                 + "Attachments that have not been "
                                                 + "uploaded were kept.")
+                                        else if (outcome === "cleared_unopened")
+                                            root.storedMediaStatus = qsTr(
+                                                "Done. Restart Lightning, and "
+                                                + "media is kept again.")
                                         else if (outcome === "nothing_to_clean")
                                             root.storedMediaStatus = qsTr(
                                                 "No kept media needed removing. "

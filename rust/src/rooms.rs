@@ -6586,6 +6586,8 @@ pub(crate) enum ClearOutcome {
     NothingToClean,
     /// The SDK store was cleaned, but it reports no eviction count.
     CleanUnverified,
+    /// A store that had not opened made way for a new one at the next start.
+    ClearedUnopened,
     CleanFailed,
     PolicyRestoreFailed,
 }
@@ -6596,6 +6598,7 @@ impl ClearOutcome {
             ClearOutcome::Cleaned => "cleaned",
             ClearOutcome::NothingToClean => "nothing_to_clean",
             ClearOutcome::CleanUnverified => "clean_unverified",
+            ClearOutcome::ClearedUnopened => "cleared_unopened",
             ClearOutcome::CleanFailed => "clean_failed",
             ClearOutcome::PolicyRestoreFailed => "policy_restore_failed",
         }
@@ -6607,6 +6610,7 @@ impl ClearOutcome {
             ClearOutcome::Cleaned
                 | ClearOutcome::NothingToClean
                 | ClearOutcome::CleanUnverified
+                | ClearOutcome::ClearedUnopened
         )
     }
 }
@@ -6676,7 +6680,20 @@ pub(crate) async fn clear_kept_media(
         .unwrap_or(0) > 0
     };
     let (counts, kept_ok) = clear_kept_files(store_path).await;
-    clear_media(&client.media(), counts, kept_ok, media_on_disk).await
+    let mut report = clear_media(&client.media(), counts, kept_ok, media_on_disk).await;
+    let unopened = {
+        let path = store_path.to_path_buf();
+        let state = crate::mediastore::active(store_path);
+        tokio::task::spawn_blocking(move || crate::mediastore::clear_unopened(&path, state))
+            .await
+            .unwrap_or(Some(false))
+    };
+    match unopened {
+        Some(true) if report.outcome.ok() => report.outcome = ClearOutcome::ClearedUnopened,
+        Some(false) => report.outcome = ClearOutcome::CleanFailed,
+        _ => {}
+    }
+    report
 }
 
 async fn clear_media<M: MediaCacheClear>(
