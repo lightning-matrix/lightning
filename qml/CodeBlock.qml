@@ -53,12 +53,12 @@ Rectangle {
 
     readonly property real naturalContentWidth:
         gutterText.implicitWidth + root.gutterGap + codeArea.implicitWidth
-        + root.verticalBarSpace + 2 * root.framePadding
-    implicitWidth: Math.min(
-        Math.max(root.naturalContentWidth,
-                 headerRow.implicitWidth + 2 * root.framePadding),
-        AppTheme.timelineContentMaxWidth)
-    implicitHeight: bodyColumn.implicitHeight + 2 * root.framePadding
+        + root.verticalBarSpace + root.gutterGap + sideRow.implicitWidth
+        + 2 * root.framePadding
+    implicitWidth: Math.min(root.naturalContentWidth,
+                            AppTheme.timelineContentMaxWidth)
+    implicitHeight: Math.max(bodyArea.height + 2 * root.framePadding,
+                             sideRow.height + 2 * AppTheme.spacing4)
 
     color: AppTheme.codeBlock
     radius: AppTheme.radiusMd
@@ -96,8 +96,6 @@ Rectangle {
     }
 
     property bool copied: false
-
-    property real toolbarClearance: 0
 
     function ensureCaretVisible() {
         var r = codeArea.cursorRectangle
@@ -185,375 +183,364 @@ Rectangle {
         }
     }
 
-    Column {
-        id: bodyColumn
-        anchors.fill: parent
-        anchors.margins: root.framePadding
+    // Beside the code, level with its first line.
+    RowLayout {
+        id: sideRow
+        x: root.width - root.framePadding - width
+        y: bodyArea.y + (codeArea.implicitHeight / root.lineCount - height) / 2
+        height: 24
         spacing: AppTheme.spacing4
 
-        RowLayout {
-            id: headerRow
-            width: Math.max(0, parent.width - root.toolbarClearance)
-            height: 24
-            spacing: AppTheme.spacing8
-
-            // A Loader, not a `visible:` gate: a Text created empty never
-            // clears ItemObservesViewport (QQuickText::setText returns early
-            // for equal text), which defeats viewport pruning on every scroll.
-            // A fence without a language is the common case, and a test
-            // requires zero observers across a timeline row.
-            Loader {
-                active: root.safeLanguage.length > 0
-                Layout.alignment: Qt.AlignVCenter
-                sourceComponent: Label {
-                    objectName: "codeBlockLanguageLabel"
-                    text: root.safeLanguage
-                    textFormat: Text.PlainText
-                    color: AppTheme.textMuted
-                    font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.fontMonoXS
-                }
-            }
-            Item { Layout.fillWidth: true }
-            Label {
-                objectName: "codeBlockCopiedNotice"
-                visible: root.copied
-                text: qsTr("Copied")
+        // A Loader, not a `visible:` gate: a Text created empty never
+        // clears ItemObservesViewport (QQuickText::setText returns early
+        // for equal text), which defeats viewport pruning on every scroll.
+        // A fence without a language is the common case, and a test
+        // requires zero observers across a timeline row.
+        Loader {
+            active: root.safeLanguage.length > 0
+            Layout.alignment: Qt.AlignVCenter
+            Layout.maximumWidth: AppTheme.scaled(72)
+            sourceComponent: Label {
+                objectName: "codeBlockLanguageLabel"
+                text: root.safeLanguage
                 textFormat: Text.PlainText
+                elide: Text.ElideRight
                 color: AppTheme.textMuted
-                font.pixelSize: AppTheme.fontCaption
-                Layout.alignment: Qt.AlignVCenter
+                font.family: AppTheme.monoFont
+                font.pixelSize: AppTheme.fontMonoXS
             }
-            IconButton {
-                id: copyButton
-                objectName: "codeBlockCopyButton"
-                iconName: root.copied ? "check" : "content_copy"
-                iconSize: 15
-                implicitWidth: 24
-                implicitHeight: 24
-                Layout.alignment: Qt.AlignVCenter
-                Accessible.name: qsTr("Copy code")
-                Accessible.onPressAction: root.copyCode()
-                onClicked: root.copyCode()
+        }
+        IconButton {
+            id: copyButton
+            objectName: "codeBlockCopyButton"
+            iconName: root.copied ? "check" : "content_copy"
+            iconSize: 15
+            implicitWidth: 24
+            implicitHeight: 24
+            Layout.alignment: Qt.AlignVCenter
+            Accessible.name: qsTr("Copy code")
+            Accessible.onPressAction: root.copyCode()
+            onClicked: root.copyCode()
 
-                ToolTip {
-                    objectName: "codeBlockCopyTip"
-                    visible: copyButton.hovered
-                    delay: 500
-                    text: qsTr("Copy code")
+            ToolTip {
+                objectName: "codeBlockCopyTip"
+                visible: copyButton.hovered || root.copied
+                delay: root.copied ? 0 : 500
+                text: root.copied ? qsTr("Copied") : qsTr("Copy code")
+            }
+        }
+    }
+
+    Item {
+        id: bodyArea
+        objectName: "codeBlockBody"
+        x: root.framePadding
+        y: (root.height - height) / 2
+        width: Math.max(0, sideRow.x - root.gutterGap - x)
+        height: Math.min(codeArea.implicitHeight, root.maxBodyHeight)
+                + root.horizontalBarSpace
+        clip: true
+
+        Text {
+            id: gutterText
+            objectName: "codeBlockGutter"
+            x: 0
+            y: -codeFlick.contentY
+            width: implicitWidth
+            horizontalAlignment: Text.AlignRight
+            textFormat: Text.PlainText
+            text: {
+                var lines = []
+                for (var i = 1; i <= root.lineCount; ++i)
+                    lines.push(String(i))
+                return lines.join("\n")
+            }
+            color: AppTheme.textMuted
+            font.family: codeArea.font.family
+            font.pixelSize: codeArea.font.pixelSize
+            Accessible.ignored: true
+        }
+
+        Flickable {
+            id: codeFlick
+            objectName: "codeBlockScroll"
+            x: gutterText.width + root.gutterGap
+            width: Math.max(0, parent.width - x)
+            height: parent.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: codeArea.implicitWidth + root.verticalBarSpace
+            contentHeight: codeArea.implicitHeight
+            bottomMargin: root.horizontalBarSpace
+
+            interactive: false
+
+            TextEdit {
+                id: codeArea
+                objectName: "codeBlockText"
+                text: root.code
+                textFormat: Text.PlainText
+                readOnly: true
+                selectByMouse: true
+                selectByKeyboard: true
+                wrapMode: Text.NoWrap
+                activeFocusOnTab: false
+                padding: 0
+                textMargin: 0
+                color: AppTheme.codeText
+                selectionColor: AppTheme.accent
+                selectedTextColor: AppTheme.accentText
+                font.family: AppTheme.monoFont
+                font.pixelSize: AppTheme.fontMono
+                Accessible.role: Accessible.EditableText
+                Accessible.name: qsTr("Code")
+                Keys.onPressed: (event) => {
+                    if (!event.matches(StandardKey.Copy))
+                        return
+                    root.copySelection()
+                    event.accepted = true
                 }
+
+                onCursorPositionChanged: Qt.callLater(root.ensureCaretVisible)
+
+                PointHandler {
+                    id: dragPoint
+                    objectName: "codeBlockDragPoint"
+                    acceptedButtons: Qt.LeftButton
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                }
+
+                ParagraphDirection {
+                    document: codeArea.textDocument
+                    leftToRight: true
+                }
+            }
+
+            ScrollBar.vertical: AppScrollBar {
+                objectName: "codeBlockVerticalScrollBar"
+                thin: true
+                policy: root.verticalOverflow ? ScrollBar.AlwaysOn
+                                              : ScrollBar.AlwaysOff
+                interactive: true
+            }
+            ScrollBar.horizontal: AppScrollBar {
+                objectName: "codeBlockHorizontalScrollBar"
+                thin: true
+                policy: root.horizontalOverflow ? ScrollBar.AlwaysOn
+                                                : ScrollBar.AlwaysOff
+                interactive: true
             }
         }
 
-        Item {
-            id: bodyArea
-            objectName: "codeBlockBody"
-            width: parent.width
-            height: Math.min(codeArea.implicitHeight, root.maxBodyHeight)
-                    + root.horizontalBarSpace
-            clip: true
+        Timer {
+            id: autoscrollTimer
+            objectName: "codeBlockAutoscrollTimer"
+            interval: 40
+            repeat: true
+            running: dragPoint.active
+            onTriggered: root.autoscrollTick()
+        }
 
-            Text {
-                id: gutterText
-                objectName: "codeBlockGutter"
-                x: 0
-                y: -codeFlick.contentY
-                width: implicitWidth
-                horizontalAlignment: Text.AlignRight
-                textFormat: Text.PlainText
-                text: {
-                    var lines = []
-                    for (var i = 1; i <= root.lineCount; ++i)
-                        lines.push(String(i))
-                    return lines.join("\n")
-                }
-                color: AppTheme.textMuted
-                font.family: codeArea.font.family
-                font.pixelSize: codeArea.font.pixelSize
-                Accessible.ignored: true
-            }
-
-            Flickable {
-                id: codeFlick
-                objectName: "codeBlockScroll"
-                x: gutterText.width + root.gutterGap
-                width: Math.max(0, parent.width - x)
-                height: parent.height
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                contentWidth: codeArea.implicitWidth + root.verticalBarSpace
-                contentHeight: codeArea.implicitHeight
-                bottomMargin: root.horizontalBarSpace
-
-                interactive: false
-
-                TextEdit {
-                    id: codeArea
-                    objectName: "codeBlockText"
-                    text: root.code
-                    textFormat: Text.PlainText
-                    readOnly: true
-                    selectByMouse: true
-                    selectByKeyboard: true
-                    wrapMode: Text.NoWrap
-                    activeFocusOnTab: false
-                    padding: 0
-                    textMargin: 0
-                    color: AppTheme.codeText
-                    selectionColor: AppTheme.accent
-                    selectedTextColor: AppTheme.accentText
-                    font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.fontMono
-                    Accessible.role: Accessible.EditableText
-                    Accessible.name: qsTr("Code")
-                    Keys.onPressed: (event) => {
-                        if (!event.matches(StandardKey.Copy))
-                            return
-                        root.copySelection()
-                        event.accepted = true
-                    }
-
-                    onCursorPositionChanged: Qt.callLater(root.ensureCaretVisible)
-
-                    PointHandler {
-                        id: dragPoint
-                        objectName: "codeBlockDragPoint"
-                        acceptedButtons: Qt.LeftButton
-                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    }
-
-                    ParagraphDirection {
-                        document: codeArea.textDocument
-                        leftToRight: true
-                    }
-                }
-
-                ScrollBar.vertical: AppScrollBar {
-                    objectName: "codeBlockVerticalScrollBar"
-                    thin: true
-                    policy: root.verticalOverflow ? ScrollBar.AlwaysOn
-                                                  : ScrollBar.AlwaysOff
-                    interactive: true
-                }
-                ScrollBar.horizontal: AppScrollBar {
-                    objectName: "codeBlockHorizontalScrollBar"
-                    thin: true
-                    policy: root.horizontalOverflow ? ScrollBar.AlwaysOn
-                                                    : ScrollBar.AlwaysOff
-                    interactive: true
+        HoverHandler {
+            id: bodyHover
+            objectName: "codeBlockBodyHover"
+            property point lastScenePos: Qt.point(-1, -1)
+            property point lastLocalPos: Qt.point(-1, -1)
+            onHoveredChanged: {
+                wheelRouter.restSinceMs = bodyHover.hovered ? Date.now() : -1
+                if (!bodyHover.hovered) {
+                    wheelRouter.gesture = ""
+                    wheelRouter.trainLastMs = 0
                 }
             }
+            onPointChanged: {
+                if (!bodyHover.hovered)
+                    return
+                var sp = bodyHover.point.scenePosition
+                var lp = bodyHover.point.position
+                var pointerStill = Math.abs(sp.x - lastScenePos.x) < 0.5
+                                   && Math.abs(sp.y - lastScenePos.y) < 0.5
+                var blockMoved = Math.abs(lp.x - lastLocalPos.x) >= 0.5
+                                 || Math.abs(lp.y - lastLocalPos.y) >= 0.5
+                if (pointerStill && blockMoved)
+                    wheelRouter.restSinceMs = Date.now()
+                lastScenePos = sp
+                lastLocalPos = lp
+            }
+        }
 
-            Timer {
-                id: autoscrollTimer
-                objectName: "codeBlockAutoscrollTimer"
-                interval: 40
-                repeat: true
-                running: dragPoint.active
-                onTriggered: root.autoscrollTick()
+        MouseArea {
+            id: wheelRouter
+            objectName: "codeBlockWheelRouter"
+            anchors.fill: parent
+            acceptedButtons: Qt.NoButton
+            // Without this a MouseArea shows the arrow over the code's I-beam.
+            cursorShape: undefined
+
+            property real restSinceMs: -1
+            property real trainLastMs: 0
+            property string gesture: ""
+            property bool gestureRested: false
+            property bool ownX: false
+            property bool ownY: false
+            property bool lastOwnX: false
+            property bool lastOwnY: false
+            property real lastGestureEndMs: 0
+
+            function rested(now) {
+                if (restSinceMs < 0) {
+                    restSinceMs = now
+                    return false
+                }
+                return now - restSinceMs >= root.wheelRestMs
             }
 
-            HoverHandler {
-                id: bodyHover
-                objectName: "codeBlockBodyHover"
-                property point lastScenePos: Qt.point(-1, -1)
-                property point lastLocalPos: Qt.point(-1, -1)
-                onHoveredChanged: {
-                    wheelRouter.restSinceMs = bodyHover.hovered ? Date.now() : -1
-                    if (!bodyHover.hovered) {
-                        wheelRouter.gesture = ""
-                        wheelRouter.trainLastMs = 0
-                    }
-                }
-                onPointChanged: {
-                    if (!bodyHover.hovered)
+            function passOn(wheel, moving) {
+                if (moving)
+                    restSinceMs = Date.now()
+                wheel.accepted = false
+            }
+
+            function take(wheel, moving) {
+                wheel.accepted = true
+                if (!moving)
+                    return
+                for (var p = root.parent; p; p = p.parent) {
+                    if (typeof p.nestedWheelTaken === "function") {
+                        p.nestedWheelTaken()
                         return
-                    var sp = bodyHover.point.scenePosition
-                    var lp = bodyHover.point.position
-                    var pointerStill = Math.abs(sp.x - lastScenePos.x) < 0.5
-                                       && Math.abs(sp.y - lastScenePos.y) < 0.5
-                    var blockMoved = Math.abs(lp.x - lastLocalPos.x) >= 0.5
-                                     || Math.abs(lp.y - lastLocalPos.y) >= 0.5
-                    if (pointerStill && blockMoved)
-                        wheelRouter.restSinceMs = Date.now()
-                    lastScenePos = sp
-                    lastLocalPos = lp
+                    }
                 }
             }
 
-            MouseArea {
-                id: wheelRouter
-                objectName: "codeBlockWheelRouter"
-                anchors.fill: parent
-                acceptedButtons: Qt.NoButton
-                // Without this a MouseArea shows the arrow over the code's I-beam.
-                cursorShape: undefined
+            function horizontalDelta(wheel, shifted) {
+                if (wheel.phase !== Qt.NoScrollPhase)
+                    return shifted && wheel.pixelDelta.x === 0
+                           ? wheel.pixelDelta.y : wheel.pixelDelta.x
+                var dx = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x
+                                                  : wheel.pixelDelta.x
+                if (dx === 0 && shifted)
+                    dx = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y
+                                                  : wheel.pixelDelta.y
+                return dx
+            }
 
-                property real restSinceMs: -1
-                property real trainLastMs: 0
-                property string gesture: ""
-                property bool gestureRested: false
-                property bool ownX: false
-                property bool ownY: false
-                property bool lastOwnX: false
-                property bool lastOwnY: false
-                property real lastGestureEndMs: 0
+            function verticalDelta(wheel) {
+                if (wheel.pixelDelta.y !== 0)
+                    return wheel.pixelDelta.y
+                if (wheel.phase !== Qt.NoScrollPhase)
+                    return 0
+                var lineHeight = codeArea.implicitHeight
+                                 / Math.max(1, root.lineCount)
+                return wheel.angleDelta.y / 120.0
+                       * Qt.styleHints.wheelScrollLines * lineHeight
+            }
 
-                function rested(now) {
-                    if (restSinceMs < 0) {
-                        restSinceMs = now
-                        return false
-                    }
-                    return now - restSinceMs >= root.wheelRestMs
-                }
+            function scrollByX(dx) {
+                var maxX = Math.max(0, codeFlick.contentWidth
+                                       - codeFlick.width)
+                codeFlick.contentX = Math.max(
+                    0, Math.min(maxX, codeFlick.contentX - dx))
+            }
+            function canScrollY(dy) {
+                if (dy === 0)
+                    return false
+                return dy < 0 ? codeFlick.contentY < root.maxContentY() - 0.01
+                              : codeFlick.contentY > 0.01
+            }
+            function scrollByY(dy) {
+                codeFlick.contentY = Math.max(
+                    0, Math.min(root.maxContentY(), codeFlick.contentY - dy))
+            }
 
-                function passOn(wheel, moving) {
-                    if (moving)
-                        restSinceMs = Date.now()
-                    wheel.accepted = false
-                }
+            onWheel: (wheel) => {
+                var now = Date.now()
+                var shifted = (wheel.modifiers & Qt.ShiftModifier) !== 0
+                var ax = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x
+                                                  : wheel.pixelDelta.x
+                var ay = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y
+                                                  : wheel.pixelDelta.y
+                var horizontal = shifted ? (ax !== 0 || ay !== 0)
+                                         : Math.abs(ax) > Math.abs(ay)
+                var vertical = !horizontal && ay !== 0
+                var moving = horizontal || vertical
 
-                function take(wheel, moving) {
-                    wheel.accepted = true
-                    if (!moving)
-                        return
-                    for (var p = root.parent; p; p = p.parent) {
-                        if (typeof p.nestedWheelTaken === "function") {
-                            p.nestedWheelTaken()
-                            return
-                        }
-                    }
-                }
-
-                function horizontalDelta(wheel, shifted) {
-                    if (wheel.phase !== Qt.NoScrollPhase)
-                        return shifted && wheel.pixelDelta.x === 0
-                               ? wheel.pixelDelta.y : wheel.pixelDelta.x
-                    var dx = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x
-                                                      : wheel.pixelDelta.x
-                    if (dx === 0 && shifted)
-                        dx = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y
-                                                      : wheel.pixelDelta.y
-                    return dx
-                }
-
-                function verticalDelta(wheel) {
-                    if (wheel.pixelDelta.y !== 0)
-                        return wheel.pixelDelta.y
-                    if (wheel.phase !== Qt.NoScrollPhase)
-                        return 0
-                    var lineHeight = codeArea.implicitHeight
-                                     / Math.max(1, root.lineCount)
-                    return wheel.angleDelta.y / 120.0
-                           * Qt.styleHints.wheelScrollLines * lineHeight
-                }
-
-                function scrollByX(dx) {
-                    var maxX = Math.max(0, codeFlick.contentWidth
-                                           - codeFlick.width)
-                    codeFlick.contentX = Math.max(
-                        0, Math.min(maxX, codeFlick.contentX - dx))
-                }
-                function canScrollY(dy) {
-                    if (dy === 0)
-                        return false
-                    return dy < 0 ? codeFlick.contentY < root.maxContentY() - 0.01
-                                  : codeFlick.contentY > 0.01
-                }
-                function scrollByY(dy) {
-                    codeFlick.contentY = Math.max(
-                        0, Math.min(root.maxContentY(), codeFlick.contentY - dy))
-                }
-
-                onWheel: (wheel) => {
-                    var now = Date.now()
-                    var shifted = (wheel.modifiers & Qt.ShiftModifier) !== 0
-                    var ax = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x
-                                                      : wheel.pixelDelta.x
-                    var ay = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y
-                                                      : wheel.pixelDelta.y
-                    var horizontal = shifted ? (ax !== 0 || ay !== 0)
-                                             : Math.abs(ax) > Math.abs(ay)
-                    var vertical = !horizontal && ay !== 0
-                    var moving = horizontal || vertical
-
-                    if (wheel.phase !== Qt.NoScrollPhase) {
-                        var sinceEnd = lastGestureEndMs > 0
-                                       ? now - lastGestureEndMs : Infinity
-                        if (wheel.phase === Qt.ScrollBegin) {
-                            if (moving && sinceEnd < 100) {
-                                gesture = "active"
-                                ownX = lastOwnX
-                                ownY = lastOwnY
-                            } else {
-                                gesture = "pending"
-                                gestureRested = rested(now)
-                            }
-                        } else if (gesture === "") {
-                            var momentum = wheel.phase === Qt.ScrollMomentum
-                                           && sinceEnd < 1000
+                if (wheel.phase !== Qt.NoScrollPhase) {
+                    var sinceEnd = lastGestureEndMs > 0
+                                   ? now - lastGestureEndMs : Infinity
+                    if (wheel.phase === Qt.ScrollBegin) {
+                        if (moving && sinceEnd < 100) {
                             gesture = "active"
-                            ownX = momentum && lastOwnX
-                            ownY = momentum && lastOwnY
-                        }
-                        if (gesture === "pending" && moving) {
-                            gesture = "active"
-                            if (horizontal) {
-                                ownX = root.horizontalOverflow
-                                ownY = gestureRested && root.verticalOverflow
-                            } else {
-                                ownY = gestureRested && root.verticalOverflow
-                                       && canScrollY(verticalDelta(wheel))
-                                ownX = ownY && root.horizontalOverflow
-                            }
-                        }
-                        var owned = gesture === "active"
-                                    && (horizontal ? ownX
-                                                   : vertical ? ownY
-                                                              : ownX || ownY)
-                        if (owned) {
-                            if (ownX)
-                                scrollByX(horizontalDelta(wheel, shifted))
-                            if (ownY && !shifted)
-                                scrollByY(verticalDelta(wheel))
-                            take(wheel, moving)
+                            ownX = lastOwnX
+                            ownY = lastOwnY
                         } else {
-                            passOn(wheel, gesture === "active" && moving)
+                            gesture = "pending"
+                            gestureRested = rested(now)
                         }
-                        if (wheel.phase === Qt.ScrollEnd) {
-                            lastOwnX = gesture === "active" && ownX
-                            lastOwnY = gesture === "active" && ownY
-                            lastGestureEndMs = now
-                            gesture = ""
-                        }
-                        return
+                    } else if (gesture === "") {
+                        var momentum = wheel.phase === Qt.ScrollMomentum
+                                       && sinceEnd < 1000
+                        gesture = "active"
+                        ownX = momentum && lastOwnX
+                        ownY = momentum && lastOwnY
                     }
+                    if (gesture === "pending" && moving) {
+                        gesture = "active"
+                        if (horizontal) {
+                            ownX = root.horizontalOverflow
+                            ownY = gestureRested && root.verticalOverflow
+                        } else {
+                            ownY = gestureRested && root.verticalOverflow
+                                   && canScrollY(verticalDelta(wheel))
+                            ownX = ownY && root.horizontalOverflow
+                        }
+                    }
+                    var owned = gesture === "active"
+                                && (horizontal ? ownX
+                                               : vertical ? ownY
+                                                          : ownX || ownY)
+                    if (owned) {
+                        if (ownX)
+                            scrollByX(horizontalDelta(wheel, shifted))
+                        if (ownY && !shifted)
+                            scrollByY(verticalDelta(wheel))
+                        take(wheel, moving)
+                    } else {
+                        passOn(wheel, gesture === "active" && moving)
+                    }
+                    if (wheel.phase === Qt.ScrollEnd) {
+                        lastOwnX = gesture === "active" && ownX
+                        lastOwnY = gesture === "active" && ownY
+                        lastGestureEndMs = now
+                        gesture = ""
+                    }
+                    return
+                }
 
-                    if (horizontal) {
-                        if (!root.horizontalOverflow) {
-                            passOn(wheel, true)
-                            return
-                        }
-                        scrollByX(horizontalDelta(wheel, shifted))
-                        take(wheel, true)
-                        return
-                    }
-                    if (!vertical || !root.verticalOverflow) {
-                        wheel.accepted = false
-                        return
-                    }
-                    var dy = verticalDelta(wheel)
-                    var ownsTrain = trainLastMs > 0
-                                    && now - trainLastMs < root.wheelTrainMs
-                    if (!ownsTrain && (!rested(now) || !canScrollY(dy))) {
-                        trainLastMs = 0
+                if (horizontal) {
+                    if (!root.horizontalOverflow) {
                         passOn(wheel, true)
                         return
                     }
-                    scrollByY(dy)
-                    trainLastMs = now
+                    scrollByX(horizontalDelta(wheel, shifted))
                     take(wheel, true)
+                    return
                 }
+                if (!vertical || !root.verticalOverflow) {
+                    wheel.accepted = false
+                    return
+                }
+                var dy = verticalDelta(wheel)
+                var ownsTrain = trainLastMs > 0
+                                && now - trainLastMs < root.wheelTrainMs
+                if (!ownsTrain && (!rested(now) || !canScrollY(dy))) {
+                    trainLastMs = 0
+                    passOn(wheel, true)
+                    return
+                }
+                scrollByY(dy)
+                trainLastMs = now
+                take(wheel, true)
             }
         }
     }

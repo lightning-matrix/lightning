@@ -1358,19 +1358,51 @@ private Q_SLOTS:
         QCOMPARE(h.warnings, QStringList{});
     }
 
-    void theCopyButtonStaysClearOfAHostReservedTrailingBand()
+    void theCopyButtonSitsBesideTheCodeAndAddsNoRow_data()
     {
+        QTest::addColumn<QString>("code");
+        QTest::addColumn<QString>("language");
+        QTest::newRow("one line") << QStringLiteral("echo hi") << QString();
+        QTest::newRow("one long line")
+            << QString(400, QLatin1Char('x')) << QString();
+        QTest::newRow("several lines")
+            << QStringLiteral("one\ntwo\nthree\nfour") << QString();
+        QTest::newRow("with a language")
+            << QStringLiteral("fn main() {}") << QStringLiteral("rust");
+        QTest::newRow("with a long language")
+            << QString(400, QLatin1Char('x')) << QString(24, QLatin1Char('w'));
+    }
+
+    void theCopyButtonSitsBesideTheCodeAndAddsNoRow()
+    {
+        QFETCH(QString, code);
+        QFETCH(QString, language);
         Harness h;
-        QVERIFY(build(h, QStringLiteral("echo hi")));
+        QVERIFY(build(h, code, language));
         auto *button = h.find(QStringLiteral("codeBlockCopyButton"));
-        QVERIFY(button);
-        const qreal before = button->mapToItem(h.block, QPointF(button->width(), 0)).x();
-        QVERIFY(h.block->setProperty("toolbarClearance", 130.0));
-        QCoreApplication::processEvents();
-        const qreal after = button->mapToItem(h.block, QPointF(button->width(), 0)).x();
-        QVERIFY2(before - after > 129.0 && before - after < 131.0,
-                 "toolbarClearance does not move the Copy button");
-        QVERIFY(after <= h.block->width() - 130.0);
+        auto *body = h.find(QStringLiteral("codeBlockBody"));
+        auto *text = h.find(QStringLiteral("codeBlockText"));
+        QVERIFY(button && body && text);
+        QTRY_VERIFY_WITH_TIMEOUT(body->height() > 4.0, kTimeoutMs);
+        const QRectF b = button->mapRectToItem(
+            h.block, QRectF(0, 0, button->width(), button->height()));
+        const QRectF c = body->mapRectToItem(
+            h.block, QRectF(0, 0, body->width(), body->height()));
+        QVERIFY2(c.width() > 0 && c.right() <= b.left(),
+                 "the code runs under the Copy button");
+        if (auto *label = h.find(QStringLiteral("codeBlockLanguageLabel"))) {
+            const QRectF l = label->mapRectToItem(
+                h.block, QRectF(0, 0, label->width(), label->height()));
+            QVERIFY(c.right() <= l.left() && l.right() <= b.left());
+        }
+        QVERIFY(b.top() >= 0 && b.bottom() <= h.block->height()
+                && b.right() <= h.block->width());
+        const qreal line = text->implicitHeight()
+                           / (code.count(QLatin1Char('\n')) + 1);
+        QVERIFY2(qAbs(b.center().y() - (c.top() + line / 2)) <= 1.0,
+                 "the Copy button is not level with the first line");
+        QVERIFY2(h.block->height() <= qMax(c.height() + 16.0, 32.0) + 1.0,
+                 "the block is taller than its code needs");
         QCOMPARE(h.warnings, QStringList{});
     }
 
@@ -1389,6 +1421,9 @@ private Q_SLOTS:
             QPointF(button->width() / 2, button->height() / 2));
         QTest::mouseMove(h.window.get(), c.toPoint());
         QTRY_VERIFY_WITH_TIMEOUT(tip->property("visible").toBool(), kTimeoutMs);
+        QTest::mouseClick(h.window.get(), Qt::LeftButton, {}, c.toPoint());
+        QTRY_COMPARE_WITH_TIMEOUT(tip->property("text").toString(),
+                                  QStringLiteral("Copied"), kTimeoutMs);
         QCOMPARE(h.warnings, QStringList{});
     }
 
