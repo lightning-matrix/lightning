@@ -1,0 +1,48 @@
+# PROPOSAL, not included anywhere yet. Builds packaging-ci/packaging/fedora in a
+# rawhide container; see packaging-ci/scripts/fedora-review.sh for what it does.
+#
+# To use it, add to .gitlab/remote-build.yml's include list:
+#   - local: packaging-ci/ci/fedora-review.yml
+# and start a pipeline with FEDORA_REVIEW=1 (one architecture:
+# FEDORA_REVIEW_ARCH=amd64 or arm64). Without that variable no job here exists.
+
+variables:
+  FEDORA_REVIEW_ARCH: "all"
+
+.fedora-review:
+  stage: build
+  needs: []
+  timeout: 3h
+  # Rawhide moves every day on purpose: this has to meet the same compiler and
+  # libraries as Fedora's builders, so the image is not pinned to a digest.
+  image: registry.fedoraproject.org/fedora:rawhide
+  before_script:
+    - cat /etc/fedora-release
+    - nproc; free -g; df -h .
+  script:
+    - ./packaging-ci/scripts/fedora-review.sh "$CI_PROJECT_DIR/out/fedora"
+  artifacts:
+    when: always
+    expire_in: 2 weeks
+    paths: [out/fedora/]
+
+fedora-review-amd64:
+  extends: .fedora-review
+  tags: [saas-linux-2xlarge-amd64]
+  rules:
+    - if: '$PACKAGE_LANE == "1"'
+      when: never
+    - if: '$FEDORA_REVIEW == "1" && $FEDORA_REVIEW_ARCH =~ /^(all|amd64)$/'
+
+# Second: aarch64 starts only when x86_64 works, to save minutes.
+fedora-review-arm64:
+  extends: .fedora-review
+  tags: [saas-linux-large-arm64]
+  needs:
+    - job: fedora-review-amd64
+      artifacts: false
+      optional: true
+  rules:
+    - if: '$PACKAGE_LANE == "1"'
+      when: never
+    - if: '$FEDORA_REVIEW == "1" && $FEDORA_REVIEW_ARCH =~ /^(all|arm64)$/'
