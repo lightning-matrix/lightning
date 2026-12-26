@@ -1143,8 +1143,11 @@ QtObject {
         }
         return best
     }
-    readonly property color selfMentionInk:      _p.selfMentionInk !== undefined
-                                                 ? _p.selfMentionInk : accentInk
+    // A theme that only follows the accent stores the accent here.
+    readonly property color selfMentionInk:
+        _p.selfMentionInk !== undefined
+        && !Qt.colorEqual(_p.selfMentionInk, accent)
+        ? _p.selfMentionInk : accentInk
     readonly property color undecryptableText:   textMuted
     readonly property color pressedSurface:      selectedHover
     readonly property color messageHighlight:    _p.messageHighlight !== undefined

@@ -260,9 +260,10 @@ Item {
     // The accent as text, lifted on dark surfaces like AppTheme.accentInk.
     function accentInk(role) {
         var p = root.pal
-        if (p && role && p[role] !== undefined)
-            return p[role]
         var accent = Qt.color(String(root.c("accent", "accent")))
+        if (p && role && p[role] !== undefined
+                && !Qt.colorEqual(p[role], accent))
+            return p[role]
         var under = Qt.color(String(root.c("otherBubble", "surface")))
         return AppTheme.relativeLuminance(under) < 0.18
                ? AppTheme._liftForContrast(accent, under, 4.5) : accent
