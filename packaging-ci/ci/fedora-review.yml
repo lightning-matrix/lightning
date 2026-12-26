@@ -5,6 +5,7 @@
 #   - local: packaging-ci/ci/fedora-review.yml
 # and start a pipeline with FEDORA_REVIEW=1 (one architecture:
 # FEDORA_REVIEW_ARCH=amd64 or arm64). Without that variable no job here exists.
+# FEDORA_RELEASE=1, on a release's commit, makes the source packages to submit.
 
 variables:
   FEDORA_REVIEW_ARCH: "all"

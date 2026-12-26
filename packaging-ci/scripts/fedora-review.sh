@@ -6,6 +6,10 @@
 #
 #   fedora-review.sh <outdir>
 #
+# FEDORA_RELEASE=1 takes Source0 from GitHub instead of from the checkout, which
+# must be the release's commit. The source packages it leaves are then the ones
+# to submit.
+#
 # Every check runs even when an earlier one fails; the exit status is the sum.
 set -Eeuo pipefail
 umask 022
@@ -41,12 +45,20 @@ step 'sources'
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$TOP"
 version="$(sed -n 's/^    VERSION \([0-9][0-9.]*\)$/\1/p' "$TOP/CMakeLists.txt" | head -n1)"
 [[ -n "$version" ]] || { echo 'no version in CMakeLists.txt' >&2; exit 1; }
-# What GitHub serves for a tag: the repository's name and the version.
-git -C "$TOP" archive --format=tar --prefix="lightning-$version/" HEAD |
-    gzip -n >"$BUILD/SOURCES/lightning-matrix-$version.tar.gz"
+source0="$BUILD/SOURCES/lightning-matrix-$version.tar.gz"
+if [[ "${FEDORA_RELEASE:-}" == 1 ]]; then
+    cp "$FEDORA/lightning-matrix.spec" "$BUILD/SPECS/"
+    spectool --get-files --source 0 --directory "$BUILD/SOURCES" "$BUILD/SPECS/lightning-matrix.spec"
+    [[ -f "$source0" ]] || { echo "the spec is not at version $version" >&2; exit 1; }
+    [[ "$(gzip -dc "$source0" | git get-tar-commit-id)" == "$(git -C "$TOP" rev-parse HEAD)" ]] ||
+        { echo "the release v$version was not made from this commit" >&2; exit 1; }
+else
+    # What GitHub serves for a tag: the repository's name and the version.
+    git -C "$TOP" archive --format=tar --prefix="lightning-$version/" HEAD | gzip -n >"$source0"
+    sed "s/^Version:        .*/Version:        $version/" "$FEDORA/lightning-matrix.spec" \
+        >"$BUILD/SPECS/lightning-matrix.spec"
+fi
 "$SCRIPTS/make-fedora-vendor-tarball.sh" "$BUILD/SOURCES"
-sed "s/^Version:        .*/Version:        $version/" "$FEDORA/lightning-matrix.spec" \
-    >"$BUILD/SPECS/lightning-matrix.spec"
 cp "$FEDORA/google-material-symbols-fonts.spec" "$BUILD/SPECS/"
 cp "$FEDORA"/*.conf "$BUILD/SOURCES/"
 cp "$BUILD/SOURCES/lightning-matrix-$version-vendor.tar.xz" "$OUTDIR/"
@@ -83,7 +95,7 @@ if ! offline rpmbuild -ba "$BUILD/SPECS/lightning-matrix.spec" >"$OUTDIR/build.l
     exit 1
 fi
 tail -n 60 "$OUTDIR/build.log"
-cp "$BUILD"/SRPMS/*.src.rpm "$OUTDIR/"
+cp "$BUILD"/SRPMS/*.src.rpm "$BUILD"/SPECS/*.spec "$OUTDIR/"
 find "$BUILD/RPMS" -name '*.rpm' ! -name '*debug*' -exec cp {} "$OUTDIR/" \;
 arch="$(uname -m)"
 main="$(echo "$BUILD/RPMS/$arch"/lightning-matrix-[0-9]*."$arch".rpm)"
