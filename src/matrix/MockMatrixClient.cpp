@@ -2372,7 +2372,7 @@ MockMatrixClient::DemoAccount MockMatrixClient::buildDemoAccountAlex()
         const auto w15 = photo(QStringLiteral("forest-trail"), 1200, 750, 94);
         const auto w16 = photo(QStringLiteral("lake"), 1200, 750, 94);
         const auto w17 = photo(QStringLiteral("fallen-leaf"), 1200, 750, 94);
-        auto w18 = text(weekend.id, jordan, QStringLiteral("Voice message"), 92);
+        auto w18 = text(weekend.id, jordan, QStringLiteral("voice-message.ogg"), 92);
         w18.type = TimelineEvent::Audio;
         w18.mediaIsVoice = true;
         w18.mediaMimetype = QStringLiteral("audio/ogg");
@@ -2380,7 +2380,7 @@ MockMatrixClient::DemoAccount MockMatrixClient::buildDemoAccountAlex()
         w18.mediaMxcUrl = QStringLiteral("mxc://lightning.example/voice");
         w18.mediaDurationMs = 14000; w18.mediaSize = 42000;
         for (int i = 0; i < 60; ++i)
-            w18.mediaWaveform << 180 + (i * 137 + i * i * 23) % 760;
+            w18.mediaWaveform << 12 + (i * 137 + i * i * 23) % 84;
         w18.reactions = { { QStringLiteral("😂"), 2, true, eid() } };
         auto w19 = text(weekend.id, alex, QStringLiteral(
             "Sold. See you all on Saturday at five ☕"), 90);
