@@ -237,6 +237,8 @@ AppDialog {
                 required property string senderAvatarUrl
                 required property var timestampMs
                 required property string body
+                readonly property string shownSender:
+                    ShownNames.shown(sender, senderDisplayName)
 
                 width: resultsList.width
                 height: resultCol.implicitHeight + AppTheme.spacing8 * 2
@@ -261,8 +263,8 @@ AppDialog {
                     spacing: AppTheme.spacing8
                     Avatar {
                         mxc: resultRow.senderAvatarUrl
-                        name: resultRow.senderDisplayName.length > 0
-                              ? resultRow.senderDisplayName : resultRow.sender
+                        name: resultRow.shownSender.length > 0
+                              ? resultRow.shownSender : resultRow.sender
                         size: 32
                         Layout.alignment: Qt.AlignTop
                     }
@@ -275,8 +277,8 @@ AppDialog {
                             spacing: AppTheme.spacing6
                             Label {
                                 textFormat: Text.PlainText
-                                text: resultRow.senderDisplayName.length > 0
-                                      ? resultRow.senderDisplayName
+                                text: resultRow.shownSender.length > 0
+                                      ? resultRow.shownSender
                                       : resultRow.sender
                                 color: AppTheme.userColor(resultRow.sender)
                                 font.family: AppTheme.menuFont

@@ -168,6 +168,11 @@ bool PersonalNames::has(const QString &userId) const
     return m_shown.contains(userId);
 }
 
+bool PersonalNames::canName(const QString &userId) const
+{
+    return sessionCurrent() && validUserId(userId) && userId != m_userId;
+}
+
 QString PersonalNames::roomTitle(const QString &roomId, const QString &title) const
 {
     if (m_shown.isEmpty() || !m_client || roomId.isEmpty())
@@ -279,7 +284,7 @@ void PersonalNames::clearError()
 
 bool PersonalNames::change(const QString &userId, const QString &name)
 {
-    if (m_busy || !sessionCurrent() || !validUserId(userId) || userId == m_userId)
+    if (m_busy || !canName(userId))
         return false;
     m_busy = true;
     m_staleRetried = false;

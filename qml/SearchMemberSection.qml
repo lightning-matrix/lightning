@@ -65,9 +65,11 @@ ColumnLayout {
             topPadding: 0
             bottomPadding: 0
             hoverEnabled: true
+            readonly property string shownName: ShownNames.shown(
+                modelData.userId || "", modelData.displayName || "")
             onClicked: root.userToggled(modelData.userId || "")
-            Accessible.name: modelData.displayName
-                             ? qsTr("%1, %2").arg(modelData.displayName)
+            Accessible.name: shownName.length > 0
+                             ? qsTr("%1, %2").arg(shownName)
                                                 .arg(modelData.userId)
                              : modelData.userId
             background: Rectangle {
@@ -79,7 +81,7 @@ ColumnLayout {
                 Avatar {
                     size: 28
                     mxc: memberRow.modelData.avatarUrl || ""
-                    name: memberRow.modelData.displayName
+                    name: memberRow.shownName
                           || memberRow.modelData.userId
                     colorKey: memberRow.modelData.userId || ""
                 }
@@ -88,7 +90,7 @@ ColumnLayout {
                     spacing: 0
                     Label {
                         Layout.fillWidth: true
-                        text: memberRow.modelData.displayName
+                        text: memberRow.shownName
                               || memberRow.modelData.userId
                         textFormat: Text.PlainText
                         color: AppTheme.userColor(
@@ -99,8 +101,7 @@ ColumnLayout {
                     }
                     Label {
                         textFormat: Text.PlainText
-                        visible: memberRow.modelData.displayName
-                                 && memberRow.modelData.displayName.length > 0
+                        visible: memberRow.shownName.length > 0
                         Layout.fillWidth: true
                         text: memberRow.modelData.userId
                         color: AppTheme.textMuted
@@ -115,7 +116,7 @@ ColumnLayout {
                     checked: root.selectedValues.indexOf(
                                  memberRow.modelData.userId) >= 0
                     Accessible.name: qsTr("Select %1")
-                        .arg(memberRow.modelData.displayName
+                        .arg(memberRow.shownName
                              || memberRow.modelData.userId)
                     onClicked: root.userToggled(memberRow.modelData.userId)
                 }

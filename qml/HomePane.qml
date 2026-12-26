@@ -393,8 +393,10 @@ Item {
                         leftPadding: AppTheme.spacingS
                         rightPadding: AppTheme.spacingS
                         Accessible.role: Accessible.Button
+                        readonly property string shownName: ShownNames.roomTitle(
+                            modelData.roomId || "", modelData.name || "")
                         Accessible.name: qsTr("Open %1")
-                                             .arg(modelData.name || "")
+                                             .arg(shownName)
                         onClicked: if (modelData.roomId)
                                        app.openRoom(modelData.roomId)
 
@@ -418,7 +420,7 @@ Item {
                             spacing: AppTheme.spacing10
                             Avatar {
                                 size: 28
-                                name: recentRow.modelData.name || ""
+                                name: recentRow.shownName
                                 mxc: recentRow.modelData.avatarUrl || ""
                                 colorKey: recentRow.modelData.identityColorKey
                                           || recentRow.modelData.roomId || ""
@@ -427,7 +429,7 @@ Item {
                             Label {
                                 horizontalAlignment: Text.AlignLeft
                                 Layout.fillWidth: true
-                                text: recentRow.modelData.name
+                                text: recentRow.shownName
                                       || qsTr("Conversation")
                                 textFormat: Text.PlainText
                                 color: AppTheme.text

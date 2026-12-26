@@ -49,7 +49,8 @@ AppMenu {
                                      ? row.owner.threads[slot] : null
         readonly property string targetRootId: entry ? entry.rootEventId : ""
         readonly property string senderName: entry
-            ? row.owner.oneLine(entry.rootSenderName || entry.rootSender) : ""
+            ? row.owner.oneLine(ShownNames.shown(entry.rootSender, entry.rootSenderName)
+                                || entry.rootSender) : ""
         readonly property string preview: entry
             ? row.owner.oneLine(entry.rootPreview) || qsTr("Message") : ""
         readonly property string activity: !entry ? ""

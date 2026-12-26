@@ -646,12 +646,14 @@ Rectangle {
     }
     // Never the raw room id: it reads as garbage while a name is on its way.
     readonly property string currentRoomTitle:
-        currentRoom.name || currentRoom.canonicalAlias || qsTr("Room")
+        ShownNames.roomTitle(currentRoom.id || "", currentRoom.name || "")
+        || currentRoom.canonicalAlias || qsTr("Room")
     function paneTitleFor(paneObject) {
         if (!paneObject || paneObject.roomId === "")
             return qsTr("Home")
         const room = app.roomList.findRoom(paneObject.roomId)
-        return room.name || room.canonicalAlias || qsTr("Room")
+        return ShownNames.roomTitle(paneObject.roomId, room.name || "")
+               || room.canonicalAlias || qsTr("Room")
     }
 
     // Cancels a middle-click autoscroll. Called from every site that moves the
@@ -1174,7 +1176,9 @@ Rectangle {
                     objectName: "receiptReaderRow"
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
-                    Accessible.name: readerDelegate.modelData.displayName
+                    readonly property string shownName: ShownNames.shown(
+                        modelData.userId, modelData.displayName)
+                    Accessible.name: readerDelegate.shownName
                                      || readerDelegate.modelData.userId
                     Accessible.onPressAction: readerDelegate.openProfile()
                     function openProfile() {
@@ -1226,7 +1230,7 @@ Rectangle {
                         Avatar {
                             size: 28
                             onScreen: true
-                            name: readerDelegate.modelData.displayName
+                            name: readerDelegate.shownName
                                   || readerDelegate.modelData.userId
                             mxc: readerDelegate.modelData.avatarMxc || ""
                             colorKey: readerDelegate.modelData.userId || ""
@@ -1236,8 +1240,7 @@ Rectangle {
                             spacing: 0
                             Label {
                                 Layout.fillWidth: true
-                                text: readerDelegate.modelData
-                                          .displayName
+                                text: readerDelegate.shownName
                                       || readerDelegate.modelData.userId
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormText
@@ -3094,6 +3097,8 @@ Rectangle {
                     required property string senderDisplayName
                     required property var timestampMs
                     required property string body
+                    readonly property string shownSender:
+                        ShownNames.shown(sender, senderDisplayName)
                     width: historyResultsList.width
                     height: historyRowCol.implicitHeight + AppTheme.spacing8
                     radius: AppTheme.radiusMd
@@ -3108,8 +3113,8 @@ Rectangle {
                     }
                     Accessible.role: Accessible.Button
                     Accessible.name: qsTr("Jump to message from %1").arg(
-                        historyRow.senderDisplayName.length > 0
-                            ? historyRow.senderDisplayName
+                        historyRow.shownSender.length > 0
+                            ? historyRow.shownSender
                             : historyRow.sender)
                     ColumnLayout {
                         id: historyRowCol
@@ -3123,8 +3128,8 @@ Rectangle {
                             Layout.fillWidth: true
                             Label {
                                 textFormat: Text.PlainText
-                                text: historyRow.senderDisplayName.length > 0
-                                      ? historyRow.senderDisplayName
+                                text: historyRow.shownSender.length > 0
+                                      ? historyRow.shownSender
                                       : historyRow.sender
                                 color: AppTheme.text
                                 font.family: AppTheme.uiFont
@@ -6746,7 +6751,9 @@ Rectangle {
                     Label {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
-                        text: root.currentRoom.name || qsTr("No messages yet")
+                        text: ShownNames.roomTitle(root.currentRoom.id || "",
+                                                   root.currentRoom.name || "")
+                              || qsTr("No messages yet")
                         textFormat: Text.PlainText
                         color: AppTheme.text
                         font.family: AppTheme.uiFont

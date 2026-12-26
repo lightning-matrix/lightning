@@ -267,7 +267,8 @@ PromptCard {
     body: {
         if (!root.ringing)
             return ""
-        var caller = app.calls.callerDisplayName || ""
+        var caller = ShownNames.shown(app.calls.callerUserId || "",
+                                      app.calls.callerDisplayName || "")
 
         if (root.rtcRing) {
             var opened = caller.length > 0

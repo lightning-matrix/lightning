@@ -82,7 +82,9 @@ Rectangle {
 
             readonly property bool current: modelData.active === true
                                             && !root.emptyTab
-            readonly property string roomTitle: modelData.name || qsTr("Room")
+            readonly property string roomTitle:
+                ShownNames.roomTitle(modelData.roomId || "", modelData.name || "")
+                || qsTr("Room")
             readonly property string label: modelData.threadPanel
                 ? roomTitle + " · " + qsTr("Thread")
                 : roomTitle

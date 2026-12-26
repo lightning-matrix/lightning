@@ -329,7 +329,7 @@ AppDialog {
                        : Qt.locale(AppLocale.name).toString(d, Locale.ShortFormat)
     }
     function senderLabel(senderName, senderId) {
-        var n = senderName || ""
+        var n = ShownNames.shown(senderId || "", senderName || "")
         if (n.length === 0 || n === senderId) {
             var id = senderId || ""
             if (id.charAt(0) === "@")
@@ -863,8 +863,10 @@ AppDialog {
                     border.color: row.seen ? AppTheme.stormBorder : AppTheme.stormBorderStrong
                     Accessible.role: Accessible.Button
                     objectName: "activityRow"
+                    readonly property string shownRoom:
+                        ShownNames.roomTitle(row.roomId, row.roomName)
                     readonly property string a11yName: root.rowAccessibleName(
-                        row.kind, row.reactionKey, row.roomName, row.senderName,
+                        row.kind, row.reactionKey, row.shownRoom, row.senderName,
                         row.senderId, row.preview, row.encrypted, row.seen,
                         row.timestampMs)
                     Accessible.name: row.a11yName
@@ -911,7 +913,7 @@ AppDialog {
                                 Layout.fillWidth: true
                                 spacing: AppTheme.spacing6
                                 Label {
-                                    text: row.roomName
+                                    text: row.shownRoom
                                     // Room names are attacker-chosen, and an
                                     // unsolicited invite puts a stranger's here;
                                     // with AutoText, markup such as `<img src=...>`
@@ -1016,6 +1018,8 @@ AppDialog {
                     border.width: threadRow.ListView.isCurrentItem && threadList.activeFocus
                                   && !pointerHighlighted ? 2 : 1
                     border.color: AppTheme.stormBorder
+                    readonly property string shownRoom: ShownNames.roomTitle(
+                        modelData.roomId || "", modelData.roomName || "")
                     function openThread() {
                         threadList.currentIndex = index
                         if (root.activity && root.activity.openThreadActivity)
@@ -1025,8 +1029,9 @@ AppDialog {
                     }
                     Accessible.role: Accessible.Button
                     Accessible.name: root.fill(qsTr("Thread in %1, %2: %3"),
-                        [root.isolate(modelData.roomName),
-                         root.isolate(modelData.senderName),
+                        [root.isolate(threadRow.shownRoom),
+                         root.isolate(ShownNames.shown(modelData.senderId || "",
+                                                       modelData.senderName || "")),
                          modelData.encrypted ? qsTr("Encrypted message")
                                              : modelData.preview])
                     Accessible.onPressAction: openThread()
@@ -1043,7 +1048,7 @@ AppDialog {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Label {
-                                    text: modelData.roomName
+                                    text: threadRow.shownRoom
                                     textFormat: Text.PlainText
                                     color: AppTheme.stormText
                                     font.weight: AppTheme.weightStrong
@@ -1060,7 +1065,9 @@ AppDialog {
                                 Layout.fillWidth: true
                                 text: !modelData.senderName
                                       ? qsTr("No new replies in loaded activity")
-                                      : root.isolate(modelData.senderName) + ": "
+                                      : root.isolate(ShownNames.shown(
+                                            modelData.senderId || "",
+                                            modelData.senderName)) + ": "
                                         + (modelData.encrypted ? qsTr("Encrypted message")
                                                                : modelData.preview)
                                 textFormat: Text.PlainText

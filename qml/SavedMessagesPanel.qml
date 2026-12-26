@@ -334,7 +334,9 @@ AppDialog {
                     root.close()
                 }
                 Accessible.role: Accessible.Grouping
-                Accessible.name: modelData.roomName + ", "
+                readonly property string shownRoom:
+                    ShownNames.roomTitle(modelData.roomId, modelData.roomName)
+                Accessible.name: shownRoom + ", "
                     + (modelData.available ? modelData.preview
                        : modelData.failed ? qsTr("Message could not be loaded")
                        : modelData.resolved ? qsTr("Message unavailable or redacted")
@@ -351,7 +353,7 @@ AppDialog {
                         RowLayout {
                             Layout.fillWidth: true
                             Label {
-                                text: modelData.roomName
+                                text: savedRow.shownRoom
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormText
                                 font.weight: AppTheme.weightStrong
@@ -369,7 +371,9 @@ AppDialog {
                         Label {
                             text: modelData.available
                                   ? (modelData.senderName
-                                      ? modelData.senderName + ": " : "")
+                                      ? ShownNames.shown(modelData.sender,
+                                                         modelData.senderName) + ": "
+                                      : "")
                                     + modelData.preview
                                   : modelData.failed
                                     ? qsTr("Message could not be loaded")

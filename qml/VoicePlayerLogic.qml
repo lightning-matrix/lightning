@@ -19,12 +19,14 @@ QtObject {
     property string shownArt: ""
     property bool shownVoice: true
 
+    function senderLabel() {
+        return ShownNames.shown(logic.voice.senderId, logic.voice.senderName)
+    }
     // Remote text (display names, room names, file tags) is shown as plain
     // text only, by every consumer.
     function titleText() {
         if (logic.voice.isVoice)
-            return logic.voice.senderName.length > 0
-                ? logic.voice.senderName : qsTr("Voice message")
+            return logic.senderLabel() || qsTr("Voice message")
         if (logic.voice.trackTitle.length > 0)
             return logic.voice.trackTitle
         return logic.voice.filename.length > 0 ? logic.voice.filename
@@ -36,8 +38,8 @@ QtObject {
             parts.push(qsTr("Voice message"))
         else if (logic.voice.trackArtist.length > 0)
             parts.push(logic.voice.trackArtist)
-        else if (logic.voice.senderName.length > 0)
-            parts.push(logic.voice.senderName)
+        else if (logic.senderLabel().length > 0)
+            parts.push(logic.senderLabel())
         if (logic.fromThread)
             parts.push(qsTr("Thread"))
         if (logic.voice.roomName.length > 0)
@@ -49,7 +51,7 @@ QtObject {
             return
         logic.shownTitle = logic.titleText()
         logic.shownSubtitle = logic.subtitleText()
-        logic.shownSender = logic.voice.senderName
+        logic.shownSender = logic.senderLabel()
         logic.shownSenderId = logic.voice.senderId
         logic.shownAvatar = logic.voice.senderAvatarMxc
         logic.shownArt = logic.voice.isVoice ? "" : logic.voice.artworkSource
@@ -79,8 +81,9 @@ QtObject {
             && logic.voice.duration > 0 && remaining < 2500) {
             var next = logic.voice.upNext[0]
             return qsTr("Next: %1")
-                .arg(next && next.senderName ? next.senderName
-                                             : qsTr("Voice message"))
+                .arg(next && next.senderName
+                     ? ShownNames.shown(next.senderId || "", next.senderName)
+                     : qsTr("Voice message"))
         }
         if (logic.voice.silenceSkippedRecently)
             return qsTr("Long silences are being skipped")

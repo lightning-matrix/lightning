@@ -137,8 +137,8 @@ Popup {
         var history = app.mediaHistory
         var id = current.senderId || ""
         if (id.length > 0 && history && history.sendersRevision >= 0)
-            return history.senderName(id)
-        return current.sender || ""
+            return ShownNames.shown(id, history.senderName(id))
+        return current.shownSender || current.sender || ""
     }
     readonly property var current:
         (currentIndex >= 0 && currentIndex < entries.length)

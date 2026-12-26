@@ -1222,7 +1222,9 @@ Rectangle {
                             required property var modelData
                             required property int index
                             readonly property string roomName:
-                                modelData.name || modelData.roomId
+                                ShownNames.roomTitle(modelData.roomId || "",
+                                                     modelData.name || "")
+                                || modelData.roomId
                             readonly property string roomLabel:
                                 (modelData.highlightCount || 0) > 0
                                 ? qsTr("%1, %n mention(s)", "",
@@ -1260,7 +1262,8 @@ Rectangle {
                                     squareRadius: root.tileRadiusFor(
                                                       root.railRoomTileSize)
                                     labelSize: AppTheme.scaled(11)
-                                    name: expansionRoomRow.modelData.name || ""
+                                    name: expansionRoomRow.modelData.name
+                                          ? expansionRoomRow.roomName : ""
                                     colorKey: expansionRoomRow.modelData
                                                   .identityColorKey
                                               || expansionRoomRow.modelData

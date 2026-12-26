@@ -500,6 +500,12 @@ Item {
     readonly property bool scrollHoldsParts: !!root.timelineView
         && root.timelineView.userScrollActive === true
 
+    // For showing only: forwards, profiles and text in the body keep
+    // model.senderDisplayName.
+    readonly property string shownSender:
+        model.shownSenderName || model.senderDisplayName || ""
+    readonly property string shownReplyTo:
+        model.shownReplyToSender || model.replyToSender || ""
     readonly property bool isVirtualRow: model.isVirtual === true
     readonly property bool isStateActivity: model.isStateActivity === true
     readonly property bool isRoutineActivity: model.isRoutineActivity === true
@@ -515,7 +521,7 @@ Item {
     readonly property string rowA11ySummary: {
         if (!root.presentableRow || !layout.visible)
             return ""
-        var parts = [model.senderDisplayName || model.sender || "",
+        var parts = [root.shownSender || model.sender || "",
                      Qt.formatDateTime(model.timestamp,
                                        app.settings.clockTimeFormat)]
         var content = model.body || ""
@@ -2497,11 +2503,11 @@ Item {
                         onScreen: root.rowOnScreen
                         size: 32
                         mxc: model.senderAvatarMxc || ""
-                        name: model.senderDisplayName || model.senderInitials
+                        name: root.shownSender || model.senderInitials
                         colorKey: model.sender || ""
                         hoverCursorShape: Qt.PointingHandCursor
                         Accessible.name: qsTr("Avatar for %1").arg(
-                                             model.senderDisplayName || model.sender)
+                                             root.shownSender || model.sender)
 
                         TapHandler {
                             enabled: root.rowActionsEnabled
@@ -2681,12 +2687,12 @@ Item {
                                 onScreen: root.rowOnScreen
                                 size: root.headerAvatarSize
                                 mxc: model.senderAvatarMxc || ""
-                                name: model.senderDisplayName
+                                name: root.shownSender
                                       || model.senderInitials
                                 colorKey: model.sender || ""
                                 hoverCursorShape: Qt.PointingHandCursor
                                 Accessible.name: qsTr("Avatar for %1").arg(
-                                    model.senderDisplayName || model.sender)
+                                    root.shownSender || model.sender)
                                 TapHandler {
                                     enabled: root.rowActionsEnabled
                                     acceptedButtons: Qt.LeftButton
@@ -2697,7 +2703,7 @@ Item {
                         Label {
                             id: nameLabel
                             objectName: "senderName"
-                            text: model.senderDisplayName || model.sender
+                            text: root.shownSender || model.sender
                             textFormat: Text.PlainText
                             color: AppTheme.userColor(model.sender || "")
                             font.pixelSize: AppTheme.scaled(
@@ -2714,7 +2720,10 @@ Item {
                             // past its own text.
                             Layout.fillWidth: true
                             Layout.maximumWidth: 320
+                            readonly property string whoIsThis: ShownNames.who(
+                                model.sender || "", model.senderDisplayName || "")
                             Accessible.name: qsTr("Sender: %1").arg(text)
+                            Accessible.description: whoIsThis
                             background: Rectangle {
                                 objectName: "senderNameSelection"
                                 visible: root.nameDragSelected
@@ -2724,7 +2733,7 @@ Item {
                                                  || root.dragMediaSelected))
                                 color: AppTheme.textSelection
                             }
-                            ToolTip.text: model.sender
+                            ToolTip.text: whoIsThis || model.sender
                             ToolTip.visible: nameHover.hovered
                             ToolTip.delay: 400
                             HoverHandler {
@@ -2789,9 +2798,9 @@ Item {
                                 ? qsTr("Your message, replied to by %1").arg(
                                       model.isOwn === true
                                       ? qsTr("You")
-                                      : (model.senderDisplayName || model.sender))
-                                : (model.replyToSender || "").length > 0
-                                    ? qsTr("Go to message from %1").arg(model.replyToSender)
+                                      : (root.shownSender || model.sender))
+                                : root.shownReplyTo.length > 0
+                                    ? qsTr("Go to message from %1").arg(root.shownReplyTo)
                                     : qsTr("Go to the original message")
                             Accessible.onPressAction: root.navigateToReplyTarget()
                             Keys.onReturnPressed: (event) => {
@@ -2900,7 +2909,7 @@ Item {
                                         anchors.centerIn: parent
                                         width: Math.min(implicitWidth,
                                                         parent.width - (replySenderPill.own ? 12 : 0))
-                                        text: model.replyToSender || qsTr("Reply")
+                                        text: root.shownReplyTo || qsTr("Reply")
                                         textFormat: Text.PlainText
                                         color: root.replySenderInk
                                         font.pixelSize: AppTheme.textMeta
@@ -3066,8 +3075,10 @@ Item {
                                 maxDurationMs:
                                     sharedPlaybackInvitationLoader
                                         .invitation.maxDurationMs || 14400000
-                                inviterName: sharedPlaybackInvitationLoader
-                                             .invitation.senderDisplayName || ""
+                                inviterName: ShownNames.shown(
+                                    sharedPlaybackInvitationLoader.invitation.senderId || "",
+                                    sharedPlaybackInvitationLoader
+                                             .invitation.senderDisplayName || "")
                             }
                         }
                     }
@@ -3856,7 +3867,8 @@ Item {
                                 objectName: "threadSummaryCard"
                                 replyCount: model.threadReplyCount !== undefined
                                             ? model.threadReplyCount : -1
-                                latestSender: model.threadLatestSenderDisplayName || ""
+                                latestSender: model.shownThreadLatestSender
+                                              || model.threadLatestSenderDisplayName || ""
                                 latestSenderId: model.threadLatestSender || ""
                                 latestPreview: model.threadLatestPreview || ""
                                 latestKind: model.threadLatestKind || "text"
@@ -4255,7 +4267,7 @@ Item {
                         HoverHandler { id: reactionHover }
 
                         readonly property var reactorNames:
-                            modelData.reactorNames || []
+                            modelData.shownReactorNames || modelData.reactorNames || []
                         readonly property int reactorTotal:
                             modelData.reactorTotal >= 0
                             ? modelData.reactorTotal : (modelData.count || 0)
@@ -4869,6 +4881,7 @@ Item {
                     var r = receipts[i]
                     next.push({ userId: r.userId || "",
                                 displayName: r.displayName || "",
+                                shownName: r.shownName || r.displayName || "",
                                 avatarMxc: r.avatarMxc || "",
                                 tsMs: r.tsMs || 0 })
                 }
@@ -4883,11 +4896,12 @@ Item {
                     return qsTr("Sent")
                 if (totalOthers <= 0 || receipts.length === 0)
                     return ""
-                var first = receipts[0].displayName || ""
+                var first = receipts[0].shownName || receipts[0].displayName || ""
                 if (totalOthers === 1)
                     return qsTr("Read by %1").arg(first)
                 var second = receipts.length > 1
-                             ? (receipts[1].displayName || "") : ""
+                             ? (receipts[1].shownName
+                                || receipts[1].displayName || "") : ""
                 if (second.length === 0)
                     return qsTr("Read by %1 and %2 others")
                         .arg(first).arg(totalOthers - 1)
@@ -4985,7 +4999,8 @@ Item {
                     var rs = readReceiptStrip.receipts
                     var out = []
                     for (var i = restChips; i < rs.length && out.length < 8; ++i)
-                        out.push(rs[i].displayName || rs[i].userId || "")
+                        out.push(rs[i].shownName || rs[i].displayName
+                                 || rs[i].userId || "")
                     var rest = restOverflow - out.length
                     if (rest > 0)
                         out.push("+" + rest)
@@ -5072,7 +5087,7 @@ Item {
                             onScreen: root.rowOnScreen
                             size: 16
                             mxc: modelData.avatarMxc
-                            name: modelData.displayName
+                            name: modelData.shownName
                             colorKey: modelData.userId
                         }
                         Loader {
@@ -5087,7 +5102,7 @@ Item {
                                         textFormat: Text.PlainText
                                         text: {
                                             var t = receiptRow.readTimeText(modelData.tsMs)
-                                            var n = modelData.displayName
+                                            var n = modelData.shownName
                                                     || modelData.userId
                                             return t.length > 0 ? n + "\n" + t : n
                                         }
@@ -5742,7 +5757,7 @@ Item {
             }
             menuWidth: AppTheme.menuWidthMessage
             contextLabel: qsTr("Message · %1 · %2")
-                .arg(model.senderDisplayName || model.sender || "")
+                .arg(root.shownSender || model.sender || "")
                 .arg(Qt.formatDateTime(model.timestamp,
                                        app.settings.clockTimeFormat))
             onOpened: {
@@ -9357,7 +9372,7 @@ Item {
                         filename: root.attachedFileName
                         declaredDurationMs: model.mediaDurationMs || 0
                         rowOnScreen: root.rowOnScreen
-                        senderName: model.senderDisplayName || model.sender || ""
+                        senderName: root.shownSender || model.sender || ""
                         timestamp: model.timestamp || null
                         posterSource: videoBox.usesBridge && !videoBox.bridgeFailed
                                       ? videoBox.bridgeSource : ""
@@ -10426,8 +10441,8 @@ Item {
                                     textFormat: Text.PlainText
                                     text: (modelData.answerText || modelData.answerId) + ": "
                                           + (modelData.voters || []).map(function(v) {
-                                                return v.name && v.name.length > 0
-                                                       ? v.name : v.userId
+                                                return ShownNames.shown(v.userId, v.name)
+                                                       || v.userId
                                             }).join(", ")
                                 }
                             }
@@ -10585,7 +10600,9 @@ Item {
                         width: ListView.view ? ListView.view.width : 0
                         implicitHeight: repliesPopupRowLayout.implicitHeight + 10
                         Accessible.role: Accessible.ListItem
-                        Accessible.name: [modelData.senderDisplayName || modelData.sender,
+                        readonly property string shownSender: ShownNames.shown(
+                            modelData.sender || "", modelData.senderDisplayName || "")
+                        Accessible.name: [shownSender || modelData.sender,
                                           replyTime.text, modelData.preview].filter(Boolean).join(", ")
                         Accessible.selected: ListView.isCurrentItem
                         Accessible.onPressAction: activate()
@@ -10619,8 +10636,8 @@ Item {
                                 Label {
                                     objectName: "messageRepliesRowSender"
                                     Layout.fillWidth: true
-                                    text: modelData.senderDisplayName
-                                          || modelData.sender || ""
+                                    text: repliesPopupRow.shownSender
+                                          || repliesPopupRow.modelData.sender || ""
                                     color: AppTheme.textPrimary
                                     font.pixelSize: AppTheme.textMeta
                                     font.weight: AppTheme.weightStrong

@@ -323,6 +323,12 @@ Rectangle {
     property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
 
     property var rootData: ({})
+    readonly property string rootShownSender: ShownNames.shown(
+        rootData.sender || "", rootData.senderDisplayName || "")
+    function senderIdOf(eventId) {
+        return eventId
+               ? pane.thread.model.messageDetails(eventId).senderId || "" : ""
+    }
     function refreshRoot() { rootData = pane.thread.rootInfo() }
     readonly property bool rootCollapsed: app.settings.threadRootCollapsed === true
     // A long root grows to this, then scrolls: it must never be cut off unreadable.
@@ -1069,8 +1075,8 @@ Rectangle {
                     width: threadListView.width
                     height: listEntry.implicitHeight + AppTheme.spacing10 * 2
 
-                    readonly property string rowSender:
-                        modelData.rootSenderName || ""
+                    readonly property string rowSender: ShownNames.shown(
+                        modelData.rootSender || "", modelData.rootSenderName || "")
                     readonly property string rowSenderId:
                         modelData.rootSender || ""
                     readonly property bool rowUnread: modelData.unread === true
@@ -1212,7 +1218,9 @@ Rectangle {
                                               modelData.replyCount)
                                        : qsTr("Replies"))
                                       + ((modelData.latestPreview || "").length > 0
-                                         ? " · " + (modelData.latestSenderName || "")
+                                         ? " · " + ShownNames.shown(
+                                               modelData.latestSender || "",
+                                               modelData.latestSenderName || "")
                                            + ": " + modelData.latestPreview
                                          : "")
                                 color: AppTheme.textMuted
@@ -1303,7 +1311,7 @@ Rectangle {
                     }
                     Avatar {
                         size: 32
-                        name: panel.rootData.senderDisplayName || ""
+                        name: panel.rootShownSender
                         mxc: panel.rootData.senderAvatarMxc || ""
                         colorKey: panel.rootData.sender || ""
                     }
@@ -1315,7 +1323,7 @@ Rectangle {
                         Layout.maximumWidth: Math.ceil(implicitWidth) + 1
                         objectName: "threadRootSenderName"
                         elide: Text.ElideRight
-                        text: panel.rootData.senderDisplayName || ""
+                        text: panel.rootShownSender
                         color: AppTheme.userColor(panel.rootData.sender || "")
                         font.pixelSize: AppTheme.textBody
                         font.weight: AppTheme.weightBold
@@ -1397,7 +1405,7 @@ Rectangle {
                             spacing: AppTheme.spacingS
                             Avatar {
                                 size: 20
-                                name: panel.rootData.senderDisplayName || ""
+                                name: panel.rootShownSender
                                 mxc: panel.rootData.senderAvatarMxc || ""
                                 colorKey: panel.rootData.sender || ""
                             }
@@ -1409,7 +1417,7 @@ Rectangle {
                                                               collapsedLineRow.width * 0.6)
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
-                                text: panel.rootData.senderDisplayName || ""
+                                text: panel.rootShownSender
                                 color: AppTheme.userColor(panel.rootData.sender || "")
                                 font.pixelSize: AppTheme.textBody
                                 font.weight: AppTheme.weightBold
@@ -2781,8 +2789,10 @@ Rectangle {
 
             activeFocusOnTab: visible && jumpable
             Accessible.role: Accessible.Button
-            Accessible.name: qsTr("Replying to %1").arg(
-                                 pane.thread.replyToSender)
+            readonly property string shownTarget: ShownNames.shown(
+                panel.senderIdOf(pane.thread.replyToEventId),
+                pane.thread.replyToSender)
+            Accessible.name: qsTr("Replying to %1").arg(shownTarget)
                              + (bodyText.length > 0 ? ": " + bodyText : "")
             Accessible.onPressAction: threadReplyBanner.jumpToTarget()
             Keys.onReturnPressed: threadReplyBanner.jumpToTarget()
@@ -2830,7 +2840,7 @@ Rectangle {
                     Label {
                         Layout.fillWidth: true
                         text: qsTr("Replying to %1")
-                                  .arg(pane.thread.replyToSender
+                                  .arg(threadReplyBanner.shownTarget
                                        || qsTr("someone"))
                         textFormat: Text.PlainText
                         color: AppTheme.textPrimary

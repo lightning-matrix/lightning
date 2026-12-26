@@ -52,9 +52,11 @@ Item {
             height: strip.height
 
             readonly property bool muted: bubble.micKnown && bubble.micMuted
+            readonly property string shownName:
+                ShownNames.shown(bubble.userId, bubble.displayName)
             readonly property string personName: bubble.local
                 ? qsTr("You")
-                : (bubble.displayName || bubble.userId || "")
+                : (bubble.shownName || bubble.userId || "")
 
             Accessible.role: Accessible.Button
             Accessible.name: bubble.personName
@@ -95,7 +97,7 @@ Item {
                 Avatar {
                     anchors.fill: parent
                     mxc: bubble.avatarMxc
-                    name: bubble.displayName || bubble.userId || ""
+                    name: bubble.shownName || bubble.userId || ""
                     colorKey: bubble.userId
                     size: root.bubbleSize
                 }

@@ -1152,7 +1152,7 @@ private:
     void unpublishTrack(QString &cid);
     QVariantMap ownParticipantRow() const;
     void syncMicMuteToSfu();
-    QString userIdForIdentity(const QString &identity) const;
+    Q_INVOKABLE QString userIdForIdentity(const QString &identity) const;
     void applyStoredVolumes();
     void applyStoredShareVolumes();
     bool applyEngineParticipantVolume(const QString &identity, int percent);

@@ -206,7 +206,10 @@ Rectangle {
                         anchors.centerIn: parent
                         size: 22
                         mxc: parent.modelData ? parent.modelData.avatarMxc : ""
-                        name: parent.modelData ? (parent.modelData.displayName.length > 0 ? parent.modelData.displayName : parent.modelData.userId) : ""
+                        name: parent.modelData
+                              ? (ShownNames.shown(parent.modelData.userId,
+                                                  parent.modelData.displayName)
+                                 || parent.modelData.userId) : ""
                         colorKey: parent.modelData ? parent.modelData.userId : ""
                     }
                 }

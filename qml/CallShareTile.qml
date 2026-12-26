@@ -44,12 +44,16 @@ Item {
     implicitWidth: compact ? 148 : 240
     implicitHeight: compact ? 96 : 168
 
+    readonly property string _shownOwner: ShownNames.shown(
+        app.groupCall && app.groupCall.userIdForIdentity
+            ? app.groupCall.userIdForIdentity(root.ownerIdentity) : "",
+        root.ownerDisplayName)
     readonly property string _label: root.local
         ? (app.groupCall && app.groupCall.screenShareSourceLabel.length > 0
            ? app.groupCall.screenShareSourceLabel
            : qsTr("Your screen"))
-        : (root.ownerDisplayName.length > 0
-           ? qsTr("%1's screen").arg(root.ownerDisplayName)
+        : (root._shownOwner.length > 0
+           ? qsTr("%1's screen").arg(root._shownOwner)
            : qsTr("Shared screen"))
     /// What the audience can see of our outbound share: boundary and pointer.
     readonly property string _presenterSummary: {

@@ -28,6 +28,12 @@ Popup {
                ? m.displayName : root.localpartOf(m ? m.userId : "")
     }
 
+    // Shown only; nameFor() is what a mention inserts and the room sees.
+    function shownNameFor(m) {
+        return (m && m.shownName && m.shownName.length > 0)
+               ? m.shownName : root.nameFor(m)
+    }
+
     parent: Overlay.overlay
     focus: false
     closePolicy: Popup.NoAutoClose
@@ -188,7 +194,11 @@ Popup {
                 border.color: AppTheme.stormBorderStrong
 
                 Accessible.role: Accessible.Button
-                Accessible.name: model.displayName + ", " + model.userId
+                readonly property string shownName: root.shownNameFor(model)
+                readonly property bool personal: shownName !== root.nameFor(model)
+                Accessible.name: shownName + ", "
+                                 + (personal ? root.nameFor(model) + ", " : "")
+                                 + model.userId
                                  + (roleChip.length > 0 ? ", " + roleChip : "")
                 Accessible.selected: isSelected
 
@@ -216,7 +226,7 @@ Popup {
                         Layout.alignment: Qt.AlignVCenter
                         size: AppTheme.scaled(28)
                         circle: true
-                        name: root.nameFor(model)
+                        name: rowDelegate.shownName
                         mxc: model.avatarMxc
                         colorKey: model.userId
                     }
@@ -229,7 +239,7 @@ Popup {
                             Layout.fillWidth: true
                             textFormat: Text.StyledText
                             text: root.highlightedName(
-                                root.nameFor(model), root.query,
+                                rowDelegate.shownName, root.query,
                                 rowDelegate.isSelected ? AppTheme.stormLink
                                                        : AppTheme.stormText)
                             color: rowDelegate.isSelected
@@ -250,7 +260,9 @@ Popup {
                                          && model.displayName.length > 0)
                             text: model.isRoom === true
                                   ? qsTr("Notify everyone in this room")
-                                  : model.userId
+                                  : rowDelegate.personal
+                                    ? root.nameFor(model) + " · " + model.userId
+                                    : model.userId
                             font.family: model.isRoom === true
                                          ? AppTheme.uiFont : AppTheme.monoFont
                             font.pixelSize: AppTheme.fontMonoXS

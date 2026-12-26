@@ -685,7 +685,7 @@ Popup {
             rows.push({
                 kind: r.kind || "", label: r.label || "",
                 actionId: r.kind === "action" ? (r.id || "") : "",
-                name: r.name || "", subtitle: r.subtitle || "",
+                name: r.shownName || r.name || "", subtitle: r.subtitle || "",
                 sequence: r.sequence || "",
                 iconName: r.iconName || "", category: r.category || "",
                 roomId: r.roomId || "", avatarUrl: r.avatarUrl || "",
@@ -724,7 +724,7 @@ Popup {
                 ? app.quickSwitcher.resultAt(resultList.currentIndex) : ({})
             switcher._keptResultIndex = resultList.currentIndex
             switcher._keptResultRoomId = kept.roomId || ""
-            switcher._keptResultName = kept.name || kept.roomId || ""
+            switcher._keptResultName = kept.shownName || kept.name || kept.roomId || ""
         }
         function onResultsChanged() {
             const count = app.quickSwitcher.count
@@ -779,7 +779,8 @@ Popup {
             parts.push(qsTr("%1 is no longer listed.").arg(switcher._goneResultName))
         parts.push(count > 0 ? qsTr("%n result(s).", "", count) : qsTr("No results."))
         if (current.roomId)
-            parts.push(qsTr("%1 selected.").arg(current.name || current.roomId))
+            parts.push(qsTr("%1 selected.").arg(
+                current.shownName || current.name || current.roomId))
         switcher._goneResultName = ""
         switcher.lastResultAnnouncement = parts.join(" ")
         // Accessible.announce needs Qt 6.8.
@@ -1306,12 +1307,13 @@ Popup {
                     height: switcher.resultRowHeight
                     highlighted: ListView.isCurrentItem
                     onClicked: switcher.activate(index)
-                    Accessible.name: model.name + " " + (model.subtitle || "")
+                    readonly property string shownName: model.shownName || model.name || ""
+                    Accessible.name: shownName + " " + (model.subtitle || "")
                     Accessible.selected: row.highlighted
                     PlainTip {
                         objectName: "quickSwitcherRowTip"
                         shown: row.hovered && rowTitle.truncated
-                        plainText: model.name || ""
+                        plainText: row.shownName
                     }
 
                     background: Rectangle {
@@ -1338,7 +1340,7 @@ Popup {
                             mxc: (model.category === "invite" && !(app.accountPrefs
                                   && app.accountPrefs.inviteAvatarsAllowed))
                                  ? "" : model.avatarUrl
-                            name: model.name
+                            name: row.shownName
                             colorKey: model.identityColorKey || model.roomId
                             circle: model.category === "dm"
                         }
@@ -1350,7 +1352,7 @@ Popup {
                                 Layout.fillWidth: true
                                 textFormat: Text.StyledText
                                 text: switcher.highlightedName(
-                                    model.name, app.quickSwitcher.query,
+                                    row.shownName, app.quickSwitcher.query,
                                     row.highlighted ? "" + AppTheme.stormLink
                                                     : "" + AppTheme.stormText)
                                 color: row.highlighted ? AppTheme.stormText

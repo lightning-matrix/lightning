@@ -19,6 +19,7 @@ Item {
     required property string mediaKey
     required property bool encrypted
     required property string sender
+    property string shownSender: sender
     required property string eventId
     required property bool spoiler
     property string linkHost: ""
@@ -229,7 +230,7 @@ Item {
     ToolTip.text: tile.displayName
 
     Accessible.role: Accessible.Button
-    Accessible.name: tile.displayName + " — " + tile.sender
+    Accessible.name: tile.displayName + " — " + tile.shownSender
     Accessible.onPressAction: tile.activate()
 
     AppMenu {

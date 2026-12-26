@@ -9,6 +9,7 @@
 
 #include "matrix/MatrixClient.h"
 #include "matrix/PendingOps.h"
+#include "profile/PersonalNameLookup.h"
 
 class MediaHistoryModel : public QAbstractListModel
 {
@@ -63,12 +64,15 @@ public:
         HostRole,
         DateGroupRole,
         SpoilerRole,
+        ShownSenderRole,
     };
     Q_ENUM(Roles)
 
     explicit MediaHistoryModel(QObject *parent = nullptr);
 
     void setClient(MatrixClient *client);
+    void setPersonalNames(PersonalNameLookup lookup);
+    void personalNamesChanged();
 
     void retranslate();
 
@@ -180,6 +184,7 @@ private:
 
     QPointer<MatrixClient> m_client;
     int m_sendersRevision = 0;
+    PersonalNameLookup m_personalNames;
     QString m_roomId;
     QString m_category;
     QString m_sender;

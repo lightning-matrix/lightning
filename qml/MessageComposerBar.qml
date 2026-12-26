@@ -2766,8 +2766,12 @@ Item {
                             return qsTr("Editing message")
                         if (pane.composer.inThread)
                             return qsTr("Replying in thread")
+                        var target = pane.composer.replyingToEventId || ""
+                        var senderId = target.length > 0 && pane.timeline
+                            ? pane.timeline.messageDetails(target).senderId || "" : ""
                         return qsTr("Replying to %1")
-                                   .arg(pane.composer.replyingToSender
+                                   .arg(ShownNames.shown(
+                                            senderId, pane.composer.replyingToSender)
                                         || qsTr("someone"))
                     }
                     readonly property string bodyText: {
@@ -4469,7 +4473,8 @@ Item {
     }
     function roomDisplayName() {
         var room = app.roomList.findRoom(pane.roomId)
-        var name = room && room.name ? room.name : qsTr("this room")
+        var name = room && room.name ? ShownNames.roomTitle(pane.roomId, room.name)
+                                     : qsTr("this room")
         return room && room.isDirect === true ? name : "#" + name
     }
 

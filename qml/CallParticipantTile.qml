@@ -98,12 +98,14 @@ Item {
                         Math.min(size, root.bare && !root.compact ? 148 : 96))
     }
 
+    readonly property string _shownName:
+        ShownNames.shown(root.userId, root.displayName)
     readonly property string _label: root.local
                                      ? qsTr("You")
-                                     : (root.displayName.length > 0
-                                        ? root.displayName : root.userId)
-    readonly property string _avatarName: root.displayName.length > 0
-                                          ? root.displayName
+                                     : (root._shownName.length > 0
+                                        ? root._shownName : root.userId)
+    readonly property string _avatarName: root._shownName.length > 0
+                                          ? root._shownName
                                           : root.userId
     readonly property string _mediaBlockWarning: {
         if (root.mediaBlockReason === "missing_key") {

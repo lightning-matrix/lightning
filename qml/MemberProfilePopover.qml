@@ -291,6 +291,7 @@ Popup {
         if (roomScoped)
             _fillFromRoster()
         _fillFromServer()
+        stopNaming()
         modAction = ""
         modError = ""
         roleError = ""
@@ -323,6 +324,52 @@ Popup {
         if ((op === "kick" && showKick) || (op === "ban" && showBan)
                 || (op === "unban" && showUnban))
             modAction = op
+    }
+
+    // The reader's own name for this person. Everything else on the card keeps
+    // the public name.
+    readonly property var personalNames: ShownNames.source
+    readonly property string personalName: ShownNames.own(root.userId)
+    readonly property bool canNamePerson: !root.isOwn && root.modAction === ""
+        && !!root.personalNames && root.personalNames.supported === true
+        && root.personalNames.canName(root.userId)
+    property bool namingPerson: false
+    onModActionChanged: if (modAction !== "") stopNaming()
+    onClosed: stopNaming()
+
+    function startNaming() {
+        if (!root.canNamePerson)
+            return
+        root.personalNames.clearError()
+        personalNameField.text = root.personalName
+        root.namingPerson = true
+        Qt.callLater(root._focusNameField)
+    }
+    function _focusNameField() {
+        if (!root.visible || !root.namingPerson)
+            return
+        personalNameField.forceActiveFocus(Qt.PopupFocusReason)
+        personalNameField.selectAll()
+    }
+    function stopNaming() {
+        if (!root.namingPerson)
+            return
+        root.namingPerson = false
+        if (root.personalNames)
+            root.personalNames.clearError()
+        if (root.visible)
+            root._takeFocus()
+    }
+    function openForNaming(member, anchor) {
+        if (openFor(member, anchor))
+            startNaming()
+    }
+    Connections {
+        target: root.personalNames
+        function onSaved(userId) {
+            if (userId === root.userId)
+                root.stopNaming()
+        }
     }
 
     property bool policyMatched: false
@@ -1013,6 +1060,21 @@ Popup {
                         ToolTip.delay: 800
                     }
                     Label {
+                        objectName: "profilePersonalName"
+                        Layout.fillWidth: true
+                        visible: root.personalName.length > 0 && !root.namingPerson
+                        text: qsTr("You call them: %1").arg(root.personalName)
+                        textFormat: Text.PlainText
+                        elide: Label.ElideRight
+                        color: AppTheme.stormTextSecondary
+                        font.family: AppTheme.uiFont
+                        font.pixelSize: AppTheme.textMeta
+                        HoverHandler { id: personalNameHover }
+                        ToolTip.text: text
+                        ToolTip.visible: personalNameHover.hovered && truncated
+                        ToolTip.delay: 500
+                    }
+                    Label {
                         objectName: "profileLocalTime"
                         Layout.fillWidth: true
                         visible: root.localTime.length > 0
@@ -1040,6 +1102,89 @@ Popup {
                     }
                 }
 
+            }
+            ColumnLayout {
+                objectName: "profileNameEditor"
+                Layout.fillWidth: true
+                visible: root.namingPerson
+                spacing: AppTheme.spacing6
+
+                AppTextField {
+                    id: personalNameField
+                    objectName: "profileNameField"
+                    Layout.fillWidth: true
+                    storm: true
+                    maximumLength: root.personalNames
+                                   ? root.personalNames.maxLength || 80 : 80
+                    readOnly: !!root.personalNames && root.personalNames.busy === true
+                    placeholderText: qsTr("Your name for this person")
+                    Accessible.name: placeholderText
+                    Accessible.description: personalNameHint.text
+                    onAccepted: if (personalNameSave.enabled) personalNameSave.clicked()
+                    Keys.onEscapePressed: (event) => {
+                        root.stopNaming()
+                        event.accepted = true
+                    }
+                }
+                Label {
+                    id: personalNameHint
+                    objectName: "profileNameHint"
+                    Layout.fillWidth: true
+                    text: qsTr("Only you see this. It is saved in your account, "
+                               + "where your server's admin can read it.")
+                    textFormat: Text.PlainText
+                    color: AppTheme.stormTextMuted
+                    font.pixelSize: AppTheme.textMeta
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    objectName: "profileNameError"
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: root.personalNames ? root.personalNames.error || "" : ""
+                    textFormat: Text.PlainText
+                    color: AppTheme.danger
+                    font.pixelSize: AppTheme.textMeta
+                    wrapMode: Text.Wrap
+                    Accessible.name: text
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: AppTheme.spacing8
+                    AppButton {
+                        id: personalNameSave
+                        objectName: "profileNameSave"
+                        Layout.fillWidth: true
+                        minWidth: 0
+                        kind: "primary"
+                        storm: true
+                        text: qsTr("Save")
+                        busy: !!root.personalNames && root.personalNames.busy === true
+                        enabled: !busy
+                                 && personalNameField.text.trim() !== root.personalName
+                        onClicked: root.personalNames.set(root.userId,
+                                                          personalNameField.text)
+                    }
+                    AppButton {
+                        objectName: "profileNameRemove"
+                        Layout.fillWidth: true
+                        minWidth: 0
+                        visible: root.personalName.length > 0
+                        kind: "danger"
+                        storm: true
+                        text: qsTr("Remove")
+                        enabled: !personalNameSave.busy
+                        onClicked: root.personalNames.remove(root.userId)
+                    }
+                    AppButton {
+                        objectName: "profileNameCancel"
+                        Layout.fillWidth: true
+                        minWidth: 0
+                        storm: true
+                        text: qsTr("Cancel")
+                        onClicked: root.stopNaming()
+                    }
+                }
             }
             AbstractButton {
                 id: messageButton
@@ -1096,7 +1241,8 @@ Popup {
 
             Loader {
                 Layout.fillWidth: true
-                active: root.bioText.length > 0
+                // The name editor takes the bio's room, so the card still fits.
+                active: root.bioText.length > 0 && !root.namingPerson
                 visible: active
                 sourceComponent: Rectangle {
                     objectName: "profileBioBox"
@@ -1430,6 +1576,18 @@ Popup {
                             text: app.roomInfo.memberJoinedExact
                                   ? qsTr("Joined this room %1").arg(day)
                                   : qsTr("Joined this room by %1").arg(day)
+                        }
+                        AppMenuItem {
+                            objectName: "profileNameButton"
+                            visible: root.canNamePerson
+                            iconName: "edit_square"
+                            text: root.personalName.length > 0
+                                  ? qsTr("Change your name for them…")
+                                  : qsTr("Your name for this person…")
+                            Accessible.description:
+                                qsTr("Give %1 a name only you see")
+                                    .arg(root.visibleName)
+                            onTriggered: root.startNaming()
                         }
                         AppMenuItem {
                             objectName: "profileCopyIdButton"

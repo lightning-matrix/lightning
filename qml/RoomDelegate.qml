@@ -7,25 +7,26 @@ Item {
     id: root
     readonly property bool compactRows: app.settings.compactRoomList
     implicitHeight: content.implicitHeight + AppTheme.roomRowPaddingV * 2
+    readonly property string shownName: model.shownName || model.name || ""
     Accessible.role: Accessible.ListItem
     Accessible.name: {
         if (model.membership === "invited")
-            return qsTr("Invitation to %1").arg(model.name)
+            return qsTr("Invitation to %1").arg(root.shownName)
         var base = root.threadOnly
                    ? (model.threadUnreadKind === 2
                       ? qsTr("%1, mention in a thread", "room row")
-                      : qsTr("%1, unread in a thread", "room row")).arg(model.name)
+                      : qsTr("%1, unread in a thread", "room row")).arg(root.shownName)
                    : (model.highlightCount > 0 && !root.muted)
                    ? qsTr("%1, %n mention(s)", "", model.highlightCount)
-                         .arg(model.name)
+                         .arg(root.shownName)
                    : (model.unreadCount > 0 && !root.muted)
                    ? qsTr("%1, %n unread message(s)", "", model.unreadCount)
-                         .arg(model.name)
+                         .arg(root.shownName)
                    : (model.hasUnread && !root.muted)
-                   ? qsTr("%1, unread", "room row").arg(model.name)
+                   ? qsTr("%1, unread", "room row").arg(root.shownName)
                    : (model.markedUnread && !root.muted)
-                   ? qsTr("%1, marked as unread", "room row").arg(model.name)
-                   : model.name
+                   ? qsTr("%1, marked as unread", "room row").arg(root.shownName)
+                   : root.shownName
         return root.muted ? qsTr("%1, muted").arg(base) : base
     }
     activeFocusOnTab: true
@@ -150,7 +151,7 @@ Item {
         Avatar {
             objectName: "roomAvatar"
             size: 32
-            name: model.name || ""
+            name: root.shownName
             // A stranger's invite picture loads only when the account allows
             // it (MSC4278 invite_avatars); the letter tile stands in.
             mxc: (model.membership === "invited" && !(app.accountPrefs
@@ -202,7 +203,7 @@ Item {
                 Label {
                     id: nameLabel
                     objectName: "roomNameLabel"
-                    text: model.name
+                    text: root.shownName
                     textFormat: Text.PlainText
                     color: selected ? AppTheme.roomSelectedName
                          : (root.hasActivity && !root.muted) ? AppTheme.roomNameUnread
@@ -220,7 +221,7 @@ Item {
                     Layout.minimumWidth: Math.min(implicitWidth, 72)
                     ToolTip.visible: nameHover.hovered && nameLabel.truncated
                     ToolTip.delay: 600
-                    ToolTip.text: model.name
+                    ToolTip.text: root.shownName
                     HoverHandler { id: nameHover }
                 }
                 // Bridged-network badge; empty for native rooms. A Loader

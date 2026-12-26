@@ -2791,6 +2791,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 [this](const QString &) { m_trayUnreadCoalesce.start(); });
 
     m_mediaHistory->setClient(m_client.get());
+    m_mediaHistory->setPersonalNames(personalNameLookup());
+    connect(m_personalNames.get(), &PersonalNames::changed, m_mediaHistory.get(),
+            &MediaHistoryModel::personalNamesChanged);
     m_identityChanges->setClient(m_client.get());
     m_qrLogin->setClient(m_client.get());
     m_policy->setClient(m_client.get());

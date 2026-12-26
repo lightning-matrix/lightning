@@ -460,6 +460,8 @@ AppDialog {
                 visible: root.selectedUserId === ""
                          && dmPicker.searchText.trim().length > 0
                          && !dmPicker.searchText.trim().startsWith("@")
+                         // A name only this user gave someone is not a room name.
+                         && !ShownNames.matches(seededName)
                 Layout.fillWidth: true
                 radius: AppTheme.radiusTile
                 color: suggestionHover.hovered ? AppTheme.stormSelection : AppTheme.stormInset
@@ -546,6 +548,8 @@ AppDialog {
                 implicitHeight: selectedRow.implicitHeight + AppTheme.spacing12 * 2
                 RowLayout {
                     id: selectedRow
+                    readonly property string shownName: ShownNames.shown(
+                        root.selectedUserId, root.selectedDisplayName)
                     anchors.fill: parent
                     anchors.margins: AppTheme.spacing12
                     spacing: AppTheme.spacing12
@@ -553,8 +557,8 @@ AppDialog {
                         size: 40
                         circle: true
                         mxc: root.selectedAvatarUrl
-                        name: root.selectedDisplayName.length > 0
-                              ? root.selectedDisplayName : root.selectedUserId
+                        name: selectedRow.shownName.length > 0
+                              ? selectedRow.shownName : root.selectedUserId
                         colorKey: root.selectedUserId
                     }
                     ColumnLayout {
@@ -564,8 +568,8 @@ AppDialog {
                             horizontalAlignment: Text.AlignLeft
                             textFormat: Text.PlainText
                             Layout.fillWidth: true
-                            text: root.selectedDisplayName.length > 0
-                                  ? root.selectedDisplayName : root.selectedUserId
+                            text: selectedRow.shownName.length > 0
+                                  ? selectedRow.shownName : root.selectedUserId
                             color: AppTheme.stormText
                             font.pixelSize: AppTheme.textSubtitle
                             font.weight: AppTheme.weightStrong
@@ -575,7 +579,7 @@ AppDialog {
                             horizontalAlignment: Text.AlignLeft
                             textFormat: Text.PlainText
                             Layout.fillWidth: true
-                            visible: root.selectedDisplayName.length > 0
+                            visible: selectedRow.shownName.length > 0
                             text: root.selectedUserId
                             color: AppTheme.stormTextMuted
                             font.pixelSize: AppTheme.textBody

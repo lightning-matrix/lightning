@@ -26,7 +26,10 @@ Rectangle {
     border.width: spaceMemberChip.activeFocus ? 2 : 1
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
-    Accessible.name: spaceMemberChip.modelData.displayName
+    readonly property string shownName: ShownNames.shown(
+        spaceMemberChip.modelData.userId || "",
+        spaceMemberChip.modelData.displayName || "")
+    Accessible.name: spaceMemberChip.shownName
                      || spaceMemberChip.modelData.userId
     Accessible.onPressAction: spaceMemberChip.profileRequested(
                                   spaceMemberChip.modelData)
@@ -97,7 +100,7 @@ Rectangle {
         spacing: AppTheme.spacing6
         Avatar {
             size: 26
-            name: spaceMemberChip.modelData.displayName
+            name: spaceMemberChip.shownName
                   || spaceMemberChip.modelData.userId
             mxc: spaceMemberChip.modelData.avatarUrl || ""
             colorKey: spaceMemberChip.modelData.userId
@@ -106,7 +109,7 @@ Rectangle {
         Label {
             objectName: "spaceMemberChipName"
             Layout.fillWidth: true
-            text: spaceMemberChip.modelData.displayName
+            text: spaceMemberChip.shownName
                   || spaceMemberChip.modelData.userId
             textFormat: Text.PlainText
             color: AppTheme.textPrimary

@@ -488,6 +488,7 @@ Item {
                     }
                     delegate: MediaBrowserTile {
                         required property string host
+                        required shownSender
                         linkHost: host
                         width: grid.cellWidth
                         height: grid.cellHeight
@@ -539,6 +540,7 @@ Item {
                         }
                     }
                     delegate: MediaBrowserRow {
+                        required shownSender
                         width: ListView.view.width
                         onActivated: { list.currentIndex = index; root.activate(index) }
                         onJumpRequested: root.jumpToEventRequested(eventId)

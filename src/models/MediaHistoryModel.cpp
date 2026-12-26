@@ -103,7 +103,7 @@ void MediaHistoryModel::setClient(MatrixClient *client)
                     ++m_sendersRevision;
                     if (!m_shown.isEmpty())
                         Q_EMIT dataChanged(index(0), index(rowCount() - 1),
-                                           {SenderRole});
+                                           {SenderRole, ShownSenderRole});
                     Q_EMIT sendersChanged();
                 });
     }
@@ -132,6 +132,7 @@ QHash<int, QByteArray> MediaHistoryModel::roleNames() const
     return {
         { EventIdRole, "eventId" },
         { SenderRole, "sender" },
+        { ShownSenderRole, "shownSender" },
         { TimestampMsRole, "timestampMs" },
         { KindRole, "kind" },
         { BodyRole, "body" },
@@ -162,6 +163,8 @@ QVariant MediaHistoryModel::data(const QModelIndex &index, int role) const
     switch (role) {
     case EventIdRole: return e.eventId;
     case SenderRole: return senderName(e.sender);
+    case ShownSenderRole:
+        return personalNameOr(m_personalNames, e.sender, senderName(e.sender));
     case TimestampMsRole: return e.timestampMs;
     case KindRole: return e.kind;
     case BodyRole: return e.body;
@@ -449,6 +452,18 @@ QVariantMap MediaHistoryModel::entryAt(int row) const
         { QStringLiteral("host"), e.host },
         { QStringLiteral("spoiler"), e.spoiler },
     };
+}
+
+void MediaHistoryModel::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNamesChanged();
+}
+
+void MediaHistoryModel::personalNamesChanged()
+{
+    if (!m_shown.isEmpty())
+        Q_EMIT dataChanged(index(0), index(rowCount() - 1), {ShownSenderRole});
 }
 
 QString MediaHistoryModel::senderName(const QString &userId) const

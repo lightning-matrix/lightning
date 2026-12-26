@@ -492,6 +492,8 @@ Rectangle {
                     required property var timestampMs
                     required property string body
                     required property string filename
+                    readonly property string shownSender:
+                        ShownNames.shown(sender, senderDisplayName)
                     width: resultsList.width
                     implicitHeight: resultRow.implicitHeight + AppTheme.spacing8 * 2
                     hoverEnabled: true
@@ -503,7 +505,7 @@ Rectangle {
                         root.activateResult(index)
                     }
                     Accessible.name: qsTr("Open message from %1")
-                        .arg(senderDisplayName || sender)
+                        .arg(shownSender || sender)
                     background: Rectangle {
                         radius: AppTheme.radiusMd
                         color: resultDelegate.hovered || resultDelegate.highlighted
@@ -519,7 +521,7 @@ Rectangle {
                             size: 30
                             Layout.alignment: Qt.AlignTop
                             mxc: resultDelegate.senderAvatarUrl
-                            name: resultDelegate.senderDisplayName
+                            name: resultDelegate.shownSender
                                   || resultDelegate.sender
                             colorKey: resultDelegate.sender
                         }
@@ -531,7 +533,7 @@ Rectangle {
                                 Label {
                                     // Untrusted text: never markup.
                                     textFormat: Text.PlainText
-                                    text: resultDelegate.senderDisplayName
+                                    text: resultDelegate.shownSender
                                           || resultDelegate.sender
                                     color: AppTheme.userColor(resultDelegate.sender)
                                     font.pixelSize: AppTheme.textMeta

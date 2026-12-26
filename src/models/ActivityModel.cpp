@@ -896,6 +896,7 @@ QVariantList ActivityModel::threadActivity(const QString &scope) const
                 { QStringLiteral("roomName"), e.roomName },
                 { QStringLiteral("rootEventId"), e.threadRootId },
                 { QStringLiteral("eventId"), e.eventId },
+                { QStringLiteral("senderId"), e.senderId },
                 { QStringLiteral("senderName"), e.senderName },
                 { QStringLiteral("preview"), e.preview },
                 { QStringLiteral("rootPreview"),

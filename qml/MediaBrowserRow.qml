@@ -19,6 +19,7 @@ ItemDelegate {
     required property string url
     required property string host
     required property string sender
+    property string shownSender: sender
     required property var timestampMs
     required property string eventId
 
@@ -50,7 +51,7 @@ ItemDelegate {
                   : (filename.length > 0 ? filename : body)
     height: layout.implicitHeight + AppTheme.spacing8 * 2
 
-    Accessible.name: (filename.length > 0 ? filename : body) + " — " + sender
+    Accessible.name: (filename.length > 0 ? filename : body) + " — " + shownSender
 
     contentItem: RowLayout {
         id: layout
@@ -104,7 +105,7 @@ ItemDelegate {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 text: {
-                    var bits = [row.sender]
+                    var bits = [row.shownSender]
                     if (row.kind !== "link" && row.size > 0)
                         bits.push(row.humanSize(row.size))
                     if (row.durationMs > 0)

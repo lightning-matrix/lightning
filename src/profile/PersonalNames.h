@@ -47,6 +47,8 @@ public:
     Q_INVOKABLE QString nameFor(const QString &userId) const;
     Q_INVOKABLE QString shown(const QString &userId, const QString &fallback) const;
     Q_INVOKABLE bool has(const QString &userId) const;
+    // Someone else, on an account that can keep a name.
+    Q_INVOKABLE bool canName(const QString &userId) const;
     // The room's title as shown: the personal name only where the title is
     // certainly the other person's own name.
     Q_INVOKABLE QString roomTitle(const QString &roomId, const QString &title) const;

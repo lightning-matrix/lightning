@@ -252,6 +252,19 @@ Rectangle {
             onTriggered: memberProfile.openFor(memberMenu.member, memberMenu.rowItem)
         }
         AppMenuItem {
+            readonly property string personId: memberMenu.member.userId || ""
+            objectName: "roomMemberMenuName"
+            visible: personId.length > 0 && !!ShownNames.source
+                     && ShownNames.source.supported === true
+                     && ShownNames.source.canName(personId)
+            iconName: "edit_square"
+            text: ShownNames.own(personId).length > 0
+                  ? qsTr("Change your name for them…")
+                  : qsTr("Your name for this person…")
+            onTriggered: memberProfile.openForNaming(memberMenu.member,
+                                                     memberMenu.rowItem)
+        }
+        AppMenuItem {
             objectName: "roomMemberMenuMute"
             visible: memberMenu.canMute
             text: memberMenu.userMuted
@@ -1615,7 +1628,8 @@ Rectangle {
                     readonly property bool resolved:
                         pinDelegate.modelData.available === true
                     readonly property string senderName:
-                        pinDelegate.modelData.senderDisplayName
+                        ShownNames.shown(pinDelegate.modelData.sender || "",
+                                         pinDelegate.modelData.senderDisplayName)
                         || (pinDelegate.modelData.sender || "")
                     readonly property string kind:
                         pinDelegate.modelData.kind || ""
@@ -1884,7 +1898,8 @@ Rectangle {
                     required property int index
 
                     readonly property string senderName:
-                        pollDelegate.modelData.senderDisplayName
+                        ShownNames.shown(pollDelegate.modelData.sender || "",
+                                         pollDelegate.modelData.senderDisplayName)
                         || (pollDelegate.modelData.sender || "")
                     readonly property bool canEnd:
                         app.roomPolls.revision >= 0
@@ -2306,10 +2321,15 @@ Rectangle {
                                 memberSection.byDate && member.joinedAtMs > 0 && !member.joinedExact
                                 ? qsTr("A later name or picture change can hide the exact join date.")
                                 : ""
-                            Accessible.description: joinDateNote
+                            readonly property string shownName:
+                                ShownNames.shown(member.userId, member.displayName)
+                            readonly property string whoIsThis:
+                                ShownNames.who(member.userId, member.displayName)
+                            Accessible.description: [whoIsThis, joinDateNote]
+                                .filter(Boolean).join(" ")
                             Accessible.name: {
-                                const name = member.displayName.length > 0
-                                      ? qsTr("%1 (%2), %3").arg(member.displayName)
+                                const name = shownName.length > 0
+                                      ? qsTr("%1 (%2), %3").arg(shownName)
                                             .arg(member.userId).arg(member.roleLabel)
                                       : member.userId
                                 return joinDate ? qsTr("%1, %2").arg(name).arg(joinDate) : name
@@ -2363,8 +2383,8 @@ Rectangle {
                                         Math.max(24, AppTheme.textTitle + 8)
                                     width: px; height: px
                                     size: px
-                                    name: member.displayName.length > 0
-                                          ? member.displayName : member.userId
+                                    name: memberRow.shownName.length > 0
+                                          ? memberRow.shownName : member.userId
                                     mxc: member.avatarUrl || ""
                                     colorKey: member.userId || ""
 
@@ -2383,8 +2403,12 @@ Rectangle {
                                     spacing: 0
                                     Label {
                                         Layout.fillWidth: true
-                                        text: member.displayName.length > 0
-                                              ? member.displayName : member.userId
+                                        text: memberRow.shownName.length > 0
+                                              ? memberRow.shownName : member.userId
+                                        ToolTip.text: memberRow.whoIsThis
+                                        ToolTip.visible: memberRow.hovered
+                                                         && memberRow.whoIsThis.length > 0
+                                        ToolTip.delay: 400
                                         textFormat: Text.PlainText
                                         color: memberSection.byDate ? AppTheme.textPrimary
                                                                    : AppTheme.userColor(member.userId || "")

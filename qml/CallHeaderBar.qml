@@ -59,7 +59,8 @@ Rectangle {
         if (!root.otherRoomBar || !app.roomList)
             return "";
         var room = app.roomList.findRoom(app.calls.activeRoomId);
-        return room && room.name ? room.name : "";
+        return room && room.name
+            ? ShownNames.roomTitle(app.calls.activeRoomId, room.name) : "";
     }
     readonly property real otherRoomLabelWidth:
         Math.max(80, Math.min(280, root.width - 180))

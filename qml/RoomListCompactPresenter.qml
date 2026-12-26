@@ -101,7 +101,7 @@ Item {
         keyNavigationEnabled: true
         reuseItems: true
         delegate: RoomListCompactRow {
-            label: model.name || ""
+            label: model.shownName || model.name || ""
             rowId: model.roomId || ""
             avatarUrl: model.membership === "invited"
                        && !(app.accountPrefs && app.accountPrefs.inviteAvatarsAllowed)
@@ -153,7 +153,7 @@ Item {
         delegate: RoomListCompactRow {
             id: channelRow
             readonly property string kind: model.kind || ""
-            label: model.name || ""
+            label: ShownNames.roomTitle(model.roomId || "", model.name || "")
             rowId: model.roomId || ""
             avatarUrl: model.avatarUrl || ""
             identityColorKey: model.identityColorKey || ""

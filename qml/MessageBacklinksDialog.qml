@@ -106,7 +106,9 @@ AppDialog {
                         Layout.fillWidth: true
                         Label {
                             textFormat: Text.PlainText
-                            text: modelData.senderDisplayName || modelData.sender
+                            text: ShownNames.shown(modelData.sender,
+                                                   modelData.senderDisplayName)
+                                  || modelData.sender
                             color: AppTheme.stormText
                             font.weight: AppTheme.weightStrong
                             elide: Label.ElideRight

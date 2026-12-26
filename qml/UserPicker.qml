@@ -217,20 +217,23 @@ ColumnLayout {
                 (modelData.displayName || "").length > 0 ? modelData.displayName
                 : (resolvedProfile && (resolvedProfile.displayName || "").length > 0
                    ? resolvedProfile.displayName : "")
+            // What the row shows; shownName is the public name userSelected carries.
+            readonly property string rowName:
+                ShownNames.shown(modelData.userId, shownName)
             readonly property string shownAvatar:
                 (modelData.avatarUrl || "").length > 0 ? modelData.avatarUrl
                 : (resolvedProfile && resolvedProfile.avatarUrl
                    ? resolvedProfile.avatarUrl : "")
             onClicked: suggestionList.selectRow(index)
-            Accessible.name: suggestionRow.shownName.length > 0
-                             ? qsTr("%1 (%2)").arg(suggestionRow.shownName).arg(modelData.userId)
+            Accessible.name: suggestionRow.rowName.length > 0
+                             ? qsTr("%1 (%2)").arg(suggestionRow.rowName).arg(modelData.userId)
                              : modelData.userId
             contentItem: RowLayout {
                 spacing: AppTheme.spacing8
                 Avatar {
                     size: 32
-                    name: suggestionRow.shownName.length > 0
-                          ? suggestionRow.shownName
+                    name: suggestionRow.rowName.length > 0
+                          ? suggestionRow.rowName
                           : suggestionRow.modelData.userId.slice(1)
                     mxc: suggestionRow.shownAvatar
                     colorKey: suggestionRow.modelData.userId
@@ -242,8 +245,8 @@ ColumnLayout {
                         horizontalAlignment: Text.AlignLeft
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
-                        text: suggestionRow.shownName.length > 0
-                              ? suggestionRow.shownName
+                        text: suggestionRow.rowName.length > 0
+                              ? suggestionRow.rowName
                               : suggestionRow.modelData.userId
                         color: suggestionRow.highlighted ? AppTheme.stormText
                                                          : AppTheme.stormTextSecondary
@@ -299,18 +302,22 @@ ColumnLayout {
             width: ListView.view.width
             highlighted: ListView.isCurrentItem
             readonly property string rowAvatarUrl: model.avatarUrl || ""
+            // What the row shows; userSelected carries the public name.
+            readonly property string rowName:
+                ShownNames.shown(model.userId, model.displayName || "")
+            readonly property bool personal: rowName !== (model.displayName || "")
             onClicked: root.userSelected(model.userId, model.displayName || "",
                                          rowAvatarUrl)
-            Accessible.name: model.displayName && model.displayName.length > 0
-                             ? qsTr("%1 (%2)").arg(model.displayName).arg(model.userId)
+            Accessible.name: row.rowName.length > 0
+                             ? qsTr("%1 (%2)").arg(row.rowName).arg(model.userId)
                              : model.userId
 
             contentItem: RowLayout {
                 spacing: AppTheme.spacing8
                 Avatar {
                     size: 32
-                    name: (model.displayName && model.displayName.length > 0)
-                          ? model.displayName
+                    name: row.rowName.length > 0
+                          ? row.rowName
                           : (model.userId.length > 1 ? model.userId.slice(1) : "?")
                     mxc: model.avatarUrl || ""
                     colorKey: model.userId
@@ -323,8 +330,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         textFormat: Text.StyledText
                         text: root.highlightedName(
-                            model.displayName && model.displayName.length > 0
-                                ? model.displayName : model.userId,
+                            row.rowName.length > 0 ? row.rowName : model.userId,
                             root.model.query,
                             row.highlighted ? "" + AppTheme.stormLink
                                             : "" + AppTheme.stormText)
@@ -339,8 +345,10 @@ ColumnLayout {
                         horizontalAlignment: Text.AlignLeft
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
-                        visible: model.displayName && model.displayName.length > 0
-                        text: model.userId
+                        visible: row.rowName.length > 0
+                        text: row.personal && model.displayName
+                              ? model.displayName + " · " + model.userId
+                              : model.userId
                         color: AppTheme.stormTextMuted
                         font.family: AppTheme.monoFont
                         font.pixelSize: AppTheme.fontMonoXS
@@ -351,7 +359,7 @@ ColumnLayout {
                     readonly property string src: model.source || "directory"
                     storm: true
                     tone: "info"
-                    visible: src !== "directory"
+                    visible: src !== "directory" && src !== "personal"
                     label: src === "exact_local" ? qsTr("From your server")
                          : src === "exact_mxid"
                            ? (model.confirmed ? qsTr("Exact Matrix ID")

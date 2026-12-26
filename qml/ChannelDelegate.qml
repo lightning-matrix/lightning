@@ -11,6 +11,7 @@ ItemDelegate {
 
     property string roomId: ""
     property string channelName: ""
+    readonly property string shownName: ShownNames.roomTitle(root.roomId, root.channelName)
     property string avatarUrl: ""
     property string identityColorKey: ""
     property bool isDirect: false
@@ -88,7 +89,7 @@ ItemDelegate {
 
     Accessible.role: Accessible.Button
     Accessible.name: {
-        var base = root.channelName;
+        var base = root.shownName;
         if (root.isInvite)
             return qsTr("%1, invitation").arg(base);
         if (root.muted)
@@ -106,7 +107,7 @@ ItemDelegate {
         return base;
     }
 
-    ToolTip.text: root.channelName
+    ToolTip.text: root.shownName
     ToolTip.visible: root.hovered && !root.contextMenuOpen
                      && nameLoader.item !== null && nameLoader.item.truncated
     ToolTip.delay: 600
@@ -154,7 +155,7 @@ ItemDelegate {
             circle: root.isDirect
             squareRadius: 6
             labelSize: 9
-            name: root.channelName
+            name: root.shownName
             colorKey: root.identityColorKey.length > 0 ? root.identityColorKey : root.roomId
             mxc: root.inviteAvatarWithheld ? "" : root.avatarUrl
         }
@@ -194,8 +195,8 @@ ItemDelegate {
                 // Remote or externally chosen text: never markup.
                 textFormat: Text.PlainText
                 text: root.isLowPriority
-                      ? qsTr("%1 · Low priority").arg(root.channelName)
-                      : root.channelName
+                      ? qsTr("%1 · Low priority").arg(root.shownName)
+                      : root.shownName
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 font.pixelSize: AppTheme.textBody

@@ -90,7 +90,7 @@ TestCase {
                 mimetype: "application/octet-stream", size: 1000 + i,
                 durationMs: 0, mediaWidth: 100, mediaHeight: 100,
                 mxc: "mxc://x/" + i, thumbnailMxc: "", mediaKey: "",
-                encrypted: false, url: "", host: "", sender: "@a:x",
+                encrypted: false, url: "", host: "", sender: "@a:x", shownSender: "@a:x",
                 timestampMs: 1700000000000 + i * 1000, eventId: "$e" + i,
                 dateGroup: "Today", spoiler: false
             })
