@@ -322,7 +322,7 @@ private Q_SLOTS:
         const qsizetype usage = main.indexOf(QStringLiteral("Usage: lightning-matrix [options]"));
         QVERIFY(usage > 0);
         const QString help = main.mid(
-            usage, main.indexOf(QStringLiteral("See docs/build-and-test.md"), usage) - usage);
+            usage, main.indexOf(QStringLiteral(".arg(backendNameFor("), usage) - usage);
         static const QRegularExpression option(QStringLiteral("--[a-z][a-z-]+"));
         QSet<QString> named;
         for (auto it = option.globalMatch(page); it.hasNext();)
