@@ -1,5 +1,7 @@
 #pragma once
 
+#include "profile/PersonalNameLookup.h"
+
 #include <QAbstractListModel>
 #include <QList>
 #include <QString>
@@ -45,6 +47,9 @@ public:
     explicit UserSearchModel(QObject *parent = nullptr);
 
     void setClient(MatrixClient *client);
+    // A query that finds one of the reader's own names is answered from them
+    // alone and is never sent to the server.
+    void setPersonalNameSearch(PersonalNameSearch search);
 
     QString query() const { return m_query; }
     void setQuery(const QString &query);
@@ -84,6 +89,7 @@ private:
     void setState(const QString &state);
     void invalidatePending();
     void rebuildRows();
+    bool showPersonalMatches();
     void updateStateFromResults();
 
     MatrixClient *m_client = nullptr;
@@ -98,6 +104,8 @@ private:
     bool m_limited = false;
     QString m_errorCategory;
     QList<Result> m_directoryResults;
+    PersonalNameSearch m_personalSearch;
+    QList<Result> m_personalResults;
 
     quint64 m_pendingProfileOp = 0;
     QString m_candidateUserId;

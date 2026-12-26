@@ -850,6 +850,45 @@ void TimelineModel::setProfileResolver(UserProfileResolver *resolver)
     }
 }
 
+void TimelineModel::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNameChanged({});
+}
+
+void TimelineModel::personalNameChanged(const QString &userId)
+{
+    refreshTypingText();
+    if (m_events.isEmpty())
+        return;
+    if (userId.isEmpty()) {
+        Q_EMIT dataChanged(index(0), index(int(m_events.size()) - 1),
+                           { ShownSenderNameRole, ShownReplyToSenderRole,
+                             ShownThreadLatestSenderRole, ReactionsRole,
+                             ReadReceiptsRole });
+        return;
+    }
+    refreshReceiptReader(userId);
+    for (int row = 0; row < m_events.size(); ++row) {
+        const TimelineEvent &event = m_events.at(row);
+        QList<int> roles;
+        if (event.sender == userId)
+            roles << ShownSenderNameRole;
+        if (event.threadLatestSender == userId)
+            roles << ShownThreadLatestSenderRole;
+        if (replySenderUserId(event) == userId)
+            roles << ShownReplyToSenderRole;
+        for (const auto &reaction : event.reactions) {
+            if (reaction.senders.contains(userId)) {
+                roles << ReactionsRole;
+                break;
+            }
+        }
+        if (!roles.isEmpty())
+            Q_EMIT dataChanged(index(row), index(row), roles);
+    }
+}
+
 QString TimelineModel::mentionNameFor(const QString &userId, bool ask) const
 {
     // m_realRoomId, never m_roomId: a lookup against a thread's composite id
@@ -1175,13 +1214,18 @@ QVariantList TimelineModel::reactionsVariant(const TimelineEvent &e) const
         m.insert(QStringLiteral("count"), r.count);
         m.insert(QStringLiteral("byMe"),  r.byMe);
         QStringList names;
+        QStringList shownNames;
         names.reserve(r.senders.size());
+        shownNames.reserve(r.senders.size());
         for (const QString &userId : r.senders) {
             const QString name = readerDisplayName(lookupRoom, userId);
-            if (!name.isEmpty())
-                names.append(name);
+            if (name.isEmpty())
+                continue;
+            names.append(name);
+            shownNames.append(personalNameOr(m_personalNames, userId, name));
         }
         m.insert(QStringLiteral("reactorNames"),  names);
+        m.insert(QStringLiteral("shownReactorNames"), shownNames);
         m.insert(QStringLiteral("reactorTotal"),  r.count);
         out.append(m);
     }
@@ -1224,6 +1268,8 @@ QVariantList TimelineModel::readReceiptsVariant(const TimelineEvent &e) const
         QVariantMap m;
         m.insert(QStringLiteral("userId"),      r.userId);
         m.insert(QStringLiteral("displayName"), display);
+        m.insert(QStringLiteral("shownName"),
+                 personalNameOr(m_personalNames, r.userId, display));
         m.insert(QStringLiteral("avatarMxc"),   avatar);
         m.insert(QStringLiteral("tsMs"),        r.tsMs);
         out.append(m);
@@ -1682,7 +1728,10 @@ QVariantMap TimelineModel::cumulativeReadersForEvent(const QString &eventId) con
     for (const auto &r : std::as_const(readers)) {
         QVariantMap m;
         m.insert(QStringLiteral("userId"),      r.userId);
-        m.insert(QStringLiteral("displayName"), readerDisplayName(lookupRoom, r.userId));
+        const QString display = readerDisplayName(lookupRoom, r.userId);
+        m.insert(QStringLiteral("displayName"), display);
+        m.insert(QStringLiteral("shownName"),
+                 personalNameOr(m_personalNames, r.userId, display));
         m.insert(QStringLiteral("avatarMxc"),   readerAvatarMxc(lookupRoom, r.userId));
         m.insert(QStringLiteral("tsMs"),        r.tsMs);
         out.append(m);
@@ -2104,6 +2153,14 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     case EventIdRole:            return e.eventId;
     case SenderRole:             return e.sender;
     case SenderDisplayNameRole: return senderDisplayName(e);
+    case ShownSenderNameRole:
+        return personalNameOr(m_personalNames, e.sender, senderDisplayName(e));
+    case ShownReplyToSenderRole:
+        return personalNameOr(m_personalNames, replySenderUserId(e),
+                              data(index, ReplyToSenderRole).toString());
+    case ShownThreadLatestSenderRole:
+        return personalNameOr(m_personalNames, e.threadLatestSender,
+                              data(index, ThreadLatestSenderDisplayNameRole).toString());
     case BodyRole:               return visibleBodyFor(e);
     case FormattedBodyRole: {
         // Untrusted sender HTML: never expose it to QML raw. Sanitize to the
@@ -2582,6 +2639,9 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { EventIdRole,             "eventId" },
         { SenderRole,              "sender" },
         { SenderDisplayNameRole,   "senderDisplayName" },
+        { ShownSenderNameRole,     "shownSenderName" },
+        { ShownReplyToSenderRole,  "shownReplyToSender" },
+        { ShownThreadLatestSenderRole, "shownThreadLatestSender" },
         { BodyRole,                "body" },
         { FormattedBodyRole,       "formattedBody" },
         { TimestampRole,           "timestamp" },
@@ -2746,6 +2806,8 @@ void TimelineModel::appendMediaEntryMaps(const TimelineEvent &e, int raw,
             entry.insert(QStringLiteral("filename"), g.filename);
             entry.insert(QStringLiteral("kind"), g.kind);
             entry.insert(QStringLiteral("sender"), senderDisplayName(e));
+            entry.insert(QStringLiteral("shownSender"),
+                         personalNameOr(m_personalNames, e.sender, senderDisplayName(e)));
             entry.insert(QStringLiteral("timestamp"), e.timestamp);
             entry.insert(QStringLiteral("mime"), g.mimetype);
             entry.insert(QStringLiteral("httpUrl"), QUrl{});
@@ -2773,6 +2835,8 @@ void TimelineModel::appendMediaEntryMaps(const TimelineEvent &e, int raw,
                      : e.type == TimelineEvent::Audio ? QStringLiteral("audio")
                                                       : QStringLiteral("file"));
     entry.insert(QStringLiteral("sender"), senderDisplayName(e));
+    entry.insert(QStringLiteral("shownSender"),
+                 personalNameOr(m_personalNames, e.sender, senderDisplayName(e)));
     entry.insert(QStringLiteral("timestamp"), e.timestamp);
     entry.insert(QStringLiteral("mime"), e.mediaMimetype);
     entry.insert(QStringLiteral("httpUrl"), httpUrl);
@@ -3601,7 +3665,7 @@ void TimelineModel::refreshTypingText()
                 matrix::presentable_name::withoutDirectionalControls(raw);
             if (name.isEmpty())
                 name = matrix::user_lookup::localpartOrUserId(u);
-            names.append(name);
+            names.append(personalNameOr(m_personalNames, u, name));
             if (names.size() >= 2) break;
         }
         if (users.size() == 1 && names.size() == 1)

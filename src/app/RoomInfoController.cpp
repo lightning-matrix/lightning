@@ -622,6 +622,21 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
     Q_EMIT membersChanged();
 }
 
+void RoomInfoController::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNamesChanged();
+}
+
+void RoomInfoController::personalNamesChanged()
+{
+    if (m_members.isEmpty() && m_joinOrderRows.isEmpty())
+        return;
+    rebuildMemberIndexes();
+    Q_EMIT memberRowsReplaced();
+    Q_EMIT joinOrderChanged();
+}
+
 void RoomInfoController::rebuildMemberIndexes()
 {
     const int n = m_members.size();
@@ -645,9 +660,12 @@ void RoomInfoController::rebuildMemberIndexes()
         const QString displayName =
             row.value(QStringLiteral("displayName")).toString();
         m_userIds.append(userId);
-        m_nameLower.append(displayName.toLower());
+        // For finding and sorting here only; the rows keep the public name.
+        const QString own = personalNameOr(m_personalNames, userId, QString());
+        m_nameLower.append((displayName + QLatin1Char('\n') + own).toLower());
         m_userLower.append(userId.toLower());
-        m_sortKeys.append(displayName.isEmpty() ? userId : displayName);
+        m_sortKeys.append(!own.isEmpty() ? own
+                          : displayName.isEmpty() ? userId : displayName);
         m_memberships.append(row.value(QStringLiteral("membership")).toString());
         if (!m_rowByUser.contains(userId)) {
             m_rowByUser.insert(userId, i);
@@ -796,8 +814,10 @@ QVariantList RoomInfoController::joinOrderRows(const QString &needle) const
     QVariantList out;
     for (const QVariant &value : m_joinOrderRows) {
         const QVariantMap row = value.toMap();
+        const QString userId = row.value(QStringLiteral("userId")).toString();
         if (row.value(QStringLiteral("displayName")).toString().toLower().contains(lc)
-            || row.value(QStringLiteral("userId")).toString().toLower().contains(lc))
+            || userId.toLower().contains(lc)
+            || personalNameOr(m_personalNames, userId, QString()).toLower().contains(lc))
             out.append(value);
     }
     return out;

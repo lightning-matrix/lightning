@@ -4,6 +4,7 @@
 #include <functional>
 
 #include "matrix/TimelineEvent.h"
+#include "profile/PersonalNameLookup.h"
 
 #include <QAbstractListModel>
 #include <QDate>
@@ -186,12 +187,21 @@ public:
         RepliesCountRole,
         TimestampIncludesDateRole,
         IgnoredCallRole,
+        // The reader's own names, for showing only. Everything that leaves the
+        // model as text (copy, quote, edit, forward, export, report) reads the
+        // public roles above.
+        ShownSenderNameRole,
+        ShownReplyToSenderRole,
+        ShownThreadLatestSenderRole,
     };
 
     explicit TimelineModel(QObject *parent = nullptr);
 
     void setClient(MatrixClient *client);
     void setProfileResolver(UserProfileResolver *resolver);
+    void setPersonalNames(PersonalNameLookup lookup);
+    // An empty id means several names changed.
+    void personalNameChanged(const QString &userId);
 
     QString roomId() const { return m_roomId; }
     void setRoomId(const QString &roomId);
@@ -609,6 +619,7 @@ private:
     mutable QHash<QString, QString> m_sanitizedHtmlCache;
     mutable QHash<QString, QList<QPair<QString, QString>>> m_htmlMemberDeps;
     UserProfileResolver *m_profiles = nullptr;
+    PersonalNameLookup m_personalNames;
     QString mentionNameFor(const QString &userId, bool ask) const;
     std::function<QString(const QString &)> m_inlineImageResolver;
     double inlineImageAspect(const QString &source) const;

@@ -5,6 +5,8 @@
 
 #include <QVariantMap>
 
+#include <utility>
+
 namespace {
 constexpr int kMinQueryLength = 2;
 constexpr int kResultLimit = 20;
@@ -35,6 +37,31 @@ void UserSearchModel::setClient(MatrixClient *client)
     Q_EMIT stateChanged();
 }
 
+void UserSearchModel::setPersonalNameSearch(PersonalNameSearch search)
+{
+    m_personalSearch = std::move(search);
+}
+
+bool UserSearchModel::showPersonalMatches()
+{
+    m_personalResults.clear();
+    if (!m_personalSearch)
+        return false;
+    const QList<PersonalNameMatch> matches = m_personalSearch(m_query.trimmed());
+    if (matches.isEmpty())
+        return false;
+    for (const PersonalNameMatch &match : matches) {
+        Result row;
+        row.userId = match.userId;
+        row.source = QStringLiteral("personal");
+        m_personalResults.append(row);
+    }
+    m_debounce.stop();
+    rebuildRows();
+    updateStateFromResults();
+    return true;
+}
+
 bool UserSearchModel::supported() const
 {
     return m_client && m_client->supportsRoomManagement();
@@ -43,6 +70,9 @@ bool UserSearchModel::supported() const
 QString UserSearchModel::notice() const
 {
     if (m_state == QLatin1String("results")) {
+        if (!m_personalResults.isEmpty())
+            return tr("Only people you gave a name are shown, and your server was not "
+                      "asked. To find someone else, type their full Matrix ID.");
         if (m_directoryDone && !m_directoryOk)
             return tr("People search failed, so only the exact Matrix ID is shown.");
         if (m_limited)
@@ -79,6 +109,7 @@ void UserSearchModel::invalidatePending()
     m_limited = false;
     m_errorCategory.clear();
     m_directoryResults.clear();
+    m_personalResults.clear();
     m_candidateUserId.clear();
     m_candidateNamesServer = false;
     m_candidateConfirmed = false;
@@ -104,6 +135,8 @@ void UserSearchModel::setQuery(const QString &query)
         setState(QStringLiteral("idle"));
         return;
     }
+    if (showPersonalMatches())
+        return;
     setState(QStringLiteral("loading"));
     m_debounce.start();
 }
@@ -137,7 +170,7 @@ void UserSearchModel::dispatchSearch()
     if (!m_client)
         return;
     const QString trimmed = m_query.trimmed();
-    if (trimmed.length() < kMinQueryLength)
+    if (trimmed.length() < kMinQueryLength || showPersonalMatches())
         return;
 
     const quint64 opId = m_client->searchUsers(trimmed, kResultLimit);
@@ -213,7 +246,8 @@ void UserSearchModel::rebuildRows()
     }
 
     const QString ownUser = m_client ? m_client->currentUserId() : QString();
-    const QList<Result> next = mergeResults(exact, m_directoryResults, ownUser);
+    const QList<Result> next =
+        mergeResults(m_personalResults + exact, m_directoryResults, ownUser);
 
     beginResetModel();
     m_results = next;

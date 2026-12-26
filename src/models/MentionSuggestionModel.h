@@ -1,5 +1,7 @@
 #pragma once
 
+#include "profile/PersonalNameLookup.h"
+
 #include <QAbstractListModel>
 #include <QList>
 #include <QString>
@@ -30,6 +32,9 @@ public:
         // chip.
         RoleRole,
         IsRoomRole,
+        // For the popup only. DisplayNameRole is what a mention inserts, and
+        // that goes to the room.
+        ShownNameRole,
     };
 
     explicit MentionSuggestionModel(QObject *parent = nullptr);
@@ -37,6 +42,8 @@ public:
     bool membersLoaded() const { return m_membersLoaded; }
 
     void setClient(MatrixClient *client);
+    void setPersonalNames(PersonalNameLookup lookup);
+    void personalNamesChanged();
 
     QString roomId() const { return m_roomId; }
     void setRoomId(const QString &roomId);
@@ -82,16 +89,20 @@ private:
         QString foldedName;
         QString foldedLocalpart;
         QString foldedUserId;
+        QString personalName;
+        QString foldedPersonalName;
     };
 
     void requestMembers();
     void setMembersLoaded(bool loaded);
     void rebuild();
     void clearResults();
+    void applyPersonalName(Member &member) const;
 
     static constexpr int kMaxResults = 8;
 
     MatrixClient *m_client = nullptr;
+    PersonalNameLookup m_personalNames;
     QString m_roomId;
     QString m_query;
     // Defaults to offered: the server enforces the real rule, and the caller

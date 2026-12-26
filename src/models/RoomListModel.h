@@ -3,6 +3,7 @@
 #include "matrix/RoomInfo.h"
 #include "models/ConversationOrder.h"
 #include "models/DirectAvatarResolver.h"
+#include "profile/PersonalNameLookup.h"
 
 #include <QAbstractListModel>
 #include <QHash>
@@ -80,6 +81,8 @@ public:
         ThreadUnreadKindRole,
         RawUnreadRole,
         JoinRuleRole,
+        // The title as shown; NameRole stays the public one.
+        ShownNameRole,
     };
 
     explicit RoomListModel(QObject *parent = nullptr);
@@ -94,6 +97,9 @@ public:
     // answers with their current one, or nothing when it is not known.
     void setInviterNameSource(std::function<QString(const QString &)> nameOf);
     void inviterNameChanged(const QString &userId);
+    void setPersonalNames(PersonalNameLookup lookup);
+    // An empty id means several names changed.
+    void personalNameChanged(const QString &userId);
     void notificationModeChanged();
 
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -246,6 +252,8 @@ private:
     std::function<int(const QString &)> m_modeOf;
     std::function<QString(const QString &)> m_inviterNameOf;
     QString inviterName(const RoomInfo &room) const;
+    PersonalNameLookup m_personalNames;
+    QString shownTitle(const RoomInfo &room) const;
     MatrixClient *m_client = nullptr;
     QSet<QString> m_pendingMarkRead;
     SpaceManager *m_spaces = nullptr;

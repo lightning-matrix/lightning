@@ -11,6 +11,7 @@
 #include <QVariantMap>
 
 #include "matrix/PendingOps.h"
+#include "profile/PersonalNameLookup.h"
 
 #include <functional>
 
@@ -228,6 +229,8 @@ public:
 
     // Deadline seams: operation timers are monotonic and injected in tests.
     void setPendingClockForTest(std::function<qint64()> clock);
+    void setPersonalNames(PersonalNameLookup lookup);
+    void personalNamesChanged();
     void expirePendingForTest();
     int pendingRoomOpsForTest() const { return m_pending.pending(); }
 
@@ -404,6 +407,7 @@ private:
     QHash<QString, int> m_rowByUser;
     QHash<QString, qlonglong> m_levelByUser;
     QStringList m_userIds;
+    PersonalNameLookup m_personalNames;
     QStringList m_nameLower;
     QStringList m_userLower;
     QStringList m_sortKeys;

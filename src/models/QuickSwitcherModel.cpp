@@ -66,6 +66,7 @@ QVariant QuickSwitcherModel::data(const QModelIndex &index, int role) const
     case IdentityColorKeyRole:
         return r.identityColorKey.isEmpty() ? r.roomId : r.identityColorKey;
     case NameRole:      return r.name;
+    case ShownNameRole: return r.shownName.isEmpty() ? r.name : r.shownName;
     case SubtitleRole:  return r.subtitle;
     case CategoryRole:  return r.category;
     case AvatarUrlRole: return r.avatarUrl;
@@ -85,6 +86,7 @@ QHash<int, QByteArray> QuickSwitcherModel::roleNames() const
         { RoomIdRole,    "roomId" },
         { IdentityColorKeyRole, "identityColorKey" },
         { NameRole,      "name" },
+        { ShownNameRole, "shownName" },
         { SubtitleRole,  "subtitle" },
         { CategoryRole,  "category" },
         { AvatarUrlRole, "avatarUrl" },
@@ -141,6 +143,8 @@ QVariantMap QuickSwitcherModel::resultAt(int row) const
     map.insert(QStringLiteral("isSpace"), r.isSpace);
     map.insert(QStringLiteral("isInvite"), r.isInvite);
     map.insert(QStringLiteral("name"), r.name);
+    map.insert(QStringLiteral("shownName"),
+               r.shownName.isEmpty() ? r.name : r.shownName);
     map.insert(QStringLiteral("subtitle"), r.subtitle);
     map.insert(QStringLiteral("avatarUrl"), r.avatarUrl);
     map.insert(QStringLiteral("unread"), r.unread);
@@ -201,6 +205,18 @@ void QuickSwitcherModel::setNotificationModeSource(
     m_modeOf = std::move(modeOf);
 }
 
+void QuickSwitcherModel::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNamesChanged();
+}
+
+void QuickSwitcherModel::personalNamesChanged()
+{
+    if (m_active)
+        rebuild();
+}
+
 QuickSwitcherModel::Result QuickSwitcherModel::resultFor(const RoomInfo &room,
                                                         int score) const
 {
@@ -209,6 +225,7 @@ QuickSwitcherModel::Result QuickSwitcherModel::resultFor(const RoomInfo &room,
     r.roomId = room.id;
     r.identityColorKey = identityColorKey(room);
     r.name = room.name.isEmpty() ? room.id : room.name;
+    r.shownName = personalNameOr(m_personalNames, room.namePeerId, r.name);
     r.avatarUrl = room.avatarUrl;
     const int mode = (m_modeOf && !isInvite)
         ? m_modeOf(room.id) : roomunread::kModeAllMessages;
@@ -314,7 +331,11 @@ void QuickSwitcherModel::collectMatches(QList<Result> &next, QVariantMap &hidden
 
             const QString displayName =
                 room.name.isEmpty() ? room.id : room.name;
-            const int score = matchScore(m_query, displayName, alternates);
+            int score = matchScore(m_query, displayName, alternates);
+            const QString shownName =
+                personalNameOr(m_personalNames, room.namePeerId, displayName);
+            if (shownName != displayName)
+                score = std::max(score, matchScore(m_query, shownName, alternates));
             if (score < 0)
                 continue;
             next.append(resultFor(room, score));
@@ -353,7 +374,7 @@ void QuickSwitcherModel::collectMatches(QList<Result> &next, QVariantMap &hidden
             return a.highlight > b.highlight;
         if (a.hasUnread != b.hasUnread)
             return a.hasUnread;
-        const int byName = a.name.compare(b.name, Qt::CaseInsensitive);
+        const int byName = a.shownName.compare(b.shownName, Qt::CaseInsensitive);
         if (byName != 0)
             return byName < 0;
         return a.roomId < b.roomId;

@@ -218,6 +218,9 @@ QVariant RoomListModel::data(const QModelIndex &index, int role) const
         }
         return r.name;
     }
+    case ShownNameRole:
+        return personalNameOr(m_personalNames, r.namePeerId,
+                              data(index, NameRole).toString());
     case TopicRole:              return r.topic;
     case AvatarUrlRole:          return effectiveAvatarUrl(r);
     case LastMessagePreviewRole: return r.lastMessagePreview;
@@ -264,6 +267,7 @@ QHash<int, QByteArray> RoomListModel::roleNames() const
     return {
         { RoomIdRole,             "roomId" },
         { NameRole,               "name" },
+        { ShownNameRole,          "shownName" },
         { TopicRole,              "topic" },
         { AvatarUrlRole,          "avatarUrl" },
         { LastMessagePreviewRole, "lastMessagePreview" },
@@ -421,6 +425,7 @@ bool RoomListModel::matchesSearch(const RoomInfo &r) const
         return true;
     const QString needle = textfold::fold(m_searchQuery);
     return textfold::fold(r.name).contains(needle)
+        || textfold::fold(shownTitle(r)).contains(needle)
         || textfold::fold(r.canonicalAlias).contains(needle);
 }
 
@@ -823,8 +828,8 @@ QList<RoomInfo> RoomListModel::desiredRooms(const QList<RoomInfo> &all,
                     const bool bOld = superseded.contains(b.id);
                     if (aOld != bOld)
                         return bOld;
-                    return conversation::byName(collator, a.name, a.id,
-                                                b.name, b.id);
+                    return conversation::byName(collator, shownTitle(a), a.id,
+                                                shownTitle(b), b.id);
                 });
             return desired;
         }
@@ -1247,6 +1252,28 @@ void RoomListModel::inviterNameChanged(const QString &userId)
         if (m_rooms.at(row).inviterUserId == userId)
             Q_EMIT dataChanged(index(row), index(row), {InviterRole});
     }
+}
+
+void RoomListModel::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNameChanged({});
+}
+
+void RoomListModel::personalNameChanged(const QString &userId)
+{
+    for (int row = 0; row < m_rooms.size(); ++row) {
+        const QString &peer = m_rooms.at(row).namePeerId;
+        if (!peer.isEmpty() && (userId.isEmpty() || peer == userId))
+            Q_EMIT dataChanged(index(row), index(row), {ShownNameRole});
+    }
+    if (!m_searchQuery.isEmpty() || m_sortMode == conversation::SortByName)
+        m_reconcileCoalesce.start();
+}
+
+QString RoomListModel::shownTitle(const RoomInfo &room) const
+{
+    return personalNameOr(m_personalNames, room.namePeerId, room.name);
 }
 
 QString RoomListModel::inviterName(const RoomInfo &room) const

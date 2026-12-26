@@ -1,6 +1,7 @@
 #pragma once
 
 #include "matrix/RoomInfo.h"
+#include "profile/PersonalNameLookup.h"
 
 #include <functional>
 
@@ -35,12 +36,15 @@ public:
         IsInviteRole,
         IdentityColorKeyRole,
         LinkRole,
+        ShownNameRole,
     };
 
     struct Result {
         QString roomId;
         QString identityColorKey;
         QString name;
+        // The title as shown; `name` stays the public one.
+        QString shownName;
         QString subtitle;
         QString avatarUrl;
         QString category;
@@ -62,6 +66,9 @@ public:
     void setClient(MatrixClient *client);
     void setSpaceManager(SpaceManager *spaces);
     void setNotificationModeSource(std::function<int(const QString &)> modeOf);
+
+    void setPersonalNames(PersonalNameLookup lookup);
+    void personalNamesChanged();
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -99,6 +106,7 @@ private:
     MatrixClient *m_client = nullptr;
     SpaceManager *m_spaces = nullptr;
     std::function<int(const QString &)> m_modeOf;
+    PersonalNameLookup m_personalNames;
     QString m_query;
     QList<Result> m_results;
     QVariantMap m_hidden;

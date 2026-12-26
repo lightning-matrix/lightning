@@ -6,6 +6,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -42,6 +43,26 @@ void MentionSuggestionModel::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::loggedOut, this,
                 &MentionSuggestionModel::onLoggedOut);
     }
+}
+
+void MentionSuggestionModel::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNamesChanged();
+}
+
+void MentionSuggestionModel::personalNamesChanged()
+{
+    for (Member &member : m_all)
+        applyPersonalName(member);
+    if (!m_all.isEmpty())
+        rebuild();
+}
+
+void MentionSuggestionModel::applyPersonalName(Member &member) const
+{
+    member.personalName = personalNameOr(m_personalNames, member.userId, QString());
+    member.foldedPersonalName = member.personalName.toCaseFolded();
 }
 
 void MentionSuggestionModel::setRoomId(const QString &roomId)
@@ -150,6 +171,7 @@ void MentionSuggestionModel::onRoomMembersReceived(quint64 opId,
         mem.foldedName = mem.displayName.toCaseFolded();
         mem.foldedLocalpart = localpartOf(uid).toCaseFolded();
         mem.foldedUserId = uid.toCaseFolded();
+        applyPersonalName(mem);
         members.append(mem);
     }
     m_all = members;
@@ -255,8 +277,10 @@ void MentionSuggestionModel::rebuild()
     QList<Scored> scored;
     scored.reserve(m_all.size());
     for (const Member &m : m_all) {
-        const int s = q.isEmpty() ? 1 : scoreMemberFolded(
+        int s = q.isEmpty() ? 1 : scoreMemberFolded(
             q, m.foldedName, m.foldedLocalpart, m.foldedUserId);
+        if (!q.isEmpty())
+            s = qMax(s, scoreFoldedHaystack(q, m.foldedPersonalName, 100, 40));
         if (s >= 0)
             scored.append({&m, s});
     }
@@ -289,7 +313,8 @@ void MentionSuggestionModel::rebuild()
         unchanged = a.userId == b.userId
             && a.displayName == b.displayName
             && a.avatarMxc == b.avatarMxc && a.role == b.role
-            && a.ambiguous == b.ambiguous && a.isRoom == b.isRoom;
+            && a.ambiguous == b.ambiguous && a.isRoom == b.isRoom
+            && a.personalName == b.personalName;
     }
     if (unchanged)
         return;
@@ -334,6 +359,8 @@ QVariant MentionSuggestionModel::data(const QModelIndex &index, int role) const
         return m.role;
     case IsRoomRole:
         return m.isRoom;
+    case ShownNameRole:
+        return m.personalName.isEmpty() ? m.displayName : m.personalName;
     default:
         return {};
     }
@@ -348,6 +375,7 @@ QHash<int, QByteArray> MentionSuggestionModel::roleNames() const
         { AmbiguousRole, "ambiguous" },
         { RoleRole, "role" },
         { IsRoomRole, "isRoom" },
+        { ShownNameRole, "shownName" },
     };
 }
 
