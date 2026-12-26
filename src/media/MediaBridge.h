@@ -321,7 +321,6 @@ private:
     void touch(const QString &cacheKey) const;
     void markFailed(const Pending &request, const QString &category,
                     qint64 retryAfterMs = 0);
-    qint64 markExpiryMs(const FailureMark &mark) const;
     bool failureBlocks(const QString &cacheKey);
     void sweepExpiredFailureMarks();
     static bool isPermanentCategory(const QString &category);
@@ -424,6 +423,7 @@ private:
         qint64 retryAfterMs = 0;
         int serverErrors = 0;
     };
+    qint64 markExpiryMs(const FailureMark &mark) const;
     QHash<QString, FailureMark> m_failed;
     // 5xx answers in a row per key; outlives the mark, so the pause can grow.
     QHash<QString, int> m_serverErrors;
