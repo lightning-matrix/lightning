@@ -445,6 +445,15 @@ TestCase {
         compare(card.sourceKey, "")
     }
 
+    function test_aSavedPositionIsWherePlaybackStarts() {
+        playback.resume = ({ "$video": 2500 })
+        var card = loadedCard({ width: 480, height: 270, y: 300 })
+        var player = playerOf(card)
+        tryVerify(function() { return player.position >= 2400 }, 3000,
+                  "the video started at " + player.position + " ms")
+        compare(card.pendingResumeMs, 0)
+    }
+
     function test_aReusedCardRemembersUnderTheVideoItPlayed() {
         var card = loadedCard({ width: 480, height: 270, y: 300 })
         var player = playerOf(card)

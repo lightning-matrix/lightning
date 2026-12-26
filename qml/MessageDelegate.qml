@@ -7657,6 +7657,17 @@ Item {
                     Accessible.description: picture.filename || ""
                     Accessible.onPressAction: gridTile.activate()
 
+                    Loader {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        active: root.rowOnScreen && gridTile.wanted && gridTile.usesBridge
+                                && !gridTile.failed && tileImage.status !== Image.Ready
+                                && tileImage.status !== Image.Error
+                        sourceComponent: Skeleton {
+                            objectName: "pictureTileSkeleton"
+                            radius: gridTile.corners !== 0 ? AppTheme.radiusMd - 1 : 0
+                        }
+                    }
                     Image {
                         id: tileImage
                         objectName: "imageGridTileImage"
@@ -7925,7 +7936,19 @@ Item {
                                      ? picture.filename
                                      : (isVideo ? qsTr("Video") : qsTr("Image"))
 
+                    Loader {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        active: root.rowOnScreen && galleryTile.wanted && galleryTile.drawable
+                                && !galleryTile.failed && galleryImage.status !== Image.Ready
+                                && galleryImage.status !== Image.Error
+                        sourceComponent: Skeleton {
+                            objectName: "pictureTileSkeleton"
+                            radius: galleryTile.corners !== 0 ? AppTheme.radiusMd - 1 : 0
+                        }
+                    }
                     Image {
+                        id: galleryImage
                         width: galleryTile.drawn.width
                         height: galleryTile.drawn.height
                         x: Math.round((galleryTile.width - width) / 2)
