@@ -29,6 +29,7 @@ Item {
     property Item originText: null
     // A character position in originText, so the start survives scrolling and reflow.
     property int originPos: 0
+    property bool originOnName: false
     property point lastPoint
     property var touched: []
     readonly property real edge: 40
@@ -117,11 +118,17 @@ Item {
         }
     }
 
+    function reachesName(row, scenePoint) {
+        return !!row && typeof row.dragReachesName === "function"
+            && row.dragReachesName(scenePoint)
+    }
+
     function begin(sp) {
         clear()
         originStable = ""
         originText = null
         originPos = 0
+        originOnName = false
         mediaStable = ""
         if (scrollBar && scrollBar.visible
                 && scrollBar.contains(scrollBar.mapFromItem(null, sp.x, sp.y)))
@@ -183,6 +190,7 @@ Item {
             return
         originText = nearest.item
         originPos = nearest.pos
+        originOnName = reachesName(hit.item, pressPoint)
         originStable = stable
         lastPoint = pressPoint
         holdArmed = true
@@ -207,6 +215,7 @@ Item {
         if (nearest) {
             originText = nearest.item
             originPos = nearest.pos
+            originOnName = reachesName(hit.item, pressPoint)
         } else {
             originText = null
             originPos = 0
@@ -330,8 +339,10 @@ Item {
             if (target && originText && originItem
                     && (target !== originText || programmaticOrigin)
                     && typeof originItem.applyDragTextRange === "function") {
+                var withName = originOnName
+                    || reachesName(originItem, lastPoint)
                 originItem.applyDragTextRange(originText, originPos, target,
-                                              targetPos)
+                                              targetPos, withName)
                 touched = [originItem]
                 setIds(target === originText && targetPos === originPos
                        ? [] : [model.eventIdAt(origin)])
@@ -422,7 +433,12 @@ Item {
         var head = ""
         if (a >= 0 && a === b) {
             var row = itemForRow(a)
-            return row && row.dragSelectedText ? row.dragSelectedText() : ""
+            if (!row || !row.dragSelectedText)
+                return ""
+            var part = row.dragSelectedText()
+            return part !== "" && row.nameDragSelected
+                ? model.plainTextForMessages([model.eventIdAt(a)], timeFormat, part, part)
+                : part
         }
         if (a >= 0 && b >= 0) {
             var oldest = itemForRow(Math.min(a, b))

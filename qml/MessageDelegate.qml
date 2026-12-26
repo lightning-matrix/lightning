@@ -181,6 +181,9 @@ Item {
         !!root.timelineView && !!root.timelineView.dragSelection
         && root.timelineView.dragSelection.ids.indexOf(model.eventId) >= 0
     property string dragMode: ""
+    // A selection inside this one message that starts or ends on its header.
+    property bool nameDragSelected: false
+    property bool dragHasText: false
     function dragTextItems() {
         var out = []
         function walk(item) {
@@ -331,7 +334,9 @@ Item {
 
     // A drag inside one row can cross its separate text items (prose segment,
     // code block), which a single TextEdit cannot select by itself.
-    function applyDragTextRange(fromItem, fromPos, toItem, toPos) {
+    function applyDragTextRange(fromItem, fromPos, toItem, toPos, withName) {
+        dragMode = ""
+        nameDragSelected = withName === true
         var items = dragTextItems()
         var fromIndex = items.indexOf(fromItem)
         var toIndex = items.indexOf(toItem)
@@ -361,6 +366,7 @@ Item {
         if (mode === "all" && dragMode === "all")
             return
         dragMode = mode === "none" ? "" : mode
+        nameDragSelected = false
         var items = dragTextItems()
         var pivot = -1
         var pos = 0
@@ -386,6 +392,12 @@ Item {
             else
                 t.deselect()
         }
+        dragHasText = mode !== "none" && dragSelectedText() !== ""
+    }
+    function dragReachesName(scenePoint) {
+        var first = dragTextItems()[0]
+        return showsIdentity && first !== undefined
+            && first.mapFromItem(null, scenePoint.x, scenePoint.y).y < 0
     }
     function dragSelectedText() {
         var parts = []
@@ -2705,7 +2717,11 @@ Item {
                             Accessible.name: qsTr("Sender: %1").arg(text)
                             background: Rectangle {
                                 objectName: "senderNameSelection"
-                                visible: root.dragMode !== ""
+                                visible: root.nameDragSelected
+                                         || root.dragMode === "all"
+                                         || (root.dragMode !== ""
+                                             && (root.dragHasText
+                                                 || root.dragMediaSelected))
                                 color: AppTheme.textSelection
                             }
                             ToolTip.text: model.sender

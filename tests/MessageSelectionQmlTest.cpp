@@ -2907,6 +2907,48 @@ Item {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
+    void aDragFromTheNameCopiesTheNameItHighlights()
+    {
+        QVERIFY(m_controller->settings()->setProperty("messageLayout", 0));
+        openJoinedRoom();
+        QQuickItem *body = nullptr;
+        QQuickItem *name = nullptr;
+        QQuickItem *fill = nullptr;
+        for (QQuickItem *candidate : bodiesOnScreen()) {
+            QQuickItem *row = candidate;
+            while (row && !row->property("nameDragSelected").isValid())
+                row = row->parentItem();
+            fill = row ? row->findChild<QQuickItem *>(QStringLiteral("senderNameSelection"))
+                       : nullptr;
+            if (!fill || !fill->parentItem()->isVisible()
+                || candidate->property("length").toInt() < 4)
+                continue;
+            body = candidate;
+            name = fill->parentItem();
+        }
+        QVERIFY2(body && name, "no message with a visible name");
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(selection);
+
+        const QPoint press = scenePoint(name, 2, name->height() / 2);
+        const QPoint end = scenePoint(body, body->width() + 6, body->height() - 3);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, press);
+        QTest::mouseMove(m_window, press + QPoint(0, 14));
+        QTest::mouseMove(m_window, end);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
+        QTRY_VERIFY(selection->property("active").toBool());
+        QVERIFY(fill->isVisible());
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        const QString selected = body->property("selectedText").toString();
+        QTRY_VERIFY(QGuiApplication::clipboard()->text().endsWith(selected.right(4)));
+        QVERIFY2(QGuiApplication::clipboard()->text().startsWith(
+                     name->property("text").toString() + QStringLiteral(" \u2014 ")),
+                 qPrintable(QGuiApplication::clipboard()->text()));
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!fill->isVisible());
+    }
+
     void aDragOnTheScrollBarSelectsNothing()
     {
         openJoinedRoom();

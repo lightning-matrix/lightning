@@ -1060,7 +1060,8 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   the Shift+J/K / Shift+C keyboard range: a `Name — time` line at the start
   and whenever the sender or the day changes (the date is added unless it is
   today), then each message's text; the selected rows' names are highlighted
-  with it. Without a drag, keyboard Ctrl+C copies
+  with it. Inside one message the name is copied when the drag starts or ends on
+  it; a highlighted name is always copied. Without a drag, keyboard Ctrl+C copies
   just the bodies in timeline order with a blank line between messages;
   both keyboard formats also work on a single selected message. An end of
   a drag copies only its selected part when that part is a prefix/suffix of
