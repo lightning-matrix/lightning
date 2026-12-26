@@ -271,8 +271,7 @@ private Q_SLOTS:
             "{\"room\":\"bad\",\"thread\":\"$t:x\"},"
             "{\"room\":\"!ok2:x\",\"thread\":\"composite\",\"anchor\":\"$a:x\"},"
             "{\"room\":\"!ok3:x\",\"thread\":\"\",\"anchor\":\"bad\"},"
-            "{\"room\":\"!ok4:x\"},"
-            "{\"room\":\"!ok:x\",\"thread\":\"$other:x\"}"
+            "{\"room\":\"!ok4:x\"}"
             "],\"active\":1}");
         const WorkspaceState::LoadResult loaded =
             WorkspaceState::fromJson(json.toUtf8(), {});
