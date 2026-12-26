@@ -140,7 +140,9 @@ exactly. What each surface applies to the query AND the candidate:
 
 ## Updating the catalogs
 
-After adding or changing user-visible strings:
+**Once per release, in the release preparation, never after an ordinary
+change.** Every refresh rewrites all fourteen files, and they are most of the
+size of the Git history. Between releases a new string shows in English.
 
 ```sh
 nix develop -c cmake --build build --target update-translations
@@ -165,23 +167,17 @@ half-translated string falls back to English rather than shipping a draft.
 
 1. A row in `kLanguages` (`src/i18n/LocalizationManager.cpp`).
 2. The code in `LIGHTNING_LANGUAGE_CODES` (`CMakeLists.txt`).
-3. `nix develop -c lupdate -locations relative -no-obsolete src qml -ts i18n/lightning_<code>.ts`
+3. `nix develop -c lupdate -locations none -no-obsolete src qml -ts i18n/lightning_<code>.ts`
 4. Translate it.
 
 `tests/LocalizationTest.cpp` fails if any of the first three are missed or if
 the catalogs no longer match the strings currently extracted from the source.
 
-**Every round that adds a `qsTr()` owes a catalog refresh.** That gate
-(`catalogsMatchTheCurrentSource`) runs `lupdate` over `src` and `qml` at test
-time and compares the result against all fourteen catalogs in both directions,
-so a new user-visible string breaks CTest until the catalogs carry it:
-
-```sh
-for c in en zh_CN hi es ar fr bn pt ru id lt de pl bg; do
-  nix develop -c lupdate -silent -locations relative -no-obsolete \
-      src qml -ts i18n/lightning_$c.ts
-done
-```
+**A release needs current catalogs.** `catalogsMatchTheCurrentSource` runs
+`lupdate` over `src` and `qml` and compares the result with all fourteen
+catalogs. It only warns during development and fails when `RELEASE_CHECKS=1`,
+which the release checks set. Never add line positions (`-locations none`):
+with them, moving code rewrites every catalog.
 
 The new entries land untranslated and fall back to English, which is the
 honest state until somebody translates them. Check the plural forms after any

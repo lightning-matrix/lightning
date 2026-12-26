@@ -419,7 +419,7 @@ if(Qt6LinguistTools_FOUND)
     # docs/localization.md.
     add_custom_target(update-translations
         COMMAND Qt6::lupdate
-            -locations relative -no-obsolete
+            -locations none -no-obsolete
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
             "${CMAKE_CURRENT_SOURCE_DIR}/qml"
             -ts ${LIGHTNING_TS_FILES}

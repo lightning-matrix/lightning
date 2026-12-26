@@ -1625,12 +1625,12 @@ a word that reads as benign, next to a number that reads as noise. It speaks
 only when the connection is unhealthy now. Same family as the readability
 badge that fires on a stock theme.
 
-**`localization` GATES EVERY `qsTr` AND PROPORTIONAL VALIDATION WILL MISS
-IT.** It stayed red for a whole day across three commits whose entire content
-was new user-visible strings, because each ran "the affected suites" and none
-of those was this one. Run it after any commit that adds or removes a `qsTr`.
-Resync with `cmake --build <tree> --target update-translations` — a
-project-wide generator, so ONLY on a clean tree and in its own commit (§4).
+**REFRESH THE TRANSLATION CATALOGS ONCE PER RELEASE, NEVER AFTER AN ORDINARY
+CHANGE** (Rokas, 2026-12-26: they are over 70% of the Git history). The
+`localization` test only warns about new strings and fails with
+`RELEASE_CHECKS=1`. In the release preparation run
+`cmake --build <tree> --target update-translations` on a clean tree, in its own
+commit, always `-locations none`.
 
 Full account in `docs/round-history.md`, 2026-09-19 (late).
 
