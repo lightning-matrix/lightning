@@ -33,6 +33,10 @@ lightning-gif.env
 result
 result-*
 
+# Python bytecode
+__pycache__/
+*.pyc
+
 # Rust (only relevant when ENABLE_RUST_SDK_BACKEND=ON)
 rust/target/
 target/
