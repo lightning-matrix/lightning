@@ -1314,6 +1314,10 @@ RoomChannelsPresenter { width: 320; height: 400 }
 )QML", 320, 400));
         auto *settings = f.controller->settings();
         auto *spaceChannels = f.controller->spaceChannels();
+        const int savedLayout = settings->roomNavigationLayout();
+        const auto restoreLayout = qScopeGuard(
+            [settings, savedLayout] { settings->setRoomNavigationLayout(savedLayout); });
+        settings->setRoomNavigationLayout(1);
         const QString savedScope = spaceChannels->scopeSpaceId();
         const auto restoreScope = qScopeGuard(
             [spaceChannels, savedScope] {
@@ -2298,8 +2302,14 @@ RoomChannelsPresenter { objectName: "presenter"; width: 320; height: 400 }
         f.item->setHeight(300);
         f.window.resize(320, 300);
         QCoreApplication::processEvents();
-        f.controller->settings()->setLayoutPreset(layoutPreset);
-        f.controller->settings()->setCompactRoomList(compactRoomList);
+        auto *settings = f.controller->settings();
+        settings->setLayoutPreset(layoutPreset);
+        settings->setCompactRoomList(compactRoomList);
+        const int savedLayout = settings->roomNavigationLayout();
+        const auto restoreLayout = qScopeGuard(
+            [settings, savedLayout] { settings->setRoomNavigationLayout(savedLayout); });
+        if (channels)
+            settings->setRoomNavigationLayout(1);
 
         auto *rooms = f.controller->roomList();
         auto *mock = f.controller->findChild<MockMatrixClient *>();
