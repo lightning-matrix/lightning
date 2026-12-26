@@ -24,12 +24,14 @@ use crate::{enqueue, EventQueueRef, RustClient};
 pub(crate) const MEDIA_PREVIEW_TYPE: &str = "m.media_preview_config";
 pub(crate) const RECENT_EMOJI_TYPE: &str = "m.recent_emoji";
 pub(crate) const SAVED_MESSAGES_TYPE: &str = "org.lightning_matrix.saved_messages";
+pub(crate) const PERSONAL_NAMES_TYPE: &str = "org.lightning_matrix.personal_names";
 pub(crate) const INVITE_PERMISSION_TYPE: &str = "m.invite_permission_config";
 pub(crate) const INVITE_PERMISSION_UNSTABLE_TYPE: &str =
     "org.matrix.msc4380.invite_permission_config";
 pub(crate) const INVITE_PERMISSION_FEATURE: &str = "org.matrix.msc4380";
 
 const MAX_CONTENT_BYTES: usize = 16 * 1024;
+const MAX_PERSONAL_NAME_CHARS: usize = 80;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(crate) fn allowed_type(event_type: &str) -> Option<&'static str> {
@@ -37,6 +39,7 @@ pub(crate) fn allowed_type(event_type: &str) -> Option<&'static str> {
         MEDIA_PREVIEW_TYPE => Some(MEDIA_PREVIEW_TYPE),
         RECENT_EMOJI_TYPE => Some(RECENT_EMOJI_TYPE),
         SAVED_MESSAGES_TYPE => Some(SAVED_MESSAGES_TYPE),
+        PERSONAL_NAMES_TYPE => Some(PERSONAL_NAMES_TYPE),
         INVITE_PERMISSION_TYPE => Some(INVITE_PERMISSION_TYPE),
         INVITE_PERMISSION_UNSTABLE_TYPE => Some(INVITE_PERMISSION_UNSTABLE_TYPE),
         _ => None,
@@ -89,6 +92,34 @@ pub(crate) fn check_saved_content(value: &Value) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub(crate) fn check_personal_names(value: &Value) -> Result<(), &'static str> {
+    let object = value.as_object().ok_or("invalid_content")?;
+    if object.len() != 2 || object.get("version") != Some(&json!(1)) {
+        return Err("invalid_content");
+    }
+    let names = object.get("names").and_then(Value::as_object).ok_or("invalid_content")?;
+    let valid = names.iter().all(|(id, name)| {
+        id.len() <= 255
+            && matrix_sdk::ruma::UserId::parse(id.as_str()).is_ok()
+            && name.as_str().is_some_and(|n| {
+                !n.trim().is_empty() && n.chars().count() <= MAX_PERSONAL_NAME_CHARS
+            })
+    });
+    if valid {
+        Ok(())
+    } else {
+        Err("invalid_content")
+    }
+}
+
+fn check_own_type(event_type: &str, content: &Value) -> Result<(), &'static str> {
+    match event_type {
+        SAVED_MESSAGES_TYPE => check_saved_content(content),
+        PERSONAL_NAMES_TYPE => check_personal_names(content),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn read_payload(event_type: &str, content: Option<Value>) -> Value {
     match content {
         Some(content) => json!({
@@ -111,6 +142,7 @@ pub(crate) fn reads_from_server(event_type: &str) -> bool {
         || event_type == INVITE_PERMISSION_UNSTABLE_TYPE
         || event_type == MEDIA_PREVIEW_TYPE
         || event_type == SAVED_MESSAGES_TYPE
+        || event_type == PERSONAL_NAMES_TYPE
 }
 
 pub(crate) fn failed_payload(event_type: &str, category: &str) -> Value {
@@ -120,9 +152,7 @@ pub(crate) fn failed_payload(event_type: &str, category: &str) -> Value {
 fn fetched_payload(event_type: &str, raw: Option<&str>) -> Value {
     let Some(raw) = raw else { return read_payload(event_type, None) };
     match serde_json::from_str::<Value>(raw) {
-        Ok(content) if content.is_object()
-            && (event_type != SAVED_MESSAGES_TYPE
-                || check_saved_content(&content).is_ok()) =>
+        Ok(content) if content.is_object() && check_own_type(event_type, &content).is_ok() =>
             read_payload(event_type, Some(content)),
         _ => failed_payload(event_type, "invalid_content"),
     }
@@ -159,7 +189,7 @@ pub(crate) fn read(bridge: &RustClient, event_type: String) -> Result<(), String
             return;
         }
         let mut payload = match fetched {
-            // A malformed saved list must never masquerade as absent: a
+            // A malformed list of ours must never masquerade as absent: a
             // subsequent write would replace it with an empty baseline.
             Ok(content) => fetched_payload(event_type, content.map(|c| c.to_string()).as_deref()),
             Err(category) => failed_payload(event_type, &category),
@@ -177,9 +207,7 @@ pub(crate) fn write(
 ) -> Result<(), String> {
     let event_type = allowed_type(&event_type).ok_or_else(|| "unsupported_type".to_owned())?;
     let content = parse_content(&content_json).map_err(str::to_owned)?;
-    if event_type == SAVED_MESSAGES_TYPE {
-        check_saved_content(&content).map_err(str::to_owned)?;
-    }
+    check_own_type(event_type, &content).map_err(str::to_owned)?;
     let client = require_client(bridge)?;
     let events = Arc::clone(&bridge.events);
     let lifecycle = bridge.timelines.lifecycle();
@@ -277,6 +305,10 @@ pub(crate) struct RecentEmojiEventContent {}
 pub(crate) struct SavedMessagesEventContent {}
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, EventContent)]
+#[ruma_event(type = "org.lightning_matrix.personal_names", kind = GlobalAccountData)]
+pub(crate) struct PersonalNamesEventContent {}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, EventContent)]
 #[ruma_event(type = "m.invite_permission_config", kind = GlobalAccountData)]
 pub(crate) struct InvitePermissionEventContent {}
 
@@ -333,7 +365,16 @@ pub(crate) fn install_change_handlers(
             }
         },
     );
-    vec![media, emoji, invite, unstable, saved]
+    let names_events = Arc::clone(&events);
+    let names = client.add_event_handler(
+        move |_ev: GlobalAccountDataEvent<PersonalNamesEventContent>| {
+            let events = Arc::clone(&names_events);
+            async move {
+                enqueue(&events, change_payload(PERSONAL_NAMES_TYPE));
+            }
+        },
+    );
+    vec![media, emoji, invite, unstable, saved, names]
 }
 
 #[cfg(test)]
@@ -362,6 +403,46 @@ mod tests {
         assert_eq!(failed["type"], json!("account_pref_failed"));
         assert_eq!(failed["category"], json!("invalid_content"));
         assert_eq!(fetched_payload(SAVED_MESSAGES_TYPE, None)["present"], json!(false));
+    }
+
+    #[test]
+    fn personal_names_accept_only_version_one_with_user_ids_and_short_names() {
+        assert_eq!(allowed_type(PERSONAL_NAMES_TYPE), Some(PERSONAL_NAMES_TYPE));
+        assert!(reads_from_server(PERSONAL_NAMES_TYPE));
+        let of = |names: Value| json!({"version": 1, "names": names});
+        assert!(check_personal_names(&of(json!({}))).is_ok());
+        assert!(check_personal_names(&of(json!({"@bob:example.org": "Robert"}))).is_ok());
+        assert!(check_personal_names(&of(json!({"@bob:example.org": "é".repeat(80)}))).is_ok());
+        for bad in [
+            of(json!({"@bob:example.org": "é".repeat(81)})),
+            of(json!({"@bob:example.org": "  "})),
+            of(json!({"@bob:example.org": 7})),
+            of(json!({"bob": "Robert"})),
+            of(json!([])),
+            json!({"version": 2, "names": {}}),
+            json!({"version": 1}),
+            json!({"names": {}}),
+            json!({"version": 1, "names": {}, "note": "x"}),
+            json!([]),
+        ] {
+            assert_eq!(check_personal_names(&bad), Err("invalid_content"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_newer_or_malformed_names_record_is_a_failure_not_absence() {
+        for raw in [r#"{"version":2,"names":{}}"#, r#"{"version":1,"names":[]}"#, "null", "{}"] {
+            let failed = fetched_payload(PERSONAL_NAMES_TYPE, Some(raw));
+            assert_eq!(failed["type"], json!("account_pref_failed"), "{raw}");
+            assert_eq!(failed["category"], json!("invalid_content"), "{raw}");
+        }
+        assert_eq!(fetched_payload(PERSONAL_NAMES_TYPE, None)["present"], json!(false));
+        let good = fetched_payload(
+            PERSONAL_NAMES_TYPE,
+            Some(r#"{"version":1,"names":{"@bob:example.org":"Robert"}}"#),
+        );
+        assert_eq!(good["present"], json!(true));
+        assert_eq!(good["content"]["names"]["@bob:example.org"], json!("Robert"));
     }
 
     #[test]
