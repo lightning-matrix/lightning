@@ -178,7 +178,7 @@ Item {
 
             Label {
                 text: card.countLabel()
-                color: AppTheme.accent
+                color: AppTheme.accentInk
                 font.pixelSize: AppTheme.scaled(12)
                 font.bold: true
                 Layout.alignment: Qt.AlignVCenter
@@ -216,7 +216,7 @@ Item {
                 Layout.preferredHeight: 7
                 Layout.alignment: Qt.AlignVCenter
                 radius: 3.5
-                color: AppTheme.accent
+                color: AppTheme.accentInk
             }
         }
     }

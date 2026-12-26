@@ -2629,11 +2629,11 @@ MockMatrixClient::DemoAccount MockMatrixClient::buildDemoAccountAlex()
     announce.topic = QStringLiteral("What's new in Lightning");
     announce.spaceId = community.id;
     announce.lastActivity = base.addSecs(-6 * 60 * 60);
-    announce.lastMessagePreview = QStringLiteral("Lightning 0.10.0 is out 🎉");
+    announce.lastMessagePreview = QStringLiteral("A new Lightning is out 🎉");
     demoMem(announce.members, alex); demoMem(announce.members, priya);
     {
         auto a1 = text(announce.id, priya, QStringLiteral(
-            "Lightning 0.10.0 is out 🎉 Calls that hold up, a friendlier sign-in, and Spaces you can actually run."), 360);
+            "A new Lightning is out 🎉 Calls that hold up, a friendlier sign-in, and Spaces you can actually run."), 360);
         a1.reactions = { { QStringLiteral("🎉"), 8, true, eid() },
                          { QStringLiteral("⚡"), 5, false, QString() } };
         acct.timelines[announce.id] = { a1 };
