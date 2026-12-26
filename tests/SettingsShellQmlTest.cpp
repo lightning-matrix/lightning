@@ -2345,7 +2345,7 @@ private slots:
         openSection(QStringLiteral("appearance"));
     }
 
-    void severalBranchesStayOpenAndAChevronDoesNotChangeThePage()
+    void oneBranchIsOpenAtATimeAndAChevronDoesNotChangeThePage()
     {
         openSection(QStringLiteral("appearance"));
         auto *screen = item("settingsScreenRoot");
@@ -2359,16 +2359,17 @@ private slots:
         QVERIFY2(clickNavRowBody(privacyRow, privacyChevron),
                  "the Privacy body click point overlaps the chevron or misses the row");
         QCOMPARE(screen->property("section").toString(), QStringLiteral("privacy"));
-        QVERIFY2(outlineEntry(QStringLiteral("appearance"), 0)->isVisible(),
-                 "selecting Privacy closed Appearance's sub-sections");
         QTRY_VERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
+        QVERIFY2(!outlineEntry(QStringLiteral("appearance"), 0)->isVisible(),
+                 "selecting Privacy left Appearance's sub-sections open");
 
         auto *appearanceRow = item("settingsNavRow_appearance");
         auto *appearanceChevron = item("settingsNavChevronButton_appearance");
         QVERIFY(clickNavRowBody(appearanceRow, appearanceChevron));
         QCOMPARE(screen->property("section").toString(), QStringLiteral("appearance"));
-        QVERIFY(outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
-        QVERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
+        QTRY_VERIFY(outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
+        QVERIFY(!outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
+        QTest::qWait(0);
         QVERIFY(clickNavRowBody(privacyRow, privacyChevron));
         QCOMPARE(screen->property("section").toString(), QStringLiteral("privacy"));
         QVERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
@@ -2378,8 +2379,8 @@ private slots:
         clickItem(item("settingsNavChevronButton_notifications"));
         QCOMPARE(screen->property("section").toString(), QStringLiteral("privacy"));
         QTRY_VERIFY(outlineEntry(QStringLiteral("notifications"), 0)->isVisible());
-        QVERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
-        QVERIFY(outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
+        QVERIFY(!outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
+        QVERIFY(!outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
         auto *other = item("settingsNavOutline_notifications");
         QVERIFY(other);
         QCOMPARE(other->property("activeIndex").toInt(), -1);
@@ -2387,12 +2388,11 @@ private slots:
         auto *search = item("settingsSearchField");
         search->setProperty("text", QStringLiteral("speaker"));
         QCoreApplication::processEvents();
-        QTRY_VERIFY(!outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
+        QTRY_VERIFY(!outlineEntry(QStringLiteral("notifications"), 0)->isVisible());
         search->setProperty("text", QString());
         QCoreApplication::processEvents();
-        QTRY_VERIFY(outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
-        QVERIFY(outlineEntry(QStringLiteral("notifications"), 0)->isVisible());
-        QVERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
+        QTRY_VERIFY(outlineEntry(QStringLiteral("notifications"), 0)->isVisible());
+        QVERIFY(!outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
     }
 
     void aRowWithoutSubSectionsOnlySelectsItsPage()
@@ -2414,8 +2414,7 @@ private slots:
         openSection(QStringLiteral("appearance"));
         auto *screen = item("settingsScreenRoot");
         callScreen("setOutlineExpanded", QStringLiteral("privacy"), true);
-        callScreen("setOutlineExpanded", QStringLiteral("notifications"), true);
-        QCoreApplication::processEvents();
+        QTest::qWait(20);
 
         const QVariantList privacy =
             callScreen("outlineEntries", QStringLiteral("privacy")).toList();
@@ -2432,7 +2431,9 @@ private slots:
                  "the heading under the inactive branch was not revealed");
         QTRY_COMPARE_WITH_TIMEOUT(screen->property("outlineActive").toInt(), 2, 2000);
 
-        clickItem(outlineEntry(QStringLiteral("appearance"), 3));
+        clickItem(outlineEntry(QStringLiteral("privacy"), 1));
+        callScreen("setOutlineExpanded", QStringLiteral("notifications"), true);
+        QTest::qWait(20);
         clickItem(outlineEntry(QStringLiteral("notifications"), 2));
         QCOMPARE(screen->property("section").toString(),
                  QStringLiteral("notifications"));
@@ -2443,8 +2444,7 @@ private slots:
                      screen->property("searchRevealAnchor").toString()),
                  "a stale reveal request won");
         QTRY_COMPARE_WITH_TIMEOUT(screen->property("outlineActive").toInt(), 2, 2000);
-        QVERIFY(outlineEntry(QStringLiteral("appearance"), 0)->isVisible());
-        QVERIFY(outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
+        QVERIFY(!outlineEntry(QStringLiteral("privacy"), 0)->isVisible());
     }
 
     void arrowKeysFoldAndUnfoldABranch()

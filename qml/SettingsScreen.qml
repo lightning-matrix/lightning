@@ -1747,12 +1747,23 @@ Item {
     function setOutlineExpanded(key, open) {
         if (root.outlineExpanded(key) === open)
             return
-        var next = Object.assign({}, root.expandedOutlines)
+        // One at a time: opening a page's list closes the one that was open.
+        var row = open ? root.findInPane(navColumn, "settingsNavRow_" + key) : null
+        var before = row ? row.mapToItem(navFlick, 0, 0).y : 0
+        var next = ({})
         if (open)
             next[key] = true
-        else
-            delete next[key]
         root.expandedOutlines = next
+        if (row)
+            Qt.callLater(root.keepNavRowAt, row, before)
+    }
+    // A list closing above the clicked row would move it away from the pointer.
+    function keepNavRowAt(row, y) {
+        var moved = row.mapToItem(navFlick, 0, 0).y - y
+        navFlick.contentY = Math.max(0, Math.min(
+            Math.max(0, navFlick.contentHeight - navFlick.height),
+            navFlick.contentY + moved))
+        navFlick.ensureVisibleItem(row)
     }
     function toggleOutline(key) {
         root.setOutlineExpanded(key, !root.outlineExpanded(key))

@@ -11,6 +11,7 @@ Item {
     property bool shown: false
     // Under the label of the row above: its padding, icon and gap.
     readonly property int textInset: AppTheme.spacing10 + 18 + AppTheme.spacing10
+    readonly property int dotCentre: AppTheme.spacing10 + 9
 
     function focusEntry(index) {
         var entry = outlineRepeater.itemAt(index)
@@ -100,6 +101,18 @@ Item {
                                             : "transparent"
                     border.width: entryRow.visualFocus ? AppTheme.focusRingWidth : 0
                     border.color: AppTheme.switchOnEdge
+                }
+                // In the icon column of the row above, level with the text.
+                Rectangle {
+                    objectName: "settingsNavOutlineDot"
+                    width: AppTheme.scaled(5)
+                    height: width
+                    radius: width / 2
+                    x: (entryRow.mirrored ? entryRow.width - outline.dotCentre
+                                          : outline.dotCentre) - width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: entryRow.current ? AppTheme.settingsNavSelectedMark
+                                            : AppTheme.stormTextMuted
                 }
                 contentItem: ControlLabel {
                     id: entryLabel
