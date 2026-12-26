@@ -98,6 +98,10 @@ TRIM_DB = {'mute': -50.0, 'unmute': -50.0, 'deafen': -50.0, 'undeafen': -50.0,
            # stay under half a second however long the room rings.
            'message': -22.0, 'mention': -22.0}
 
+# The same in both ears: a few high notes, panned by pitch, are over before the
+# balance evens out and are heard in the right ear only.
+CENTRED = ('message', 'mention')
+
 
 # ── tuning and time ────────────────────────────────────────────────────────
 
@@ -893,6 +897,8 @@ def render(direction, name, channels=2):
         loop = False
     if channels == 1:
         x = x.mean(axis=0, keepdims=True)
+    elif name in CENTRED:
+        x = np.repeat(x.mean(axis=0, keepdims=True), 2, axis=0)
     _, mmax = loudness(x)
     gain = 10 ** ((TARGET[name] - mmax) / 20)
     tp = true_peak_db(x * gain)
