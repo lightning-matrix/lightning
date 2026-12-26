@@ -2791,33 +2791,29 @@ void MessageComposer::beginEdit(const QString &eventId,
     const QScopedValueRollback<bool> seeding(m_seedingEdit, true);
     // The formatted body is the message; the plain body may be a fallback
     // ("[Spoiler]", another client's summary) that would replace it.
-    QString seedBody = currentBody;
     QString seedHtml = sanitizedHtml;
     QString prefix;
     if (spoiler == RichComposition::SpoilerShape::Whole) {
+        // A /spoiler's text is sent verbatim, so it is never seeded as Markdown.
         prefix = QStringLiteral("/spoiler ");
         seedHtml = spoilerInner;
-        seedBody = RichComposition::plainTextOfSanitizedHtml(spoilerInner);
-    } else if (!sanitizedHtml.isEmpty()
-               && !RichComposition::markdownShowsAs(currentBody, sanitizedHtml)) {
-        seedBody = RichComposition::markdownOfSanitizedHtml(sanitizedHtml);
+        const mention::Recovery recovered = mention::recoverFromBody(
+            RichComposition::plainTextOfSanitizedHtml(spoilerInner));
+        m_text = recovered.text;
+        m_mentionRefs = recovered.refs;
+        if (m_mentionRefs.isEmpty())
+            m_mentionRefs = mention::refsFromSanitizedHtml(m_text, seedHtml);
+    } else {
+        m_text = RichComposition::editSeed(currentBody, sanitizedHtml, &m_mentionRefs);
     }
-    const mention::Recovery recovered = mention::recoverFromBody(seedBody);
-    // A /spoiler's text is sent verbatim, so it is never seeded as Markdown.
-    const QString formatted = prefix.isEmpty()
-        ? RichComposition::markdownFromSanitizedHtml(seedHtml, recovered.text)
-        : QString();
-    m_text = formatted.isEmpty() ? recovered.text : formatted;
-    m_mentionRefs = recovered.refs;
-    if (m_mentionRefs.isEmpty() && !seedHtml.isEmpty())
-        m_mentionRefs = mention::refsFromSanitizedHtml(m_text, seedHtml);
+    const QString plainSeed = m_text;
     m_text.prepend(prefix);
     for (mention::MentionRef &ref : m_mentionRefs)
         ref.start += prefix.size();
     m_editSeedText = m_text;
     m_editSeedHtml = sanitizedHtml;
     m_editPreview = sanitizedHtml.isEmpty()
-        ? recovered.text
+        ? plainSeed
         : RichComposition::plainTextOfSanitizedHtml(sanitizedHtml);
     if (!wasEditing)
         parkEmoticonRefs();

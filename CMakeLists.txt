@@ -10014,6 +10014,8 @@ if(BUILD_TESTING)
         tests/RichCompositionTest.cpp
         src/models/RichComposition.h
         src/models/RichComposition.cpp
+        src/models/MentionTokenizer.h
+        src/models/MentionTokenizer.cpp
     )
     target_include_directories(rich-composition-test PRIVATE src)
     target_link_libraries(rich-composition-test

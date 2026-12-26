@@ -895,13 +895,57 @@ bool RichComposition::markdownShowsAs(const QString &markdown,
     return at <= end;
 }
 
-QString RichComposition::markdownOfSanitizedHtml(const QString &sanitizedHtml)
+static const QRegularExpression &mentionPill()
 {
-    static const QRegularExpression mention(QStringLiteral(
-        "<a href=\"mention:[^\"]*\"[^>]*>(.*?)</a>"),
+    static const QRegularExpression pill(QStringLiteral(
+        "<a href=\"mention:([^\"]*)\"[^>]*>(.*?)</a>"),
         QRegularExpression::DotMatchesEverythingOption);
+    return pill;
+}
+
+// Puts each name where its placeholder stands and records the range.
+static QString withMentionNames(const QString &text, QChar hole,
+                                const QList<mention::MentionRef> &pills,
+                                QList<mention::MentionRef> *mentions)
+{
+    QString out;
+    out.reserve(text.size());
+    qsizetype next = 0;
+    for (const QChar c : text) {
+        if (c != hole || next >= pills.size()) {
+            out += c;
+            continue;
+        }
+        mention::MentionRef ref = pills.at(next++);
+        ref.start = int(out.size());
+        ref.length = int(ref.displayText.size());
+        out += ref.displayText;
+        if (ref.userId.startsWith(QLatin1Char('@')))
+            mentions->append(ref);
+    }
+    return out;
+}
+
+QString RichComposition::markdownOfSanitizedHtml(const QString &sanitizedHtml,
+                                                 QList<mention::MentionRef> *mentions)
+{
     QString html = withImageAlts(sanitizedHtml);
-    html.replace(mention, QStringLiteral("\\1"));
+    QChar hole(0xE100);
+    QList<mention::MentionRef> pills;
+    if (mentions) {
+        while (html.contains(hole))
+            hole = QChar(ushort(hole.unicode() + 1));
+        for (auto it = mentionPill().globalMatch(html); it.hasNext();) {
+            const QRegularExpressionMatch m = it.next();
+            mention::MentionRef pill;
+            pill.userId = m.captured(1);
+            pill.displayText = plainTextOfSanitizedHtml(m.captured(2));
+            pills.append(pill);
+        }
+        html.replace(mentionPill(), QString(hole));
+    } else {
+        html.replace(mentionPill(), QStringLiteral("\\2"));
+    }
     QTextDocument document;
     document.setHtml(html);
     // Unfolded, so a pill's name is never split across lines.
@@ -934,7 +978,25 @@ QString RichComposition::markdownOfSanitizedHtml(const QString &sanitizedHtml)
             out += c;
         }
     }
-    return out.trimmed();
+    out = out.trimmed();
+    return mentions ? withMentionNames(out, hole, pills, mentions) : out;
+}
+
+QString RichComposition::editSeed(const QString &body, const QString &sanitizedHtml,
+                                  QList<mention::MentionRef> *mentions)
+{
+    const bool bodyIsSource = sanitizedHtml.isEmpty() || markdownShowsAs(body, sanitizedHtml);
+    const mention::Recovery recovered = mention::recoverFromBody(
+        bodyIsSource ? body : markdownOfSanitizedHtml(sanitizedHtml));
+    const QString formatted = markdownFromSanitizedHtml(sanitizedHtml, recovered.text);
+    const QString text = formatted.isEmpty() ? recovered.text : formatted;
+    *mentions = recovered.refs;
+    if (mentions->isEmpty())
+        *mentions = mention::refsFromSanitizedHtml(text, sanitizedHtml);
+    if (mentions->size() >= sanitizedHtml.count(QLatin1String("<a href=\"mention:@")))
+        return text;
+    mentions->clear();
+    return markdownOfSanitizedHtml(sanitizedHtml, mentions);
 }
 
 QString RichComposition::plainTextOfSanitizedHtml(const QString &sanitizedHtml)

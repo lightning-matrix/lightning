@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MentionTokenizer.h"
+
 #include <QTextDocument>
 #include <QVariantList>
 
@@ -47,7 +49,14 @@ bool markdownShowsAs(const QString &markdown, const QString &sanitizedHtml);
 
 // Markdown with the formatted body's paragraphs, lists, quotes and code; the
 // edit seed when the plain body is only a fallback.
-QString markdownOfSanitizedHtml(const QString &sanitizedHtml);
+QString markdownOfSanitizedHtml(const QString &sanitizedHtml,
+                                QList<mention::MentionRef> *mentions = nullptr);
+
+// Text and mentions to edit a message with. The body may call a person by an
+// older name, or without the "@", so a mention not found there takes its place
+// and name from the formatted body instead of becoming plain text.
+QString editSeed(const QString &body, const QString &sanitizedHtml,
+                 QList<mention::MentionRef> *mentions);
 
 // A /spoiler span that is the whole message reopens as an edit; a partly
 // hidden one has no editable form.

@@ -786,6 +786,49 @@ private Q_SLOTS:
         QCOMPARE(RichComposition::markdownFromSanitizedHtml(html, body), QString());
     }
 
+    void anEditKeepsMentionsTheBodyNamesDifferently_data()
+    {
+        QTest::addColumn<QString>("body");
+        QTest::addColumn<QString>("html");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("ids");
+        const QString a = QStringLiteral("<a href=\"mention:@a:hs\" style=\"color:#7aa2f7\">%1</a>");
+        const QString b = QStringLiteral("<a href=\"mention:@b:hs\">%1</a>");
+        const QStringList one{ QStringLiteral("@a:hs") };
+        const QStringList both{ QStringLiteral("@a:hs"), QStringLiteral("@b:hs") };
+        QTest::newRow("same name") << QStringLiteral("@Ann hi")
+            << a.arg(QStringLiteral("@Ann")) + QStringLiteral(" hi")
+            << QStringLiteral("@Ann hi") << one;
+        QTest::newRow("renamed since") << QStringLiteral("@Joe hi")
+            << a.arg(QStringLiteral("@Giuseppe \U0001F3BC Verdi")) + QStringLiteral(" hi")
+            << QStringLiteral("@Giuseppe \U0001F3BC Verdi hi") << one;
+        QTest::newRow("sent without the @") << QStringLiteral("Joe hi")
+            << a.arg(QStringLiteral("@Joe")) + QStringLiteral(" hi")
+            << QStringLiteral("@Joe hi") << one;
+        QTest::newRow("one of two renamed") << QStringLiteral("@Old and @Bob")
+            << a.arg(QStringLiteral("@New")) + QStringLiteral(" and ")
+                   + b.arg(QStringLiteral("@Bob"))
+            << QStringLiteral("@New and @Bob") << both;
+        QTest::newRow("name with Markdown") << QStringLiteral("Joe hi")
+            << a.arg(QStringLiteral("@a_b *c*")) + QStringLiteral(" hi")
+            << QStringLiteral("@a_b *c* hi") << one;
+    }
+    void anEditKeepsMentionsTheBodyNamesDifferently()
+    {
+        QFETCH(QString, body);
+        QFETCH(QString, html);
+        QFETCH(QString, text);
+        QFETCH(QStringList, ids);
+        QList<mention::MentionRef> refs;
+        QCOMPARE(RichComposition::editSeed(body, html, &refs), text);
+        QCOMPARE(refs.size(), ids.size());
+        for (int i = 0; i < refs.size(); ++i) {
+            QCOMPARE(refs.at(i).userId, ids.at(i));
+            QCOMPARE(text.mid(refs.at(i).start, refs.at(i).length),
+                     refs.at(i).displayText);
+        }
+    }
+
     void aBodyThatIsItsOwnMarkdownStaysTheSeed()
     {
         QVERIFY(RichComposition::markdownFromSanitizedHtml(

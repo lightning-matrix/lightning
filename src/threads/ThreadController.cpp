@@ -1697,25 +1697,22 @@ void ThreadController::beginEdit(const QString &eventId, const QString &body,
     m_editEventId = eventId;
     m_editTimelineId = MatrixClient::isContextTimelineId(editTimelineId)
         ? MatrixClient::threadTimelineRoomId(editTimelineId) : editTimelineId;
-    QString seedBody = body;
     QString seedHtml = sanitizedHtml;
     QString prefix;
     if (spoiler == RichComposition::SpoilerShape::Whole) {
+        // A /spoiler's text is sent verbatim, so it is never seeded as Markdown.
         prefix = QStringLiteral("/spoiler ");
         seedHtml = spoilerInner;
-        seedBody = RichComposition::plainTextOfSanitizedHtml(spoilerInner);
-    } else if (!sanitizedHtml.isEmpty()
-               && !RichComposition::markdownShowsAs(body, sanitizedHtml)) {
-        seedBody = RichComposition::markdownOfSanitizedHtml(sanitizedHtml);
+        const mention::Recovery recovered = mention::recoverFromBody(
+            RichComposition::plainTextOfSanitizedHtml(spoilerInner));
+        m_text = recovered.text;
+        m_mentionRefs = recovered.refs;
+        if (m_mentionRefs.isEmpty())
+            m_mentionRefs = mention::refsFromSanitizedHtml(m_text, seedHtml);
+    } else {
+        m_text = RichComposition::editSeed(body, sanitizedHtml, &m_mentionRefs);
     }
-    const mention::Recovery recovered = mention::recoverFromBody(seedBody);
-    const QString formatted = prefix.isEmpty()
-        ? RichComposition::markdownFromSanitizedHtml(seedHtml, recovered.text)
-        : QString();
-    m_text = formatted.isEmpty() ? recovered.text : formatted;
-    m_mentionRefs = recovered.refs;
-    if (m_mentionRefs.isEmpty() && !seedHtml.isEmpty())
-        m_mentionRefs = mention::refsFromSanitizedHtml(m_text, seedHtml);
+    const QString plainSeed = m_text;
     m_text.prepend(prefix);
     for (mention::MentionRef &ref : m_mentionRefs)
         ref.start += prefix.size();
@@ -1729,7 +1726,7 @@ void ThreadController::beginEdit(const QString &eventId, const QString &body,
         });
     }
     m_editPreview = sanitizedHtml.isEmpty()
-        ? recovered.text
+        ? plainSeed
         : RichComposition::plainTextOfSanitizedHtml(sanitizedHtml);
     setCommandError(QString());
     Q_EMIT textChanged();
