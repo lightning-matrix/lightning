@@ -1203,8 +1203,8 @@ fn signal_tls_config() -> Option<Arc<rustls::ClientConfig>> {
         Ok(config) => Some(Arc::new(config)),
         Err(err) => {
             eprintln!(
-                "lightning: sfu signalling: system trust store unavailable, \
-                 using the bundled roots: {err}"
+                "lightning: sfu signalling: platform certificate verifier \
+                 unavailable, reading the system certificates directly: {err}"
             );
             None
         }

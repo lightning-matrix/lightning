@@ -80,7 +80,8 @@ tar = "=0.4.46"
 # webrtc-sys, which downloads libwebrtc at build time and breaks
 # --offline --locked.
 livekit-protocol = "0.7"
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["rustls-tls-webpki-roots", "connect"] }
+# native-roots: only the system's certificates, never a compiled-in list.
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["rustls-tls-native-roots", "connect"] }
 # Both already in the lock through reqwest: the signalling socket trusts the
 # same system store as every other HTTPS request.
 rustls = { version = "0.23", default-features = false }
