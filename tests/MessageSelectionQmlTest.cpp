@@ -2516,7 +2516,7 @@ SelectionBar {
     void aDragPastTheEndOfACodeBlockCopiesTheCode_data()
     {
         QTest::addColumn<QString>("endAt");
-        QTest::newRow("header") << QStringLiteral("header");
+        QTest::newRow("besideTheCode") << QStringLiteral("besideTheCode");
         QTest::newRow("belowLastLine") << QStringLiteral("belowLastLine");
     }
 
@@ -2559,10 +2559,11 @@ SelectionBar {
 
         const QPoint press = scenePoint(before, 10, before->height() / 2);
         QPoint end;
-        if (endAt == QStringLiteral("header")) {
-            const qreal padding = block->property("framePadding").toReal();
-            end = block->mapToScene(
-                QPointF(block->width() / 2, padding + 12)).toPoint();
+        if (endAt == QStringLiteral("besideTheCode")) {
+            QQuickItem *body = item("codeBlockBody");
+            QVERIFY(body);
+            end = body->mapToScene(
+                QPointF(body->width() + 3, body->height() / 2)).toPoint();
         } else {
             end = codeText->mapToScene(
                 QPointF(20, codeText->height() + 2)).toPoint();
