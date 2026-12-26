@@ -19,7 +19,7 @@ variables:
   image: registry.fedoraproject.org/fedora:rawhide
   before_script:
     - cat /etc/fedora-release
-    - nproc; free -g; df -h .
+    - nproc; head -n 3 /proc/meminfo; df -h .
   script:
     - ./packaging-ci/scripts/fedora-review.sh "$CI_PROJECT_DIR/out/fedora"
   artifacts:
