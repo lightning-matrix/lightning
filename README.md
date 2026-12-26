@@ -12,7 +12,7 @@ rooms and MatrixRTC group calls.
 **[Windows](https://www.lightning-matrix.org/#download-windows)** ·
 **[macOS](https://www.lightning-matrix.org/#download-macos)** ·
 **[Other packages](docs/install.md)**<br>
-<sub>Windows 10 or newer, files not signed yet · macOS 26 or newer on Apple Silicon</sub>
+<sub>Windows 11 or newer, files not signed yet · macOS 26 or newer on Apple Silicon</sub>
 
 [![Latest release](https://img.shields.io/github/v/release/lightning-matrix/lightning?label=release)](https://github.com/lightning-matrix/lightning/releases/latest)
 [![Flathub](https://img.shields.io/flathub/v/org.lightning_matrix.Lightning?logo=flathub&label=flathub)](https://flathub.org/apps/org.lightning_matrix.Lightning)
@@ -124,7 +124,7 @@ with a `SHA256SUMS` file:
 |---|---|
 | Linux (x86-64) | AppImage, `.deb` for Debian 13+ or Ubuntu 26.04+, `.rpm` for Fedora 44+, `.flatpak`, `.snap` |
 | NixOS | `nix run github:lightning-matrix/lightning`, or the flake with its Home Manager module ([NixOS guide](docs/nixos.md)) |
-| Windows 10+ (x86-64) | MSI, Setup EXE or portable ZIP, per-user by default. Unsigned, so SmartScreen warns |
+| Windows 11+ (x86-64) | MSI, Setup EXE or portable ZIP, per-user by default. Unsigned, so SmartScreen warns |
 | macOS 26+ (Apple Silicon) | ZIP. Not notarized, so the first launch needs *Open Anyway*. Does not update itself |
 
 [docs/install.md](docs/install.md) has the commands, which distributions each
