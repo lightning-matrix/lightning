@@ -21318,8 +21318,9 @@ async fn room_name_parts(room: &Room) -> (String, bool, Option<OwnedUserId>) {
         }
         Err(_) => room.room_id().to_string(),
     };
+    let info = room.clone_info();
     let peer =
-        sole_target.filter(|target| title_is_sole_hero(target, &room.heroes(), &generated));
+        sole_target.filter(|target| title_is_sole_hero(target, info.heroes(), &generated));
     (generated, false, peer)
 }
 
