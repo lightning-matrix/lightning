@@ -7273,6 +7273,7 @@ if(BUILD_TESTING)
             main-lock-qml:MainLockQmlTest
             quick-switcher-keyboard-qml:QuickSwitcherKeyboardQmlTest
             room-info-keyboard-qml:RoomInfoKeyboardQmlTest
+            personal-names-qml:PersonalNamesQmlTest
             room-polls-qml:RoomPollsQmlTest
             room-tab-bar-qml:RoomTabBarQmlTest
             room-list-classic-qml:RoomListClassicQmlTest

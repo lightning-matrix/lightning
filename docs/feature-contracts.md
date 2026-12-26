@@ -2432,6 +2432,51 @@ advice) by `rust/src/profilefields.rs` and `ProfileFieldsManager`
   editor. Everything is plain text, bounded, with control and bidi characters
   removed. The editor says the fields are public.
 
+### Personal names
+
+A user can give another person their own name, bound to the Matrix ID
+(`PersonalNames`, `app.personalNames`). It is set in the profile card's More
+actions menu or the member list's right-click menu, never for oneself. At most
+80 characters, cleaned like a display name; an empty name removes it; another
+person's Matrix ID is refused.
+
+**It never leaves the app.** `MatrixClient::displayNameFor`,
+`TimelineEvent::senderDisplayName`, `SenderDisplayNameRole`, `mentionNameFor`,
+`sanitizedHtmlForEvent`, `RoomInfo::name`, `NameRole` and `findRoom()["name"]`
+stay public. Showing uses separate roles and keys (`shownSenderName`,
+`shownReplyToSender`, `shownThreadLatestSender`, `shownReactorNames`,
+`shownName`, `shownSender`) or the QML singleton `ShownNames`. Sent text,
+mentions, quotes, edits, forwards, copies, exports, archives, summaries,
+reports, rename fields, MPRIS, the search index and logs use the public name.
+New code that sends, copies or stores text must not read a `shown…` value;
+`personal-names-leak` checks this.
+
+**Shown** in message headers, replies, reactions, receipts, typing, polls,
+threads, members, search results, saved messages, media, Activity, calls and
+the active account's desktop notifications (which the desktop may keep or
+mirror). A direct message's title follows only when `RoomInfo::namePeerId`
+says the title is that person's own name; a room that was given a name keeps
+it. Hovering a sender or member shows the public name and ID.
+
+**Stays public:** mention pills and emote lines (their painted text is what
+copy and quote read), state and call rows, room-list previews and group names,
+invites, moderation, verification and identity review, reports, other
+accounts' notifications and the unified inbox, and stored workspace names.
+
+**Finding people.** @-completion, the quick switcher, the room and member
+filters and the people pickers match both names; a mention inserts the public
+one. A people search that finds a personal name (the start of any of its
+words) is answered locally: no directory or profile request is sent, and the
+text is not offered as a new room's name.
+
+**Storage.** Global account data `org.lightning_matrix.personal_names`,
+`{version: 1, names: {mxid: name}}`, at most 16 KiB. It is not encrypted: the
+homeserver can read it, and the editor says so. A save reads the server's copy
+and changes one entry. A malformed or newer record is an error and is never
+overwritten. Two devices saving at the same moment can still lose one change.
+The last read copy is kept per account in the settings file for an offline
+start; it goes with the account and is not exported or synced.
+
 ### Mention pills and unknown users (2026-09-05)
 
 - A `matrix.to` user link renders as a pill whose label is, in order: the

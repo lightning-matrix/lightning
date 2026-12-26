@@ -45,8 +45,8 @@ Item {
     implicitHeight: compact ? 96 : 168
 
     readonly property string _shownOwner: ShownNames.shown(
-        app.groupCall && app.groupCall.userIdForIdentity
-            ? app.groupCall.userIdForIdentity(root.ownerIdentity) : "",
+        app.groupCall && app.groupCall.shareOwnerUserId
+            ? app.groupCall.shareOwnerUserId(root.shareId) : "",
         root.ownerDisplayName)
     readonly property string _label: root.local
         ? (app.groupCall && app.groupCall.screenShareSourceLabel.length > 0

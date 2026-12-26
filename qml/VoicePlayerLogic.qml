@@ -62,6 +62,10 @@ QtObject {
         function onCurrentChanged() { logic.capture() }
         function onMetadataChanged() { logic.capture() }
     }
+    property Connections _names: Connections {
+        target: ShownNames
+        function onRevisionChanged() { logic.capture() }
+    }
     Component.onCompleted: logic.capture()
 
     readonly property string statusText: {

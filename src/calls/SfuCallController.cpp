@@ -9368,6 +9368,12 @@ void SfuCallController::setShareVolume(const QString &shareId, int percent)
     Q_EMIT shareVolumeChanged(shareId, clamped);
 }
 
+QString SfuCallController::shareOwnerUserId(const QString &shareId) const
+{
+    return m_shareModel ? userIdForIdentity(m_shareModel->ownerIdentityFor(shareId))
+                        : QString();
+}
+
 bool SfuCallController::shareHasAudio(const QString &shareId) const
 {
     const QString identity = m_shareModel
