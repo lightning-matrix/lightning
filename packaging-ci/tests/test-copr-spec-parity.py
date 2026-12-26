@@ -10,6 +10,7 @@ comparison on the specs as rpm expands them.
 """
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -213,6 +214,12 @@ _makefile = read(".copr", "Makefile", base=REPO)
 check("packaging-ci/scripts/build-copr-srpm.sh" in _makefile
       and re.search(r"^srpm:", _makefile, re.M) is not None,
       ".copr/Makefile has the srpm target COPR's make_srpm method calls")
+
+# --- the spec for Fedora's own repositories ----------------------------------
+sys.stdout.flush()
+check(subprocess.run([sys.executable, "-B", os.path.join(HERE, "fedora-spec-checks.py")],
+                     check=False).returncode == 0,
+      "the Fedora spec passes its own checks")
 
 if errors:
     print(f"\nCOPR spec parity tests FAILED ({len(errors)})", file=sys.stderr)
