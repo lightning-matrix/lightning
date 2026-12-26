@@ -1,5 +1,6 @@
 #include "app/FontManager.h"
 
+#include "app/DefaultFonts.h"
 #include "app/SettingsManager.h"
 #include "storage/AppDataPaths.h"
 
@@ -20,18 +21,6 @@
 Q_LOGGING_CATEGORY(lcFonts, "lightning.fonts")
 
 namespace {
-
-const QString &defaultUiFamily()
-{
-    static const QString family = QStringLiteral("Manrope");
-    return family;
-}
-
-const QString &defaultMonospaceFamily()
-{
-    static const QString family = QStringLiteral("JetBrains Mono");
-    return family;
-}
 
 QStringList bundled()
 {
@@ -71,6 +60,56 @@ bool isOwnImportName(const QString &name)
     return true;
 }
 
+}
+
+QString FontManager::firstInstalled(const QStringList &installed,
+                                    const QStringList &wanted, const QString &system)
+{
+    for (const QString &family : wanted) {
+        const qsizetype at = installed.indexOf(family, 0, Qt::CaseInsensitive);
+        if (at >= 0)
+            return installed.at(at);
+    }
+    return system.isEmpty() ? wanted.value(0) : system;
+}
+
+QString FontManager::defaultUiFamily()
+{
+#ifdef LIGHTNING_SYSTEM_FONTS
+    // Inter's variable font file names itself "Inter Variable".
+    static const QString family = firstInstalled(
+        QFontDatabase::families(),
+        { lightning::defaultUiFontFamily(), QStringLiteral("Inter Variable") },
+        QFontDatabase::systemFont(QFontDatabase::GeneralFont).family());
+#else
+    static const QString family = lightning::defaultUiFontFamily();
+#endif
+    return family;
+}
+
+QString FontManager::defaultMonospaceFamily()
+{
+#ifdef LIGHTNING_SYSTEM_FONTS
+    static const QString family = firstInstalled(
+        QFontDatabase::families(), { lightning::defaultMonoFontFamily() },
+        QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
+#else
+    static const QString family = lightning::defaultMonoFontFamily();
+#endif
+    return family;
+}
+
+void FontManager::warnIfIconFontMissing()
+{
+#ifdef LIGHTNING_SYSTEM_FONTS
+    static bool checked = false;
+    if (checked)
+        return;
+    checked = true;
+    if (!QFontDatabase::families().contains(QLatin1String(kIconFamily), Qt::CaseInsensitive))
+        qCWarning(lcFonts) << "the icon font" << kIconFamily
+                           << "is not installed; icons will not be drawn";
+#endif
 }
 
 FontManager::FontManager(SettingsManager *settings, QObject *parent)
@@ -265,6 +304,33 @@ bool FontManager::hasFamily(const QString &family) const
 {
     const QString needle = family.trimmed();
     return !needle.isEmpty() && m_familyCache.contains(needle, Qt::CaseInsensitive);
+}
+
+bool FontManager::systemFonts() const
+{
+#ifdef LIGHTNING_SYSTEM_FONTS
+    return true;
+#else
+    return false;
+#endif
+}
+
+QString FontManager::brandFamily() const
+{
+    const QString brand = QStringLiteral("Space Grotesk");
+    return !systemFonts() || hasFamily(brand) ? brand : defaultUiFamily();
+}
+
+QStringList FontManager::installedFamilies(const QStringList &wanted) const
+{
+    QStringList out;
+    for (const QString &family : wanted) {
+        if (hasFamily(family))
+            out.append(family);
+    }
+    if (out.isEmpty())
+        out.append(defaultUiFamily());
+    return out;
 }
 
 QStringList FontManager::bundledFamilies() const
@@ -624,6 +690,9 @@ QString FontManager::emojiFamily()
 {
     static const QString family = [] {
         const QString system = systemEmojiFamily();
+#ifdef LIGHTNING_SYSTEM_FONTS
+        return system;
+#else
         if (drawsFlagSequences(system))
             return system;
         QFile file(QString::fromLatin1(kFlagFontResource));
@@ -637,6 +706,7 @@ QString FontManager::emojiFamily()
             QFont::insertSubstitution(flagFamily(), system);
         qCInfo(lcFonts) << "emoji: flags from" << flagFamily() << "over" << system;
         return flagFamily();
+#endif
     }();
     return family;
 }

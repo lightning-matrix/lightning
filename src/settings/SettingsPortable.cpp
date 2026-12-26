@@ -1,4 +1,5 @@
 #include "settings/SettingsPortable.h"
+#include "app/DefaultFonts.h"
 
 #include "app/SettingsManager.h"
 

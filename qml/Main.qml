@@ -570,6 +570,12 @@ ApplicationWindow {
         value: (typeof fonts !== "undefined" && fonts)
                ? fonts.monospaceFamily : "JetBrains Mono"
     }
+    Binding {
+        target: AppTheme
+        property: "brandFont"
+        value: (typeof fonts !== "undefined" && fonts)
+               ? fonts.brandFamily : "Space Grotesk"
+    }
     font.family: AppTheme.uiFont
 
     function toggleAudibleMedia(event) {

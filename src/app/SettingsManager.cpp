@@ -1,6 +1,7 @@
 #include "media/ImageMetadata.h"
 #include "matrix/RoomUnreadRule.h"
 #include "app/SettingsManager.h"
+#include "app/DefaultFonts.h"
 #include "WorkspaceSet.h"
 
 #include "i18n/TimeLocale.h"
@@ -2649,16 +2650,16 @@ QString SettingsManager::acceptableFontFamily(const QString &family)
 QString SettingsManager::uiFont() const
 {
     const QString stored =
-        appearanceValue(kUiFont, QStringLiteral("Manrope")).toString();
+        appearanceValue(kUiFont, lightning::defaultUiFontFamily()).toString();
     const QString accepted = acceptableFontFamily(stored);
-    return accepted.isEmpty() ? QStringLiteral("Manrope") : accepted;
+    return accepted.isEmpty() ? lightning::defaultUiFontFamily() : accepted;
 }
 
 void SettingsManager::setUiFont(const QString &family)
 {
     const QString accepted = acceptableFontFamily(family);
     const QString next =
-        accepted.isEmpty() ? QStringLiteral("Manrope") : accepted;
+        accepted.isEmpty() ? lightning::defaultUiFontFamily() : accepted;
     if (uiFont() == next)
         return;
     setAppearanceValue(kUiFont, next);
@@ -2668,16 +2669,16 @@ void SettingsManager::setUiFont(const QString &family)
 QString SettingsManager::monoFont() const
 {
     const QString stored =
-        appearanceValue(kMonoFont, QStringLiteral("JetBrains Mono")).toString();
+        appearanceValue(kMonoFont, lightning::defaultMonoFontFamily()).toString();
     const QString accepted = acceptableFontFamily(stored);
-    return accepted.isEmpty() ? QStringLiteral("JetBrains Mono") : accepted;
+    return accepted.isEmpty() ? lightning::defaultMonoFontFamily() : accepted;
 }
 
 void SettingsManager::setMonoFont(const QString &family)
 {
     const QString accepted = acceptableFontFamily(family);
     const QString next =
-        accepted.isEmpty() ? QStringLiteral("JetBrains Mono") : accepted;
+        accepted.isEmpty() ? lightning::defaultMonoFontFamily() : accepted;
     if (monoFont() == next)
         return;
     setAppearanceValue(kMonoFont, next);

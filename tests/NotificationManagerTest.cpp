@@ -1,6 +1,7 @@
 
 #include "notifications/NotificationManager.h"
 
+#include "app/AppIdentity.h"
 #include "app/TrayIcon.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/TimelineEvent.h"
@@ -2594,7 +2595,7 @@ void NotificationManagerTest::theSnapIdentityIsOneTheHostCanResolve()
     QVERIFY(flatpak.appIcon.isEmpty());
     const M::DesktopIdentity plain =
         M::desktopIdentityFor(QString(), QString(), QString());
-    QCOMPARE(plain.desktopEntry, QStringLiteral("lightning"));
+    QCOMPARE(plain.desktopEntry, QString(lightning::kDesktopId));
     QVERIFY(plain.appIcon.isEmpty());
 }
 

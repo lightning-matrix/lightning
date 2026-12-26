@@ -141,7 +141,18 @@ inline QString helperExecutableName()
 #endif
 }
 
-// Deterministic: the helper is resolved beside the application executable
+// Where the package installs the helper (cmake/LightningDocumentWorker.cmake).
+inline QString helperDirectory(const QString &applicationDirPath)
+{
+#ifdef LIGHTNING_APP_ID_FILES
+    return QDir::cleanPath(applicationDirPath
+                           + QStringLiteral("/../libexec/lightning-matrix"));
+#else
+    return applicationDirPath;
+#endif
+}
+
+// Deterministic: the helper is resolved in the directory it is given
 // only. There is no PATH lookup and no runtime download.
 inline HelperArtifact discoverHelperArtifact(const QString &applicationDirPath,
                                              const QString &executableName =

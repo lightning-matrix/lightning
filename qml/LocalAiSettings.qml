@@ -10,6 +10,8 @@ ColumnLayout {
                               ? app.ai : null
     readonly property bool masterOn: ai ? ai.enabled : false
 
+    // Null in a build without Local AI.
+    visible: root.ai !== null
     Layout.fillWidth: true
     spacing: AppTheme.settingsRowGap
 

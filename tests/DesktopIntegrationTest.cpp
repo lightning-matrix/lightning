@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QtTest/QtTest>
+#include "app/AppIdentity.h"
 #include "app/ApplicationBadge.h"
 
 namespace {
@@ -269,12 +270,66 @@ private Q_SLOTS:
             readAll(QStringLiteral(SOURCE_DIR "/src/main.cpp"));
         QVERIFY(!main.isEmpty());
         QVERIFY(main.contains(QStringLiteral(
-            "constexpr QLatin1String kAppId(\"lightning\")")));
+            "constexpr QLatin1String kAppId = lightning::kDesktopId;")));
         QVERIFY(main.contains(QStringLiteral(
             "setDesktopFileName(resolvedAppId())")));
         QVERIFY(main.contains(QStringLiteral("QIcon::fromTheme")));
         QVERIFY(main.contains(QStringLiteral(
             "icons/hicolor/256x256/apps/lightning.png")));
+    }
+
+    // LIGHTNING_INSTALL_APP_ID_FILES renames the installed files; the run-time
+    // name has to be renamed with them.
+    void theInstalledFilesAndTheRuntimeNameAgree()
+    {
+        const QString header = readAll(QStringLiteral(SOURCE_DIR "/src/app/AppIdentity.h"));
+        const QString cmake = readAll(QStringLiteral(SOURCE_DIR "/CMakeLists.txt"));
+        static const QRegularExpression installed(
+            QStringLiteral("set\\(_lightning_appid \"([^\"]+)\"\\)"));
+        const QString appId = installed.match(cmake).captured(1);
+        QVERIFY(!appId.isEmpty());
+        const int appIdAt = header.indexOf(
+            QStringLiteral("kDesktopId(\"%1\");").arg(appId));
+        const int plainAt = header.indexOf(QStringLiteral("kDesktopId(\"lightning\");"));
+        QVERIFY(header.indexOf(QStringLiteral("#ifdef LIGHTNING_APP_ID_FILES")) > 0);
+        QVERIFY(appIdAt > 0 && appIdAt < header.indexOf(QStringLiteral("#else")));
+        QVERIFY(plainAt > header.indexOf(QStringLiteral("#else")));
+        QVERIFY(cmake.contains(QStringLiteral(
+            "if(LIGHTNING_INSTALL_TYPE STREQUAL \"linux-flatpak\" OR LIGHTNING_INSTALL_APP_ID_FILES)")));
+        QVERIFY(cmake.contains(QStringLiteral("add_compile_definitions(LIGHTNING_APP_ID_FILES=1)")));
+
+        // The two strings the install rules rewrite.
+        const QString metainfo = readAll(QStringLiteral(
+            SOURCE_DIR "/packaging-ci/packaging/common/lightning.metainfo.xml"));
+        QCOMPARE(metainfo.count(QStringLiteral(">lightning.desktop<")), 1);
+        QVERIFY(metainfo.contains(QStringLiteral("<id>%1</id>").arg(appId)));
+
+#ifdef LIGHTNING_APP_ID_FILES
+        QCOMPARE(QString(lightning::kDesktopId), appId);
+#else
+        QCOMPARE(QString(lightning::kDesktopId), QStringLiteral("lightning"));
+#endif
+    }
+
+    void theManPageNamesOnlyRealOptions()
+    {
+        const QString page = readAll(QStringLiteral(SOURCE_DIR "/data/man/lightning-matrix.1"))
+                                 .replace(QStringLiteral("\\-"), QStringLiteral("-"));
+        QVERIFY(!page.isEmpty());
+        QVERIFY(readAll(QStringLiteral(SOURCE_DIR "/CMakeLists.txt"))
+                    .contains(QStringLiteral("data/man/lightning-matrix.1")));
+        const QString main = readAll(QStringLiteral(SOURCE_DIR "/src/main.cpp"));
+        const qsizetype usage = main.indexOf(QStringLiteral("Usage: lightning-matrix [options]"));
+        QVERIFY(usage > 0);
+        const QString help = main.mid(
+            usage, main.indexOf(QStringLiteral(".arg(backendNameFor("), usage) - usage);
+        static const QRegularExpression option(QStringLiteral("--[a-z][a-z-]+"));
+        QSet<QString> named;
+        for (auto it = option.globalMatch(page); it.hasNext();)
+            named.insert(it.next().captured());
+        QVERIFY(named.size() >= 10);
+        for (const QString &name : std::as_const(named))
+            QVERIFY2(help.contains(name), qPrintable(name));
     }
 
     void theAppIdFollowsTheEntryAFlatpakActuallyExports()

@@ -14,6 +14,9 @@ class FontManager : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QStringList bundledFamilies READ bundledFamilies CONSTANT)
+    // Fonts come from the system only (LIGHTNING_SYSTEM_FONTS).
+    Q_PROPERTY(bool systemFonts READ systemFonts CONSTANT)
+    Q_PROPERTY(QString brandFamily READ brandFamily CONSTANT)
     Q_PROPERTY(QStringList uiFamilies READ uiFamilies NOTIFY familiesChanged)
     Q_PROPERTY(QStringList monospaceFamilies READ monospaceFamilies
                    NOTIFY familiesChanged)
@@ -44,6 +47,18 @@ public:
     static constexpr const char *kFlagFontResource =
         ":/qt/qml/MatrixClient/data/fonts/TwemojiCountryFlags.ttf";
 
+    static constexpr const char *kIconFamily = "Material Symbols Rounded";
+
+    // First of `wanted` that is installed, spelled as installed; else `system`,
+    // else the first wanted name.
+    static QString firstInstalled(const QStringList &installed,
+                                  const QStringList &wanted, const QString &system);
+    // The face text falls back to when the stored choice cannot be drawn.
+    static QString defaultUiFamily();
+    static QString defaultMonospaceFamily();
+    // LIGHTNING_SYSTEM_FONTS: one warning when the icon face is not installed.
+    static void warnIfIconFontMissing();
+
     // The family emoji text should name: the system emoji face, or, where that
     // face cannot draw flag sequences (Windows' Segoe UI Emoji), the bundled
     // flag face with the system face substituted behind it.
@@ -66,6 +81,10 @@ public:
 
     void loadImportedFonts();
 
+    bool systemFonts() const;
+    QString brandFamily() const;
+    // `wanted` without the families this system lacks; never empty.
+    Q_INVOKABLE QStringList installedFamilies(const QStringList &wanted) const;
     QStringList bundledFamilies() const;
     QStringList uiFamilies() const;
     QStringList monospaceFamilies() const;

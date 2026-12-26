@@ -80,6 +80,14 @@ find_package(ZLIB)
 set(LIGHTNING_INSTALL_TYPE "development" CACHE STRING
     "Package type reported to the updater (see src/update/InstallType.h)")
 
+# Distribution packages: name the desktop file, metainfo and icons after the
+# application id, as the Flatpak does, and report that id at run time.
+option(LIGHTNING_INSTALL_APP_ID_FILES
+    "Install desktop, metainfo and icon files as org.lightning_matrix.Lightning" OFF)
+if(LIGHTNING_INSTALL_APP_ID_FILES)
+    add_compile_definitions(LIGHTNING_APP_ID_FILES=1)
+endif()
+
 # Update-manifest trust root. Empty by default, and an empty key means
 # verification fails closed -- a build with no key compiled in can check for
 # updates but can never accept one. Official builds pass the real value.
@@ -216,6 +224,18 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     # Off-GUI audio and image preparation for local AI.
     Concurrent
 )
+option(LIGHTNING_SYSTEM_FONTS
+    "Use installed fonts only: compile in none of data/fonts" OFF)
+if(LIGHTNING_SYSTEM_FONTS)
+    if(Qt6_VERSION VERSION_LESS 6.7)
+        message(FATAL_ERROR "LIGHTNING_SYSTEM_FONTS needs Qt 6.7 or newer "
+            "(font.variableAxes); this is Qt ${Qt6_VERSION}")
+    endif()
+    include(cmake/LightningSystemFonts.cmake)
+    add_compile_definitions(LIGHTNING_SYSTEM_FONTS=1)
+    message(STATUS "Fonts: installed families only (no font file compiled in)")
+endif()
+
 # Qt SVG library to rasterise SVGs the user picks to upload. Linking it makes the
 # deploy tools add the qsvg image PLUGIN, which the AppImage, macOS and Windows
 # builds leave out: nothing received is decoded as SVG. Global so every target
@@ -455,6 +475,9 @@ endif()
 
 # Vendored RNNoise (third_party/rnnoise): option, C library, C++ wrapper.
 include(cmake/ThirdPartyRnnoise.cmake)
+
+# System SQLCipher and OpenSSL for the Rust backend instead of vendored copies.
+include(cmake/LightningSystemCrypto.cmake)
 
 # Vendored DeepFilterNet (third_party/deepfilternet): option, cargo feature
 # arguments, C++ wrapper. Must precede the Rust block and the noise block.
@@ -1852,6 +1875,30 @@ list(APPEND APP_QML_FILES
     qml/RoomCard.qml
     qml/CreateCardDialog.qml)
 
+# Font files compiled into the module; none with LIGHTNING_SYSTEM_FONTS.
+set(LIGHTNING_FONT_RESOURCES "")
+if(LIGHTNING_SYSTEM_FONTS)
+    lightning_use_system_icon_qml(APP_QML_FILES)
+else()
+    set(LIGHTNING_FONT_RESOURCES
+        # Bundled UI fonts (OFL; licenses alongside). Loaded in main.cpp.
+        "data/fonts/Manrope[wght].ttf"
+        "data/fonts/JetBrainsMono[wght].ttf"
+        # Selectable UI families (Settings → Appearance → Font).
+        "data/fonts/Inter[wght].ttf"
+        "data/fonts/IBMPlexSans[wght].ttf"
+        "data/fonts/SourceSans3[wght].ttf"
+        "data/fonts/PlusJakartaSans[wght].ttf"
+        # Brand face for the trust surface; never a selectable body face.
+        "data/fonts/SpaceGrotesk[wght].ttf"
+        # Icon glyphs for interface chrome (Apache-2.0 subset; see
+        # scripts/generate-icon-font.sh and qml/IconGlyphs.js).
+        data/fonts/MaterialSymbolsRounded-subset.ttf
+        # Flag emoji for systems whose emoji face has none (Windows); CC-BY 4.0,
+        # see scripts/generate-flag-font.sh.
+        data/fonts/TwemojiCountryFlags.ttf)
+endif()
+
 foreach(_qml_file IN LISTS APP_QML_FILES)
     get_filename_component(_qml_name ${_qml_file} NAME)
     set_source_files_properties(${_qml_file}
@@ -1927,22 +1974,7 @@ function(_lightning_configure_qml_module target _scope)
         QML_FILES ${APP_QML_FILES}
         RESOURCES
             data/emoji-catalog.tsv
-            # Bundled UI fonts (OFL; licenses alongside). Loaded in main.cpp.
-            "data/fonts/Manrope[wght].ttf"
-            "data/fonts/JetBrainsMono[wght].ttf"
-            # Selectable UI families (Settings → Appearance → Font).
-            "data/fonts/Inter[wght].ttf"
-            "data/fonts/IBMPlexSans[wght].ttf"
-            "data/fonts/SourceSans3[wght].ttf"
-            "data/fonts/PlusJakartaSans[wght].ttf"
-            # Brand face for the trust surface; never a selectable body face.
-            "data/fonts/SpaceGrotesk[wght].ttf"
-            # Icon glyphs for interface chrome (Apache-2.0 subset; see
-            # scripts/generate-icon-font.sh and qml/IconGlyphs.js).
-            data/fonts/MaterialSymbolsRounded-subset.ttf
-            # Flag emoji for systems whose emoji face has none (Windows); CC-BY 4.0,
-            # see scripts/generate-flag-font.sh.
-            data/fonts/TwemojiCountryFlags.ttf
+            ${LIGHTNING_FONT_RESOURCES}
             # Window icon for source runs and Windows, which has no icon theme.
             # 256px stays crisp on high-DPI.
             data/icons/hicolor/256x256/apps/lightning.png
@@ -2202,9 +2234,9 @@ endfunction()
 include(cmake/LightningDocumentWorker.cmake)
 find_package(Python3 COMPONENTS Interpreter)
 if(ENABLE_RUST_SDK_BACKEND)
-    # No find_package(SQLite3): the Rust staticlib bundles SQLite (matrix-sdk
-    # `bundled-sqlite`), and linking the system library too would put two
-    # SQLite implementations in one process.
+    # No find_package(SQLite3): the Rust staticlib bundles SQLite, or links the
+    # system SQLCipher (LIGHTNING_SYSTEM_SQLCIPHER), and linking the system
+    # SQLite too would put two SQLite implementations in one process.
 
     find_program(CARGO_EXECUTABLE cargo)
     if(NOT CARGO_EXECUTABLE)
@@ -2251,6 +2283,7 @@ if(ENABLE_RUST_SDK_BACKEND)
         OUTPUT ${_rust_staticlib} "${_rust_document_worker}"
         COMMAND ${CMAKE_COMMAND} -E env
             CARGO_TARGET_DIR=${_rust_out_dir}
+            ${LIGHTNING_CARGO_ENV}
             ${CARGO_EXECUTABLE} build ${_cargo_profile_flag}
                 --offline --locked
                 ${LIGHTNING_CARGO_FEATURE_ARGS}
@@ -2280,6 +2313,9 @@ if(ENABLE_RUST_SDK_BACKEND)
         # system libcrypto, and Rust 1.98's std imports NtCreateNamedPipeFile.
         set_target_properties(matrix-client-rust PROPERTIES
             INTERFACE_LINK_LIBRARIES "OpenSSL::Crypto;ntdll")
+    elseif(LIGHTNING_RUST_SYSTEM_LIBRARIES)
+        set_target_properties(matrix-client-rust PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${LIGHTNING_RUST_SYSTEM_LIBRARIES}")
     endif()
 
     message(STATUS "Rust SDK backend enabled (cargo profile: ${_cargo_profile}); initial E2EE gate open")
@@ -3271,6 +3307,21 @@ if(BUILD_TESTING)
     target_include_directories(rust-session-lifecycle-test PRIVATE src)
     target_link_libraries(rust-session-lifecycle-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME rust-session-lifecycle COMMAND rust-session-lifecycle-test)
+
+    # LIGHTNING_SYSTEM_SQLCIPHER's configure check must refuse a plain SQLite.
+    if(PkgConfig_FOUND)
+        pkg_check_modules(LIGHTNING_PLAIN_SQLITE QUIET IMPORTED_TARGET sqlite3)
+        if(LIGHTNING_PLAIN_SQLITE_FOUND)
+            add_executable(system-sqlcipher-probe-test cmake/SystemSqlCipherProbe.cpp)
+            target_link_libraries(system-sqlcipher-probe-test PRIVATE
+                PkgConfig::LIGHTNING_PLAIN_SQLITE)
+            add_test(NAME system-sqlcipher-probe
+                COMMAND system-sqlcipher-probe-test
+                    "${CMAKE_CURRENT_BINARY_DIR}/system-sqlcipher-probe-test.sqlite3")
+            set_tests_properties(system-sqlcipher-probe PROPERTIES
+                PASS_REGULAR_EXPRESSION "missing: SQLCipher itself")
+        endif()
+    endif()
 
     # Offline proof for the pinned Automerge source (rust/tests/offline/run.sh).
     # Registered only where its tools and fixture exist; the script itself still
@@ -9450,6 +9501,11 @@ if(BUILD_TESTING)
         SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(icon-chrome-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME icon-chrome COMMAND icon-chrome-test)
+    add_test(NAME system-icon-font
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/system-icon-font-test"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/SystemIconFontTest.cmake")
 
     # The crop/adjust step for display-image uploads (`imagecrop::`): the
     # rectangle, the size cap, bytes matching their named format, and SVG
@@ -11311,7 +11367,7 @@ endif()
 # name "lightning" matches the desktop file's Icon= key; the generated sizes
 # come from scripts/generate-icons.sh (source artwork in data/icons/).
 include(GNUInstallDirs)
-if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak")
+if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak" OR LIGHTNING_INSTALL_APP_ID_FILES)
     set(_lightning_appid "org.lightning_matrix.Lightning")
 
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/data/lightning.desktop" _lightning_desktop)
@@ -11342,8 +11398,15 @@ if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak")
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/flatpak/${_lightning_appid}.metainfo.xml"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo")
 
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${_lightning_appid}")
+    if(LIGHTNING_INSTALL_TYPE STREQUAL "linux-flatpak")
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${_lightning_appid}")
+    endif()
+    # Not in the other builds: the RPM specs fail on a file they do not list.
+    if(LIGHTNING_INSTALL_APP_ID_FILES AND UNIX AND NOT APPLE)
+        install(FILES data/man/lightning-matrix.1
+            DESTINATION "${CMAKE_INSTALL_MANDIR}/man1")
+    endif()
 else()
     install(FILES data/lightning.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")

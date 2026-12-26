@@ -4151,7 +4151,12 @@ mod sqlcipher_spike {
         let sqlite: String = conn
             .query_row("SELECT sqlite_version()", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(sqlite, "3.53.4");
+        if cfg!(feature = "system-sqlcipher") {
+            // The floor cmake/SystemSqlCipherProbe.cpp enforces.
+            assert!(rusqlite::version_number() >= 3_051_003, "system SQLCipher on SQLite {sqlite}");
+        } else {
+            assert_eq!(sqlite, "3.53.4");
+        }
         let fts5: i64 = conn
             .query_row("SELECT sqlite_compileoption_used('ENABLE_FTS5')", [], |r| r.get(0))
             .unwrap();

@@ -2645,6 +2645,37 @@ private slots:
         QCOMPARE(settings->roomListVisible(), true);
     }
 
+    // A page or row for a part left out of the build must not be reachable.
+    void settingsOffersOnlyWhatThisBuildHas()
+    {
+        auto *screen = item("settingsScreenRoot");
+        auto *search = item("settingsSearchField");
+        QVERIFY(screen && search);
+        const auto finds = [&](const QString &query, const QString &anchor) {
+            search->setProperty("text", query);
+            QCoreApplication::processEvents();
+            for (const QVariant &hit : screen->property("matchedSearchResults").toList()) {
+                if (hit.toMap().value(QStringLiteral("anchor")).toString() == anchor)
+                    return true;
+            }
+            return false;
+        };
+        const bool hasAi = m_controller->ai() != nullptr;
+        const bool foundAi = finds(QStringLiteral("whisper"),
+                                   QStringLiteral("localAiMasterSwitch"));
+        const bool foundChecks = finds(QStringLiteral("automatic background check"),
+                                       QStringLiteral("updatesSection"));
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
+        QCOMPARE(foundAi, hasAi);
+        QCOMPARE(foundChecks, m_controller->updateManager() != nullptr);
+
+        openSection(QStringLiteral("labs"));
+        QTRY_VERIFY(item("localAiMasterSwitch"));
+        QTRY_COMPARE(item("localAiMasterSwitch")->isVisible(), hasAi);
+        openSection(QStringLiteral("appearance"));
+    }
+
     void starterLayoutsAreFindableInSettingsSearch()
     {
         auto *screen = item("settingsScreenRoot");

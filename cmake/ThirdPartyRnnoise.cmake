@@ -5,6 +5,8 @@
 #
 # Provides:
 #   LIGHTNING_ENABLE_RNNOISE            option, default ON
+#   LIGHTNING_SYSTEM_RNNOISE            option, default OFF: the installed library;
+#                                       third_party/rnnoise is not read
 #   lightning_rnnoise                   STATIC C library (see PROVENANCE.md for local fixes)
 #   lightning_noise_rnnoise             STATIC C++ library: calls::noise::RnnoiseSuppressor.
 #                                       Linking it defines HAVE_RNNOISE=1 for the
@@ -14,10 +16,24 @@
 
 option(LIGHTNING_ENABLE_RNNOISE
     "Build the vendored RNNoise noise suppressor (third_party/rnnoise)" ON)
+option(LIGHTNING_SYSTEM_RNNOISE
+    "Link the installed RNNoise (0.2 or newer) instead of third_party/rnnoise" OFF)
 
 set(_rn_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rnnoise")
 
-if(LIGHTNING_ENABLE_RNNOISE)
+if(LIGHTNING_ENABLE_RNNOISE AND LIGHTNING_SYSTEM_RNNOISE)
+    # 0.1.x has the same calls and frame size but the much weaker 2018 model.
+    # The library does its own CPU dispatch; none of the flags below apply.
+    if(NOT PkgConfig_FOUND)
+        message(FATAL_ERROR "LIGHTNING_SYSTEM_RNNOISE=ON needs pkg-config")
+    endif()
+    pkg_check_modules(LIGHTNING_RNNOISE IMPORTED_TARGET "rnnoise>=0.2")
+    if(NOT LIGHTNING_RNNOISE_FOUND)
+        message(FATAL_ERROR
+            "LIGHTNING_SYSTEM_RNNOISE=ON but pkg-config finds no rnnoise 0.2 "
+            "or newer (Fedora: rnnoise-devel).")
+    endif()
+elseif(LIGHTNING_ENABLE_RNNOISE)
     # The top-level project is CXX only; RNNoise is C99.
     enable_language(C)
 
@@ -97,7 +113,11 @@ set_target_properties(lightning_noise_rnnoise PROPERTIES
     POSITION_INDEPENDENT_CODE ON)
 target_include_directories(lightning_noise_rnnoise
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/calls/noise")
-if(LIGHTNING_ENABLE_RNNOISE)
+if(LIGHTNING_ENABLE_RNNOISE AND LIGHTNING_SYSTEM_RNNOISE)
+    target_link_libraries(lightning_noise_rnnoise PUBLIC PkgConfig::LIGHTNING_RNNOISE)
+    target_compile_definitions(lightning_noise_rnnoise PUBLIC HAVE_RNNOISE=1)
+    message(STATUS "RNNoise: system library (${LIGHTNING_RNNOISE_VERSION})")
+elseif(LIGHTNING_ENABLE_RNNOISE)
     target_link_libraries(lightning_noise_rnnoise PUBLIC lightning_rnnoise)
     target_compile_definitions(lightning_noise_rnnoise PUBLIC HAVE_RNNOISE=1)
     message(STATUS "RNNoise: vendored third_party/rnnoise (v0.2), model compiled in")

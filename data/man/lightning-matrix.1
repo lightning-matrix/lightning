@@ -1,0 +1,99 @@
+.TH LIGHTNING-MATRIX 1 "December 2026" "Lightning" "User Commands"
+.SH NAME
+lightning\-matrix \- native Matrix desktop client
+.SH SYNOPSIS
+.B lightning\-matrix
+.RI [ options ]
+.RI [ link ]
+.SH DESCRIPTION
+Lightning is a desktop client for the Matrix chat network, with encrypted
+rooms, threads, and voice and video calls.
+Started without options, it opens its window; if it is already running, the
+running window comes to the front.
+.PP
+.I link
+is a
+.B matrix:
+or
+.B https://matrix.to
+link to open in the client.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show all options, including the ones meant for developers, and exit.
+.TP
+.BR \-v ", " \-\-version
+Show the version and exit.
+.TP
+.B \-\-build\-info
+Show how this copy was built and exit.
+.TP
+.BI \-\-log\-file " path"
+Also append the diagnostic log to
+.IR path .
+The log never contains tokens, passwords, recovery keys or message text.
+.TP
+.B \-\-render\-stats
+Log rendered frames per second.
+.TP
+.BI \-\-backend= name
+Choose the backend.
+.B rust
+is the one to use; other backends exist only in development builds.
+.TP
+.B \-\-reset\-crypto\-store
+Delete the local encryption stores of every account and exit.
+Messages whose keys are not in the server\-side key backup can no longer be
+read afterwards. Use it only as a last resort.
+.SS Checks
+Each of these prints a report and exits; no window opens.
+.TP
+.B \-\-call\-media\-status
+Whether calls can work with the installed GStreamer plugins.
+.TP
+.B \-\-image\-format\-status
+Which image formats can be shown.
+.TP
+.B \-\-sound\-formats\-status
+Which formats custom sounds can use.
+.TP
+.B \-\-spell\-status
+Whether spell checking found a dictionary.
+.TP
+.B \-\-desktop\-status
+Whether the desktop can find Lightning's launcher entry and icon.
+.SH EXIT STATUS
+.TP
+.B 0
+Success; for a check, everything it looked for was found.
+.TP
+.B 3
+.B \-\-reset\-crypto\-store
+failed.
+.TP
+.B 6
+.B \-\-reset\-crypto\-store
+was refused because Lightning is running.
+.PP
+Other values mean that an option was wrong or a check failed.
+.SH FILES
+.TP
+.I ~/.config/MatrixClient/matrix\-client.conf
+Settings.
+.TP
+.I ~/.local/share/MatrixClient/matrix\-client/
+Accounts, encryption keys and message history. Signing out deletes the
+account's part. Sign\-in tokens are kept in the desktop keyring.
+.TP
+.I ~/.cache/MatrixClient/matrix\-client/
+Files that can be recreated.
+.PP
+The
+.BR XDG_CONFIG_HOME ,
+.B XDG_DATA_HOME
+and
+.B XDG_CACHE_HOME
+environment variables move these directories.
+.SH SEE ALSO
+.UR https://www.lightning\-matrix.org
+.UE

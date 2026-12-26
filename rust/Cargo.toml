@@ -31,12 +31,9 @@ test = false
 #   device.
 # qrcode: SDK QR verification (QrVerification, generate_qr_code,
 #   QrCodeShowV1/ReciprocateV1).
-# bundled-sqlite: the local message index needs FTS5, a compile-time SQLite
-#   option. The bundled amalgamation enables it (libsqlite3-sys build.rs), so
-#   search works on every platform instead of depending on the host's
-#   libsqlite3. The SDK stores share it; the file format is unchanged. The
-#   `sqlcipher` feature below selects the SQLCipher build of that same
-#   amalgamation, so both users keep one SQLite provider.
+# SQLite: exactly one provider, chosen by the features below and shared by the
+#   SDK stores and the local message index, which needs FTS5 (a compile-time
+#   SQLite option the bundled amalgamation always has).
 # automatic-room-key-forwarding: on a decryption failure the SDK sends an
 #   m.room_key_request to our own devices (only if one of them is verified),
 #   accepts a forwarded key only from our own verified device for a key we
@@ -45,7 +42,7 @@ test = false
 #   Decided 2026-10-13, see CLAUDE.md §9 and docs/feature-contracts.md.
 # rust/src/mediafetch.rs copies Media::get_media_content (media.rs) to bound its
 # retries; on ANY bump of matrix-sdk, re-diff it against the new media.rs.
-matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "sqlite", "bundled-sqlite", "markdown", "testing", "qrcode", "experimental-send-custom-to-device", "automatic-room-key-forwarding"] }
+matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "sqlite", "markdown", "testing", "qrcode", "experimental-send-custom-to-device", "automatic-room-key-forwarding"] }
 # The SDK Timeline (VectorDiff subscription, retry decryption, pagination,
 # local echoes) used by the timeline registry.
 matrix-sdk-ui = { version = "=0.20.0", default-features = false, features = ["unstable-msc4354"] }
@@ -83,7 +80,8 @@ tar = "=0.4.46"
 # webrtc-sys, which downloads libwebrtc at build time and breaks
 # --offline --locked.
 livekit-protocol = "0.7"
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["rustls-tls-webpki-roots", "connect"] }
+# native-roots: only the system's certificates, never a compiled-in list.
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["rustls-tls-native-roots", "connect"] }
 # Both already in the lock through reqwest: the signalling socket trusts the
 # same system store as every other HTTPS request.
 rustls = { version = "0.23", default-features = false }
@@ -122,14 +120,22 @@ wiremock = "=0.6.5"
 # `deepfilternet` is on by default; with -DLIGHTNING_ENABLE_DEEPFILTERNET=OFF
 # CMake drops it (see cmake/ThirdPartyDeepFilterNet.cmake), and every mx_df_*
 # entry point then reports the backend as unavailable.
-default = ["deepfilternet", "sqlcipher", "vendored-openssl"]
+default = ["deepfilternet", "bundled-sqlcipher", "vendored-openssl"]
 deepfilternet = ["dep:deep_filter"]
+# Marker the code tests: the linked SQLite is SQLCipher. Never enabled alone;
+# one of the next two provides the library (src/lib.rs refuses anything else).
+sqlcipher = []
 # SQLCipher 4.19.0 on SQLite 3.53.4 via libsqlite3-sys.
 # This selects the single bundled amalgamation shared by Lightning and the SDK.
-sqlcipher = ["rusqlite/bundled-sqlcipher"]
+bundled-sqlcipher = ["sqlcipher", "bundled-sqlite", "rusqlite/bundled-sqlcipher"]
+# The installed libsqlcipher, found with pkg-config. CMake's
+# LIGHTNING_SYSTEM_SQLCIPHER checks its version and options first.
+system-sqlcipher = ["sqlcipher", "rusqlite/sqlcipher"]
+# Plain bundled SQLite: no store can be encrypted. Not used by any package.
+bundled-sqlite = ["matrix-sdk/bundled-sqlite"]
 # SQLCipher's OpenSSL compiled in. Windows builds without it and link the
 # libcrypto DLL the package already ships for the app and Qt.
-vendored-openssl = ["sqlcipher", "rusqlite/bundled-sqlcipher-vendored-openssl"]
+vendored-openssl = ["bundled-sqlcipher", "rusqlite/bundled-sqlcipher-vendored-openssl"]
 test-loopback-foci = ["dep:rustls-native-certs", "tokio-tungstenite/rustls-tls-native-roots"]
 
 [lints.rust]

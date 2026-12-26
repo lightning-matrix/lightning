@@ -578,6 +578,7 @@ AppMenu {
         objectName: "callMenuCaptionsToggle"
         visible: root.kind === "speaker" && app.groupCall
                  && app.groupCall.active
+                 && (app.ai !== null || !root.captionsUnavailable)
         checkable: true
         checked: false
         text: qsTr("Live captions (experimental)")

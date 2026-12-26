@@ -3,6 +3,15 @@
 // hold the resolved attachment source beside the SDK's send futures.
 #![recursion_limit = "256"]
 
+// A plain system SQLite ignores `PRAGMA key`, so it must never be linked.
+#[cfg(not(any(feature = "bundled-sqlite", feature = "system-sqlcipher")))]
+compile_error!("enable bundled-sqlcipher, system-sqlcipher or bundled-sqlite");
+#[cfg(all(feature = "sqlcipher", not(any(feature = "bundled-sqlcipher", feature = "system-sqlcipher"))))]
+compile_error!("sqlcipher is a marker; enable bundled-sqlcipher or system-sqlcipher");
+// Together the bundled copy would win without a word.
+#[cfg(all(feature = "bundled-sqlite", feature = "system-sqlcipher"))]
+compile_error!("system-sqlcipher excludes the bundled SQLite; use --no-default-features");
+
 use std::{
     collections::{BTreeSet, HashMap, HashSet, VecDeque},
     ffi::{c_char, c_uchar, CStr, CString},
