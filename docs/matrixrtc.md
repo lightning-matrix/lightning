@@ -64,7 +64,7 @@ evidence is marked NOT TESTED, not inferred.
 | Slot reads per lane (legacy key `m.call#ROOM` vs stable `m.call#room`, never aliased; encrypted stable rooms require `m.per_member` and authenticated members; incomplete membership read is not authoritative) | Implemented; the session's open/closed decision is the legacy lane's while stable publication is gated | `rtc::tests` slot cases; `rtc-session` suite |
 | Slot creation | Lightning-created private and DM rooms only, and only when the server advertises `org.matrix.msc4143.stable` (preferred) or `org.matrix.msc4143`; never public rooms or spaces; an ordinary join writes no slot to another's room | Live: server state `org.matrix.msc4143.rtc.slot` with state key `m.call#room` at `32d38205` (2026-12-11); cargo `slot` 52 passed at `d60af7c6` (pipeline 3184629501) incl. mock create-room/join-writes-nothing |
 | Transport discovery (stable endpoint → unstable only on an unsupported answer → well-known; a valid empty answer stops the endpoint walk; other failures are terminal) | Implemented, mock-tested; not live-tested against a server implementing the stable endpoint | PJ-RTC-05 focused green at `cb799cc7` (pipeline 3132250149); loopback mock cases in `transports_endpoint` tests |
-| Homeserver-mediated LiveKit token (`POST /_matrix/client/v1/rtc/livekit/get_token` when the server advertises MSC4195 stable, the unstable alias otherwise, falling back stable→unstable only on an unsupported answer; bearer only to the homeserver; redirects refused) | Client implemented and mock-tested, but **unreachable in production**: it refuses with `stable_context_missing` until a published stable membership tuple is recorded, and stable publication is gated off | PJ-RTC-06 focused greens at `a3698bcf` (pipelines 3133684885, 3133837299); `sfu::tests::cs_livekit_*` |
+| Homeserver-mediated LiveKit token (`POST /_matrix/client/v1/rtc/livekit/get_token` when the server advertises MSC4195 stable, the unstable alias otherwise, falling back stable→unstable only on an unsupported answer; bearer only to the homeserver; redirects refused) | Used in production for a transport that has only a `url` (issue #142), with the legacy session membership: slot `m.call#ROOM`, `member_id` `{user}:{device}`. Mock-tested; NOT TESTED against a real server | PJ-RTC-06 focused greens at `a3698bcf` (pipelines 3133684885, 3133837299); `sfu::tests::cs_livekit_*` |
 | Media-key length/index policy | Legacy: send 16 B / indices 0–15, receive {16, 32} B. Stable: send 32 B / indices 0–255, receive 32–64 B. The cryptor ring retains the union {16} \| [32, 64] (sparse, ≤32 keys); HKDF runs over the whole raw key. Production sending is legacy-only (above) | `call-frame-cryptor`, `rtc-bridge-payload` and `sfu-share-declaration` suites; PJ-RTC-13/14/16 focused greens (`83773957` pipeline 3133245527; `cf2f61a6` pipeline 3178657521; `b8e3ad4f` pipeline 3184819020) |
 | Mixed legacy+stable projection (stable rows keyed by member instance, never by an empty device; unresolved trust gates the join) | Implemented and fixture-tested; no live stable peer exercised it | `rtc::tests` projection cases (pipeline 3178627333, 228 passed at `e883b4c2`); `rtc-session`/`call-ui-contract` (pipeline 3184955980 at `82fe7169`) |
 
@@ -79,10 +79,9 @@ evidence is marked NOT TESTED, not inferred.
   admitting it. Plain-room stable state rows are projected as distinct
   participants, but they affect neither the legacy slot decision nor the
   stable key lane (Rust stamps every media-key binding legacy).
-* **`m.livekit` transports:** an endpoint entry with only a `url` (no legacy
-  `livekit_service_url`) cannot configure a call in discovery; a stable
-  membership's `m.livekit` transport is parsed but is never selected as a
-  focus, and the token flow above refuses for want of a stable tuple.
+* **`m.livekit` in a stable membership** is parsed but is never selected as a
+  focus. In discovery and in a legacy session membership a `url` transport
+  is usable (see "Transport discovery").
   Unknown transport types are skipped; a malformed known type invalidates
   the membership that carries it.
 * **Delayed leave (legacy lane):** armed per publish where the server
@@ -312,11 +311,10 @@ this order:
    request carries the access token and follows no redirect. An answer with
    a usable transport wins over every later step. An unsupported answer
    (404/405, or 400 `M_UNRECOGNIZED`) falls through to the next advertised
-   path and then to the well-known. A valid but empty answer — including one
-   whose only entries are `m.livekit` without a legacy `livekit_service_url`,
-   which discovery cannot use — stops the endpoint walk: the well-known is
-   still tried, and if it fails the empty answer stands as the definitive
-   "no transport". Every other failure (401, 403, 429, malformed, oversized,
+   path and then to the well-known. A valid answer without a
+   `livekit_service_url` stops the endpoint walk: the well-known is still
+   tried, its entries are added to the endpoint's, and if it fails the
+   endpoint's answer stands alone. Every other failure (401, 403, 429, malformed, oversized,
    network) is terminal and tries nothing further.
 2. Otherwise the account's own server's `.well-known/matrix/client`
    `org.matrix.msc4143.rtc_foci` (or `m.rtc_foci`), fetched without a token
@@ -331,28 +329,37 @@ MSC4143 defines the authenticated, guest-accessible transport endpoint;
 MSC4195 defines the homeserver-mediated token endpoint
 `POST /_matrix/client/v1/rtc/livekit/get_token` and its federation twin.
 Whether a homeserver implements either is a **capability question answered
-by that server**, not a universal absence. Authorization stays on the legacy
-`livekit_service_url` + `/sfu/get` OpenID flow. The MSC4195 token client is
-implemented (stable path when the server advertises it stable, the
-unstable alias otherwise, and stable→unstable only on an unsupported
-answer; the bearer goes only to the homeserver; redirects are refused)
-but it is fail-closed in production: it requires the published stable
-membership tuple (`slot`, `member`) for the current call generation, which
-stable publication — gated off — never records. Live evidence covers
-neither endpoint against a real server implementing it; the mock-server
-cases in `rust/src/sfu.rs` (`cs_livekit_*`) are the evidence for the client.
+by that server**, not a universal absence. A `livekit_service_url` focus is
+authorized through `/sfu/get` with an OpenID token. A `url` focus is
+authorized through the MSC4195 endpoint (stable path when the server
+advertises it stable, the unstable alias otherwise, and stable→unstable only
+on an unsupported answer; the bearer goes only to the homeserver; redirects
+are refused). The request names the legacy session membership, or the
+published stable tuple when there is one. Live evidence covers neither
+MSC4195 path against a real server; the mock-server cases in
+`rust/src/sfu.rs` (`cs_livekit_*`) are the evidence for the client.
 
 Lightning reads the endpoint's JSON itself rather than using a typed ruma
 call, so the capability gate and fallback stay explicit.
 
-Discovery understands only `type: "livekit"` entries carrying a legacy
-`livekit_service_url`; that URL must be **`https:`** with a host, since an
-`http:` SFU would downgrade the channel that carries call authorization.
-`m.livekit` entries are parsed inside stable memberships (wss `url`,
-optional `server_name`) but are never selected as a focus and never
-configured from discovery. Unknown transport types are skipped rather than
-guessed at, and an endpoint entry with no usable JWT service cannot configure
-a call.
+Two forms of a LiveKit entry are usable:
+
+* `type: "livekit"` with a `livekit_service_url`, which must be **`https:`**
+  with a host, since an `http:` SFU would downgrade the channel that carries
+  call authorization. Preferred when a server lists both forms.
+* `type: "livekit"` or `"m.livekit"` with a **`wss:`** `url` (MSC4195; what
+  Tuwunel lists in native mode). The token comes from the account's own
+  homeserver (`/rtc/livekit/get_token`), never from an address guessed out of
+  the `url`. The legacy membership publishes it as Element Call does:
+  `{"type": "livekit", "url": …}`, plus `server_name` on a remote SFU. A
+  homeserver without the endpoint fails the join as
+  `token_endpoint_missing`.
+
+A deployment that offers both forms has one LiveKit room behind them, so
+`RtcController::plannedFocusFor` maps a member's `url` to that server's token
+service when one is known; joining through both would play everyone twice.
+
+Unknown transport types are skipped rather than guessed at.
 
 The endpoint request carries the access token, follows no redirect, and
 enforces a bounded response size. The well-known request carries no access
@@ -610,19 +617,16 @@ For the legacy lane to report that calling is available, a homeserver needs:
   `GET /_matrix/client/v1/rtc/transports` (unstable form included when it is
   the advertised capability), or by its `.well-known/matrix/client`
   `org.matrix.msc4143.rtc_foci`. In practice this means a **LiveKit SFU**
-  plus a token service reachable over HTTPS, advertised as a
-  `type: "livekit"` transport with a `livekit_service_url`; an `m.livekit`
-  entry with only a `url` cannot configure a call (see the matrix at the
-  top of this document).
+  advertised either with a `livekit_service_url` (a token service reachable
+  over HTTPS) or with a `wss:` `url` on a homeserver that serves MSC4195
+  `get_token`.
 * The legacy token flow authorizes the SFU with a **Matrix OpenID token**
   (`POST {livekit_service_url}/sfu/get` with `{room, openid_token,
   device_id}` answering `{url, jwt}`), so the user's Matrix **access token
-  never leaves Lightning**. The accepted MSC4195 flow is different: the
-  client asks its homeserver (`POST
-  /_matrix/client/v1/rtc/livekit/get_token`, federating to the SFU's server
-  when needed). That client exists here but is fail-closed until stable
-  publication records the tuple it must name; authorization in production
-  is the legacy flow.
+  never leaves Lightning**. For a `url` transport the client asks its own
+  homeserver instead (`POST /_matrix/client/v1/rtc/livekit/get_token`,
+  federating to the SFU's server when needed); the access token goes only
+  there.
 * **Slot creation:** only a room Lightning creates, only a private or DM
   room, and only when the server advertises `org.matrix.msc4143.stable` or
   `org.matrix.msc4143`. Public rooms and spaces never get a slot, a server

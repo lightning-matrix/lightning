@@ -304,6 +304,59 @@ private slots:
 #endif
     }
 
+    void aFocusWithOnlyAnSfuUrlCrossesTheBridge()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("needs the Rust backend");
+#else
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        const QString sfu = QStringLiteral("wss://sfu.example.org");
+        const QJsonObject focus{
+            { QStringLiteral("type"), QStringLiteral("livekit") },
+            { QStringLiteral("url"), sfu } };
+
+        QSignalSpy transports(&client, &MatrixClient::rtcTransportsReceived);
+        QCOMPARE(client.admitOperationForTest(
+                     22, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_transports"),
+                     QStringLiteral("!r:example.org")),
+                 22ULL);
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("rtc_transports") },
+            { QStringLiteral("op_id"), 22 },
+            { QStringLiteral("room_id"), QStringLiteral("!r:example.org") },
+            { QStringLiteral("server_answered"), true },
+            { QStringLiteral("category"), QString() },
+            { QStringLiteral("server_transports"), QJsonArray{focus} },
+            { QStringLiteral("participant_focus"), focus } });
+        QCOMPARE(transports.count(), 1);
+        QCOMPARE(transports.first().at(3).toStringList(), QStringList{sfu});
+        QCOMPARE(transports.first().at(4).toString(), sfu);
+
+        QSignalSpy sessions(&client, &MatrixClient::rtcSessionReceived);
+        QCOMPARE(client.admitOperationForTest(
+                     23, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_session"),
+                     QStringLiteral("!r:example.org")),
+                 23ULL);
+        client.handleRustEventForTest(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("rtc_session") },
+            { QStringLiteral("op_id"), 23 },
+            { QStringLiteral("room_id"), QStringLiteral("!r:example.org") },
+            { QStringLiteral("focus"), focus },
+            { QStringLiteral("members"), QJsonArray{QJsonObject{
+                { QStringLiteral("user_id"), QStringLiteral("@a:example.org") },
+                { QStringLiteral("device_id"), QStringLiteral("DEV") },
+                { QStringLiteral("foci"), QJsonArray{focus} } }} } });
+        QCOMPARE(sessions.count(), 1);
+        const RtcSessionData session =
+            sessions.first().at(1).value<RtcSessionData>();
+        QCOMPARE(session.focusServiceUrl, sfu);
+        QCOMPARE(session.participants.first().focusServiceUrl, sfu);
+#endif
+    }
+
     void widgetRowsKeepTheirStateKeyAcrossTheBridge()
     {
 #ifndef ENABLE_RUST_SDK_BACKEND

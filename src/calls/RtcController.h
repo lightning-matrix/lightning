@@ -136,6 +136,11 @@ public:
     /// Match Rust's default-port and dot-segment normalization; prefix
     /// trailing slashes remain distinct. Never rewrite the advertised URL.
     static bool sameFocusUrl(const QString &left, const QString &right);
+    /// `url`, or the https token service of the same homeserver if one is in
+    /// use: both lead to one SFU room, and joining twice plays everyone twice.
+    QString plannedFocusFor(const RtcSessionData &session,
+                            const QString &userId, const QString &url) const;
+    QString plannedSessionFocusFor(const QString &roomId) const;
     bool usesLegacyFocusFor(const QString &roomId) const;
     bool legacyFocusAllowsFreshMembership(const QString &roomId) const;
 

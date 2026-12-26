@@ -3071,6 +3071,9 @@ private Q_SLOTS:
             own, QStringLiteral("https://own.example.org:443/")));
         QVERIFY(RtcController::sameFocusUrl(
             own, QStringLiteral("https://own.example.org/prefix/../")));
+        QVERIFY(RtcController::sameFocusUrl(
+            QStringLiteral("wss://sfu.example.org"),
+            QStringLiteral("wss://sfu.example.org:443/")));
         QVERIFY(!RtcController::sameFocusUrl(
             QStringLiteral("https://own.example.org/a"),
             QStringLiteral("https://own.example.org/a/")));
@@ -12973,6 +12976,8 @@ QString(),
             { QStringLiteral("unsupported"),       QStringLiteral("no-service") },
             { QStringLiteral("unrecognized"),      QStringLiteral("homeserver") },
             { QStringLiteral("not_found"),         QStringLiteral("homeserver") },
+            { QStringLiteral("token_endpoint_missing"),
+                                                   QStringLiteral("no-token") },
             { QStringLiteral("rate_limited"),      QStringLiteral("rate") },
             { QStringLiteral("focus_unroutable"),  QStringLiteral("private") },
             { QStringLiteral("network"),           QStringLiteral("connect") },

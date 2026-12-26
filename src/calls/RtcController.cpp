@@ -1256,7 +1256,7 @@ QVariantMap RtcController::ownMembership(const QString &roomId) const
 
 QString RtcController::focusUrlFor(const QString &roomId) const
 {
-    const QString oldest = sessionFocusFor(roomId);
+    const QString oldest = plannedSessionFocusFor(roomId);
     if (!usesLegacyFocusFor(roomId) && !ownFocusUrlFor().isEmpty())
         return ownFocusUrlFor();
     if (!oldest.isEmpty())
@@ -1264,6 +1264,44 @@ QString RtcController::focusUrlFor(const QString &roomId) const
     if (!ownFocusUrlFor().isEmpty())
         return ownFocusUrlFor();
     return m_participantFocus.value(roomId);
+}
+
+QString RtcController::plannedFocusFor(const RtcSessionData &session,
+                                       const QString &userId,
+                                       const QString &url) const
+{
+    const auto isService = [](const QString &focus) {
+        return QUrl(focus).scheme() == QLatin1String("https");
+    };
+    const QString server = userId.section(QLatin1Char(':'), 1);
+    if (url.isEmpty() || isService(url) || server.isEmpty())
+        return url;
+    if (m_client && isService(ownFocusUrlFor())
+        && m_client->currentUserId().section(QLatin1Char(':'), 1) == server)
+        return ownFocusUrlFor();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (const RtcParticipant &member : session.participants) {
+        if (!member.ownDevice
+            && (member.expiresAtMs == 0 || member.expiresAtMs > now)
+            && member.focusSelection == QLatin1String("multi_sfu")
+            && member.userId.section(QLatin1Char(':'), 1) == server
+            && isService(member.focusServiceUrl))
+            return member.focusServiceUrl;
+    }
+    return url;
+}
+
+QString RtcController::plannedSessionFocusFor(const QString &roomId) const
+{
+    const QString oldest = sessionFocusFor(roomId);
+    if (oldest.isEmpty())
+        return oldest;
+    const auto session = m_sessions.constFind(roomId);
+    for (const RtcParticipant &member : session->participants) {
+        if (member.focusServiceUrl == oldest)
+            return plannedFocusFor(*session, member.userId, oldest);
+    }
+    return oldest;
 }
 
 QString RtcController::ownFocusUrlFor() const
@@ -1310,14 +1348,14 @@ QStringList RtcController::subscriberFocusUrlsFor(const QString &roomId) const
     const auto session = m_sessions.constFind(roomId);
     if (session == m_sessions.cend() || session->slotClosed)
         return urls;
-    const QString oldest = sessionFocusFor(roomId);
+    const QString oldest = plannedSessionFocusFor(roomId);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (const RtcParticipant &member : session->participants) {
         if (member.ownDevice
             || (member.expiresAtMs > 0 && member.expiresAtMs <= now))
             continue;
         const QString url = member.focusSelection == QLatin1String("multi_sfu")
-            ? member.focusServiceUrl
+            ? plannedFocusFor(*session, member.userId, member.focusServiceUrl)
             : member.focusSelection == QLatin1String("oldest_membership")
                 ? oldest : QString();
         const auto sameFocus = [&url](const QString &existing) {
@@ -1340,10 +1378,12 @@ bool RtcController::sameFocusUrl(const QString &left, const QString &right)
         return false;
     a = a.adjusted(QUrl::NormalizePathSegments);
     b = b.adjusted(QUrl::NormalizePathSegments);
-    if (a.scheme() == QLatin1String("https") && a.port() == 443)
-        a.setPort(-1);
-    if (b.scheme() == QLatin1String("https") && b.port() == 443)
-        b.setPort(-1);
+    for (QUrl *url : {&a, &b}) {
+        if (url->port() == 443
+            && (url->scheme() == QLatin1String("https")
+                || url->scheme() == QLatin1String("wss")))
+            url->setPort(-1);
+    }
     if (a.path().isEmpty())
         a.setPath(QStringLiteral("/"));
     if (b.path().isEmpty())

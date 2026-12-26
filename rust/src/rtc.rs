@@ -74,6 +74,7 @@ const SERVER_ESCALATION_COOLDOWN_MAX_MS: u64 = 300_000;
 const RING_ESCALATION_WINDOW_MS: u64 = 3 * 60 * 1000;
 const MAX_ROOM_MARKS: usize = 256;
 const MAX_TRANSPORTS: usize = 8;
+const MAX_ADVERTISED_ENTRIES: usize = 64;
 const MAX_STABLE_CONTENT_BYTES: usize = 16 * 1024;
 
 /// Matches the SFU controller's parked-key lifetime: a key may arrive before
@@ -349,12 +350,7 @@ pub(crate) async fn own_homeserver_transports(
     store_path: &std::path::Path,
 ) -> Option<Vec<LivekitTransport>> {
     match transports_endpoint::get(client, store_path, DISCOVERY_TIMEOUT).await {
-        Ok(answer) => Some(answer
-            .transports
-            .iter()
-            .filter_map(parse_transport)
-            .take(MAX_TRANSPORTS)
-            .collect()),
+        Ok(answer) => Some(usable_transports(&answer.transports)),
         Err(err) if err.status_code() == Some(404) => Some(Vec::new()),
         _ => None,
     }
@@ -386,13 +382,28 @@ pub(crate) enum TransportKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LivekitTransport {
+    /// An https token service, or the wss SFU `url` whose tokens the
+    /// homeserver issues (MSC4195). See `is_cs_livekit_url`.
     pub service_url: String,
     pub alias: Option<String>,
+    /// Only for a wss `url`: the homeserver that operates that SFU.
+    pub server_name: Option<String>,
 }
 
 impl LivekitTransport {
     pub(crate) fn legacy(service_url: String) -> Self {
-        Self { service_url, alias: None }
+        Self { service_url, alias: None, server_name: None }
+    }
+
+    fn as_rtc(&self) -> RtcTransport {
+        if is_cs_livekit_url(&self.service_url) {
+            RtcTransport::Livekit {
+                url: self.service_url.clone(),
+                server_name: self.server_name.clone(),
+            }
+        } else {
+            RtcTransport::LegacyServiceUrl(self.clone())
+        }
     }
 }
 
@@ -404,8 +415,8 @@ pub(crate) fn is_cs_livekit_url(service_url: &str) -> bool {
         .is_some_and(|url| url.scheme() == "wss")
 }
 
-/// The stable membership instance this client published. A CS token request
-/// must name that instance, not a legacy slot fallback.
+/// The membership a CS token request names: the stable instance this client
+/// published, or its legacy session membership (see `session_connection`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CsLivekitConnection {
     pub server_name: Option<String>,
@@ -467,6 +478,11 @@ pub(crate) fn begin_call_generation(
         }
         Err(_) => 0,
     };
+    retire_stable_tuples(store_path, room_id);
+    generation
+}
+
+fn retire_stable_tuples(store_path: &std::path::Path, room_id: &str) {
     let store = store_path.to_string_lossy();
     if let Ok(mut connections) = CONNECTION_TRANSPORTS.lock() {
         for ((connection_store, connection_room, _), transport)
@@ -479,7 +495,138 @@ pub(crate) fn begin_call_generation(
             }
         }
     }
-    generation
+}
+
+/// Which homeserver issues tokens for a wss `url` used with a legacy session
+/// membership. `None` is our own.
+#[derive(Clone, Debug)]
+struct SessionFocus {
+    server_name: Option<String>,
+    account: (String, String),
+}
+
+/// Keyed like `CONNECTION_TRANSPORTS`; an empty room holds what our own
+/// homeserver advertises, which is valid in every room.
+static SESSION_FOCI: Mutex<BTreeMap<(String, String, String), SessionFocus>> =
+    Mutex::new(BTreeMap::new());
+
+fn server_of(user_id: &str) -> Option<&str> {
+    user_id.split_once(':').map(|(_, server)| server)
+}
+
+fn record_session_focus(
+    store_path: &std::path::Path,
+    room_id: &str,
+    url: &str,
+    server_name: Option<String>,
+    account: (&str, &str),
+) {
+    let Ok(mut foci) = SESSION_FOCI.lock() else { return };
+    let key = connection_key(store_path, room_id, url);
+    if !foci.contains_key(&key) && foci.len() >= MAX_CONNECTION_TRANSPORTS {
+        let evicted = foci.keys().rev()
+            .find(|(_, room, _)| !room.is_empty()).cloned();
+        if let Some(evicted) = evicted {
+            foci.remove(&evicted);
+        }
+    }
+    foci.insert(key, SessionFocus {
+        server_name,
+        account: (account.0.to_owned(), account.1.to_owned()),
+    });
+}
+
+fn record_own_session_foci(
+    store_path: &std::path::Path,
+    advertised: &[LivekitTransport],
+    account: (&str, &str),
+) {
+    for transport in advertised {
+        if is_cs_livekit_url(&transport.service_url) {
+            record_session_focus(store_path, "", &transport.service_url,
+                                 transport.server_name.clone(), account);
+        }
+    }
+}
+
+fn record_member_session_foci(
+    store_path: &std::path::Path,
+    room_id: &str,
+    members: &[RtcMember],
+    account: (&str, &str),
+) {
+    let own_server = server_of(account.0);
+    let mut best: BTreeMap<&str, (u8, &str)> = BTreeMap::new();
+    for member in members {
+        let sender_server = server_of(&member.user_id);
+        for focus in &member.foci {
+            let Some(name) = focus.server_name.as_deref() else { continue };
+            // A member may name any server for any SFU, so the word of the
+            // server's own users outranks a third party's.
+            let rank = if sender_server == own_server {
+                2
+            } else if sender_server == Some(name) {
+                1
+            } else {
+                0
+            };
+            let entry = best.entry(focus.service_url.as_str())
+                .or_insert((rank, name));
+            if rank > entry.0 {
+                *entry = (rank, name);
+            }
+        }
+    }
+    for (url, (_, name)) in best {
+        record_session_focus(store_path, room_id, url,
+                             Some(name.to_owned()), account);
+    }
+}
+
+fn session_focus(
+    store_path: &std::path::Path,
+    room_id: &str,
+    url: &str,
+) -> Option<SessionFocus> {
+    let foci = SESSION_FOCI.lock().ok()?;
+    foci.get(&connection_key(store_path, "", url))
+        .or_else(|| foci.get(&connection_key(store_path, room_id, url)))
+        .cloned()
+}
+
+/// What Element Call sends to `get_token` for a legacy session membership:
+/// the slot `m.call#ROOM` and its `membershipID`, `{user}:{device}`.
+fn session_connection(
+    store_path: &std::path::Path,
+    room_id: &str,
+    url: &str,
+) -> Option<CsLivekitConnection> {
+    let focus = session_focus(store_path, room_id, url)?;
+    Some(CsLivekitConnection {
+        server_name: focus.server_name,
+        slot_id: SLOT_KEY_LEGACY.to_owned(),
+        member_id: format!("{}:{}", focus.account.0, focus.account.1),
+    })
+}
+
+/// The transport a legacy session membership publishes for `focus_url`.
+fn session_publish_focus(
+    store_path: &std::path::Path,
+    room_id: &str,
+    focus_url: &str,
+    user_id: &str,
+) -> Option<LivekitTransport> {
+    let focus_url = focus_url.trim();
+    if !is_cs_livekit_url(focus_url) {
+        return sane_https_url(focus_url).map(LivekitTransport::legacy);
+    }
+    Some(LivekitTransport {
+        service_url: sane_websocket_url(focus_url)?,
+        alias: None,
+        server_name: session_focus(store_path, room_id, focus_url)
+            .and_then(|focus| focus.server_name)
+            .filter(|name| server_of(user_id) != Some(name.as_str())),
+    })
 }
 
 pub(crate) fn current_call_generation(
@@ -564,6 +711,11 @@ fn forget_connection_transports_for_account(user_id: &str, device_id: &str) {
             })
         });
     }
+    if let Ok(mut foci) = SESSION_FOCI.lock() {
+        foci.retain(|_, focus| {
+            focus.account.0 != user_id || focus.account.1 != device_id
+        });
+    }
 }
 
 fn forget_room_connection_transports(
@@ -584,9 +736,9 @@ fn forget_room_connection_transports(
     }
 }
 
-/// The connection plan for this account, room and service URL. A wss URL
-/// without a current stable tuple is refused rather than silently using the
-/// legacy identity; an https URL with no plan keeps the legacy default.
+/// The connection plan for this account, room and service URL. A current
+/// stable tuple wins; a wss URL that neither it nor a session focus covers is
+/// refused; an https URL with no plan keeps the legacy default.
 pub(crate) fn cs_livekit_connection(
     store_path: &std::path::Path,
     room_id: &str,
@@ -602,13 +754,16 @@ pub(crate) fn cs_livekit_connection(
                 Some((published, connection)) if published == generation => {
                     Ok(Some(connection))
                 }
-                Some(_) => Err("stale_stable_context"),
-                None => Err("stable_context_missing"),
+                Some(_) => session_connection(store_path, room_id, service_url)
+                    .map(Some).ok_or("stale_stable_context"),
+                None => session_connection(store_path, room_id, service_url)
+                    .map(Some).ok_or("stable_context_missing"),
             }
         }
         Some(_) => Ok(None),
         None if is_cs_livekit_url(service_url) => {
-            Err("stable_context_missing")
+            session_connection(store_path, room_id, service_url)
+                .map(Some).ok_or("stable_context_missing")
         }
         None => Ok(None),
     }
@@ -709,6 +864,15 @@ pub(crate) fn focus_for_member(
 
 impl LivekitTransport {
     fn to_json(&self) -> serde_json::Value {
+        if is_cs_livekit_url(&self.service_url) {
+            // `livekit`, not `m.livekit`: what Element Call writes into and
+            // accepts from a legacy session membership.
+            let mut value = json!({ "type": "livekit", "url": self.service_url });
+            if let Some(name) = &self.server_name {
+                value["server_name"] = json!(name);
+            }
+            return value;
+        }
         let mut value = json!({
             "type": "livekit",
             // Element keys its connection pool by this exact wire string.
@@ -725,34 +889,74 @@ impl LivekitTransport {
 
 pub(crate) fn parse_transport(value: &serde_json::Value) -> Option<LivekitTransport> {
     let object = value.as_object()?;
-    if object.get("type")?.as_str()? != "livekit" {
+    let kind = object.get("type")?.as_str()?;
+    if kind != "livekit" && kind != "m.livekit" {
         return None;
     }
-    let service_url = sane_https_url(object.get("livekit_service_url")?.as_str()?)?;
-    let alias = object
-        .get("livekit_alias")
+    let token_service = (kind == "livekit")
+        .then(|| object.get("livekit_service_url"))
+        .flatten()
         .and_then(|value| value.as_str())
-        .and_then(|value| sane(value, MAX_WIRE_LEN))
-        .map(ToOwned::to_owned);
-    Some(LivekitTransport { service_url, alias })
+        .and_then(sane_https_url);
+    if let Some(service_url) = token_service {
+        let alias = object
+            .get("livekit_alias")
+            .and_then(|value| value.as_str())
+            .and_then(|value| sane(value, MAX_WIRE_LEN))
+            .map(ToOwned::to_owned);
+        return Some(LivekitTransport { service_url, alias, server_name: None });
+    }
+    let service_url = sane_websocket_url(object.get("url")?.as_str()?)?;
+    let server_name = match object.get("server_name") {
+        Some(value) => Some(sane_server_name(value.as_str()?)?),
+        None => None,
+    };
+    Some(LivekitTransport { service_url, alias: None, server_name })
 }
 
 fn parse_transport_list(value: Option<&serde_json::Value>) -> Vec<LivekitTransport> {
     let Some(array) = value.and_then(|value| value.as_array()) else {
         return Vec::new();
     };
-    let mut out = Vec::new();
-    for entry in array.iter().take(MAX_TRANSPORTS) {
-        if let Some(transport) = parse_transport(entry) {
-            if !out.iter().any(|existing: &LivekitTransport| {
-                same_focus_url(&existing.service_url, &transport.service_url)
-                    && existing.alias == transport.alias
-            }) {
-                out.push(transport);
-            }
+    usable_transports(&array[..array.len().min(MAX_TRANSPORTS)])
+}
+
+/// The usable entries of an advertised list, https token services first: a
+/// server that offers both kinds keeps the one Lightning has always used.
+fn usable_transports(entries: &[serde_json::Value]) -> Vec<LivekitTransport> {
+    let mut out: Vec<LivekitTransport> = Vec::new();
+    for transport in entries.iter().take(MAX_ADVERTISED_ENTRIES)
+        .filter_map(parse_transport)
+    {
+        if !out.iter().any(|existing| {
+            same_focus_url(&existing.service_url, &transport.service_url)
+                && existing.alias == transport.alias
+        }) {
+            out.push(transport);
         }
     }
+    out.sort_by_key(|transport| is_cs_livekit_url(&transport.service_url));
+    out.truncate(MAX_TRANSPORTS);
     out
+}
+
+fn member_foci(
+    value: Option<&serde_json::Value>,
+    user_id: &str,
+) -> Vec<LivekitTransport> {
+    let owner = server_of(user_id).and_then(sane_server_name);
+    parse_transport_list(value)
+        .into_iter()
+        .filter_map(|mut focus| {
+            // MSC4195: without a `server_name` the SFU is the sender's server's.
+            if is_cs_livekit_url(&focus.service_url)
+                && focus.server_name.is_none()
+            {
+                focus.server_name = Some(owner.clone()?);
+            }
+            Some(focus)
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -909,6 +1113,7 @@ pub(crate) fn parse_session_membership(
         .and_then(|value| sane_string(Some(value), MAX_WIRE_LEN))
         .unwrap_or_else(|| rtc_identity.clone());
     let hashed_rtc_identity = Some(rtc_identity_hash(&user_id, &member_id));
+    let foci = member_foci(object.get("foci_preferred"), &user_id);
 
     Some(RtcMember {
         user_id,
@@ -920,7 +1125,7 @@ pub(crate) fn parse_session_membership(
         created_ts,
         origin_server_ts: event_ts,
         expires_at_ms,
-        foci: parse_transport_list(object.get("foci_preferred")),
+        foci,
         focus_selection,
         kind: MembershipKind::Session,
         member_id: member_id.clone(),
@@ -1075,8 +1280,7 @@ fn parse_rtc_transport(
             };
             Ok(Some(RtcTransport::Livekit { url, server_name }))
         }
-        "livekit" => Ok(Some(RtcTransport::LegacyServiceUrl(
-            parse_transport(value).ok_or(())?))),
+        "livekit" => Ok(Some(parse_transport(value).ok_or(())?.as_rtc())),
         _ => Ok(None),
     }
 }
@@ -2055,14 +2259,14 @@ mod transports_endpoint {
         well_known_urls: &[String],
         timeout: std::time::Duration,
     ) -> Result<Answer, DiscoveryError> {
-        let mut empty_answer = None;
+        let mut endpoint_answer = None;
         for (url, path) in endpoints {
             match fetch(endpoint_http, url, *path, bearer, timeout).await {
-                Ok(fetched) if fetched.succeeded() && fetched.has_usable_transport() => {
+                Ok(fetched) if fetched.succeeded() && fetched.has_token_service() => {
                     return Ok(fetched.into_answer())
                 }
                 Ok(fetched) if fetched.succeeded() => {
-                    empty_answer = Some(fetched);
+                    endpoint_answer = Some(fetched);
                     break;
                 }
                 Ok(fetched) if fetched.is_absent() => continue,
@@ -2071,8 +2275,14 @@ mod transports_endpoint {
             }
         }
         match well_known(well_known_http, well_known_urls, timeout).await {
-            Ok(answer) => Ok(answer),
-            Err(err) => match empty_answer {
+            Ok(mut answer) => {
+                if let Some(mut fetched) = endpoint_answer {
+                    fetched.transports.append(&mut answer.transports);
+                    answer.transports = fetched.transports;
+                }
+                Ok(answer)
+            }
+            Err(err) => match endpoint_answer {
                 Some(fetched) => Ok(fetched.into_answer()),
                 None => Err(err),
             },
@@ -2119,12 +2329,14 @@ mod transports_endpoint {
             (200..300).contains(&self.status) && !self.invalid && !self.oversized
         }
 
-        /// Only a transport Lightning can actually use may end discovery; an
-        /// endpoint answer with none is as good as an empty one.
-        fn has_usable_transport(&self) -> bool {
-            self.transports
-                .iter()
-                .any(|entry| super::parse_transport(entry).is_some())
+        /// Only an https token service ends discovery: the well-known may
+        /// still name one when the endpoint lists `url` transports alone.
+        fn has_token_service(&self) -> bool {
+            super::usable_transports(&self.transports)
+                .first()
+                .is_some_and(|transport| {
+                    !super::is_cs_livekit_url(&transport.service_url)
+                })
         }
 
         /// A well-formed "I do not have this endpoint" reply, as opposed to
@@ -3138,12 +3350,20 @@ pub(crate) fn request_session(
     let lifecycle = timelines.lifecycle();
     let bridge_id = bridge.bridge_id;
     let admission = current_media_key_admission(bridge_id);
+    let store_path = bridge.store_path.clone();
+    let account = client.user_id().zip(client.device_id())
+        .map(|(user, device)| (user.to_string(), device.to_string()));
     if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls, op_id, async move {
         let now = now_ms();
         let session = read_session(&room, now, prefer_server).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
+        }
+        if let Some((user, device)) = account.as_ref() {
+            record_member_session_foci(
+                &store_path, &room_id, &session.members,
+                (user.as_str(), device.as_str()));
         }
         let admitted = match &admission {
             Some(admission) => {
@@ -3194,12 +3414,7 @@ pub(crate) fn request_transports(
         let advertised = match transports_endpoint::get(&client, &store_path, DISCOVERY_TIMEOUT)
             .await
         {
-            Ok(answer) => Ok(answer
-                .transports
-                .iter()
-                .filter_map(parse_transport)
-                .take(MAX_TRANSPORTS)
-                .collect::<Vec<_>>()),
+            Ok(answer) => Ok(usable_transports(&answer.transports)),
             Err(err) => Err(err.category().to_owned()),
         };
 
@@ -3228,6 +3443,11 @@ pub(crate) fn request_transports(
             .map(|(user, device)| (user.to_string(), device.to_string()));
         let account = account.as_ref()
             .map(|(user, device)| (user.as_str(), device.as_str()));
+        if let Some(account) = account {
+            record_own_session_foci(&store_path, &server_transports, account);
+            record_member_session_foci(
+                &store_path, &room_id, &session_members, account);
+        }
         let connection_generation = ConnectionGeneration {
             client: lifecycle,
             call: current_call_generation(&store_path, &room_id),
@@ -3235,13 +3455,13 @@ pub(crate) fn request_transports(
         for transport in &server_transports {
             record_connection_transport(
                 &store_path, &room_id,
-                &RtcTransport::LegacyServiceUrl(transport.clone()),
+                &transport.as_rtc(),
                 account, connection_generation, None);
         }
         if let Some(focus) = participant_focus.as_ref() {
             record_connection_transport(
                 &store_path, &room_id,
-                &RtcTransport::LegacyServiceUrl(focus.clone()),
+                &focus.as_rtc(),
                 account, connection_generation, None);
         }
 
@@ -4611,6 +4831,36 @@ fn publish_stable_membership(
     Ok(())
 }
 
+/// The UI's entry. Refused as unsupported while the stable lane is gated, so
+/// the caller falls back to the legacy membership without sending anything.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn publish_gated_membership(
+    bridge: &RustClient,
+    room_id: String,
+    focus_url: String,
+    intent: String,
+    multi_sfu: bool,
+    fresh_session: bool,
+    protocol: &str,
+    op_id: u64,
+) -> Result<(), String> {
+    if !STABLE_LANE_SUPPORTED
+        && matches!(parse_rtc_protocol(protocol), Ok(RtcProtocol::Stable4143))
+    {
+        let lifecycle = bridge.timelines.lifecycle();
+        if !bridge.emit_correlated_terminal(
+            crate::opoutcome::Family::Calls, op_id,
+            membership_published_event(
+                lifecycle, &room_id, op_id, false,
+                STICKY_UNSUPPORTED_CATEGORY, "", "", "", false)) {
+            return Err("the operation queue is busy".to_owned());
+        }
+        return Ok(());
+    }
+    publish_membership(bridge, room_id, focus_url, intent, multi_sfu,
+                       fresh_session, protocol, op_id)
+}
+
 pub(crate) fn publish_membership(
     bridge: &RustClient,
     room_id: String,
@@ -4674,11 +4924,10 @@ pub(crate) fn publish_membership(
         "video" => "video",
         _ => "audio",
     };
-    let focus = if focus_url.trim().is_empty() {
-        None
-    } else {
-        sane_https_url(&focus_url).map(LivekitTransport::legacy)
-    };
+    // A tuple from an earlier stable call would name the wrong member.
+    retire_stable_tuples(&bridge.store_path, &room_id);
+    let focus = session_publish_focus(
+        &bridge.store_path, &room_id, &focus_url, &user_id);
 
     let room_version = room
         .clone_info()
@@ -4915,11 +5164,11 @@ pub(crate) fn publish_membership(
                 is_refresh, fresh_session, existing_created_ts, fresh_origin)
         };
         let focus = focus.map(|transport| LivekitTransport {
-            service_url: transport.service_url.clone(),
             alias: transport
                 .alias
                 .clone()
                 .or_else(|| Some(room.room_id().to_string())),
+            ..transport
         });
 
         let assumed_no_delayed = reusable_delay.is_empty()
@@ -11322,6 +11571,117 @@ mod tests {
         .is_err());
     }
 
+    // The transports Tuwunel 2.1.1 lists in native mode (issue #142).
+    fn native_mode_foci() -> serde_json::Value {
+        json!([
+            { "type": "livekit", "url": "wss://sfu.example.org" },
+            { "type": "m.livekit", "url": "wss://sfu.example.org" },
+        ])
+    }
+
+    #[test]
+    fn a_url_only_livekit_focus_is_usable_without_a_token_service() {
+        let found = usable_transports(native_mode_foci().as_array().unwrap());
+        assert_eq!(found, vec![LivekitTransport {
+            service_url: "wss://sfu.example.org".to_owned(),
+            alias: None,
+            server_name: None,
+        }]);
+    }
+
+    #[test]
+    fn a_url_only_focus_asks_our_homeserver_with_the_session_membership() {
+        let store = std::path::Path::new("/acct-native");
+        let account = ("@me:example.org", "DEV");
+        let own = usable_transports(native_mode_foci().as_array().unwrap());
+        let generation = ConnectionGeneration { client: 1, call: 0 };
+        let url = "wss://sfu.example.org";
+        assert_eq!(cs_livekit_connection(store, "!any:x", url, generation),
+                   Err("stable_context_missing"));
+
+        record_own_session_foci(store, &own, account);
+        let expected = CsLivekitConnection {
+            server_name: None,
+            slot_id: "m.call#ROOM".to_owned(),
+            member_id: "@me:example.org:DEV".to_owned(),
+        };
+        assert_eq!(cs_livekit_connection(store, "!any:x", url, generation),
+                   Ok(Some(expected.clone())));
+        forget_room_memberships_published("!any:x", None);
+        assert_eq!(cs_livekit_connection(store, "!any:x", url, generation),
+                   Ok(Some(expected)), "a rejoin needs no new discovery");
+
+        let focus = session_publish_focus(store, "!any:x", url, account.0)
+            .expect("publishable focus");
+        let content = own_membership_content(
+            account.1, account.0, Some(&focus), "audio", None,
+            DEFAULT_EXPIRE_MS);
+        assert_eq!(content["foci_preferred"],
+                   json!([{ "type": "livekit", "url": url }]));
+        assert_eq!(content["membershipID"], "@me:example.org:DEV");
+
+        forget_connection_transports_for_account(account.0, account.1);
+        assert!(cs_livekit_connection(store, "!any:x", url, generation).is_err());
+    }
+
+    #[test]
+    fn a_legacy_join_does_not_reuse_an_earlier_stable_member() {
+        let store = std::path::Path::new("/acct-native-stale");
+        let room = "!stale:x";
+        let url = "wss://sfu.example.org";
+        let generation = ConnectionGeneration { client: 1, call: 0 };
+        let own = LivekitTransport {
+            service_url: url.to_owned(), alias: None, server_name: None,
+        };
+        record_own_session_foci(
+            store, std::slice::from_ref(&own), ("@stale:x", "DEV"));
+        record_connection_transport(
+            store, room, &own.as_rtc(), Some(("@stale:x", "DEV")), generation,
+            Some((SLOT_ID_STABLE_ROOM, "stable-member")));
+        let member = || cs_livekit_connection(store, room, url, generation)
+            .expect("context").expect("CS connection").member_id;
+        assert_eq!(member(), "stable-member");
+        retire_stable_tuples(store, room);
+        assert_eq!(member(), "@stale:x:DEV");
+    }
+
+    #[test]
+    fn a_members_url_focus_names_the_server_that_issues_its_tokens() {
+        let store = std::path::Path::new("/acct-native-remote");
+        let room = "!remote:x";
+        let account = ("@me:own.example", "DEV");
+        let generation = ConnectionGeneration { client: 1, call: 0 };
+        let url = "wss://sfu.remote.example";
+        let member = |sender: &str, focus: serde_json::Value| {
+            parse_session_membership(&json!({
+                "application": "m.call", "call_id": "", "scope": "m.room",
+                "device_id": "B", "membershipID": format!("{sender}:B"),
+                "focus_active": {
+                    "type": "livekit", "focus_selection": "multi_sfu"
+                },
+                "foci_preferred": [focus],
+            }), sender, 100).expect("membership")
+        };
+        let hostile = member("@evil:evil.example", json!({
+            "type": "livekit", "url": url, "server_name": "third.example" }));
+        let peer = member("@b:remote.example",
+                          json!({ "type": "livekit", "url": url }));
+        assert_eq!(peer.foci[0].service_url, url);
+        assert_eq!(peer.foci[0].server_name.as_deref(), Some("remote.example"));
+
+        record_member_session_foci(store, room, &[hostile, peer], account);
+        let connection = cs_livekit_connection(store, room, url, generation)
+            .expect("known focus").expect("CS connection");
+        assert_eq!(connection.server_name.as_deref(), Some("remote.example"));
+        assert_eq!(connection.member_id, "@me:own.example:DEV");
+        assert!(cs_livekit_connection(store, "!other:x", url, generation).is_err());
+
+        let focus = session_publish_focus(store, room, url, account.0)
+            .expect("publishable focus");
+        assert_eq!(focus.to_json(), json!({
+            "type": "livekit", "url": url, "server_name": "remote.example" }));
+    }
+
     #[test]
     fn cs_livekit_connection_metadata_is_room_and_account_scoped() {
         let url = "wss://shared-transport.example.org";
@@ -11482,8 +11842,16 @@ mod tests {
             }))
             .is_err(), "{bad}");
         }
+        for bad in ["ws://sfu.example.org", "https://sfu.example.org",
+                    "wss://sfu.example.org/?token=x", "wss://10.0.0.5"] {
+            for kind in ["livekit", "m.livekit"] {
+                assert!(parse_transport(&json!({ "type": kind, "url": bad }))
+                    .is_none(), "{kind} {bad}");
+            }
+        }
         assert!(parse_transport(&json!({
-            "type": "m.livekit", "url": "wss://sfu.example.org"
+            "type": "m.livekit",
+            "livekit_service_url": "https://sfu.example.org",
         }))
         .is_none());
     }
@@ -12630,6 +12998,7 @@ mod tests {
             vec![RtcTransport::LegacyServiceUrl(LivekitTransport {
                 service_url: "https://sfu.example.org".to_owned(),
                 alias: None,
+                server_name: None,
             })]
         );
     }
@@ -15958,10 +16327,8 @@ mod tests {
     }
 
     fn service_urls(answer: &super::transports_endpoint::Answer) -> Vec<String> {
-        answer
-            .transports
-            .iter()
-            .filter_map(parse_transport)
+        usable_transports(&answer.transports)
+            .into_iter()
             .map(|transport| transport.service_url)
             .collect()
     }
@@ -16256,7 +16623,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_unusable_transport_in_the_endpoint_falls_back_to_the_well_known() {
+    async fn a_url_only_endpoint_still_prefers_the_well_known_token_service() {
         let versions = versions_body(r#"{"org.matrix.msc4143.stable":true}"#);
         let unusable = r#"{"transports":[
             {"type":"m.livekit","url":"wss://livekit.example.org/sfu"}]}"#;
@@ -16273,12 +16640,12 @@ mod tests {
         )
         .await
         .expect("the well-known must answer");
-        assert_eq!(service_urls(&answer), vec!["https://legacy.example.org"]);
-        assert!(requested(&server, STABLE_PATH));
-        assert!(
-            requested(&server, WELL_KNOWN_PATH),
-            "a transport with no JWT service cannot configure a call"
+        assert_eq!(
+            service_urls(&answer),
+            vec!["https://legacy.example.org", "wss://livekit.example.org/sfu"]
         );
+        assert!(requested(&server, STABLE_PATH));
+        assert!(requested(&server, WELL_KNOWN_PATH));
     }
 
     #[tokio::test]
@@ -16303,8 +16670,9 @@ mod tests {
         .expect("the endpoint must answer");
         assert_eq!(
             service_urls(&answer),
-            vec!["https://livekit.example.org/jwt"],
-            "only the livekit entry with a JWT service is usable"
+            vec!["https://livekit.example.org/jwt",
+                 "wss://livekit.example.org/sfu"],
+            "the token service is preferred over the bare url"
         );
         assert!(requested(&server, STABLE_PATH));
         assert!(
@@ -16314,10 +16682,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_url_only_server_offers_its_transport_from_either_source() {
+        let endpoint = r#"{"transports":[
+            {"type":"livekit","url":"wss://sfu.example.org"},
+            {"type":"m.livekit","url":"wss://sfu.example.org"}]}"#;
+        let foci = r#"{"org.matrix.msc4143.rtc_foci":[
+            {"type":"livekit","url":"wss://sfu.example.org"},
+            {"type":"m.livekit","url":"wss://sfu.example.org"}]}"#;
+        for (features, well_known) in [
+            (r#"{"org.matrix.msc4143.stable":true}"#, RequestReply::ok(foci)),
+            (r#"{"org.matrix.msc4143.stable":true}"#,
+             RequestReply::status(404, r#"{"errcode":"M_NOT_FOUND"}"#)),
+            ("{}", RequestReply::ok(foci)),
+        ] {
+            let versions = versions_body(features);
+            let server = discovery_server(vec![
+                (VERSIONS_PATH, RequestReply::ok(&versions)),
+                (STABLE_PATH, RequestReply::ok(endpoint)),
+                (WELL_KNOWN_PATH, well_known),
+            ]);
+            let client = discovery_client(&server).await;
+            let answer = super::transports_endpoint::get(
+                &client,
+                std::path::Path::new(""),
+                std::time::Duration::from_secs(2),
+            )
+            .await
+            .expect("one source answered");
+            assert_eq!(service_urls(&answer), vec!["wss://sfu.example.org"]);
+        }
+    }
+
+    #[tokio::test]
     async fn an_unusable_endpoint_without_a_well_known_is_still_a_server_answer() {
         let versions = versions_body(r#"{"org.matrix.msc4143.stable":true}"#);
         let unusable = r#"{"transports":[
-            {"type":"m.livekit","url":"wss://livekit.example.org/sfu"}]}"#;
+            {"type":"m.livekit","url":"ws://livekit.example.org/sfu"}]}"#;
         let server = discovery_server(vec![
             (VERSIONS_PATH, RequestReply::ok(&versions)),
             (STABLE_PATH, RequestReply::ok(unusable)),
@@ -16999,6 +17399,23 @@ mod tests {
         assert_eq!(bridge.completions.state(&key), None);
         assert_eq!(bridge.completions.reserved(), 0);
         assert_protected_terminal(&bridge, "rtc_transports", 9_002);
+    }
+
+    #[test]
+    fn the_ui_cannot_publish_on_the_gated_stable_lane() {
+        let bridge = crate::tests::test_bridge();
+        attach_session(&bridge);
+        publish_gated_membership(
+            &bridge, "!room:localhost".to_owned(),
+            "wss://sfu.example.org".to_owned(), "audio".to_owned(),
+            false, false, RTC_PROTOCOL_STABLE, 9_050,
+        )
+        .expect("a refusal is still an answer");
+        let events = typed_events(&bridge, "rtc_membership_published");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(9_050));
+        assert_eq!(events[0]["ok"], json!(false));
+        assert_eq!(events[0]["category"], json!("sticky_unsupported"));
     }
 
     #[test]

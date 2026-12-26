@@ -1886,6 +1886,10 @@ QString SfuCallController::userFacingError(const QString &category) const
         return tr("The calling service this call uses didn't answer. It's "
                   "chosen by whoever started the call, not by your "
                   "homeserver.");
+    if (category == QLatin1String("token_endpoint_missing"))
+        return tr("Your homeserver lists a calling service but can't issue "
+                  "tokens for it. Its admin needs to turn that on, or add a "
+                  "livekit_service_url to the listed service.");
     if (category == QLatin1String("unrecognized")
         || category == QLatin1String("not_found"))
         return tr("Your homeserver doesn't support Matrix calls.");
@@ -2918,6 +2922,7 @@ void SfuCallController::onSfuState(const QString &state,
             || category == QLatin1String("publish_denied")
             || category == QLatin1String("sfu_forbidden")
             || category == QLatin1String("unsupported")
+            || category == QLatin1String("token_endpoint_missing")
             || category == QLatin1String("sfu_not_found")
             || category == QLatin1String("rate_limited")
             || category == QLatin1String("server_error")
@@ -2977,6 +2982,7 @@ bool SfuCallController::sfuFailureIsRefusal(const QString &category)
         QStringLiteral("publish_denied"),
         QStringLiteral("membership_forbidden"),
         QStringLiteral("unsupported"),
+        QStringLiteral("token_endpoint_missing"),
         QStringLiteral("sfu_not_found"),
         QStringLiteral("focus_private_name"),
         QStringLiteral("focus_unroutable"),

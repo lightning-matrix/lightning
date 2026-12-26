@@ -763,7 +763,7 @@ async fn fetch_cs_livekit_jwt(
         }
         return Err(reply.failure());
     }
-    Err(FocusFailure::from("unsupported".to_owned()))
+    Err(FocusFailure::from("token_endpoint_missing".to_owned()))
 }
 
 fn cs_livekit_request_body(
@@ -2848,6 +2848,20 @@ mod tests {
         assert_eq!(jwt, "alias.jwt");
         assert_eq!(seen_paths(&server),
                    vec![CS_STABLE_PATH.to_owned(), CS_UNSTABLE_PATH.to_owned()]);
+    }
+
+    #[tokio::test]
+    async fn cs_livekit_a_homeserver_without_the_endpoint_is_named_as_such() {
+        let absent = || TokenReply::status(404, r#"{"errcode":"M_UNRECOGNIZED"}"#);
+        let server = token_server(vec![
+            (CS_STABLE_PATH, absent()), (CS_UNSTABLE_PATH, absent()),
+        ]);
+        let base = url::Url::parse(&server.base).unwrap();
+        let failure = fetch_cs_livekit_jwt(
+            &token_http(), &base, CsTokenPath::Stable, Some("test-token"),
+            &body_for(), Duration::from_secs(2)).await
+            .expect_err("neither path exists");
+        assert_eq!(failure.category, "token_endpoint_missing");
     }
 
     #[tokio::test]

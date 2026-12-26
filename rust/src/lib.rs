@@ -14959,8 +14959,9 @@ pub unsafe extern "C" fn mx_rust_rtc_publish_membership(
         let focus_url = unsafe { cstr_arg(focus_url) }?;
         let intent = unsafe { cstr_arg(intent) }?;
         let protocol = unsafe { cstr_arg(protocol) }?;
-        rtc::publish_membership(bridge, room_id, focus_url, intent, multi_sfu,
-                                fresh_session, &protocol, op_id)
+        rtc::publish_gated_membership(
+            bridge, room_id, focus_url, intent, multi_sfu, fresh_session,
+            &protocol, op_id)
             .map(|_| String::new())
     })
 }

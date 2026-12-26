@@ -227,6 +227,7 @@ private Q_SLOTS:
     void enablingRoomEncryptionReReadsTheLiveSession();
     void enablingRoomEncryptionDuringAReadRechecksOnce();
     void aSessionThatNamesAFocusIsJoinableWithoutDiscovery();
+    void aUrlOnlyFocusIsPlannedOncePerDeployment();
     void anExistingSessionsFocusOutranksOurOwnHomeserver();
     void mediaKeyTargetsAddressEveryOtherDeviceAndNotOurOwn();
     void mediaKeyTargetsAreEmptyForARoomWithNoSession();
@@ -1390,6 +1391,56 @@ void RtcSessionTest::aSessionThatNamesAFocusIsJoinableWithoutDiscovery()
              qPrintable(QStringLiteral("a failed discovery re-blocked a "
                                        "session that names a focus: %1")
                             .arg(controller.joinBlockReason(kRoom))));
+}
+
+void RtcSessionTest::aUrlOnlyFocusIsPlannedOncePerDeployment()
+{
+    const QString sfu = QStringLiteral("wss://sfu.example.org");
+    const QString service = QStringLiteral("https://jwt.example.org");
+    const QString remoteSfu = QStringLiteral("wss://sfu.remote.org");
+    const QString remoteService = QStringLiteral("https://jwt.remote.org");
+    const auto member = [](const QString &user, const QString &focus) {
+        RtcParticipant p = person(user, QStringLiteral("DEV"), 1000);
+        p.focusSelection = QStringLiteral("multi_sfu");
+        p.focusServiceUrl = focus;
+        return p;
+    };
+    const auto load = [&](RtcController &controller, FakeClient &client,
+                          const QStringList &own,
+                          const QList<RtcParticipant> &members) {
+        client.ownUserId = QStringLiteral("@me:example.org");
+        controller.setClient(&client);
+        controller.discover(kRoom);
+        Q_EMIT client.rtcTransportsReceived(client.lastTransportsOp, true,
+                                            QString(), own, QString());
+        controller.refresh(kRoom);
+        RtcSessionData session = sessionFor(kRoom, members);
+        session.focusServiceUrl = members.first().focusServiceUrl;
+        Q_EMIT client.rtcSessionReceived(client.lastSessionOp, session);
+    };
+
+    // The reported server: only a `url`, used by us and by the peer.
+    FakeClient nativeClient;
+    RtcController native;
+    load(native, nativeClient, {sfu},
+         {member(QStringLiteral("@a:example.org"), sfu)});
+    QCOMPARE(native.focusUrlFor(kRoom), sfu);
+    QCOMPARE(native.subscriberFocusUrlsFor(kRoom), QStringList{sfu});
+    QVERIFY(native.transportReachableFor(kRoom));
+
+    // Both kinds offered: one connection per server, on its token service.
+    FakeClient mixedClient;
+    RtcController mixed;
+    load(mixed, mixedClient, {service, sfu},
+         {member(QStringLiteral("@a:example.org"), sfu),
+          member(QStringLiteral("@b:remote.org"), remoteSfu),
+          member(QStringLiteral("@c:remote.org"), remoteService),
+          member(QStringLiteral("@d:third.org"),
+                 QStringLiteral("wss://sfu.third.org"))});
+    QCOMPARE(mixed.focusUrlFor(kRoom), service);
+    QCOMPARE(mixed.subscriberFocusUrlsFor(kRoom),
+             QStringList({service, remoteService,
+                          QStringLiteral("wss://sfu.third.org")}));
 }
 
 void RtcSessionTest::anExistingSessionsFocusOutranksOurOwnHomeserver()

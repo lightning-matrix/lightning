@@ -104,6 +104,16 @@ QString takeRustString(char *raw)
     return out;
 }
 
+/// A LiveKit focus is an https token service, or a bare SFU `url` whose
+/// tokens the homeserver issues.
+QString focusUrlFrom(const QJsonObject &focus)
+{
+    const QString service =
+        focus.value(QStringLiteral("livekit_service_url")).toString();
+    return service.isEmpty() ? focus.value(QStringLiteral("url")).toString()
+                             : service;
+}
+
 bool isOpenableSignInUrl(const QUrl &url)
 {
     if (url.scheme() == QLatin1String("https"))
@@ -16186,7 +16196,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         const QJsonObject focus =
             event.value(QStringLiteral("focus")).toObject();
         session.focusServiceUrl =
-            focus.value(QStringLiteral("livekit_service_url")).toString();
+            focusUrlFrom(focus);
         const QString ownUser = currentUserId();
         const QString ownDevice = currentDeviceId();
         const QJsonArray members =
@@ -16205,8 +16215,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                 row.value(QStringLiteral("hashed_rtc_identity")).toString();
             const QJsonArray foci = row.value(QStringLiteral("foci")).toArray();
             if (!foci.isEmpty()) {
-                participant.focusServiceUrl = foci.first().toObject()
-                    .value(QStringLiteral("livekit_service_url")).toString();
+                participant.focusServiceUrl =
+                    focusUrlFrom(foci.first().toObject());
             }
             participant.focusSelection =
                 row.value(QStringLiteral("focus_selection")).toString();
@@ -16254,19 +16264,15 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         const QJsonArray rows =
             event.value(QStringLiteral("server_transports")).toArray();
         for (const QJsonValue &value : rows) {
-            const QString url = value.toObject()
-                                    .value(QStringLiteral("livekit_service_url"))
-                                    .toString();
+            const QString url = focusUrlFrom(value.toObject());
             if (!url.isEmpty())
                 urls.append(url);
         }
         Q_EMIT rtcTransportsReceived(
             opId(), event.value(QStringLiteral("server_answered")).toBool(),
             event.value(QStringLiteral("category")).toString(), urls,
-            event.value(QStringLiteral("participant_focus"))
-                .toObject()
-                .value(QStringLiteral("livekit_service_url"))
-                .toString());
+            focusUrlFrom(
+                event.value(QStringLiteral("participant_focus")).toObject()));
         return true;
     }
     if (type == QLatin1String("rtc_sticky_support")) {
