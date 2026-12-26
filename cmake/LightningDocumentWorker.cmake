@@ -1,7 +1,8 @@
 # The optional `lightning-doc-worker` helper.
 #
 # The helper is a separate, credential-free process built by the Rust backend.
-# It is installed beside the application, never looked up on PATH and never
+# It is installed beside the application (in libexec with
+# LIGHTNING_INSTALL_APP_ID_FILES), never looked up on PATH and never
 # downloaded at runtime. Its protocol version is read from the Rust source at
 # configure time so the app cannot advertise a version its packaged helper
 # does not speak. Without the Rust backend the helper is simply absent and the
@@ -61,12 +62,24 @@ function(lightning_document_worker_configure RUST_ENABLED RUST_OUT_DIR RUST_PROF
 
     # `cargo build` already builds this crate's bins, so the helper appears
     # with the SDK library and needs no second cargo invocation.
-    install(PROGRAMS "${_helper}" DESTINATION bin)
+    set(_destination bin)
+    set(_place "beside the application")
+    if(LIGHTNING_INSTALL_APP_ID_FILES)
+        # A distribution package: not a user command, so not in PATH.
+        include(GNUInstallDirs)
+        set(_destination "${CMAKE_INSTALL_LIBEXECDIR}/lightning-matrix")
+        set(_place "in ${_destination}")
+    endif()
+    install(PROGRAMS "${_helper}" DESTINATION "${_destination}")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(_installed "\${CMAKE_INSTALL_PREFIX}/${_destination}/${_artifact}")
+        if(IS_ABSOLUTE "${_destination}")
+            set(_installed "${_destination}/${_artifact}")
+        endif()
         install(CODE "
             execute_process(COMMAND \"${Python3_EXECUTABLE}\"
                 \"${CMAKE_SOURCE_DIR}/cmake/PatchGnuStackAlign.py\"
-                \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/${_artifact}\"
+                \"\$ENV{DESTDIR}${_installed}\"
                 RESULT_VARIABLE _patch_result)
             if(NOT _patch_result EQUAL 0)
                 message(FATAL_ERROR \"GNU-stack patch failed for ${_artifact}\")
@@ -74,5 +87,5 @@ function(lightning_document_worker_configure RUST_ENABLED RUST_OUT_DIR RUST_PROF
         ")
     endif()
     message(STATUS
-        "Document helper v${_protocol}: ${_artifact} (installed beside the application)")
+        "Document helper v${_protocol}: ${_artifact} (installed ${_place})")
 endfunction()
