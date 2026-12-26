@@ -32,6 +32,10 @@
 option(LIGHTNING_ENABLE_DEEPFILTERNET
     "Build DeepFilterNet noise suppression into the Rust backend (third_party/deepfilternet)" ON)
 
+if(NOT LIGHTNING_ENABLE_DEEPFILTERNET)
+    add_compile_definitions(LIGHTNING_NO_DEEPFILTERNET=1)
+endif()
+
 set(LIGHTNING_CARGO_FEATURE_ARGS "")
 set(_dfn_enabled OFF)
 if(ENABLE_RUST_SDK_BACKEND AND LIGHTNING_ENABLE_DEEPFILTERNET)
@@ -56,13 +60,18 @@ if(ENABLE_RUST_SDK_BACKEND AND (WIN32 OR NOT _dfn_enabled
     set(LIGHTNING_CARGO_FEATURE_ARGS --no-default-features --features ${_cargo_features})
 endif()
 
-# Files cargo reads outside rust/src, so editing them re-runs cargo.
+# Files cargo reads outside rust/src, so editing them re-runs cargo. Without
+# DeepFilterNet models/ may be absent, but libDF/ may not: cargo resolves path
+# dependencies even when no feature enables them.
 set(LIGHTNING_DEEPFILTERNET_CARGO_INPUTS
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deepfilternet/libDF/Cargo.toml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deepfilternet/libDF/src/lib.rs"
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deepfilternet/libDF/src/tract.rs"
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deepfilternet/models/DeepFilterNet3_onnx.tar.gz"
     "${CMAKE_CURRENT_SOURCE_DIR}/rust/include/matrix_denoise.h")
+if(_dfn_enabled)
+    list(APPEND LIGHTNING_DEEPFILTERNET_CARGO_INPUTS
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deepfilternet/libDF/src/lib.rs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deepfilternet/libDF/src/tract.rs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deepfilternet/models/DeepFilterNet3_onnx.tar.gz")
+endif()
 
 # The C++ wrapper. Always defined so a consumer can link it unconditionally;
 # without DeepFilterNet it builds the stub (createDeepFilterSuppressor() ==

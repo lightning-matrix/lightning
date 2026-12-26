@@ -9380,7 +9380,10 @@ ApplicationWindow {
         const QVariantList choices = call.noiseSuppressionChoices();
         const QStringList keys = {QStringLiteral("off"), QStringLiteral("webrtc"),
                                   QStringLiteral("rnnoise"),
-                                  QStringLiteral("deepfilternet")};
+#ifndef LIGHTNING_NO_DEEPFILTERNET
+                                  QStringLiteral("deepfilternet"),
+#endif
+        };
         QCOMPARE(choices.size(), keys.size());
         for (int i = 0; i < keys.size(); ++i) {
             const QVariantMap choice = choices.at(i).toMap();
@@ -12784,12 +12787,16 @@ Item {
         auto *toggle =
             menu->findChild<QObject *>(QStringLiteral("callMenuCaptionsToggle"));
         QVERIFY(toggle != nullptr);
-        QTRY_VERIFY2(toggle->property("visible").toBool(),
-                     "the captions toggle is missing from a live SFU call");
+        // Without Local AI nothing can recognise speech: no dead entry.
+        QTRY_VERIFY2(toggle->property("visible").toBool() == (app.ai() != nullptr),
+                     "the captions toggle does not match what this build can do");
     }
 
     void theCaptionToggleExplainsHowToEnableLocalAi()
     {
+#ifndef LIGHTNING_ENABLE_LOCAL_AI
+        QSKIP("this build has no Local AI to enable");
+#endif
         AppController app(AppController::MockBackend);
         QSignalSpy loginSpy(app.auth(), &AuthManager::loginSucceeded);
         app.auth()->login(QStringLiteral("https://mock.local"),

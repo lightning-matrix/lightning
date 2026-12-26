@@ -116,6 +116,9 @@ ColumnLayout {
                 model: root.storageController ? root.storageController.categories : []
                 delegate: RowLayout {
                     required property var modelData
+                    // Without the built-in updater nothing is staged.
+                    visible: modelData.key !== "updates" || modelData.bytes > 0
+                             || typeof app === "undefined" || !!app.updateManager
                     width: parent.width
                     spacing: AppTheme.spacing8
                     ColumnLayout {

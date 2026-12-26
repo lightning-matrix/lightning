@@ -1102,7 +1102,7 @@ Item {
         { title: qsTr("Automatically check for updates"),
           keywords: QT_TR_NOOP("update automatic check background"),
           section: "updates", breadcrumb: qsTr("Updates · Automatic checks"),
-          anchor: "updatesSection" },
+          anchor: "updatesSection", requiresUpdater: true },
         { title: qsTr("Conversation list"),
           keywords: QT_TR_NOOP("conversation list classic channels folders room list layout"),
           section: "layout", breadcrumb: qsTr("Layout · Room list and panels"),
@@ -1151,6 +1151,10 @@ Item {
             if (e.platform !== undefined && e.platform !== Qt.platform.os)
                 return false
             if (e.requiresTray === true && !app.trayAvailable)
+                return false
+            if (e.requiresUpdater === true && !app.updateManager)
+                return false
+            if (e.anchor === "localAiMasterSwitch" && !app.ai)
                 return false
             // The keywords are marked, not translated, in the index: the
             // haystack carries the translation AND the English source, so an

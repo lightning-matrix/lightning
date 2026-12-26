@@ -6572,6 +6572,13 @@ QVariantList SfuCallController::noiseSuppressionChoices() const
     for (const calls::noise::Mode mode :
          {calls::noise::Mode::Off, calls::noise::Mode::WebRtc,
           calls::noise::Mode::RNNoise, calls::noise::Mode::DeepFilterNet}) {
+#ifdef LIGHTNING_NO_DEEPFILTERNET
+        // Left out of this build on purpose: listed only while still selected.
+        if (mode == calls::noise::Mode::DeepFilterNet
+            && (!m_settings || m_settings->noiseSuppressionMode()
+                    != QLatin1String(calls::noise::modeKey(mode))))
+            continue;
+#endif
         QString reason;
 #ifdef HAVE_LIGHTNING_WEBRTC
         reason = QLatin1String(calls::noise::unavailableKey(
