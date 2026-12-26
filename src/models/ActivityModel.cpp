@@ -56,7 +56,10 @@ QString boundReactionKey(const QString &raw)
     if (raw.startsWith(QLatin1String("mxc://"))) {
         bool clean = true;
         for (const QChar c : raw) {
-            if (c.category() == QChar::Other_Control || c.isSpace()) {
+            const char16_t u = c.unicode();
+            if (c.category() == QChar::Other_Control || c.isSpace()
+                || (u >= 0x202A && u <= 0x202E)
+                || (u >= 0x2066 && u <= 0x2069)) {
                 clean = false;
                 break;
             }

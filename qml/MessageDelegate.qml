@@ -4390,8 +4390,7 @@ Item {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     // A key that names no emoji is shown itself.
-                                    text: parent.emojiName
-                                          || reactionChip.boundedKey(reactionChip.displayKey)
+                                    text: parent.emojiName || reactionChip.displayKey
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                     font.pixelSize: AppTheme.textMeta
@@ -4404,10 +4403,14 @@ Item {
                             typeof modelData.key === "string"
                             && modelData.key.startsWith("mxc://")
                             && modelData.key.length > 6
-                        readonly property string displayKey:
-                            String(modelData.key || "")
-                                .replace(/[\r\n\t\u2028\u2029]/g, " ")
-                                .replace(/[\x00-\x1f\x7f-\x9f\u202A-\u202E\u2066-\u2069]/g, "")
+                        readonly property string displayKey: {
+                            var s = String(modelData.key || "")
+                            if (s.length > 512)
+                                s = s.substring(0, 512)
+                            s = s.replace(/[\r\n\t\u2028\u2029]/g, " ")
+                                 .replace(/[\x00-\x1f\x7f-\x9f\u202A-\u202E\u2066-\u2069]/g, "")
+                            return reactionChip.boundedKey(s)
+                        }
                         readonly property bool isTextReaction:
                             !reactionChip.customEmojiReaction
                             && app.emojiCatalog.emojiOnlySequenceCount(modelData.key) !== 1
@@ -4523,9 +4526,16 @@ Item {
                         readonly property string accessibleKey:
                             reactionChip.customEmojiReaction
                                 ? reactionChip.customEmojiName : reactionChip.displayKey
-                        Accessible.name: modelData.byMe
-                            ? qsTr("Reaction %1, %2, selected").arg(reactionChip.accessibleKey).arg(modelData.count)
-                            : qsTr("Reaction %1, %2").arg(reactionChip.accessibleKey).arg(modelData.count)
+                        Accessible.name: {
+                            var tpl = modelData.byMe
+                                ? qsTr("Reaction %1, %2, selected")
+                                : qsTr("Reaction %1, %2")
+                            var vals = [reactionChip.accessibleKey, modelData.count]
+                            return tpl.replace(/%([1-9])/g, function(m, d) {
+                                var i = parseInt(d, 10) - 1
+                                return i < vals.length ? String(vals[i]) : m
+                            })
+                        }
                         Accessible.description: reactionChip.reactorSummary
                         Accessible.onPressAction: {
                             if (!root.readOnlyView)

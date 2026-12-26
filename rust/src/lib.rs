@@ -17939,7 +17939,11 @@ fn install_ui_event_handlers(client: &Client, events: Arc<Mutex<VecDeque<String>
 
 fn bound_reaction_event_key(raw: &str) -> String {
     if raw.starts_with("mxc://")
-        && !raw.chars().any(|c| c.is_control() || c.is_whitespace())
+        && !raw.chars().any(|c| {
+            c.is_control()
+                || c.is_whitespace()
+                || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+        })
     {
         return raw.chars().take(256).collect();
     }
@@ -43244,6 +43248,10 @@ mod reaction_event_key_tests {
         assert_eq!(
             bound_reaction_event_key("hi\nthere\x07\u{202E}<b>ok</b>"),
             "hi there<b>ok</b>"
+        );
+        assert_eq!(
+            bound_reaction_event_key("mxc://example.org/\u{202E}bad"),
+            "mxc://example.org/bad"
         );
     }
 }
