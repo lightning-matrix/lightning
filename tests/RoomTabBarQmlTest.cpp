@@ -137,6 +137,9 @@ private Q_SLOTS:
     {
         m_controller->settings()->setRoomTabsEnabled(false);
         m_controller->settings()->setRoomTabsEnabled(true);
+        while (tabs()->count() > 1)
+            tabs()->closeTab(0);
+        tabs()->clearHistories();
         m_controller->openRoom(kRoom);
         QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kRoom, 5000);
         QVERIFY(m_controller->openRoomInNewTab(kDevs));
@@ -450,6 +453,60 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kRoom, 5000);
         QVERIFY(!tabs()->newTabPending());
         QCOMPARE(tabs()->count(), 3);
+    }
+
+    void everyTabHasItsOwnBackAndForward()
+    {
+        // Tabs: kRoom, kDevs (active).
+        m_controller->openRoom(kBob);
+        QCOMPARE(tabs()->activeIndex(), 1);
+        tabs()->activateTab(0);
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kRoom, 5000);
+        QVERIFY2(!m_controller->navigateRoomBack(),
+                 "the first tab went back through the second tab's rooms");
+
+        m_controller->openRoom(kBob);
+        QCOMPARE(tabs()->activeIndex(), 0);
+        QCOMPARE(tabs()->tabAt(0).room, kBob);
+        QCOMPARE(tabs()->tabAt(1).room, kBob);
+        QVERIFY(m_controller->navigateRoomBack());
+        QCOMPARE(m_controller->currentRoomId(), kRoom);
+        QCOMPARE(tabs()->activeIndex(), 0);
+        QCOMPARE(tabs()->tabAt(1).room, kBob);
+
+        tabs()->activateTab(1);
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kBob, 5000);
+        QVERIFY(m_controller->navigateRoomBack());
+        QCOMPARE(m_controller->currentRoomId(), kDevs);
+        QCOMPARE(tabs()->activeIndex(), 1);
+        QVERIFY(m_controller->navigateRoomForward());
+        QCOMPARE(m_controller->currentRoomId(), kBob);
+
+        tabs()->moveTab(1, 0);
+        QVERIFY(m_controller->navigateRoomBack());
+        QCOMPARE(m_controller->currentRoomId(), kDevs);
+        tabs()->closeTab(0);
+        QTRY_COMPARE_WITH_TIMEOUT(m_controller->currentRoomId(), kRoom, 5000);
+        QVERIFY(m_controller->navigateRoomForward());
+        QCOMPARE(m_controller->currentRoomId(), kBob);
+    }
+
+    void theSameRoomOpensInASecondTabWithItsOwnHistory()
+    {
+        QVERIFY(m_controller->openRoomInNewTab(kDevs));
+        QCOMPARE(tabs()->count(), 3);
+        QCOMPARE(tabs()->activeIndex(), 2);
+        QCOMPARE(m_controller->currentRoomId(), kDevs);
+        QVERIFY(!m_controller->navigateRoomBack());
+        m_controller->openRoom(kBob);
+        QCOMPARE(tabs()->tabAt(1).room, kDevs);
+        QVERIFY(m_controller->navigateRoomBack());
+        QCOMPARE(m_controller->currentRoomId(), kDevs);
+        QCOMPARE(tabs()->activeIndex(), 2);
+        tabs()->activateTab(1);
+        QCOMPARE(tabs()->activeIndex(), 1);
+        QCOMPARE(m_controller->currentRoomId(), kDevs);
+        QVERIFY(!m_controller->navigateRoomBack());
     }
 
     void theTabColoursItsPictureLikeTheRoomList()

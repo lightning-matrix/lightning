@@ -13,6 +13,16 @@ void RoomHistory::visit(const QString &roomId)
     visitPlace({ Place::Room, roomId, {}, {} });
 }
 
+void RoomHistory::resume(const QString &roomId)
+{
+    if (!roomId.isEmpty() && m_cursor >= 0 && m_cursor < m_entries.size()
+        && m_entries.at(m_cursor).roomId == roomId) {
+        m_detached = false;
+        return;
+    }
+    visit(roomId);
+}
+
 void RoomHistory::visitThread(const QString &roomId, const QString &rootEventId)
 {
     if (!roomId.isEmpty() && !rootEventId.isEmpty())

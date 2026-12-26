@@ -34,10 +34,10 @@ public:
     Tab activeTab() const { return m_tabs.value(m_active); }
     const QList<Tab> &tabs() const { return m_tabs; }
 
-    // Existing room -> activate it; else replace the active tab's room.
+    // Shows the room in the active tab, whatever the other tabs show.
     // Returns the active index, or -1 for an invalid room id.
     int activateRoom(const QString &room);
-    // Existing room -> activate it; else append when there is room.
+    // Appends a tab, also for a room another tab shows.
     // Returns -1 when the room is invalid or the list is full.
     int openInNewTab(const QString &room);
     void select(int index);
@@ -45,6 +45,7 @@ public:
     int close(int index);
     void clear();
 
+    // Both apply to the active tab, and only while it shows this room.
     bool setThread(const QString &room, const QString &thread, bool panel);
     bool setAnchor(const QString &room, const QString &anchor);
     void prune(const std::function<bool(const QString &room)> &keep);
@@ -59,7 +60,7 @@ public:
     bool operator==(const WorkspaceState &) const = default;
 
 private:
-    int indexOfRoom(const QString &room) const;
+    int activeIndexFor(const QString &room) const;
 
     QList<Tab> m_tabs;
     int m_active = -1;

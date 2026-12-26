@@ -719,10 +719,13 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   opens an empty tab (`RoomTabsController::newTabPending`): the lobby shows and
   the next room opened takes the tab. It is never stored.
 
-- **One tab per room.** Opening a room from the list or switcher navigates the
-  active tab and replaces its room when the room is not already open in another
-  tab; only "Open in new tab" (room menu, Ctrl+Enter in the switcher) appends.
-  The list is capped at 8 and refuses another tab instead of evicting one.
+- **Tabs behave like a browser's.** Opening a room always stays in the active
+  tab, also when another tab shows that room. "Open in new tab" (room menu,
+  middle click, Ctrl+Enter in the switcher) always appends, so one room can be
+  in several tabs. The list is capped at 8 and refuses another tab instead of
+  evicting one.
+- **Every tab has its own back/forward history** (mouse side buttons and the
+  history shortcuts), kept in memory only. Switching tabs records nothing.
 - **A tab owns its thread panel and reading anchor.** The thread is a real root
   event id, never the composite internal timeline id. Leaving records the top
   visible event (empty at the live edge); returning jumps there once the

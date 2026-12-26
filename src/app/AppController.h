@@ -1467,6 +1467,8 @@ Q_SIGNALS:
     void markedRoomIdChanged();
     void roomTabsRestoreChanged();
     void roomTabsRestoreFailed();
+    // Switched to a tab on the same room that was left at the newest message.
+    void roomTabsLatestRequested();
     void focusedPaneChanged();
     void composerFocusRequested(const QString &roomId);
     void quickSwitcherRequested();
@@ -1710,7 +1712,8 @@ private:
     Screen m_currentScreen = LoginScreen;
     QString m_currentRoomId;
     QString m_externalMatrixLink;
-    lightning::RoomHistory m_roomHistory;
+    lightning::RoomHistory m_roomHistory; // while no tab is in use
+    lightning::RoomHistory &roomHistory();
     bool m_roomHistoryNavigating = false;
     std::unique_ptr<RoomTabsController> m_roomTabs;
     bool m_roomTabsOpenInNewTab = false;

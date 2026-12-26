@@ -34,24 +34,17 @@ bool WorkspaceState::validEventId(const QString &eventId)
            && eventPattern().match(eventId).hasMatch();
 }
 
-int WorkspaceState::indexOfRoom(const QString &room) const
+int WorkspaceState::activeIndexFor(const QString &room) const
 {
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs.at(i).room == room)
-            return i;
-    }
-    return -1;
+    return !room.isEmpty() && activeTab().room == room ? m_active : -1;
 }
 
 int WorkspaceState::activateRoom(const QString &room)
 {
     if (!validRoomId(room))
         return -1;
-    const int existing = indexOfRoom(room);
-    if (existing >= 0) {
-        m_active = existing;
+    if (activeIndexFor(room) >= 0)
         return m_active;
-    }
     if (m_tabs.isEmpty()) {
         m_tabs.append({ room, {}, {}, false });
         m_active = 0;
@@ -67,11 +60,6 @@ int WorkspaceState::openInNewTab(const QString &room)
 {
     if (!validRoomId(room))
         return -1;
-    const int existing = indexOfRoom(room);
-    if (existing >= 0) {
-        m_active = existing;
-        return m_active;
-    }
     if (m_tabs.size() >= kMaxTabs)
         return -1;
     m_tabs.append({ room, {}, {}, false });
@@ -124,7 +112,7 @@ void WorkspaceState::clear()
 bool WorkspaceState::setThread(const QString &room, const QString &thread,
                                bool panel)
 {
-    const int index = indexOfRoom(room);
+    const int index = activeIndexFor(room);
     if (index < 0)
         return false;
     if (!thread.isEmpty() && !validEventId(thread))
@@ -143,7 +131,7 @@ bool WorkspaceState::setAnchor(const QString &room, const QString &anchor)
 {
     if (!anchor.isEmpty() && !validEventId(anchor))
         return false;
-    const int index = indexOfRoom(room);
+    const int index = activeIndexFor(room);
     if (index < 0 || m_tabs.at(index).anchor == anchor)
         return false;
     m_tabs[index].anchor = anchor;
@@ -229,7 +217,7 @@ WorkspaceState::LoadResult WorkspaceState::fromJson(
             continue;
         const QJsonObject obj = value.toObject();
         const QString room = obj.value(QStringLiteral("room")).toString();
-        if (!validRoomId(room) || result.state.indexOfRoom(room) >= 0)
+        if (!validRoomId(room))
             continue;
         const QString thread = obj.value(QStringLiteral("thread")).toString();
         const QString anchor = obj.value(QStringLiteral("anchor")).toString();

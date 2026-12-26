@@ -48,16 +48,17 @@ private Q_SLOTS:
         QCOMPARE(state.activeTab().room, room(3));
     }
 
-    void openingARoomAlreadyInATabActivatesIt()
+    void aNormalOpenStaysInTheActiveTabEvenIfAnotherShowsTheRoom()
     {
         WorkspaceState state;
         state.activateRoom(room(1));
         state.openInNewTab(room(2));
         state.openInNewTab(room(3));
         QCOMPARE(state.count(), 3);
-        QCOMPARE(state.activateRoom(room(1)), 0);
+        QCOMPARE(state.activateRoom(room(1)), 2);
         QCOMPARE(state.count(), 3);
-        QCOMPARE(state.activeTab().room, room(1));
+        QCOMPARE(state.tabAt(0).room, room(1));
+        QCOMPARE(state.tabAt(2).room, room(1));
     }
 
     void openInNewTabAppendsAndActivates()
@@ -67,8 +68,8 @@ private Q_SLOTS:
         QCOMPARE(state.openInNewTab(room(2)), 1);
         QCOMPARE(state.count(), 2);
         QCOMPARE(state.activeTab().room, room(2));
-        QCOMPARE(state.openInNewTab(room(2)), 1);
-        QCOMPARE(state.count(), 2);
+        QCOMPARE(state.openInNewTab(room(2)), 2);
+        QCOMPARE(state.count(), 3);
     }
 
     void domainlessRoomIdsOpenInNewTabsAndSurviveTheCap()
@@ -94,8 +95,8 @@ private Q_SLOTS:
         QCOMPARE(state.openInNewTab(otherOpaque), 2);
         QCOMPARE(state.count(), 3);
         QCOMPARE(state.activeTab().room, otherOpaque);
-        QCOMPARE(state.openInNewTab(room(1)), 1);
-        QCOMPARE(state.count(), 3);
+        QCOMPARE(state.openInNewTab(room(1)), 3);
+        QCOMPARE(state.count(), 4);
 
         const WorkspaceState::LoadResult loaded =
             WorkspaceState::fromJson(state.toJson(), {});
@@ -113,7 +114,7 @@ private Q_SLOTS:
         QCOMPARE(full.openInNewTab(opaque), -1);
         QCOMPARE(full.count(), WorkspaceState::kMaxTabs);
         QVERIFY(!hasRoom(full, opaque));
-        QCOMPARE(full.openInNewTab(room(3)), 2);
+        QCOMPARE(full.openInNewTab(room(3)), -1);
     }
 
     void openInNewTabRefusesAtTheCapWithoutEvicting()
@@ -126,10 +127,28 @@ private Q_SLOTS:
         QCOMPARE(state.count(), WorkspaceState::kMaxTabs);
         QVERIFY(!hasRoom(state, room(99)));
         QCOMPARE(state.tabAt(0).room, room(1));
-        QCOMPARE(state.openInNewTab(room(3)), 2);
+        QCOMPARE(state.openInNewTab(room(3)), -1);
     }
 
-    void aThreadAndAnchorBelongToTheRoomsOneTab()
+    void twoTabsOnOneRoomKeepTheirOwnThreadAndAnchor()
+    {
+        WorkspaceState state;
+        state.activateRoom(room(1));
+        QVERIFY(state.setThread(room(1), evt(7), true));
+        QVERIFY(state.setAnchor(room(1), evt(8)));
+        QCOMPARE(state.openInNewTab(room(1)), 1);
+        QVERIFY(state.setAnchor(room(1), evt(9)));
+        QCOMPARE(state.tabAt(0).thread, evt(7));
+        QCOMPARE(state.tabAt(0).anchor, evt(8));
+        QVERIFY(state.tabAt(1).thread.isEmpty());
+        QCOMPARE(state.tabAt(1).anchor, evt(9));
+
+        state.openInNewTab(room(2));
+        QVERIFY(!state.setAnchor(room(1), evt(3)));
+        QVERIFY(!state.setThread(room(1), evt(3), true));
+    }
+
+    void aThreadAndAnchorBelongToTheActiveTab()
     {
         WorkspaceState state;
         state.activateRoom(room(1));
@@ -265,7 +284,7 @@ private Q_SLOTS:
         QCOMPARE(loaded.state.activeIndex(), 1);
     }
 
-    void duplicateRoomsCollapseToTheFirst()
+    void oneRoomInTwoTabsIsRestored()
     {
         const QString json = QStringLiteral(
             "{\"v\":1,\"tabs\":["
@@ -274,8 +293,9 @@ private Q_SLOTS:
             "{\"room\":\"!b:x\"}],\"active\":1}");
         const WorkspaceState::LoadResult loaded =
             WorkspaceState::fromJson(json.toUtf8(), {});
-        QCOMPARE(loaded.state.count(), 2);
+        QCOMPARE(loaded.state.count(), 3);
         QCOMPARE(loaded.state.tabAt(0).thread, QStringLiteral("$one:x"));
+        QCOMPARE(loaded.state.tabAt(1).thread, QStringLiteral("$two:x"));
         QCOMPARE(loaded.state.activeIndex(), 1);
     }
 

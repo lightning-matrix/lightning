@@ -1,5 +1,6 @@
 #pragma once
 
+#include "RoomHistory.h"
 #include "WorkspaceState.h"
 
 #include <QObject>
@@ -54,8 +55,13 @@ public:
     void saveNow();
     void refreshSummaries();
 
-    // Navigation-facing mutations. A normal room open activates an existing
-    // tab or replaces the active tab; only openInNewTab appends.
+    // Every tab has its own back/forward history, in memory only. Null while
+    // no tab is in use; an empty tab has an empty history.
+    lightning::RoomHistory *activeHistory();
+    void clearHistories();
+
+    // Navigation-facing mutations. A normal room open stays in the active
+    // tab; only openInNewTab appends.
     bool noteRoomOpened(const QString &roomId, bool newTab,
                         bool userAction = true);
     bool canOpenInNewTab(const QString &roomId) const;
@@ -86,6 +92,7 @@ public:
 Q_SIGNALS:
     void tabsChanged();
     void enabledChanged();
+    // index is -1 when the tab was the active one already.
     void activationRequested(int index, const QString &roomId,
                              const QString &thread, const QString &anchor,
                              bool threadPanel);
@@ -95,13 +102,15 @@ Q_SIGNALS:
 
 private:
     void scheduleSave();
-    void emitActivation(int index);
+    void emitActivation(int index, bool sameTab = false);
     void emitTabsChanged();
     void setNewTabPending(bool pending);
 
     SettingsManager *m_settings = nullptr;
     std::function<QVariantMap(const QString &roomId)> m_summary;
     lightning::WorkspaceState m_state;
+    QList<lightning::RoomHistory> m_histories; // one per tab, same order
+    lightning::RoomHistory m_emptyTabHistory;
     QString m_account;
     QString m_anchorCandidate;
     QString m_anchorCandidateRoom;

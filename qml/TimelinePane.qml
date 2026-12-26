@@ -1426,6 +1426,14 @@ Rectangle {
                 root.stopAutoscroll()
             }
         }
+        function onRoomTabsLatestRequested() {
+            if (pane.roomId !== app.currentRoomId)
+                return
+            if (root.focusedContextActive)
+                app.eventContext.jumpToLatest()
+            else if (pane.timeline && pane.timeline.count > 0)
+                timeline.goToLatest()
+        }
         function onRoomTabsRestoreFailed() {
             timeline.releaseRestoreHold()
             timeline.cancelWheelMotion()

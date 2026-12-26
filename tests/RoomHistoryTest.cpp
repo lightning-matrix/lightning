@@ -192,6 +192,19 @@ private Q_SLOTS:
         QCOMPARE(h.entries().size(), 3);
     }
 
+    void resumingTheOpenPlaceRecordsNothing()
+    {
+        RoomHistory h;
+        h.visit(QStringLiteral("!a:x"));
+        h.visitThread(QStringLiteral("!b:x"), QStringLiteral("$root"));
+        h.visit(QString());
+        h.resume(QStringLiteral("!b:x"));
+        QCOMPARE(h.entries().size(), 2);
+        QVERIFY(!h.detached());
+        h.resume(QStringLiteral("!c:x"));
+        QCOMPARE(h.entries().size(), 3);
+    }
+
     void clearForgetsEverything()
     {
         RoomHistory h = opened(5);

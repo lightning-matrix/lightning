@@ -23,9 +23,10 @@ void RoomTabsController::setEnabled(bool on)
         m_saveTimer.stop();
         m_dirty = false;
         m_state.clear();
+        clearHistories();
         m_account.clear();
         m_anchorCandidate.clear();
-    m_anchorCandidateRoom.clear();
+        m_anchorCandidateRoom.clear();
         emitTabsChanged();
     }
     m_enabled = on;
@@ -80,6 +81,7 @@ void RoomTabsController::startAccount(const QString &userId,
     m_anchorCandidateRoom.clear();
     if (!m_enabled || userId.isEmpty() || !m_settings) {
         m_state.clear();
+        clearHistories();
         m_writeAllowed = false;
         emitTabsChanged();
         return;
@@ -88,6 +90,7 @@ void RoomTabsController::startAccount(const QString &userId,
         lightning::WorkspaceState::fromJson(
             m_settings->workspaceJson(userId).toUtf8(), lastOpenedRoom);
     m_state = loaded.state;
+    clearHistories();
     m_writeAllowed = loaded.usable;
     emitTabsChanged();
 }
@@ -99,6 +102,7 @@ void RoomTabsController::endAccount()
     m_saveTimer.stop();
     m_dirty = false;
     m_state.clear();
+    clearHistories();
     m_account.clear();
     m_anchorCandidate.clear();
     m_anchorCandidateRoom.clear();
@@ -160,6 +164,8 @@ bool RoomTabsController::noteRoomOpened(const QString &roomId, bool newTab,
         if (index < 0)
             return false;
     }
+    if (m_state.count() > m_histories.size())
+        m_histories.append(lightning::RoomHistory());
     const bool changed = m_state != before;
     if (userAction)
         m_writeAllowed = true;
@@ -172,14 +178,24 @@ bool RoomTabsController::noteRoomOpened(const QString &roomId, bool newTab,
 
 bool RoomTabsController::canOpenInNewTab(const QString &roomId) const
 {
-    if (!m_enabled
-        || !lightning::WorkspaceState::validRoomId(roomId))
-        return false;
-    for (int i = 0; i < m_state.count(); ++i) {
-        if (m_state.tabAt(i).room == roomId)
-            return true;
-    }
-    return m_state.count() < lightning::WorkspaceState::kMaxTabs;
+    return m_enabled && lightning::WorkspaceState::validRoomId(roomId)
+        && m_state.count() < lightning::WorkspaceState::kMaxTabs;
+}
+
+lightning::RoomHistory *RoomTabsController::activeHistory()
+{
+    if (!m_enabled)
+        return nullptr;
+    if (m_newTabPending)
+        return &m_emptyTabHistory;
+    const int active = m_state.activeIndex();
+    return active >= 0 && active < m_histories.size() ? &m_histories[active]
+                                                      : nullptr;
+}
+
+void RoomTabsController::clearHistories()
+{
+    m_histories = QList<lightning::RoomHistory>(m_state.count());
 }
 
 bool RoomTabsController::setThread(const QString &roomId,
@@ -227,6 +243,10 @@ void RoomTabsController::pruneUnjoined(
         return;
     const lightning::WorkspaceState before = m_state;
     m_state.prune(joined);
+    for (int i = before.count() - 1; i >= 0; --i) {
+        if (!joined(before.tabAt(i).room))
+            m_histories.removeAt(i);
+    }
     if (m_state != before) {
         scheduleSave();
         emitTabsChanged();
@@ -273,18 +293,23 @@ void RoomTabsController::activateTab(int index)
 {
     if (!m_enabled || index < 0 || index >= m_state.count())
         return;
+    const bool sameTab = index == m_state.activeIndex() && !m_newTabPending;
     setNewTabPending(false);
     m_writeAllowed = true;
+    // The app sees no room change between two tabs on one room.
+    if (!sameTab && !m_anchorCandidateRoom.isEmpty())
+        m_state.setAnchor(m_anchorCandidateRoom, m_anchorCandidate);
     m_state.select(index);
     scheduleSave();
     emitTabsChanged();
-    emitActivation(index);
+    emitActivation(index, sameTab);
 }
 
 void RoomTabsController::moveTab(int from, int to)
 {
     if (!m_enabled || !m_state.move(from, to))
         return;
+    m_histories.move(from, to);
     m_writeAllowed = true;
     scheduleSave();
     emitTabsChanged();
@@ -297,6 +322,7 @@ void RoomTabsController::closeTab(int index)
     const bool wasActive = index == m_state.activeIndex() && !m_newTabPending;
     m_writeAllowed = true;
     m_state.close(index);
+    m_histories.removeAt(index);
     scheduleSave();
     emitTabsChanged();
     if (wasActive && m_state.activeIndex() >= 0)
@@ -328,11 +354,16 @@ void RoomTabsController::closeActiveTab()
         closeTab(m_state.activeIndex());
 }
 
-void RoomTabsController::emitActivation(int index)
+void RoomTabsController::emitActivation(int index, bool sameTab)
 {
     const lightning::WorkspaceState::Tab tab = m_state.tabAt(index);
     if (tab.room.isEmpty())
         return;
-    Q_EMIT activationRequested(index, tab.room, tab.thread, tab.anchor,
-                               tab.threadPanel);
+    if (!sameTab) {
+        // Until the timeline reports a place, the tab is where it was left.
+        m_anchorCandidate = tab.anchor;
+        m_anchorCandidateRoom = tab.room;
+    }
+    Q_EMIT activationRequested(sameTab ? -1 : index, tab.room, tab.thread,
+                               tab.anchor, tab.threadPanel);
 }

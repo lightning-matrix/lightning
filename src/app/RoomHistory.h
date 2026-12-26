@@ -33,6 +33,8 @@ public:
     using Openable = std::function<bool(const QString &roomId)>;
 
     void visit(const QString &roomId);
+    // Shows the current place again (a tab switch): records only a new room.
+    void resume(const QString &roomId);
     void visitThread(const QString &roomId, const QString &rootEventId);
     void visitSearchResult(const QString &roomId, const QString &eventId);
 
