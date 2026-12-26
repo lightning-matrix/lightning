@@ -17,11 +17,12 @@ Lightning; see [`docs/windows-signing-inventory.md`](windows-signing-inventory.m
 | Component | Licence | How it ships |
 |---|---|---|
 | **Qt 6** (Core, Gui, Network, Qml, Quick, QuickControls2, Multimedia, Svg, plus platform/image/TLS/SQL plugins) | LGPL-3.0 (open-source edition) | Linux: distribution packages. Windows: redistributed DLLs and plugins, unmodified, dynamically linked |
-| **matrix-rust-sdk** (`matrix-sdk`, `matrix-sdk-ui`, `matrix-sdk-base` 0.18) and its Rust dependency tree | Apache-2.0 | Statically linked into the Rust bridge; exact versions pinned in [`rust/Cargo.lock`](../rust/Cargo.lock) |
+| **matrix-rust-sdk** (`matrix-sdk`, `matrix-sdk-ui`, `matrix-sdk-base` 0.20) and its Rust dependency tree | Apache-2.0 | Statically linked into the Rust bridge; three crates carry local changes and their licence text, see [`rust/patched/README.md`](../rust/patched/README.md); exact versions pinned in [`rust/Cargo.lock`](../rust/Cargo.lock) |
 | **FFmpeg** runtime libraries (`avcodec`, `avformat`, `avutil`, `swresample`, `swscale`) | LGPL-2.1-or-later | Windows only, behind Qt Multimedia's FFmpeg backend; redistributed unmodified |
 | **MinGW-w64 runtime** (`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`) | GCC Runtime Library Exception / MinGW-w64 licences | Windows only; the compiler runtime for the cross-built binary |
 | **OpenSSL / rustls** and their transitive crates | Apache-2.0 / MIT / ISC as applicable | Per `rust/Cargo.lock`; TLS on Windows also uses the Schannel Qt TLS backend |
 | **SQLite** | Public domain | Via Qt's SQL driver and the SDK's store |
+| **SQLCipher** (4.19.0, from the `sqlcipher-src` crate) | BSD-3-Clause; the SQLite in it is public domain | Compiled into the Rust bridge. The crate also carries libtomcrypt (public domain or WTFPL), which is not compiled |
 | **libsecret** | LGPL-2.1-or-later | Linux only, for OS keyring storage. Windows uses the system Credential Manager |
 | **GStreamer** (core, `-base`, `-good`, `-bad`) and `libnice`, `libsrtp2`, `libvpx`, `opus`, `orc`, `webrtc-audio-processing` | LGPL-2.1-or-later (libnice also MPL-1.1; libvpx/opus/libsrtp BSD) | The voice/video call media engine. deb and rpm declare them as dependencies; the AppImage, snap, Windows packages and the macOS bundle BUNDLE them |
 | **glib / gobject / gio**, freetype, fontconfig, harfbuzz, graphene, ICU, libpng, libjpeg, libtiff, libwebp, PCRE2, expat, libffi, zlib, bzip2 | LGPL-2.1-or-later, MIT, BSD, FTL and similar, per project | Pulled in as dependencies of Qt and GStreamer; bundled by every self-contained format |
@@ -73,6 +74,7 @@ gst-plugins-good while the published 0.9.8 macOS bundle carries none at all.
 | Package | Licence texts it carries |
 |---|---|
 | **deb / rpm** | `/usr/share/doc/lightning/copyright` and `LICENSE` (the rpm, package `lightning-matrix`, uses `doc/lightning-matrix`). Nothing third-party is bundled — GStreamer and Qt are declared dependencies, so the distribution already ships their licences |
+| **Fedora's own package** (planned) | `/usr/share/licenses/lightning-matrix`: Lightning's GPL-3, a list of every linked crate with its licence, and the texts of aws-lc, SQLCipher, matrix-rust-sdk and the emoji data. Fonts and RNNoise are separate Fedora packages |
 | **Flatpak** | Lightning's own; GStreamer and Qt come from the KDE runtime |
 | **Windows** | `Lightning/licenses/`: Lightning's GPL-3, seven Qt directories, and fifteen under `lightning-gstreamer` (gstreamer-1.0, `-base`, `-good`, `-bad`, gst-plugins-rs, libnice, libsrtp, libvpx, opus, orc, zlib, webrtc-audio-processing, mingw-runtime, ffmpeg, bzip2). Plus `runtime-dependencies.json`, recording the exact set of PE files staged and their import graph |
 | **AppImage / snap** | Lightning's GPL-3; `usr/share/doc/<pkg>/copyright` for ~235 packages, deployed by **linuxdeploy's own** `dpkg-query` pass and present since long before this round; and `usr/share/licenses/third-party/<pkg>.copyright`, a second pass derived from the payload that additionally covers the ten packages hand-staged past linuxdeploy's excludelist |
