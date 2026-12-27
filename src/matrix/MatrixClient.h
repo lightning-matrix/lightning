@@ -1007,6 +1007,11 @@ public:
     virtual quint64 withdrawInvite(const QString &roomId, const QString &userId,
                                     const QString &reason, const QString &eventId)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); Q_UNUSED(eventId); return 0; }
+    /// Refuses the request to join that `eventId` made, only while it is still
+    /// open. Answered by moderationFinished as a "kick".
+    virtual quint64 refuseJoinRequest(const QString &roomId, const QString &userId,
+                                      const QString &eventId)
+    { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(eventId); return 0; }
     virtual quint64 banUser(const QString &roomId, const QString &userId,
                             const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }

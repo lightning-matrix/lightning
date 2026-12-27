@@ -26,13 +26,19 @@ Rectangle {
             tabsWrap = false
         }
     }
+    readonly property int joinRequestCount: {
+        const revision = app.joinRequests.revision
+        return app.joinRequests.countFor(app.roomInfo.roomId)
+    }
     readonly property var tabModel: {
         const tabs = [{ label: qsTr("Overview"), value: "overview" }]
         if (root.pinnedAvailable)
             tabs.push({ label: qsTr("Pinned"), value: "pinned" })
         if (root.pollsAvailable)
             tabs.push({ label: qsTr("Polls"), value: "polls" })
-        tabs.push({ label: qsTr("People"), value: "people" })
+        tabs.push({ label: root.joinRequestCount > 0
+                           ? qsTr("People (%1)").arg(root.joinRequestCount) : qsTr("People"),
+                    value: "people" })
         tabs.push({ label: qsTr("Media"), value: "media" })
         if (root.widgetsAvailable)
             tabs.push({ label: qsTr("Widgets"), value: "widgets" })
@@ -2071,6 +2077,7 @@ Rectangle {
             readonly property bool showingInvites: membership === "invited"
                 && (app.inviteWithdraw.hasRows || app.inviteWithdraw.running
                     || !!app.inviteWithdraw.outcome)
+            readonly property bool showingRequests: membership === "knocked"
             readonly property bool loading: app.roomInfo.loading
                 || app.roomInfo.rosterLoading
 
@@ -2091,7 +2098,7 @@ Rectangle {
                 target: app.roomInfo.memberList
                 property: "membership"
                 value: memberSection.membership
-                when: root.visible
+                when: root.visible && !memberSection.showingRequests
                 restoreMode: Binding.RestoreNone
             }
             Binding {
@@ -2139,6 +2146,8 @@ Rectangle {
                                     ? qsTr("Showing invited members — click for banned")
                                     : memberSection.membership === "banned"
                                       ? qsTr("Showing banned members — click for everyone")
+                                    : memberSection.showingRequests
+                                      ? qsTr("Showing requests to join — click for joined")
                                       : qsTr("Showing everyone — click for joined")
                     ToolTip.visible: hovered
                     ToolTip.delay: 400
@@ -2155,7 +2164,7 @@ Rectangle {
                     objectName: "roomMemberSortButton"
                     size: "sm"
                     iconName: "unfold_more"
-                    visible: !memberSection.showingInvites
+                    visible: !memberSection.showingInvites && !memberSection.showingRequests
                     active: memberSection.order !== "role"
                     Accessible.name: qsTr("Sort members")
                     ToolTip.text: qsTr("Sort members")
@@ -2173,6 +2182,20 @@ Rectangle {
                     ToolTip.delay: 400
                     onClicked: inviteDialog.openFor(app.roomInfo.roomId)
                 }
+            }
+
+            AppButton {
+                objectName: "roomJoinRequests"
+                visible: root.joinRequestCount > 0 && !memberSection.showingRequests
+                Layout.leftMargin: AppTheme.spacing12
+                Layout.rightMargin: AppTheme.spacing12
+                Layout.maximumWidth: memberSection.width - AppTheme.spacing12 * 2
+                size: "sm"
+                storm: true
+                iconName: "person_add"
+                text: qsTr("%n request(s) to join", "", root.joinRequestCount)
+                Accessible.name: text
+                onClicked: memberSection.membership = "knocked"
             }
 
             // Counts everyone, whatever the filter, the order and the row limit hide.
@@ -2207,7 +2230,7 @@ Rectangle {
             }
             Loader {
                 active: app.roomInfo.rosterShown > 0 && !memberSection.loading
-                        && !app.roomInfo.rosterComplete
+                        && !memberSection.showingRequests && !app.roomInfo.rosterComplete
                 visible: active
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
@@ -2218,7 +2241,8 @@ Rectangle {
                 }
             }
             Loader {
-                active: !memberSection.showingInvites && app.roomInfo.rosterPartial
+                active: !memberSection.showingInvites && !memberSection.showingRequests
+                        && app.roomInfo.rosterPartial
                 visible: active
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
@@ -2234,7 +2258,7 @@ Rectangle {
             Loader {
                 objectName: "memberEmptyState"
                 active: app.roomInfo.roomId !== "" && !memberSection.loading
-                        && !memberSection.showingInvites
+                        && !memberSection.showingInvites && !memberSection.showingRequests
                         && memberList.count === 0 && !app.roomInfo.memberList.searching
                 visible: active
                 Layout.leftMargin: AppTheme.spacing12
@@ -2258,7 +2282,7 @@ Rectangle {
             ListView {
                 id: memberList
                 objectName: "memberRoleList"
-                visible: !memberSection.showingInvites
+                visible: !memberSection.showingInvites && !memberSection.showingRequests
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -2458,6 +2482,15 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            JoinRequestList {
+                visible: memberSection.showingRequests
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                roomId: app.roomInfo.roomId
+                filter: root.memberFilter
+                onProfileRequested: (person, anchor) => memberProfile.openFor(person, anchor)
             }
 
             InviteWithdrawList {

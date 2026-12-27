@@ -2397,7 +2397,7 @@ impl MemberFacts {
 
 fn store_agrees(stored: Option<&MemberFacts>, seen: &MemberFacts) -> bool {
     match stored {
-        None => matches!(seen.membership.as_str(), "leave" | "knock"),
+        None => seen.membership == "leave",
         Some(stored) if stored.membership != seen.membership => false,
         Some(stored) => {
             !matches!(seen.membership.as_str(), "join" | "invite")
@@ -3008,13 +3008,12 @@ pub(crate) fn room_members(
         events: Arc::clone(&events),
     };
     let action = async move {
-        if let Ok(cached) = room
-            .members_no_sync(RoomMemberships::ACTIVE | RoomMemberships::BAN)
-            .await
-        {
+        let wanted = RoomMemberships::ACTIVE | RoomMemberships::BAN | RoomMemberships::KNOCK;
+        if let Ok(cached) = room.members_no_sync(wanted).await {
             if !cached.is_empty() && timelines.lifecycle_current(lifecycle) {
+                let (cached, knocks) = split_knocks(cached);
                 let snapshot = members_snapshot_json(
-                    &room, &cached, own_id.as_deref(), &room_id, op_id,
+                    &room, &cached, &knocks, own_id.as_deref(), &room_id, op_id,
                     lifecycle, true, false,
                 )
                 .await;
@@ -3029,7 +3028,6 @@ pub(crate) fn room_members(
             return;
         }
 
-        let wanted = RoomMemberships::ACTIVE | RoomMemberships::BAN;
         let read = match freshness {
             MemberFreshness::Store => room.members(wanted).await,
             MemberFreshness::Refreshed
@@ -3072,8 +3070,9 @@ pub(crate) fn room_members(
             freshness,
             MemberFreshness::Store | MemberFreshness::Refreshed
         );
+        let (members, knocks) = split_knocks(members);
         let snapshot = members_snapshot_json(
-            &room, &members, own_id.as_deref(), &room_id, op_id, lifecycle,
+            &room, &members, &knocks, own_id.as_deref(), &room_id, op_id, lifecycle,
  false, current,
         )
         .await;
@@ -3244,6 +3243,7 @@ async fn permalink_via_servers(
 async fn members_snapshot_json(
     room: &matrix_sdk::Room,
     members: &[matrix_sdk::room::RoomMember],
+    knocks: &[matrix_sdk::room::RoomMember],
     own_id: Option<&matrix_sdk::ruma::UserId>,
     room_id: &str,
     op_id: u64,
@@ -3500,6 +3500,10 @@ async fn members_snapshot_json(
         // Set here: more keys would pass `json!`'s macro recursion limit.
         snapshot["cut"] = json!(cut);
         snapshot["complete"] = json!(room.are_members_synced());
+        if can_invite || can_kick {
+            snapshot["knocks"] = json!(knock_rows(knocks));
+            snapshot["knock_count"] = json!(knocks.len());
+        }
         snapshot
     }
 }
@@ -3514,6 +3518,47 @@ pub(crate) fn roster_membership(
         MembershipState::Ban => "banned",
         _ => "other",
     }
+}
+
+const KNOCK_CAP: usize = 200;
+
+/// People who asked to join are not members; every other list leaves them out.
+fn split_knocks(
+    members: Vec<matrix_sdk::room::RoomMember>,
+) -> (Vec<matrix_sdk::room::RoomMember>, Vec<matrix_sdk::room::RoomMember>) {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    members.into_iter().partition(|m| *m.membership() != MembershipState::Knock)
+}
+
+/// Open requests to join, newest first, with the reason each person gave.
+fn knock_rows(knocks: &[matrix_sdk::room::RoomMember]) -> Vec<serde_json::Value> {
+    let mut rows: Vec<_> = knocks
+        .iter()
+        .map(|m| (m.event().timestamp().map(u64::from).and_then(crate::roster::past_time).unwrap_or(0), m))
+        .collect();
+    rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.user_id().cmp(b.1.user_id())));
+    rows.into_iter()
+        .take(KNOCK_CAP)
+        .map(|(at, member)| {
+            let reason: String = member
+                .event()
+                .reason()
+                .unwrap_or_default()
+                .chars()
+                .take(500)
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .collect();
+            json!({
+                "user_id": member.user_id().to_string(),
+                "display_name": roster_name(member.display_name().unwrap_or_default()),
+                "avatar_url": member.avatar_url().map(|a| a.to_string()).unwrap_or_default(),
+                "power_level": power_level_int(member.power_level()),
+                "reason": reason,
+                "requested_at_ms": at,
+                "event_id": member.event().event_id().map(|id| id.as_str()),
+            })
+        })
+        .collect()
 }
 
 /// Bounds a name before it is sent on; Qt decides how it is shown.
@@ -3630,8 +3675,8 @@ pub(crate) fn moderate_member(
         0 => (ModOp::Kick, "kick"),
         1 => (ModOp::Ban, "ban"),
         2 => (ModOp::Unban, "unban"),
-        3 => return crate::roster::withdraw_single_invite(
-            bridge, room_id, user_id, invite_event_id, reason, op_id,
+        3 | 4 => return crate::roster::withdraw_single_invite(
+            bridge, room_id, user_id, invite_event_id, reason, op == 4, op_id,
         ),
         _ => return Err("invalid moderation op".to_owned()),
     };
@@ -9521,6 +9566,66 @@ mod member_freshness_tests {
     }
 
     #[test]
+    fn join_requests_have_their_own_list_with_the_reason() {
+        let room = room_id!("!knocked:example.org");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let (_server, client) = rt.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            let me = client.user_id().unwrap().to_string();
+            let knock = |user: &str, ts: u64, reason: &str| json!({
+                "type": "m.room.member", "state_key": user, "sender": user,
+                "event_id": format!("$k{ts}"), "origin_server_ts": ts,
+                "content": { "membership": "knock", "displayname": "Asker", "reason": reason },
+            });
+            let members = vec![
+                member(&me, "join", "Me", "$m0"),
+                knock("@first:example.org", 1_000, "let me\nin"),
+                knock("@second:example.org", 2_000, ""),
+            ];
+            server
+                .mock_get_members()
+                .ok(members.iter().cloned().map(|m| in_room(m, room)).collect())
+                .mount()
+                .await;
+            let mut state = vec![
+                json!({
+                    "type": "m.room.create", "state_key": "", "sender": me,
+                    "event_id": "$create", "origin_server_ts": 1u64,
+                    "content": { "room_version": "11" },
+                }),
+                json!({
+                    "type": "m.room.power_levels", "state_key": "", "sender": me,
+                    "event_id": "$levels", "origin_server_ts": 2u64,
+                    "content": { "users": { (me.clone()): 100 }, "invite": 50 },
+                }),
+            ];
+            state.extend(members);
+            sync(&client, room, "pos-1", state, vec![]).await;
+            (server, client)
+        });
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-knock-rows-{}", std::process::id()));
+        let bridge = crate::RustClient::new(dir).expect("bridge");
+        *bridge.client.lock().unwrap() = Some(client);
+        room_members(&bridge, room.to_string(), 1).expect("joined room");
+        let snapshot = final_snapshot(&bridge, 1);
+        let rows: Vec<_> = snapshot["knocks"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no requests: {snapshot}"))
+            .iter()
+            .map(|r| (r["user_id"].clone(), r["reason"].clone(), r["event_id"].clone()))
+            .collect();
+        assert_eq!(rows, vec![
+            (json!("@second:example.org"), json!(""), json!("$k2000")),
+            (json!("@first:example.org"), json!("let me in"), json!("$k1000")),
+        ]);
+        assert_eq!(snapshot["knock_count"], json!(2));
+        assert!(row(&snapshot, "@first:example.org").is_none(), "{snapshot}");
+        assert_eq!(snapshot["joined_count"], json!(1));
+    }
+
+    #[test]
     fn too_many_invites_keep_the_newest_and_the_oldest() {
         let kept = |len: usize, cap: usize| {
             let mut rows: Vec<usize> = (0..len).collect();
@@ -10758,7 +10863,7 @@ mod member_freshness_tests {
         assert!(!store_agrees(None, &facts("invite", "Carol", "")));
         assert!(!store_agrees(None, &facts("ban", "Carol", "")));
         assert!(store_agrees(None, &facts("leave", "", "")));
-        assert!(store_agrees(None, &facts("knock", "", "")));
+        assert!(!store_agrees(None, &facts("knock", "", "")));
     }
 
     #[test]

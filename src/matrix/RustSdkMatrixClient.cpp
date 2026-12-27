@@ -12182,6 +12182,13 @@ quint64 RustSdkMatrixClient::withdrawInvite(const QString &roomId,
     return moderateUser(roomId, userId, reason, 3, eventId);
 }
 
+quint64 RustSdkMatrixClient::refuseJoinRequest(const QString &roomId,
+                                               const QString &userId,
+                                               const QString &eventId)
+{
+    return moderateUser(roomId, userId, QString(), 4, eventId);
+}
+
 quint64 RustSdkMatrixClient::banUser(const QString &roomId,
                                      const QString &userId,
                                      const QString &reason)
@@ -17840,6 +17847,32 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                 });
             }
             snapshot.insert(QStringLiteral("invites"), invites);
+        }
+        if (const QJsonValue v = event.value(QStringLiteral("knocks")); v.isArray()) {
+            QVariantList knocks;
+            const QJsonArray open = v.toArray();
+            for (const QJsonValue &value : open) {
+                const QJsonObject row = value.toObject();
+                knocks.append(QVariantMap{
+                    { QStringLiteral("userId"),
+                      row.value(QStringLiteral("user_id")).toString() },
+                    { QStringLiteral("displayName"),
+                      row.value(QStringLiteral("display_name")).toString() },
+                    { QStringLiteral("avatarUrl"),
+                      row.value(QStringLiteral("avatar_url")).toString() },
+                    { QStringLiteral("powerLevel"),
+                      row.value(QStringLiteral("power_level")).toInteger() },
+                    { QStringLiteral("reason"),
+                      row.value(QStringLiteral("reason")).toString() },
+                    { QStringLiteral("requestedAtMs"),
+                      row.value(QStringLiteral("requested_at_ms")).toDouble() },
+                    { QStringLiteral("eventId"),
+                      row.value(QStringLiteral("event_id")).toString() },
+                });
+            }
+            snapshot.insert(QStringLiteral("knocks"), knocks);
+            snapshot.insert(QStringLiteral("knockCount"),
+                            event.value(QStringLiteral("knock_count")).toInt());
         }
         const QString membersRoomId =
             event.value(QStringLiteral("room_id")).toString();

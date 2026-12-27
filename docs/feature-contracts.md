@@ -4382,6 +4382,15 @@ server name before deleting a server. Lightning offers the two honest pieces.
   run and the single action; the request in flight finishes and no other
   starts. A lost answer is "not sure" and people never reached are "not tried";
   neither is called failed.
+- **Requests to join** (knocks). A viewer who may invite or remove people gets
+  them from the member snapshot (`knocks`, newest 200, with the reason) of any
+  room whose members are read; the open room's are. They are never counted or
+  listed as members. The count stands on the room information button and the
+  People tab. Accept is an ordinary invite. Refuse is a kick that first asks
+  the server whether that very request is still open, so somebody who was let
+  in meanwhile is not removed; nobody of the viewer's own level can be refused.
+  A request seen only in the timeline makes the member list be read again. A
+  lost answer is "not confirmed", never failed.
 - **The member list** (Room information › People, and the people picker in
   search) shows, searches and sorts EVERY member. `room_members` stays capped
   at 500 rows (`MEMBER_SNAPSHOT_CAP`); a snapshot that left anybody out says

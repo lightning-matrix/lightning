@@ -58,6 +58,9 @@ pub(crate) enum Kick {
 pub(crate) struct Invite {
     user_id: OwnedUserId,
     event_id: OwnedEventId,
+    /// The person asked to join instead of being invited.
+    #[serde(skip)]
+    knock: bool,
 }
 
 pub(crate) trait Invites: Sync {
@@ -209,7 +212,8 @@ fn invited_only(raw: &str, room: &str, invite: &Invite) -> Check {
         return Check::Failed("unknown");
     };
     match event["content"]["membership"].as_str() {
-        Some("invite") if id == invite.event_id => Check::Invited,
+        Some(now @ ("invite" | "knock"))
+            if (now == "knock") == invite.knock && id == invite.event_id => Check::Invited,
         Some("invite" | "join" | "leave" | "ban" | "knock") => Check::NotInvited,
         _ => Check::Failed("unknown"),
     }
@@ -291,7 +295,7 @@ async fn check_invite(room: &matrix_sdk::Room, invite: &Invite) -> Check {
 async fn kick_invite(room: &matrix_sdk::Room, user: &UserId, reason: Option<&str>) -> Kick {
     // Every POST needs its own fresh membership check, even after a token refresh.
     let mut request = kick_user::v3::Request::new(room.room_id().to_owned(), user.to_owned());
-    request.reason = reason.map(str::to_owned);
+    request.reason = reason.filter(|r| !r.is_empty()).map(str::to_owned);
     let config = RequestConfig::new()
         .disable_retry()
         .without_token_refresh_retry()
@@ -345,12 +349,16 @@ impl Drop for StopEntry {
     }
 }
 
+/// Removes one invited person, or with `knock` one who asked to join, only
+/// while the server still has exactly that invite or request.
 pub(crate) fn withdraw_single_invite(
-    bridge: &RustClient, room_id: String, user: String, event: String, reason: String, op_id: u64,
+    bridge: &RustClient, room_id: String, user: String, event: String, reason: String,
+    knock: bool, op_id: u64,
 ) -> Result<(), String> {
     let invite = Invite {
         user_id: UserId::parse(user).map_err(|_| "invalid user id".to_owned())?,
         event_id: EventId::parse(event).map_err(|_| "invalid invite event".to_owned())?,
+        knock,
     };
     start(bridge, room_id, vec![invite], Some(reason), op_id)
 }
@@ -636,6 +644,7 @@ mod tests {
         users(names).into_iter().map(|user_id| Invite {
             event_id: EventId::parse(format!("${}", user_id.localpart())).unwrap(),
             user_id,
+            knock: false,
         }).collect()
     }
 
@@ -679,6 +688,20 @@ mod tests {
         }
         assert_eq!(invited_only("", "!r:x", target), Check::Failed("unknown"));
         assert_eq!(check(json!({"membership":"invite"})), Check::Failed("unknown"));
+    }
+
+    #[test]
+    fn a_refusal_needs_the_same_open_request() {
+        let mut target = targets(&["alice"]).remove(0);
+        target.knock = true;
+        let check = |v: serde_json::Value| invited_only(&v.to_string(), "!r:x", &target);
+        assert_eq!(check(full_event("alice", "knock")), Check::Invited);
+        for other in ["invite", "join", "leave", "ban"] {
+            assert_eq!(check(full_event("alice", other)), Check::NotInvited);
+        }
+        let mut again = full_event("alice", "knock");
+        again["event_id"] = json!("$second");
+        assert_eq!(check(again), Check::NotInvited);
     }
 
     #[test]

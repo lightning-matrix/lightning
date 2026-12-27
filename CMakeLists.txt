@@ -701,6 +701,8 @@ set(APP_SOURCES
     src/app/RoomInfoController.cpp
     src/app/InviteWithdrawController.h
     src/app/InviteWithdrawController.cpp
+    src/app/JoinRequestsController.h
+    src/app/JoinRequestsController.cpp
     src/app/RoomBatchController.h
     src/app/RoomBatchController.cpp
     src/app/OrganizationUndoController.h
@@ -1679,6 +1681,7 @@ set(APP_QML_FILES
     qml/RoomSearchCoverage.qml
     qml/SearchIndexEmptyState.qml
     qml/InviteWithdrawList.qml
+    qml/JoinRequestList.qml
     qml/IdentityWarningChip.qml
     qml/SearchMemberSection.qml
     qml/MediaListThumbnail.qml
@@ -5641,6 +5644,19 @@ if(BUILD_TESTING)
     target_include_directories(invite-withdraw-controller-test PRIVATE src)
     target_link_libraries(invite-withdraw-controller-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME invite-withdraw-controller COMMAND invite-withdraw-controller-test)
+
+    # Requests to join: accept and refuse, late and lost answers, room and
+    # account switches.
+    qt_add_executable(join-requests-controller-test
+        tests/JoinRequestsControllerTest.cpp
+        src/app/JoinRequestsController.h
+        src/app/JoinRequestsController.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+    )
+    target_include_directories(join-requests-controller-test PRIVATE src)
+    target_link_libraries(join-requests-controller-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME join-requests-controller COMMAND join-requests-controller-test)
 
     # The searched and sorted member list over one shared roster of 50,000.
     qt_add_executable(member-list-model-test
