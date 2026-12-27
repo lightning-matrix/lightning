@@ -95,23 +95,43 @@ TileShape parseTileShape(const QString &text)
     return shape;
 }
 
-QImage tileShaped(const QImage &src, const TileShape &shape)
+struct CornersShape {
+    int corners = 0;
+    int radiusPermille = 0;
+};
+
+CornersShape parseCornersShape(const QString &text)
 {
-    if (src.isNull())
+    const QStringList parts = text.split(QLatin1Char(':'));
+    if (parts.size() != 2)
+        return {};
+    bool cornersOk = false;
+    bool radiusOk = false;
+    const CornersShape shape{ parts.at(0).toInt(&cornersOk),
+                              parts.at(1).toInt(&radiusOk) };
+    if (!cornersOk || !radiusOk
+        || shape.corners < 1 || shape.corners > 15
+        || shape.radiusPermille < 0 || shape.radiusPermille > 500)
+        return {};
+    return shape;
+}
+
+QImage maskCorners(const QImage &src, int corners, int radiusPermille)
+{
+    if (src.isNull() || corners < 1 || corners > 15)
         return src;
-    const qreal aspect = shape.aspectPermille / 1000.0;
-    int w = src.width();
-    int h = src.height();
-    if (w > h * aspect)
-        w = qBound(1, qRound(h * aspect), src.width());
-    else
-        h = qBound(1, qRound(w / aspect), src.height());
-    const QImage in = src.copy((src.width() - w) / 2, (src.height() - h) / 2, w, h);
-    const qreal r = qMin(w, h) * shape.radiusPermille / 1000.0;
-    const qreal topLeft = shape.corners & 1 ? r : 0;
-    const qreal topRight = shape.corners & 2 ? r : 0;
-    const qreal bottomRight = shape.corners & 4 ? r : 0;
-    const qreal bottomLeft = shape.corners & 8 ? r : 0;
+    const int w = src.width();
+    const int h = src.height();
+    if (w <= 0 || h <= 0)
+        return src;
+    const qreal r = qMin(w, h) * radiusPermille / 1000.0;
+    if (r <= 0.0)
+        return src;
+    const QImage in = src.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    const qreal topLeft = corners & 1 ? r : 0;
+    const qreal topRight = corners & 2 ? r : 0;
+    const qreal bottomRight = corners & 4 ? r : 0;
+    const qreal bottomLeft = corners & 8 ? r : 0;
     QPainterPath path;
     path.moveTo(topLeft, 0);
     path.lineTo(w - topRight, 0);
@@ -135,6 +155,21 @@ QImage tileShaped(const QImage &src, const TileShape &shape)
     painter.drawImage(0, 0, in);
     painter.end();
     return out;
+}
+
+QImage tileShaped(const QImage &src, const TileShape &shape)
+{
+    if (src.isNull())
+        return src;
+    const qreal aspect = shape.aspectPermille / 1000.0;
+    int w = src.width();
+    int h = src.height();
+    if (w > h * aspect)
+        w = qBound(1, qRound(h * aspect), src.width());
+    else
+        h = qBound(1, qRound(w / aspect), src.height());
+    const QImage in = src.copy((src.width() - w) / 2, (src.height() - h) / 2, w, h);
+    return maskCorners(in, shape.corners, shape.radiusPermille);
 }
 
 QSize effectiveDecodeSize(const QSize &natural, const QSize &requested,
@@ -186,6 +221,7 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     qreal maskRatio = 0.0;
     qreal roundRatio = 0.0;
     TileShape tile;
+    CornersShape cornersShape;
     const int shapePos = cacheKey.lastIndexOf(QLatin1String("|shape:"));
     if (shapePos >= 0) {
         const QString shape = cacheKey.mid(shapePos + 7);
@@ -204,6 +240,8 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
                 roundRatio = permille / 1000.0;
         } else if (shape.startsWith(QLatin1String("tile:"))) {
             tile = parseTileShape(shape.mid(5));
+        } else if (shape.startsWith(QLatin1String("corners:"))) {
+            cornersShape = parseCornersShape(shape.mid(8));
         }
     }
 
@@ -306,6 +344,9 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
         image = roundedCorners(image, roundRatio);
     else if (!image.isNull() && tile.corners != 0)
         image = tileShaped(image, tile);
+    else if (!image.isNull() && cornersShape.corners != 0)
+        image = maskCorners(image, cornersShape.corners,
+                            cornersShape.radiusPermille);
     if (size)
         *size = image.size();
     if (trace) {
