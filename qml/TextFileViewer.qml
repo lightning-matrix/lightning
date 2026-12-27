@@ -15,7 +15,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 260
     color: AppTheme.background
-    title: root.file && root.file.active ? root.file.fileName : qsTr("Text file")
+    title: root.file && root.file.fileName ? root.file.fileName : qsTr("Text file")
 
     readonly property var file: typeof app !== "undefined" && app && app.textFile
                                 ? app.textFile : null
@@ -47,6 +47,12 @@ Window {
         function onMatchChanged() { root.showMatch() }
         function onChanged() {
             root.saveNote = ""
+            if (saveDialog.mediaKey !== root.file.mediaKey) {
+                if (saveChooser.requestId === saveDialog.requestId)
+                    saveChooser.cancel()
+                saveDialog.discardSelection()
+                saveDialog.mediaKey = ""
+            }
             if (root.ready || root.file.failed)
                 return
             findField.text = ""
@@ -93,6 +99,7 @@ Window {
     }
 
     FileChooserDialog {
+        id: saveChooser
         inAppHost: root.contentItem
     }
     NativeFileDialog {
@@ -103,9 +110,17 @@ Window {
         title: qsTr("Save file")
         currentFolder: typeof app !== "undefined" && app
                        ? app.defaultFileDialogFolder() : ""
-        // The file may be gone from the viewer by the time a name is chosen.
         property string mediaKey: ""
-        onAccepted: app.mediaBridge.saveAs(mediaKey, selectedFile)
+        onAccepted: {
+            if (mediaKey !== "" && root.file && mediaKey === root.file.mediaKey)
+                app.mediaBridge.saveAs(mediaKey, selectedFile)
+            mediaKey = ""
+            discardSelection()
+        }
+        onRejected: {
+            mediaKey = ""
+            discardSelection()
+        }
     }
 
     ColumnLayout {
@@ -289,7 +304,8 @@ Window {
                         if (selectedText.length === 0)
                             return
                         copy()
-                        if (typeof app.noteClipboardCopy === "function")
+                        if (typeof app !== "undefined" && app
+                                && typeof app.noteClipboardCopy === "function")
                             app.noteClipboardCopy()
                     }
                 }

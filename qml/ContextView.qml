@@ -68,7 +68,7 @@ Rectangle {
         if (isNaN(offset)) {
             view.highlightEventId = app.eventContext.eventId
             highlightTimer.restart()
-            list.positionViewAtIndex(row, ListView.Center)
+            list.positionAtNavigationRow(row)
             if (view.replySelectionTarget === view.highlightEventId) {
                 view.replySelectionConsumed()
                 list.selectReplyTarget(view.highlightEventId)
@@ -563,6 +563,9 @@ Rectangle {
                 // that ends above the screen keeps its bottom edge instead.
                 function resizeRow(item, change, opening) {
                     contextWheel.stopGlide()
+                    contextSelectionHold.cancel()
+                    view.readerTookControl()
+                    view.anchorId = ""
                     var gone = opening === true && item.y + item.height <= contentY
                     var below = gone ? item.y + item.height - contentY
                               : opening ? item.y - contentY
@@ -586,6 +589,18 @@ Rectangle {
                 property var closeTransientRowSurfaces: view.closeTransientRowSurfaces
                 property var copySelectedMessages: view.copySelectedMessages
                 property string navigationHighlightEventId: view.highlightEventId
+                function positionAtNavigationRow(row) {
+                    if (!itemAtIndex(row))
+                        positionViewAtIndex(row, ListView.Center)
+                    var item = itemAtIndex(row)
+                    if (item && item.foldable) {
+                        item.openFoldForJump(false)
+                        forceLayout()
+                        positionViewAtIndex(row, ListView.Beginning)
+                    } else {
+                        positionViewAtIndex(row, ListView.Center)
+                    }
+                }
                 property var navigateToEvent: function(eventId, selectTarget) {
                     if (!eventId)
                         return
@@ -593,7 +608,7 @@ Rectangle {
                     if (row >= 0) {
                         view.highlightEventId = eventId
                         highlightTimer.restart()
-                        list.positionViewAtIndex(row, ListView.Center)
+                        list.positionAtNavigationRow(row)
                         if (selectTarget === true)
                             list.selectReplyTarget(eventId)
                     } else {

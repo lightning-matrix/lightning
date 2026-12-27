@@ -6570,9 +6570,12 @@ pub(crate) fn media_asked_by_user(timeout_class: u32) -> bool {
 pub(crate) fn media_size_cap(timeout_class: u32) -> u64 {
     match timeout_class {
         2 => 2 * 1024 * 1024 * 1024,
+        TEXT_FILE_PREVIEW => 1024 * 1024,
         _ => 512 * 1024 * 1024,
     }
 }
+
+const TEXT_FILE_PREVIEW: u32 = 4;
 
 pub(crate) const MOTION_PROBE_HEIGHT: u64 = 1;
 pub(crate) const MOTION_PROBE_MAX_BYTES: u64 = 8 * 1024 * 1024;
@@ -6871,10 +6874,12 @@ pub(crate) fn media_fetch(
         KEEP_MEDIA.load(Ordering::SeqCst),
         crate::mediastore::active(&bridge.store_path),
     );
-    let use_cache = persistence.sdk_store;
+    let text_file_preview = timeout_class == TEXT_FILE_PREVIEW;
+    let use_cache = !text_file_preview && persistence.sdk_store;
     let kept_file = match &source {
         MediaSource::Plain(uri)
-            if persistence.kept_file && !bridge.store_path.as_os_str().is_empty() =>
+            if !text_file_preview && persistence.kept_file
+                && !bridge.store_path.as_os_str().is_empty() =>
         {
             crate::cachelayout::kept_files_dir(&bridge.store_path)
                 .map(|dir| (dir, uri.to_string()))
@@ -6919,6 +6924,9 @@ pub(crate) fn media_fetch(
         let from_kept_file = kept.is_some();
         let outcome = match kept {
             Some(bytes) => Ok(Ok(bytes)),
+            None if text_file_preview => Ok(crate::mediafetch::text_file_preview(
+                &client, &request, &store_path, cap,
+            ).await.map_err(Arc::new)),
             // Bounds itself: by silence, not by how long the file takes.
             None if streamed => {
                 let (download, progress) = crate::mediafetch::user_download(
@@ -7020,6 +7028,7 @@ pub(crate) fn media_fetch(
                     "lifecycle": lifecycle,
                     "key": key,
                     "kind": kind,
+                    "text_file_preview": text_file_preview,
                     "size": size,
                     "mimetype": mimetype.unwrap_or_default(),
                     "filename": filename,
@@ -7548,6 +7557,7 @@ mod tests {
 
     #[test]
     fn media_size_caps_by_class() {
+        assert_eq!(media_size_cap(TEXT_FILE_PREVIEW), 1024 * 1024);
         assert_eq!(media_size_cap(0), 512 * 1024 * 1024);
         assert_eq!(media_size_cap(1), 512 * 1024 * 1024);
         assert_eq!(media_size_cap(2), 2 * 1024 * 1024 * 1024);

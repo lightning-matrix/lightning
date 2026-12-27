@@ -184,7 +184,7 @@ Item {
     // A selection inside this one message that starts or ends on its header.
     property bool nameDragSelected: false
     property bool dragHasText: false
-    function dragTextItems() {
+    function dragTextItems(includeNonSelectable) {
         var out = []
         function walk(item) {
             for (var i = 0; i < item.children.length; ++i) {
@@ -194,7 +194,7 @@ Item {
                 if (child.objectName === "messageBody"
                         || child.objectName === "messageSegmentText"
                         || child.objectName === "codeBlockText") {
-                    if (child.selectByMouse)
+                    if (includeNonSelectable || child.selectByMouse)
                         out.push(child)
                 } else {
                     walk(child)
@@ -856,6 +856,10 @@ Item {
     // A long text shows its first part until it is opened. All of it stays
     // loaded, so copying, selecting and searching see the whole text.
     readonly property string foldKey: model.eventId || root.actionKey
+    readonly property string foldOwner: FoldState.owner
+    property bool foldOpened: false
+    onFoldKeyChanged: foldOpened = FoldState.isOpen(foldKey)
+    onFoldOwnerChanged: foldOpened = false
     readonly property var foldText: segmentsLoader.item || bodyLoader.item
     readonly property real foldFullHeight: foldText ? foldText.implicitHeight : 0
     // Of the view, but steady while the message box grows.
@@ -870,18 +874,14 @@ Item {
             return false
         return foldFullHeight > Math.min(line * 60, foldViewHeight * 1.5)
     }
-    readonly property bool folded: {
-        if (!foldable)
-            return false
-        var revision = FoldState.revision
-        return !FoldState.isOpen(foldKey)
-    }
+    readonly property bool folded: foldable && !foldOpened
     readonly property real foldShownHeight: folded
         ? Math.round(Math.min(emptyBodyLine.height * 24, foldViewHeight * 0.6))
         : foldFullHeight
     function setFoldOpen(open) {
         var before = foldShownHeight
         FoldState.setOpen(foldKey, open)
+        foldOpened = open
         return foldShownHeight - before
     }
     function toggleFold() {
@@ -895,8 +895,8 @@ Item {
             resizeInPlace(function() { return root.setFoldOpen(true) }, true)
     }
     // For a view about to place this row: the row has its new height at once.
-    function openFoldForJump() {
-        if (folded && foldHidesTarget())
+    function openFoldForJump(searching) {
+        if (folded && (!searching || foldHidesTarget()))
             resizeNow(function() { return root.setFoldOpen(true) })
     }
     function foldHides(item, position) {
@@ -904,20 +904,36 @@ Item {
         return item.mapToItem(foldText, 0, end.y + end.height).y > foldShownHeight + 1
     }
     function foldHidesTarget() {
-        if (!isCurrentSearchHit)
-            return true
-        var needle = searchHighlight.toLowerCase()
-        var found = false
-        var items = dragTextItems()
-        for (var i = 0; i < items.length; ++i) {
-            var at = items[i].getText(0, items[i].length).toLowerCase().lastIndexOf(needle)
-            if (at < 0)
-                continue
-            found = true
-            if (foldHides(items[i], at + needle.length))
-                return true
+        var hit = foldSearchHit()
+        return !hit || foldHides(hit.item, hit.end)
+    }
+    function foldSearchHit() {
+        if (!isCurrentSearchHit || !foldText)
+            return null
+        var literal = searchHighlight.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        var pattern = new RegExp(literal, "giu")
+        var items = dragTextItems(true)
+        for (var i = items.length - 1; i >= 0; --i) {
+            var text = items[i].getText(0, items[i].length)
+            var last = null
+            var match
+            while ((match = pattern.exec(text)) !== null)
+                last = match
+            if (last)
+                return { item: items[i], position: last.index, end: last.index + last[0].length }
         }
-        return !found
+        return null
+    }
+    function foldSearchY() {
+        var hit = foldSearchHit()
+        if (!hit)
+            return NaN
+        if (hit.item.objectName === "codeBlockText") {
+            var area = hit.item.codeBlock
+            return area.mapToItem(root, 0, area.revealSearchPosition(hit.position)).y
+        }
+        var at = hit.item.positionToRectangle(hit.position)
+        return hit.item.mapToItem(root, at.x, at.y).y
     }
     function foldHidesSelection() {
         var items = dragTextItems()
@@ -1297,6 +1313,7 @@ Item {
 
     function refreshHeightSeed() {
         heightSeedActive = false
+        partResizing = false
         heightMeasurementReady = false
         heightSeedIdentity = actionKey
         if (!TableView.view || !root.timelineView)
@@ -1872,7 +1889,15 @@ Item {
         var grown = resize()
         if (grown === 0 || root.naturalImplicitHeight !== natural)
             return
-        root.heightSeed = height + grown
+        var target = height + grown
+        if (Math.abs(target - natural) <= 0.5) {
+            if (root.partResizing) {
+                root.partResizing = false
+                root.heightSeedActive = false
+            }
+            return
+        }
+        root.heightSeed = target
         root.partResizing = true
         root.heightSeedActive = true
     }
@@ -1899,7 +1924,8 @@ Item {
         if (!group || !group.groupIds)
             return 0
         var at = Math.min(group.groupIds.indexOf(eventId), group.shownCount - 1)
-        return at < 0 ? 0 : group.mapToItem(root, 0, group.grid.tiles[at].y).y
+        var tile = group.grid.tiles[at]
+        return tile ? group.mapToItem(root, 0, tile.y).y : 0
     }
     function imageGridMemberDelegate(stableId) {
         if (stableId === "")
@@ -1990,7 +2016,7 @@ Item {
         var name = (model.mediaFilename || "").trim()
         return body.length > 0
                && (name.length === 0
-                   || body.toLowerCase() !== name.toLowerCase()
+                   || body !== name
                    || (model.formattedBody || "").length > 0)
     }
     readonly property bool isEmoteRow:
@@ -2235,6 +2261,7 @@ Item {
                                                    roomEncrypted)
     }
     Component.onCompleted: {
+        foldOpened = FoldState.isOpen(foldKey)
         captureSendPolicyAccount()
         refreshHeightSeed()
         refreshPreview()
@@ -3574,12 +3601,14 @@ Item {
                                     Component {
                                         id: codeSegment
                                         CodeBlock {
+                                            enabled: !root.folded || segmentRow.y < root.foldShownHeight
                                             code: segmentRow.modelData.text
                                                   || ""
                                             language:
                                                 segmentRow.modelData.language
                                                 || ""
                                             selectionCopy: root.forwardSelectionCopyKey
+                                            onSelectionChanged: root.textSelectionTick++
                                         }
                                     }
                                 }
@@ -3612,14 +3641,11 @@ Item {
                             fadeWidth: segmentsLoader.active ? segmentsLoader.width
                                                              : bodyLoader.width
                             fadeGap: bubbleContent.spacing
-                            jumpedTo: root.navigationHighlightId !== ""
-                                      && root.navigationHighlightId
-                                         === (model.eventId || "")
+                            messageKey: root.foldKey
                             selectionTick: root.textSelectionTick
                             selecting: !!root.timelineView
                                        && !!root.timelineView.dragSelection
                                        && root.timelineView.dragSelection.dragging
-                            hidesTarget: root.foldHidesTarget
                             hidesSelection: root.foldHidesSelection
                             onToggled: root.toggleFold()
                             onOpenRequested: root.openFold()
@@ -4425,22 +4451,14 @@ Item {
                                                          : AppTheme.textMuted)
                                         : AppTheme.reactionBorder
                         border.width: modelData.byMe ? 2 : 1
-                        activeFocusOnTab: !root.readOnlyView
-                        Keys.onReturnPressed: (event) => {
-                            root.timelineModel.toggleReaction(root.eventIdForActions(),
-                                                 modelData.key)
-                            event.accepted = true
+                        activeFocusOnTab: root.rowActionsEnabled && !root.readOnlyView
+                        function activate() {
+                            if (activeFocusOnTab && root.timelineModel)
+                                root.timelineModel.toggleReaction(root.eventIdForActions(), modelData.key)
                         }
-                        Keys.onEnterPressed: (event) => {
-                            root.timelineModel.toggleReaction(root.eventIdForActions(),
-                                                 modelData.key)
-                            event.accepted = true
-                        }
-                        Keys.onSpacePressed: (event) => {
-                            root.timelineModel.toggleReaction(root.eventIdForActions(),
-                                                 modelData.key)
-                            event.accepted = true
-                        }
+                        Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) activate() }
+                        Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) activate() }
+                        Keys.onSpacePressed: (event) => { if (!event.isAutoRepeat) activate() }
                         Rectangle {
                             anchors.fill: parent
                             visible: reactionChip.activeFocus
@@ -4503,7 +4521,7 @@ Item {
                         }
                         readonly property bool tipNeeded:
                             reactionChip.reactorSummary.length > 0
-                            || (reactionChip.isTextReaction && reactionTextLabel.truncated)
+                            || !!reactionTextLoader.item && reactionTextLoader.item.truncated
                         PlainToolTip {
                             id: reactionTip
                             objectName: "reactionTooltip"
@@ -4594,14 +4612,16 @@ Item {
                             typeof modelData.key === "string"
                             && modelData.key.startsWith("mxc://")
                             && modelData.key.length > 6
-                        readonly property string displayKey: {
-                            var s = String(modelData.key || "")
+                        function displayReaction(value) {
+                            var s = String(value || "")
                             if (s.length > 512)
                                 s = s.substring(0, 512)
                             s = s.replace(/[\r\n\t\u2028\u2029]/g, " ")
-                                 .replace(/[\x00-\x1f\x7f-\x9f\u202A-\u202E\u2066-\u2069]/g, "")
+                                 .replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202A-\u202E\u2066-\u2069]/g, "")
+                                 .trim()
                             return reactionChip.boundedKey(s)
                         }
+                        readonly property string displayKey: displayReaction(modelData.key) || "\uFFFD"
                         readonly property bool isTextReaction:
                             !reactionChip.customEmojiReaction
                             && app.emojiCatalog.emojiOnlySequenceCount(modelData.key) !== 1
@@ -4612,12 +4632,14 @@ Item {
                             var code = typeof app.stickers.reactionLabelForUrl === "function"
                                        ? app.stickers.reactionLabelForUrl(modelData.key)
                                        : app.stickers.shortcodeForUrl(modelData.key)
-                            return code.length > 0 ? code : qsTr("custom emoji")
+                            return reactionChip.displayReaction(code) || qsTr("custom emoji")
                         }
                         // Measured apart from reactionTextLabel so eliding never feeds back into chip width.
                         TextMetrics {
                             id: reactionTextMetrics
-                            font: reactionTextLabel.font
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.textMeta
+                            font.weight: AppTheme.weightMedium
                             text: reactionChip.isTextReaction ? reactionChip.displayKey : ""
                         }
                         readonly property real textReactionWidth:
@@ -4630,68 +4652,62 @@ Item {
                             id: reactionRow
                             anchors.centerIn: parent
                             spacing: 4
-                            Item {
-                                visible: !reactionChip.customEmojiReaction
-                                         && !reactionChip.isTextReaction
+                            Loader {
+                                active: !reactionChip.customEmojiReaction && !reactionChip.isTextReaction
+                                visible: active
                                 Layout.alignment: Qt.AlignVCenter
-                                implicitWidth: reactionEmojiLabel.implicitWidth
-                                implicitHeight:
-                                    AppTheme.scaled(AppTheme.reactionEmojiBox)
-                                Label {
-                                    id: reactionEmojiLabel
-                                    objectName: "reactionEmoji"
-                                    // Emoji faces differ in ascent and descent, but
-                                    // their ink is centred about 0.36 em above the
-                                    // baseline, so place the baseline, not the line.
-                                    y: Math.round(parent.height / 2
-                                                  + 0.36 * font.pixelSize
-                                                  - baselineOffset)
-                                    text: (!reactionChip.customEmojiReaction
-                                           && !reactionChip.isTextReaction)
-                                          ? modelData.key : ""
-                                    // A reaction key is any string the reactor chose.
-                                    textFormat: Text.PlainText
-                                    font.family: app.emojiFontFamily || ""
-                                    font.pixelSize:
-                                        AppTheme.scaled(AppTheme.reactionEmojiSize)
+                                Layout.preferredHeight: AppTheme.scaled(AppTheme.reactionEmojiBox)
+                                sourceComponent: Item {
+                                    implicitWidth: reactionEmojiLabel.implicitWidth
+                                    Label {
+                                        id: reactionEmojiLabel
+                                        objectName: "reactionEmoji"
+                                        // Centre the emoji ink around its baseline.
+                                        y: Math.round(parent.height / 2
+                                                      + 0.36 * font.pixelSize - baselineOffset)
+                                        text: reactionChip.displayKey
+                                        textFormat: Text.PlainText
+                                        font.family: app.emojiFontFamily || ""
+                                        font.pixelSize: AppTheme.scaled(AppTheme.reactionEmojiSize)
+                                    }
                                 }
                             }
-                            Label {
-                                id: reactionTextLabel
-                                objectName: "reactionText"
-                                visible: reactionChip.isTextReaction
+                            Loader {
+                                id: reactionTextLoader
+                                active: reactionChip.isTextReaction
+                                visible: active
                                 Layout.alignment: Qt.AlignVCenter
                                 Layout.preferredWidth: reactionChip.textReactionWidth
                                 Layout.maximumWidth: reactionChip.maxKeyWidth
                                 Layout.preferredHeight:
                                     AppTheme.scaled(AppTheme.reactionEmojiBox)
-                                text: reactionChip.isTextReaction
-                                      ? reactionChip.displayKey : ""
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
-                                verticalAlignment: Text.AlignVCenter
-                                color: modelData.byMe
-                                       ? AppTheme.reactionSelectedInk
-                                       : AppTheme.reactionInk
-                                font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.textMeta
-                                font.weight: AppTheme.weightMedium
+                                sourceComponent: Label {
+                                    objectName: "reactionText"
+                                    text: reactionChip.displayKey
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: modelData.byMe ? AppTheme.reactionSelectedInk : AppTheme.reactionInk
+                                    font: reactionTextMetrics.font
+                                }
                             }
-                            CustomEmojiImage {
-                                id: customEmojiImage
-                                objectName: "reactionCustomEmoji"
-                                visible: reactionChip.customEmojiReaction
+                            Loader {
+                                active: reactionChip.customEmojiReaction
+                                visible: active
                                 Layout.alignment: Qt.AlignVCenter
                                 Layout.preferredHeight:
                                     AppTheme.scaled(AppTheme.reactionEmojiBox)
                                 Layout.preferredWidth:
                                     AppTheme.scaled(AppTheme.reactionEmojiBox)
-                                mxc: reactionChip.customEmojiReaction ? modelData.key : ""
-                                retained: root.mediaPixmapRetained
-                                onScreen: root.rowOnScreen && reactionsLoader.opacity > 0
-                                hovered: reactionHover.hovered
-                                stillCache: root.mediaPixmapCacheAllowed
+                                sourceComponent: CustomEmojiImage {
+                                    objectName: "reactionCustomEmoji"
+                                    mxc: modelData.key
+                                    retained: root.mediaPixmapRetained
+                                    onScreen: root.rowOnScreen && reactionsLoader.opacity > 0
+                                    hovered: reactionHover.hovered
+                                    stillCache: root.mediaPixmapCacheAllowed
+                                }
                             }
                             Label {
                                 id: reactionCountLabel
@@ -4711,8 +4727,7 @@ Item {
                             enabled: root.rowActionsEnabled && !root.readOnlyView
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.timelineModel.toggleReaction(
-                                           root.eventIdForActions(), modelData.key)
+                            onClicked: reactionChip.activate()
                         }
                         Accessible.role: Accessible.Button
                         readonly property string accessibleKey:
@@ -4729,10 +4744,7 @@ Item {
                             })
                         }
                         Accessible.description: reactionChip.reactorSummary
-                        Accessible.onPressAction: {
-                            if (!root.readOnlyView)
-                                root.timelineModel.toggleReaction(root.eventIdForActions(), modelData.key)
-                        }
+                        Accessible.onPressAction: reactionChip.activate()
                     }
                 }
 

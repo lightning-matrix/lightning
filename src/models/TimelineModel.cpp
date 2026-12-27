@@ -529,6 +529,15 @@ bool isCaptionEditableMedia(const TimelineEvent &event)
         || event.type == TimelineEvent::File;
 }
 
+bool looksLikeAttachmentFileName(TimelineEvent::Type type, const QString &body)
+{
+    if (type == TimelineEvent::Image)
+        return looksLikeImageFileName(body);
+    if (type == TimelineEvent::Video || type == TimelineEvent::Audio)
+        return looksLikeAvFileName(body);
+    return type == TimelineEvent::File && looksLikeFileName(body);
+}
+
 QString stripPlainReplyFallback(const QString &body)
 {
     if (!(body.startsWith(QLatin1String("> <@"))
@@ -573,7 +582,7 @@ bool TimelineModel::imageGridEligible(const TimelineEvent &e) const
     const QString name = e.mediaFilename.trimmed();
     return body.isEmpty()
         || (name.isEmpty() ? looksLikeImageFileName(body)
-                           : body.compare(name, Qt::CaseInsensitive) == 0);
+                           : body == name);
 }
 
 bool TimelineModel::imageGridJoins(const TimelineEvent &previous,
@@ -4021,12 +4030,8 @@ QVariantMap TimelineModel::layoutMetadataAt(int row) const
         && e.type != TimelineEvent::Sticker && !body.isEmpty()
         && (filename.isEmpty()
             ? !(e.formattedBody.isEmpty()
-                && ((e.type == TimelineEvent::Image && looksLikeImageFileName(body))
-                    || (e.type == TimelineEvent::File && looksLikeFileName(body))
-                    || ((e.type == TimelineEvent::Video
-                         || e.type == TimelineEvent::Audio)
-                        && looksLikeAvFileName(body))))
-            : body.compare(filename, Qt::CaseInsensitive) != 0);
+                && looksLikeAttachmentFileName(e.type, body))
+            : body != filename || !e.formattedBody.isEmpty());
 
     QVariantMap metadata;
     metadata.insert(QStringLiteral("rowKind"), rowKind);
@@ -4155,9 +4160,10 @@ QString TimelineModel::copyTextForEvent(const QString &eventId) const
     if (isMedia) {
         const QString body = event->body.trimmed();
         const QString filename = event->mediaFilename.trimmed();
-        if (body.isEmpty()
-            || (!filename.isEmpty()
-                && body.compare(filename, Qt::CaseInsensitive) == 0))
+        if (event->type == TimelineEvent::Sticker || body.isEmpty()
+            || (event->formattedBody.isEmpty()
+                && (body == filename || (filename.isEmpty()
+                    && looksLikeAttachmentFileName(event->type, body)))))
             return {};
     }
     if (!m_spoilersRevealed.contains(eventId)
@@ -4457,15 +4463,15 @@ QString TimelineModel::quoteBodyForEvent(const TimelineEvent &event) const
     const bool media = event.type == TimelineEvent::Image
         || event.type == TimelineEvent::File || event.type == TimelineEvent::Video
         || event.type == TimelineEvent::Audio || event.type == TimelineEvent::Sticker;
-    if (media) {
+    const bool hasSpoiler = event.formattedBody.contains(
+        QLatin1String("data-mx-spoiler"), Qt::CaseInsensitive);
+    if (media && !hasSpoiler) {
         QString text = event.body.trimmed();
         if (text.isEmpty())
             text = event.mediaFilename.trimmed();
         return escapedQuoteText(normalizedCopyText(text));
     }
 
-    const bool hasSpoiler = event.formattedBody.contains(
-        QLatin1String("data-mx-spoiler"), Qt::CaseInsensitive);
     if (!event.formattedBody.isEmpty() && !hasSpoiler) {
         const auto resolve = [this](const QString &userId) {
             return mentionNameFor(userId, false);
@@ -4942,23 +4948,14 @@ QVariantMap TimelineModel::editPayloadForEvent(const QString &eventId) const
     }
 
     const QString name = event->mediaFilename.trimmed();
-    const QString rawBody = stripPlainReplyFallback(event->body);
+    const QString rawBody = event->replyToEventId.isEmpty()
+        ? event->body : stripPlainReplyFallback(event->body);
     const QString trimmedBody = rawBody.trimmed();
     const bool hasHtml = !event->formattedBody.isEmpty();
-    bool bodyIsFileName = false;
-    if (name.isEmpty() && !hasHtml) {
-        if (event->type == TimelineEvent::Image)
-            bodyIsFileName = looksLikeImageFileName(trimmedBody);
-        else if (event->type == TimelineEvent::Video
-                 || event->type == TimelineEvent::Audio)
-            bodyIsFileName = looksLikeAvFileName(trimmedBody);
-        else if (event->type == TimelineEvent::File)
-            bodyIsFileName = looksLikeFileName(trimmedBody);
-    }
+    const bool bodyIsFileName = name.isEmpty() && !hasHtml
+        && looksLikeAttachmentFileName(event->type, trimmedBody);
     const bool hasCaption = !trimmedBody.isEmpty() && !bodyIsFileName
-        && (name.isEmpty()
-            || trimmedBody.compare(name, Qt::CaseInsensitive) != 0
-            || hasHtml);
+        && (trimmedBody != name || hasHtml);
     QString label = !name.isEmpty() ? name
                                     : (bodyIsFileName ? trimmedBody : QString());
     if (label.isEmpty()) {

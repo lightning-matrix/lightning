@@ -52,11 +52,11 @@ class RowObjectCensusQmlTest : public QObject
 
 private:
     struct Delegate {
+        QStringList warnings;
         std::unique_ptr<QQmlApplicationEngine> engine;
         std::unique_ptr<QQuickWindow> window;
         QQuickItem *root = nullptr;
         QObject *host = nullptr;
-        QStringList warnings;
     };
 
     QTemporaryDir m_dir;

@@ -9,6 +9,12 @@
 
 namespace textfile {
 
+static bool unsafeDisplayControl(char16_t c)
+{
+    return c < 0x20 || (c >= 0x7f && c < 0xa0) || (c >= 0x2028 && c <= 0x202e)
+        || (c >= 0x2066 && c <= 0x206f) || c == 0xfdd0 || c == 0xfdd1;
+}
+
 bool viewable(const QString &fileName, const QString &mimeType, qint64 size)
 {
     if (size <= 0 || size > kMaxBytes)
@@ -67,12 +73,10 @@ Decoded decode(const QByteArray &bytes)
             length = 0;
             continue;
         }
-        const char16_t u = c.unicode();
-        // Control characters, and the two code points a text document takes
-        // for the start and end of a frame.
-        if ((u < 0x20 && u != u'\t') || (u >= 0x7f && u < 0xa0)
-            || u == 0xfdd0 || u == 0xfdd1)
+        if (c != QLatin1Char('\t') && unsafeDisplayControl(c.unicode())) {
             c = QChar(QChar::ReplacementCharacter);
+            out.invalid = true;
+        }
         const bool mayBreak = !c.isLowSurrogate()
             && (!c.isMark() || length >= 2 * kMaxLineLength);
         if (length >= kMaxLineLength && mayBreak) {
@@ -114,8 +118,8 @@ void TextFileController::setClient(MatrixClient *client)
             [this](quint64 opId, const QString &, int, const QByteArray &bytes,
                    const QString &, const QString &) { onReady(opId, bytes); });
     connect(m_client.data(), &MatrixClient::mediaFailed, this,
-            [this](quint64 opId, const QString &, int, const QString &) {
-                onFailed(opId);
+            [this](quint64 opId, const QString &, int, const QString &category) {
+                onFailed(opId, category);
             });
     connect(m_client.data(), &MatrixClient::loggedOut, this,
             &TextFileController::close);
@@ -136,6 +140,10 @@ void TextFileController::open(const QString &mediaKey, const QString &fileName)
         drop();
         m_mediaKey = mediaKey;
         m_fileName = fileName;
+        for (qsizetype i = 0; i < m_fileName.size(); ++i) {
+            if (textfile::unsafeDisplayControl(m_fileName.at(i).unicode()))
+                m_fileName[i] = QChar(QChar::ReplacementCharacter);
+        }
         load();
     }
     Q_EMIT shown();
@@ -151,7 +159,7 @@ void TextFileController::load()
 {
     m_phase = Phase::Loading;
     m_tooLarge = false;
-    m_op = m_client ? m_client->fetchMedia(m_mediaKey, 0, 2) : 0;
+    m_op = m_client ? m_client->fetchMedia(m_mediaKey, 0, MatrixClient::TextFilePreview) : 0;
     if (m_op == 0)
         m_phase = Phase::Failed;
     Q_EMIT changed();
@@ -195,11 +203,12 @@ void TextFileController::onReady(quint64 opId, const QByteArray &bytes)
     Q_EMIT changed();
 }
 
-void TextFileController::onFailed(quint64 opId)
+void TextFileController::onFailed(quint64 opId, const QString &category)
 {
     if (opId == 0 || opId != m_op)
         return;
     m_op = 0;
+    m_tooLarge = category == QLatin1String("too_large");
     m_phase = Phase::Failed;
     Q_EMIT changed();
 }

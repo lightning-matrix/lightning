@@ -2015,6 +2015,7 @@ public:
         return 0;
     }
 
+    static constexpr int TextFilePreview = 4;
     virtual quint64 fetchMedia(const QString &mediaKey, int kind,
                                int timeoutClass = 0)
     { Q_UNUSED(mediaKey); Q_UNUSED(kind); Q_UNUSED(timeoutClass); return 0; }

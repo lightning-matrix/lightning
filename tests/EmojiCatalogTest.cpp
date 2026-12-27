@@ -350,6 +350,8 @@ private Q_SLOTS:
         QTest::newRow("c1-control") << QStringLiteral("a") + QChar(0x0085) + QStringLiteral("b") << QString();
         QTest::newRow("line-sep") << QStringLiteral("a") + QChar(0x2028) + QStringLiteral("b") << QString();
         QTest::newRow("bidi-rlo") << QStringLiteral("a") + QChar(0x202E) + QStringLiteral("b") << QString();
+        QTest::newRow("bidi-mark") << QStringLiteral("a\u200Fb") << QString();
+        QTest::newRow("custom-emoji-key") << QStringLiteral("  mxc://example.org/emoji  ") << QString();
         QTest::newRow("control-past-cap") << QString(70, QLatin1Char('a')) + QLatin1Char('\n') << QString();
         QTest::newRow("exact-64") << QString(64, QLatin1Char('x')) << QString(64, QLatin1Char('x'));
         QTest::newRow("over-64") << QString(80, QLatin1Char('x')) << QString(64, QLatin1Char('x'));
@@ -362,6 +364,8 @@ private Q_SLOTS:
         QTest::newRow("zwj-boundary")
             << (QString(63, QLatin1Char('a')) + QStringLiteral("👨‍👩‍👧‍👦"))
             << QString(63, QLatin1Char('a'));
+        QTest::newRow("oversized-first-grapheme")
+            << (QStringLiteral("a") + QString(70, QChar(0x0301))) << QString();
     }
 
     void sanitizeTextReactionValidatesAndCaps()

@@ -832,9 +832,9 @@ QtObject {
                                  QStringLiteral("unused"));
         QVERIFY(loginSpy.wait(3000));
 
+        QStringList warnings;
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("app", &controller);
-        QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&warnings](const QList<QQmlError> &errors) {
                     for (const QQmlError &e : errors)

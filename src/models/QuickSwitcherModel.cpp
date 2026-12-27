@@ -225,7 +225,9 @@ QuickSwitcherModel::Result QuickSwitcherModel::resultFor(const RoomInfo &room,
     r.roomId = room.id;
     r.identityColorKey = identityColorKey(room);
     r.name = room.name.isEmpty() ? room.id : room.name;
-    r.shownName = personalNameOr(m_personalNames, room.namePeerId, r.name);
+    // An invite shows the name its sender published, never the reader's own.
+    r.shownName = isInvite
+        ? r.name : personalNameOr(m_personalNames, room.namePeerId, r.name);
     r.avatarUrl = room.avatarUrl;
     const int mode = (m_modeOf && !isInvite)
         ? m_modeOf(room.id) : roomunread::kModeAllMessages;
@@ -351,8 +353,9 @@ void QuickSwitcherModel::collectMatches(QList<Result> &next, QVariantMap &hidden
             const QString displayName =
                 room.name.isEmpty() ? room.id : room.name;
             int score = matchScore(m_query, displayName, alternates);
-            const QString shownName =
-                personalNameOr(m_personalNames, room.namePeerId, displayName);
+            const QString shownName = room.membership == RoomInfo::Invited
+                ? displayName
+                : personalNameOr(m_personalNames, room.namePeerId, displayName);
             if (shownName != displayName)
                 score = std::max(score, matchScore(m_query, shownName, alternates));
             if (!peerPersonal.isEmpty()) {

@@ -128,6 +128,8 @@ Item {
     }
     onProminentChanged: _syncSlot()
     onMxcChanged: {
+        motionErrorLater.stop()
+        motionStalledLater.stop()
         _motionFailed = false
         _motionRetried = false
         _motionReloading = false

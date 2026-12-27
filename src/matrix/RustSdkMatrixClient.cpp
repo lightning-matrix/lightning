@@ -16173,7 +16173,7 @@ quint64 RustSdkMatrixClient::fetchMedia(const QString &mediaKey, int kind,
     const QString result = takeRustString(mx_rust_media_fetch(
         m_rustHandle, key.constData(),
         static_cast<unsigned int>(mediaKind), opId,
-        static_cast<unsigned int>(qBound(0, timeoutClass, 3))));
+        static_cast<unsigned int>(qBound(0, timeoutClass, int(TextFilePreview)))));
     if (!result.isEmpty()) {
         qCWarning(lcRust) << "media fetch refused kind=" << kind
                                 << "reason=" << result;
@@ -16220,7 +16220,7 @@ void RustSdkMatrixClient::handleMediaReady(const QJsonObject &event)
         static_cast<quint64>(event.value(QStringLiteral("op_id")).toDouble());
     size_t len = 0;
     unsigned char *raw = mx_rust_media_take(m_rustHandle, opId, &len);
-    if (!raw || len == 0) {
+    if (!raw || (len == 0 && !event.value(QStringLiteral("text_file_preview")).toBool())) {
         if (raw)
             mx_rust_media_free(raw, len);
         Q_EMIT mediaFailed(opId, event.value(QStringLiteral("key")).toString(),

@@ -3156,8 +3156,7 @@ char *mx_rust_media_fetch(void *client,
                           const char *key,
                           unsigned int kind,
                           unsigned long long op_id,
-                          /* 0 standard(40s) 1 playable(90s) 2 save(270s) —
-                           * each strictly below its C++ watchdog class. */
+                          /* 0 standard, 1 playable, 2 save, 3 play, 4 text preview. */
                           unsigned int timeout_class);
 /* Server-side thumbnail of a PLAIN mxc URI (avatars). kind is 2 on events. */
 char *mx_rust_media_fetch_mxc(void *client,

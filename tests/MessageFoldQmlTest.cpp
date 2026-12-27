@@ -272,7 +272,8 @@ private Q_SLOTS:
         Pane pane;
         QVERIFY(boot(controller, pane));
         const int source = controller.timeline()->rowForStableId(kLong);
-        const QString land = QStringLiteral("beginNavigationLanding(%1, 0, true)").arg(source);
+        const QString land = QStringLiteral("beginNavigationLanding(%1, 0, true, undefined, true)")
+                                 .arg(source);
 
         controller.timeline()->beginSearch(QStringLiteral("line number 0"));
         for (int i = 0; i < 5
@@ -290,6 +291,16 @@ private Q_SLOTS:
         QCOMPARE(controller.timeline()->searchCurrentEventId(), kLong);
         QCOMPARE(run(pane, land), QString());
         QTRY_VERIFY(!folded(pane, kLong));
+        QQuickItem *body = part(row(pane, kLong), "messageBody");
+        QVERIFY(body);
+        const auto matchY = [&] {
+            QQmlExpression hit(qmlContext(body), body, QStringLiteral(
+                "positionToRectangle(getText(0, length).lastIndexOf('line number 140')).y"));
+            bool ok = false;
+            const qreal y = hit.evaluate().toDouble(&ok);
+            return ok ? body->mapToItem(pane.timeline, QPointF(0, y)).y() : -1;
+        };
+        QTRY_VERIFY(matchY() > 0 && matchY() < pane.timeline->height());
     }
 
     void aSelectionThatRunsIntoTheHiddenPartOpensIt()

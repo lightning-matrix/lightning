@@ -5,14 +5,10 @@ import QtQuick
 // the active account changes, sign-out included.
 QtObject {
     property var opened: ({})
-    property int revision: 0
     readonly property string owner:
         (typeof app !== "undefined" && app && app.accounts)
         ? app.accounts.activeUserId : ""
-    onOwnerChanged: {
-        opened = ({})
-        revision++
-    }
+    onOwnerChanged: opened = ({})
 
     function isOpen(key) {
         return !!key && opened[key] === true
@@ -24,6 +20,5 @@ QtObject {
             opened[key] = true
         else
             delete opened[key]
-        revision++
     }
 }

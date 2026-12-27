@@ -1514,6 +1514,10 @@ ApplicationWindow {
         function onShown() {
             if (!window.textFileViewerWindow)
                 window.textFileViewerWindow = textFileViewerComponent.createObject(null)
+            if (!window.textFileViewerWindow) {
+                app.textFile.close()
+                return
+            }
             window.textFileViewerWindow.show()
             window.textFileViewerWindow.raise()
             window.textFileViewerWindow.requestActivate()
