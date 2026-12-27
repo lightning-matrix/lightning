@@ -3,6 +3,7 @@
 #include "matrix/MediaHelpers.h"
 
 #include <atomic>
+#include <utility>
 
 namespace {
 quint64 nextComposerGeneration()
@@ -40,7 +41,8 @@ ConversationPane::ConversationPane(QObject *parent)
             });
     connect(m_timeline.get(), &TimelineModel::threadPresentationChanged, this,
             [this] {
-                if (!m_timeline->threadRepliesInline()) {
+                if (!m_timeline->threadRepliesInline()
+                    && !m_composer->threadTargetIsForNextMessage()) {
                     m_composer->setThreadTargetRootId({});
                     m_thread->closeComposerList();
                 }
@@ -54,11 +56,17 @@ ConversationPane::ConversationPane(QObject *parent)
                 // Save the shared thread draft before the focused composer loads it.
                 if (roomId == m_composer->roomId()
                     && rootId == m_composer->threadTargetRootId()
+                    && !m_composer->threadTargetIsForNextMessage()
                     && m_timeline->threadFilterRootId().isEmpty())
                     m_composer->setThreadTargetRootId({});
             });
     connect(m_composer.get(), &MessageComposer::threadStateChanged,
             this, &ConversationPane::composerThreadPreviewChanged);
+    connect(m_composer.get(), &MessageComposer::threadStateChanged, this, [this] {
+        const bool targeted = !m_composer->threadTargetRootId().isEmpty();
+        if (std::exchange(m_composerTargeted, targeted) && !targeted)
+            m_thread->closeComposerList();
+    });
     connect(m_thread.get(), &ThreadController::listStateChanged,
             this, &ConversationPane::composerThreadPreviewChanged);
     connect(m_timeline.get(), &TimelineModel::countChanged,
@@ -146,7 +154,6 @@ bool ConversationPane::canChooseComposerThread() const
 {
     return !m_roomId.isEmpty() && m_roomId == m_composer->roomId()
         && m_roomId == m_timeline->roomId() && m_thread->supported()
-        && !m_thread->active() && m_timeline->threadRepliesInline()
         && m_timeline->threadFilterRootId().isEmpty();
 }
 
@@ -160,10 +167,7 @@ bool ConversationPane::chooseComposerThread(const QString &rootEventId)
 {
     if (!canChooseComposerThread())
         return false;
-    m_composer->setThreadTargetRootId(rootEventId);
-    // A reply restored with a draft must not override an explicit destination choice.
-    if (m_composer->sendThreadRootId() != rootEventId)
-        m_composer->cancelReplyOrEdit();
+    m_composer->chooseThreadTarget(rootEventId);
     if (rootEventId.isEmpty())
         m_thread->closeComposerList();
     else

@@ -37,6 +37,8 @@ class RoomInfoController : public QObject
     Q_PROPERTY(MemberListModel *memberList READ memberList CONSTANT)
     // Joined members without role headers, for picking people.
     Q_PROPERTY(MemberListModel *memberPicker READ memberPicker CONSTANT)
+    // Space settings and Roles and permissions. Holds the roster only while active.
+    Q_PROPERTY(MemberListModel *memberSettings READ memberSettings CONSTANT)
     // Set while a member list is on screen: a large room's full list loads then.
     Q_PROPERTY(bool rosterNeeded READ rosterNeeded WRITE setRosterNeeded
                    NOTIFY rosterNeededChanged)
@@ -142,6 +144,7 @@ public:
     bool truncated() const { return m_truncated; }
     MemberListModel *memberList() const { return m_memberList; }
     MemberListModel *memberPicker() const { return m_memberPicker; }
+    MemberListModel *memberSettings() const { return m_memberSettings; }
     bool rosterNeeded() const { return m_rosterNeeded; }
     void setRosterNeeded(bool needed);
     bool rosterPartial() const { return m_rosterCut && !m_fullRoster; }
@@ -386,6 +389,7 @@ private:
     void onRosterReceived(quint64 opId, const QString &roomId,
                           const matrix::MemberRosterPtr &roster);
     void publishRoster();
+    void shareWithSettings();
     QVariantMap knownRow(const QString &userId) const;
     void clearSnapshot();
     void clearPermissions();
@@ -446,6 +450,9 @@ private:
     QVariantList m_invites;
     MemberListModel *m_memberList = nullptr;
     MemberListModel *m_memberPicker = nullptr;
+    MemberListModel *m_memberSettings = nullptr;
+    matrix::MemberRosterPtr m_publishedRoster;
+    QHash<QString, QString> m_publishedNames;
     // Set only in a room whose snapshot left members out.
     matrix::MemberRosterPtr m_fullRoster;
     bool m_rosterCut = false;

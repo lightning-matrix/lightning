@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <utility>
 #include <QHash>
 #include <QList>
 #include <QObject>
@@ -18,6 +19,7 @@
 #include "models/MentionTokenizer.h"
 #include "models/PaginationController.h"
 #include "models/TimelineModel.h"
+#include "profile/PersonalNameLookup.h"
 
 #include <QVariantMap>
 
@@ -245,6 +247,17 @@ public:
     Q_INVOKABLE QVariantList forumList(const QVariantList &threads, const QString &sort,
                                        const QString &filter, const QString &tag) const;
     Q_INVOKABLE QStringList forumTags(const QVariantList &threads) const;
+    // forum::search over entries of threadList. Local only.
+    Q_INVOKABLE QVariantList searchList(const QVariantList &threads,
+                                        const QString &text) const;
+    void setPersonalNames(PersonalNameLookup lookup)
+    { m_personalNames = std::move(lookup); }
+    // The known participants of a thread: (roomId, rootEventId) -> rows with
+    // userId and displayName. Must not send a request.
+    using ThreadPeopleLookup =
+        std::function<QVariantList(const QString &, const QString &)>;
+    void setThreadPeople(ThreadPeopleLookup lookup)
+    { m_threadPeople = std::move(lookup); }
     Q_INVOKABLE QStringList participants() const;
     Q_INVOKABLE QVariantMap rootInfo() const;
     int replyCount() const;
@@ -428,6 +441,8 @@ private:
     bool m_listFailed = false;
     QString m_listRoomId;
     QVariantList m_threadList;
+    PersonalNameLookup m_personalNames;
+    ThreadPeopleLookup m_threadPeople;
 
     QString m_navigationEventId;
     QString m_navigationRoomId;

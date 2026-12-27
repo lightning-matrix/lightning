@@ -6551,9 +6551,11 @@ private slots:
         for (const QVariant &hit : screen->property("matchedSearchResults").toList())
             anchors.append(hit.toMap().value(QStringLiteral("anchor")).toString());
         QVERIFY(anchors.contains(QStringLiteral("shortcutRow_thread.targetSelectedMessage")));
+        QVERIFY(anchors.contains(QStringLiteral("shortcutRow_thread.chooseComposerTarget")));
         QVERIFY(anchors.contains(QStringLiteral("shortcutRow_thread.resetComposerTarget")));
         search->setProperty("text", QString());
         QTRY_VERIFY(item("shortcutRow_thread.targetSelectedMessage"));
+        QTRY_VERIFY(item("shortcutRow_thread.chooseComposerTarget"));
         QTRY_VERIFY(item("shortcutRow_thread.resetComposerTarget"));
     }
 

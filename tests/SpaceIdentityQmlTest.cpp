@@ -10,9 +10,12 @@
 #include <QSettings>
 #include <QTemporaryDir>
 
+#include <memory>
+
 #include "app/AppController.h"
 #include "app/RoomInfoController.h"
 #include "matrix/MatrixClient.h"
+#include "matrix/MemberRoster.h"
 #include "media/MediaBridge.h"
 #include "spaces/SpaceManager.h"
 
@@ -35,6 +38,20 @@ public:
     {
         mxcFetches.append({ mxc, width });
         return quint64(mxcFetches.size());
+    }
+
+    bool manageRooms = false;
+    int rosterReads = 0;
+    quint64 lastOp = 0;
+    bool supportsRoomManagement() const override { return manageRooms; }
+    quint64 requestRoomMembers(const QString &) override
+    {
+        return manageRooms ? ++lastOp : 0;
+    }
+    quint64 requestRoomRoster(const QString &) override
+    {
+        ++rosterReads;
+        return ++lastOp;
     }
 
     void login(const QString &, const QString &, const QString &) override {}
@@ -192,6 +209,18 @@ private:
         };
         m_fake->announce();
         QCoreApplication::processEvents();
+    }
+
+    static QStringList memberRows(QQuickItem *parent)
+    {
+        QStringList out;
+        const auto children = parent->childItems();
+        for (QQuickItem *child : children) {
+            if (child->objectName() == QLatin1String("spaceMemberRow"))
+                out.append(child->property("uid").toString());
+            out.append(memberRows(child));
+        }
+        return out;
     }
 
     static QStringList idsOf(const QVariantList &rows)
@@ -559,6 +588,66 @@ private slots:
         QCOMPARE(spaces->childSpaceIds(QString::fromLatin1(kParentId)),
                  QStringList{ QString::fromLatin1(kChildId) });
         QVERIFY(spaces->childSpaceIds(QString::fromLatin1(kChildId)).isEmpty());
+    }
+
+    // Last: it moves the room information onto the fake client.
+    void theMembersPageFindsSomebodyPastTheFirst500()
+    {
+        RoomInfoController *info = m_controller->roomInfo();
+        m_fake->manageRooms = true;
+        info->setClient(m_fake);
+        const QString spaceId = QString::fromLatin1(kParentId);
+        openFor(spaceId);
+        QVERIFY(!info->memberSettings()->active());
+        m_dialog->setProperty("section", 1);
+        QTRY_VERIFY(info->memberSettings()->active());
+
+        const QVariantMap first{
+            { QStringLiteral("userId"), QStringLiteral("@near:example.org") },
+            { QStringLiteral("displayName"), QStringLiteral("Near") },
+            { QStringLiteral("membership"), QStringLiteral("joined") },
+            { QStringLiteral("powerLevel"), 0 } };
+        Q_EMIT m_fake->roomMembersReceived(
+            m_fake->lastOp, spaceId,
+            { { QStringLiteral("ok"), true },
+              { QStringLiteral("cut"), true },
+              { QStringLiteral("truncated"), true },
+              { QStringLiteral("joinedCount"), 3000 },
+              { QStringLiteral("ownMembership"), QStringLiteral("joined") },
+              { QStringLiteral("members"), QVariantList{ first } } });
+        QCOMPARE(m_fake->rosterReads, 1);
+        auto *partial = item("spaceSettingsMembersPartial");
+        auto *list = item("spaceSettingsMemberList");
+        auto *filter = item("spaceSettingsMemberFilter");
+        QVERIFY(partial && list && filter);
+        QTRY_VERIFY(partial->isVisible());
+
+        auto everyone = std::make_shared<matrix::MemberRoster>();
+        for (int i = 0; i < 3000; ++i) {
+            matrix::RosterMember member;
+            member.userId = QStringLiteral("@user%1:example.org")
+                                .arg(i, 4, 10, QLatin1Char('0'));
+            member.displayName = QStringLiteral("Person %1").arg(i);
+            member.state = matrix::RosterMember::Joined;
+            member.powerKnown = true;
+            everyone->members.append(member);
+        }
+        Q_EMIT m_fake->roomRosterReceived(m_fake->lastOp, spaceId, everyone);
+        QTRY_VERIFY(!partial->isVisible());
+        // One header above the 3000.
+        QTRY_COMPARE(list->property("count").toInt(), 3001);
+        QTRY_VERIFY(!memberRows(list).isEmpty());
+        const int built = int(memberRows(list).size());
+        QVERIFY2(built < 200, qPrintable(QString::number(built)));
+
+        filter->setProperty("text", QStringLiteral("user2987"));
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        QTRY_COMPARE(memberRows(list),
+                     QStringList{ QStringLiteral("@user2987:example.org") });
+
+        closeDialog();
+        QTRY_VERIFY(!info->memberSettings()->active());
+        QCOMPARE(info->memberSettings()->count(), 0);
     }
 };
 

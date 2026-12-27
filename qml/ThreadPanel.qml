@@ -16,8 +16,14 @@ Rectangle {
     property string forumSort: "activity"
     property string forumFilter: "all"
     property string forumTag: ""
-    readonly property var forumThreads:
-        pane.thread.forumList(pane.thread.threadList, forumSort, forumFilter, forumTag)
+    property string listSearch: ""
+    property bool _listSearchChanging: false
+    readonly property var forumThreads: {
+        const names = ShownNames.revision
+        return pane.thread.searchList(
+            pane.thread.forumList(pane.thread.threadList, forumSort, forumFilter, forumTag),
+            listSearch)
+    }
     readonly property var forumTagList: pane.thread.forumTags(pane.thread.threadList)
     property var forumDisplayThreads: []
     property string _forumAnchorRootId: ""
@@ -42,7 +48,31 @@ Rectangle {
                 return i
         return -1
     }
+    // The best place after typing is the top, not the thread that was there.
+    function searchThreadList(text) {
+        _listSearchChanging = true
+        listSearch = text
+        _listSearchChanging = false
+        threadListView.positionViewAtBeginning()
+    }
+    function focusThreadRow(row) {
+        if (row < 0) {
+            threadListSearch.forceActiveFocus(Qt.TabFocusReason)
+            return
+        }
+        if (row >= threadListView.count)
+            return
+        threadListView.positionViewAtIndex(row, ListView.Contain)
+        const target = threadListView.itemAtIndex(row)
+        if (target)
+            target.forceActiveFocus(Qt.TabFocusReason)
+    }
     onForumThreadsChanged: {
+        if (_listSearchChanging) {
+            cancelForumAnchor()
+            forumDisplayThreads = forumThreads
+            return
+        }
         if (!_forumRestorePending) {
             _forumAnchorRootId = ""
             _forumAnchorRoomId = ""
@@ -445,6 +475,7 @@ Rectangle {
     onPanelRoomIdChanged: {
         cancelForumAnchor()
         refreshPanelRoom()
+        threadListSearch.text = ""
         forumSort = "activity"
         forumFilter = "all"
         forumTag = ""
@@ -577,6 +608,8 @@ Rectangle {
             } else {
                 panel._listWasOpen = false
                 panel._focusListPending = false
+                if (!pane.thread.listOpen)
+                    threadListSearch.text = ""
             }
         }
         function onStateChanged() {
@@ -933,6 +966,8 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                     text: pane.thread.listFailed
                           ? qsTr("Threads could not be loaded.")
+                          : panel.listSearch.trim().length > 0
+                            ? qsTr("No threads match your search.")
                           : panel.forumNarrowed && pane.thread.threadList.length > 0
                             ? qsTr("No threads match this filter.")
                             : qsTr("No threads in this room yet.")
@@ -945,6 +980,7 @@ Rectangle {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     visible: !pane.thread.listFailed
+                             && pane.thread.threadList.length === 0
                     text: qsTr("Reply in a thread from a message's menu to "
                                + "start one.")
                     color: AppTheme.textMuted
@@ -1005,10 +1041,43 @@ Rectangle {
                 }
             }
 
+            AppTextField {
+                id: threadListSearch
+                objectName: "threadListSearchField"
+                storm: true
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: AppTheme.spacing8
+                visible: pane.thread.threadList.length > 0 || text.length > 0
+                searchIcon: true
+                clearButton: true
+                placeholderText: qsTr("Search threads")
+                Accessible.name: qsTr("Search threads in this room")
+                onTextChanged: panel.searchThreadList(text)
+                onAccepted: {
+                    if (threadListView.count > 0 && text.trim().length > 0)
+                        pane.thread.openThread(
+                            pane.roomId,
+                            panel.forumDisplayThreads[0].rootEventId || "")
+                }
+                Keys.onDownPressed: panel.focusThreadRow(0)
+                // The window's Escape would close the whole panel.
+                Keys.onShortcutOverride: (event) => {
+                    event.accepted = event.key === Qt.Key_Escape && text.length > 0
+                }
+                Keys.onEscapePressed: (event) => {
+                    event.accepted = text.length > 0
+                    clear()
+                }
+            }
+
             ListView {
                 id: threadListView
                 objectName: "threadListView"
                 anchors.fill: parent
+                anchors.topMargin: threadListSearch.visible
+                    ? threadListSearch.height + AppTheme.spacing8 : 0
                 clip: true
                 model: panel.forumDisplayThreads
                 spacing: 1
@@ -1105,6 +1174,8 @@ Rectangle {
                     Keys.onReturnPressed: threadRow.open()
                     Keys.onEnterPressed: threadRow.open()
                     Keys.onSpacePressed: threadRow.open()
+                    Keys.onUpPressed: panel.focusThreadRow(index - 1)
+                    Keys.onDownPressed: panel.focusThreadRow(index + 1)
 
                     Rectangle {
                         anchors.fill: parent
@@ -1233,12 +1304,26 @@ Rectangle {
                         }
                     }
                 }
-                footer: Item {
+                footer: Column {
                     width: threadListView.width
-                    height: !pane.thread.listEndReached
-                            ? AppTheme.buttonHeightSm + AppTheme.spacing12 : 0
+                    height: !pane.thread.listEndReached ? implicitHeight : 0
+                    topPadding: AppTheme.spacing6
+                    bottomPadding: AppTheme.spacing6
+                    spacing: AppTheme.spacing4
+                    Label {
+                        objectName: "threadSearchPartial"
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        visible: !pane.thread.listEndReached
+                                 && panel.listSearch.trim().length > 0
+                        text: qsTr("Older threads are not loaded yet.")
+                        color: AppTheme.textMuted
+                        font.pixelSize: AppTheme.textMeta
+                        wrapMode: Text.Wrap
+                    }
                     AppButton {
-                        anchors.centerIn: parent
+                        objectName: "threadListLoadMore"
+                        anchors.horizontalCenter: parent.horizontalCenter
                         visible: !pane.thread.listEndReached
                         enabled: !pane.thread.listLoading
                         kind: "ghost"

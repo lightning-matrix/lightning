@@ -264,6 +264,19 @@ Rectangle {
     Shortcut {
         sequences: {
             var _rev = app.shortcuts.bindingRevision
+            var seq = app.shortcuts.sequenceFor("thread.chooseComposerTarget")
+            return seq === "" ? [] : [seq]
+        }
+        enabled: !app.appLock.locked && root.isFocusedPane
+                 && app.currentScreen === 1 && app.loggedIn
+                 && !app.accountSwitching && !root.focusInOverlay
+                 && messageComposer.visible && messageComposer.threadTargetAvailable
+        onActivated: messageComposer.openThreadPicker()
+    }
+
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
             var seq = app.shortcuts.sequenceFor("thread.resetComposerTarget")
             return seq === "" ? [] : [seq]
         }
@@ -6199,8 +6212,11 @@ Rectangle {
                     target: pane.composer
                     // Emitted before the composer clears its reply, so a reply
                     // sent from up in history keeps the reader at that context.
-                    function onOwnMessageSent() {
+                    function onOwnMessageSent(threadRootId) {
                         root.engageComposer(false)
+                        // It went to a thread this view does not show.
+                        if (threadRootId !== "" && !pane.timeline.threadRepliesInline)
+                            return
                         if (pane.composer.isReplying
                                 || !app.settings.jumpToNewestOnSend)
                             return
@@ -7893,6 +7909,9 @@ Rectangle {
             readonly property bool peopleOpen: app.settings.memberPanelOpen
             readonly property var spacePeople:
                 app.roomInfo ? (app.roomInfo.joinedMembers || []) : []
+            // spacePeople holds at most the first 500.
+            readonly property int peopleCount: Math.max(
+                spacePeople.length, app.roomInfo ? app.roomInfo.joinedCount : 0)
 
             InvitePeopleDialog {
                 id: spaceInviteDialog
@@ -8489,7 +8508,7 @@ Rectangle {
                             text: spaceHome.peopleOpen
                                   ? qsTr("Hide people")
                                   : qsTr("People (%1)").arg(
-                                        spaceHome.spacePeople.length)
+                                        spaceHome.peopleCount)
                             onClicked: {
                                 const opening = !spaceHome.peopleOpen
                                 app.settings.memberPanelOpen = opening
@@ -8830,9 +8849,9 @@ Rectangle {
                             Label {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
-                                visible: spaceHome.spacePeople.length > 60
+                                visible: spaceHome.peopleCount > 60
                                 text: qsTr("Showing the first 60 of %1.")
-                                      .arg(spaceHome.spacePeople.length)
+                                      .arg(spaceHome.peopleCount)
                                 color: AppTheme.textMuted
                                 font.pixelSize: AppTheme.textMeta
                             }

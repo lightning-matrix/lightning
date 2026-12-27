@@ -994,6 +994,74 @@ ApplicationWindow {
                                     .arg(bottom()).arg(panel->height())));
     }
 
+    void theThreadListSearchFiltersAndOpensFromTheKeyboard()
+    {
+        openDevRoom();
+        const QString room = QString::fromLatin1(kDevRoom);
+        ThreadController *thread = m_controller->thread();
+        thread->openList(room);
+        QTRY_VERIFY(thread->listOpen());
+        const auto entry = [](int i) {
+            return QVariantMap{
+                { QStringLiteral("rootEventId"), QStringLiteral("$find%1").arg(i) },
+                { QStringLiteral("rootSender"), QStringLiteral("@alice:mock.local") },
+                { QStringLiteral("rootSenderName"), QStringLiteral("Alice") },
+                { QStringLiteral("rootPreview"), QStringLiteral("Subject number%1").arg(i) },
+                { QStringLiteral("latestSender"), QStringLiteral("@bob:mock.local") },
+                { QStringLiteral("latestSenderName"), QStringLiteral("Bob") },
+                { QStringLiteral("latestPreview"),
+                  i == 7 ? QStringLiteral("a zebra crossed") : QStringLiteral("ok") },
+                { QStringLiteral("rootTimestamp"),
+                  QDateTime::currentDateTimeUtc().addSecs(-i * 100) },
+                { QStringLiteral("replyCount"), 2 } };
+        };
+        QVariantList entries;
+        for (int i = 0; i < 12; ++i)
+            entries.append(entry(i));
+        // More can be loaded.
+        Q_EMIT mock()->threadListUpdated(room, entries, false, false);
+
+        auto *list = item("threadListView");
+        auto *field = item("threadListSearchField");
+        QVERIFY(list && field);
+        QTRY_COMPARE(list->property("count").toInt(), 12);
+        QTRY_VERIFY(field->isVisible());
+        QVERIFY(list->mapToItem(field->parentItem(), QPointF()).y()
+                >= field->y() + field->height());
+        // The list takes the focus once after it opens.
+        QTRY_VERIFY(!item("threadPanel")->property("_focusListPending").toBool());
+        field->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const QChar c : QStringLiteral("zebra"))
+            QTest::keyClick(m_window, c.toLatin1());
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        auto *more = item("threadListLoadMore");
+        QVERIFY(more);
+        QTRY_VERIFY(more->isVisible());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_COMPARE(field->property("text").toString(), QString());
+        QVERIFY(thread->listOpen());
+        QTRY_COMPARE(list->property("count").toInt(), 12);
+
+        field->setProperty("text", QStringLiteral("subject bob"));
+        QTRY_COMPARE(list->property("count").toInt(), 12);
+        field->setProperty("text", QStringLiteral("number7"));
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTRY_VERIFY(!field->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Up);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTRY_VERIFY(!field->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(thread->rootEventId(), QStringLiteral("$find7"));
+
+        thread->close();
+        thread->closeList();
+        QTRY_COMPARE(field->property("text").toString(), QString());
+    }
+
     void aResortedThreadListKeepsTheScrolledThreadAtTheTop()
     {
         openDevRoom();
@@ -1797,21 +1865,22 @@ ApplicationWindow {
         const QString threadId = MatrixClient::threadTimelineId(roomId, root);
         const RoomInfo room = mock()->roomInfo(roomId);
         QVERIFY(room.encryptionKnown && !room.encrypted);
+        // One draft: it stays in the box and follows the destination.
+        const QVariantMap panelDraft{ { QStringLiteral("text"),
+                                        QStringLiteral("panel draft") } };
+        settings->setRoomDraft(threadId, panelDraft);
         composer->setText(QStringLiteral("room draft"));
         QVERIFY(choose(root, true));
-        QCOMPARE(composer->text(), QString());
-        QCOMPARE(settings->roomDraft(roomId).value(QStringLiteral("text")).toString(),
-                 QStringLiteral("room draft"));
-        composer->setText(QStringLiteral("thread draft"));
+        QCOMPARE(composer->text(), QStringLiteral("room draft"));
+        QCOMPARE(composer->property("sendThreadRootId").toString(), root);
+        QTRY_COMPARE(settings->roomDraft(roomId)
+                         .value(QStringLiteral("threadTargetRootId")).toString(), root);
         QVERIFY(choose(QString(), false));
+        QCOMPARE(composer->text(), QStringLiteral("room draft"));
+        QCOMPARE(composer->property("sendThreadRootId").toString(), QString());
         QCOMPARE(settings->roomDraft(threadId).value(QStringLiteral("text")).toString(),
-                 QStringLiteral("thread draft"));
-        QCOMPARE(composer->text(), QStringLiteral("room draft"));
-        QVERIFY(choose(root, true));
-        QCOMPARE(composer->text(), QStringLiteral("thread draft"));
-        composer->clear();
-        QVERIFY(choose(QString(), false));
-        QCOMPARE(composer->text(), QStringLiteral("room draft"));
+                 QStringLiteral("panel draft"));
+        settings->setRoomDraft(threadId, {});
         composer->clear();
 
         composer->beginReply(replies.first(), QStringLiteral("Sender"),
@@ -1835,20 +1904,107 @@ ApplicationWindow {
         QCOMPARE(composer->text(), QStringLiteral("room instead"));
         QCOMPARE(composer->property("sendThreadRootId").toString(), QString());
         composer->clear();
+        // Opening the thread beside the room takes nothing from the room box.
         QVERIFY(choose(root, true));
-        composer->setText(QStringLiteral("thread draft before focus"));
+        composer->setText(QStringLiteral("draft for the thread"));
         m_controller->thread()->openThread(QString::fromLatin1(kDevRoom), root);
         QTRY_VERIFY(m_controller->thread()->active());
-        QCOMPARE(m_controller->thread()->text(), QStringLiteral("thread draft before focus"));
-        QCOMPARE(composer->property("threadTargetRootId").toString(), QString());
-        m_controller->thread()->setText(QString());
+        QCOMPARE(m_controller->thread()->text(), QString());
+        QCOMPARE(composer->text(), QStringLiteral("draft for the thread"));
+        QCOMPARE(composer->property("threadTargetRootId").toString(), root);
         m_controller->thread()->close();
         QTRY_VERIFY(!m_controller->thread()->active());
-        QVERIFY(choose(root, true));
-        QCOMPARE(composer->text(), QString());
-        setThreadStyle(0);
+
+        // The draft and its destination come back together.
+        m_controller->openRoom(QStringLiteral("!design-lounge:lightning.example"));
         QTRY_COMPARE(composer->property("threadTargetRootId").toString(), QString());
-        QVERIFY(!chip->isVisible());
+        QCOMPARE(composer->text(), QString());
+        openDevRoom();
+        QTRY_COMPARE(composer->text(), QStringLiteral("draft for the thread"));
+        QCOMPARE(composer->property("sendThreadRootId").toString(), root);
+
+        // A chosen destination stays visible when replies move to the panel.
+        setThreadStyle(0);
+        QTRY_COMPARE(composer->property("threadTargetRootId").toString(), root);
+        QVERIFY(chip->isVisible());
+        const int threadSends = mock()->threadTextSendsForTest();
+        const int roomSends = mock()->property("roomTextSends").toInt();
+        composer->send();
+        QTRY_COMPARE(mock()->threadTextSendsForTest(), threadSends + 1);
+        QCOMPARE(mock()->lastThreadSendRootForTest(), root);
+        QCOMPARE(mock()->property("roomTextSends").toInt(), roomSends);
+        QCOMPARE(composer->property("sendThreadRootId").toString(), QString());
+        QVERIFY(composer->text().isEmpty());
+        QTRY_VERIFY(!chip->isVisible());
+    }
+
+    void theDestinationPickerIsSearchedFromTheKeyboard()
+    {
+        // Replies in the panel: the default, where the chip is hidden.
+        openDevRoom();
+        const QString room = QString::fromLatin1(kDevRoom);
+        const QString root = threadRoot();
+        QVERIFY(!root.isEmpty());
+        auto *composer = m_controller->composer();
+        auto *chip = item("composerThreadTargetChip");
+        auto *editor = item("composerInput");
+        QVERIFY(chip && editor);
+        QTRY_VERIFY(!chip->isVisible());
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("thread.chooseComposerTarget"),
+                     QStringLiteral("Ctrl+Alt+Shift+F8")), QString());
+        editor->forceActiveFocus();
+        type(QStringLiteral("written first"));
+        QTest::keyClick(m_window, Qt::Key_F8,
+                        Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier);
+        auto *paneRoot = item("timelinePane");
+        QVERIFY(paneRoot);
+        auto *menu = paneRoot->findChild<QObject *>(
+            QStringLiteral("composerThreadTargetMenu"));
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY(chip->isVisible());
+        QTRY_VERIFY(item("composerThreadSearch")
+                    && item("composerThreadSearch")->hasActiveFocus());
+        QTRY_VERIFY(item("composerThreadTargetEntry"));
+        QCOMPARE(menu->property("highlightedKey").toString(), QStringLiteral("room"));
+
+        // No match: Enter must not fall back to the room or send.
+        type(QStringLiteral("zzzz"));
+        QTRY_COMPARE(menu->property("highlightedKey").toString(), QString());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QVERIFY(menu->property("opened").toBool());
+        for (int i = 0; i < 4; ++i)
+            QTest::keyClick(m_window, Qt::Key_Backspace);
+        QTRY_COMPARE(menu->property("highlightedKey").toString(), QStringLiteral("room"));
+
+        type(QStringLiteral("backport"));
+        QTRY_COMPARE(menu->property("highlightedKey").toString(), root);
+        QTest::keyClick(m_window, Qt::Key_Up);
+        QCOMPARE(menu->property("highlightedKey").toString(), QStringLiteral("room"));
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QCOMPARE(menu->property("highlightedKey").toString(), root);
+        const int threadSends = mock()->threadTextSendsForTest();
+        const int roomSends = mock()->property("roomTextSends").toInt();
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_COMPARE(composer->property("sendThreadRootId").toString(), root);
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(composer->text(), QStringLiteral("written first"));
+        QCOMPARE(mock()->threadTextSendsForTest(), threadSends);
+        QVERIFY(!m_controller->thread()->active());
+        QCOMPARE(m_controller->currentRoomId(), room);
+
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(mock()->threadTextSendsForTest(), threadSends + 1);
+        QCOMPARE(mock()->lastThreadSendRootForTest(), root);
+        QCOMPARE(mock()->property("roomTextSends").toInt(), roomSends);
+        QTRY_COMPARE(composer->property("sendThreadRootId").toString(), QString());
+
+        type(QStringLiteral("for the room"));
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(mock()->property("roomTextSends").toInt(), roomSends + 1);
+        QCOMPARE(mock()->threadTextSendsForTest(), threadSends + 1);
     }
 
     void inlineComposerTargetRoutesEverySendKind_data()
@@ -1880,6 +2036,18 @@ ApplicationWindow {
             QTest::keyClick(m_window, Qt::Key_T,
                             Qt::ControlModifier | Qt::ShiftModifier);
         }
+        // One send uses the destination up, so each kind chooses it again.
+        const auto aim = [&] {
+            QCOMPARE(composer->property("sendThreadRootId").toString(), QString());
+            if (!targeted)
+                return;
+            QVariant chosen;
+            QVERIFY(QMetaObject::invokeMethod(
+                bar, "chooseThreadTarget", Q_RETURN_ARG(QVariant, chosen),
+                Q_ARG(QVariant, QVariant(root)), Q_ARG(QVariant, QVariant(true))));
+            QVERIFY(chosen.toBool());
+            QCOMPARE(composer->property("sendThreadRootId").toString(), root);
+        };
         QTRY_COMPARE(composer->property("sendThreadRootId").toString(), expectedRoot);
         QCOMPARE(timeline()->threadFilterRootId(), QString());
         QVERIFY(!m_controller->thread()->active());
@@ -1900,6 +2068,7 @@ ApplicationWindow {
         QCOMPARE(timeline()->events().last().threadRootId, expectedRoot);
         QCOMPARE(timeline()->events().last().replyToEventId, QString());
 
+        aim();
         composer->sendPrepared(QStringLiteral("target rich"),
                                QStringLiteral("<b>target rich</b>"), {});
         ++count;
@@ -1925,7 +2094,6 @@ ApplicationWindow {
         QCOMPARE(timeline()->events().last().threadRootId, expectedRoot);
         QCOMPARE(timeline()->events().last().replyToEventId, replyTo);
         QCOMPARE(mock()->threadTextSendsForTest(), threadTexts + (targeted ? 3 : 0));
-        QCOMPARE(composer->property("sendThreadRootId").toString(), expectedRoot);
 
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -1935,6 +2103,7 @@ ApplicationWindow {
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write("target notes");
         }
+        aim();
         composer->addAttachment(QUrl::fromLocalFile(notes));
         QTRY_VERIFY(composer->hasAttachments());
         composer->send();
@@ -1950,6 +2119,7 @@ ApplicationWindow {
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(QByteArray(512, 'v'));
         }
+        aim();
         composer->sendVoiceMessage(voice, QStringLiteral("audio/ogg"), 1500,
                                    QVariantList{10, 40, 20});
         ++count;
@@ -1958,6 +2128,7 @@ ApplicationWindow {
         QCOMPARE(mock()->property("threadVoiceCalls").toInt(), threadVoices + (targeted ? 1 : 0));
         QCOMPARE(mock()->property("roomVoiceCalls").toInt(), roomVoices + (targeted ? 0 : 1));
 
+        aim();
         QVERIFY(composer->createPoll(QStringLiteral("Target poll?"),
                                      {QStringLiteral("Yes"), QStringLiteral("No")}, false, 1));
         ++count;
@@ -1975,6 +2146,8 @@ ApplicationWindow {
             {QStringLiteral("gifId"), QString(64, QLatin1Char('a'))},
             {QStringLiteral("gifWidth"), 16}, {QStringLiteral("gifHeight"), 16},
         };
+        QTRY_COMPARE(composer->property("sendThreadRootId").toString(), QString());
+        aim();
         QSignalSpy gifSent(m_controller->gifSend(), &GifSendController::sendSucceeded);
         QVERIFY(QMetaObject::invokeMethod(bar, "onGifPicked", Q_ARG(QVariant, QVariant(gif))));
         QTRY_COMPARE(gifSent.count(), 1);
@@ -1992,12 +2165,13 @@ ApplicationWindow {
             {QStringLiteral("mimetype"), QStringLiteral("image/png")},
             {QStringLiteral("isSticker"), true},
         };
+        aim();
         QVERIFY(QMetaObject::invokeMethod(bar, "onStickerPicked", Q_ARG(QVariant, QVariant(sticker))));
         ++count;
         QTRY_COMPARE(timeline()->realEventCount(), count);
         QCOMPARE(timeline()->events().last().type, TimelineEvent::Sticker);
         QCOMPARE(timeline()->events().last().threadRootId, expectedRoot);
-        QCOMPARE(composer->property("threadTargetRootId").toString(), expectedRoot);
+        QCOMPARE(composer->property("threadTargetRootId").toString(), QString());
         QCOMPARE(timeline()->threadFilterRootId(), QString());
         QCOMPARE(mock()->property("unthreadedReadReceipts"), QVariant(true));
         QTRY_VERIFY(rowHeight(timeline()->events().last().eventId) > 0);

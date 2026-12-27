@@ -1264,19 +1264,39 @@ moves when pictures load.
     (`threadRepliesToggleButton`). The narrowed thread wins while set; the
     filter bar's "Back to the room" returns to the room as the reader keeps it.
   * **§8 still holds for sending**: while narrowed, the ROOM composer targets
-    the thread. In the interleaved Inline view, its target chip offers the
-    room and recent threads from the Threads list, without opening a thread
-    or changing the timeline filter. Ctrl+Shift+T targets the selected
-    message's root (or its thread root if it is a reply), and focuses the
-    composer; Ctrl+Alt+Shift+T or Esc on the chip returns to the room. Both
-    shortcuts are rebindable. `MessageComposer::threadTargetRootId` persists
-    across sends, clears on a room switch, and selects the corresponding
-    draft and attachment tray. Text, rich text, replies, attachments, voice,
-    polls, GIFs and stickers go through the SDK THREAD send paths
-    (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
-    thread, never a room send. A reply to a thread reply shown inline still
-    goes into its thread as an in-thread reply; the chip shows this effective
-    destination.
+    the thread (`setThreadTargetRootId`: the thread's own draft and tray, and
+    it stays across sends). Text, rich text, replies, attachments, voice,
+    polls, GIFs, stickers and scheduled messages go through the SDK THREAD send
+    paths (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
+    thread, never a room send.
+  * **A thread as the destination of the next message, in both styles**
+    (`MessageComposer::chooseThreadTarget`). The chip above the message box, or
+    `thread.chooseComposerTarget` (unbound by default), opens a picker over the
+    room's thread list: Room first, then the threads, with the Threads list's
+    search (`forum::search`), the shared dialog keys, and "Load more threads".
+    Choosing sends nothing and opens nothing. With replies in a panel the chip
+    shows only while a thread is chosen or being chosen; "Send to a thread…" in
+    the attach menu opens the picker there. Ctrl+Shift+T on a
+    selected message chooses its thread; Ctrl+Alt+Shift+T, or Esc on the chip,
+    returns to the room. Rules:
+    - There is one draft, the room box's. It stays in the box and goes where
+      the chip points; the thread's own draft is not touched. The destination
+      is saved in the draft (`threadTargetRootId`), so it comes back with it
+      after a room switch or a restart and never in another room or account. An
+      empty box forgets it on a room switch.
+    - It is used up by one message: back to Room once that was handed to the
+      thread send path (a poll: once queued). It stays while the box still
+      holds text or an unsent or failed file, and after a room command such as
+      `/topic`, which is no message.
+    - A failed text returns with its destination; when something else was typed
+      meanwhile, both texts are joined and point at the thread, never the room.
+      A failed file, voice message or GIF points the idle box there again.
+    - A reply goes where its message is: the chip shows that place, and the
+      chosen thread again when the reply is cancelled. Choosing a destination
+      drops a reply that belongs elsewhere.
+    - Checklists, events and the direct file send of a backend without an
+      attachment queue exist only for the room: with a thread chosen they are
+      refused with a notice.
   * The automatic read receipt covers only what the reader can see. Inline
     with the room shown whole it is UNTHREADED (the newest row may be a
     threaded event, which a main-thread receipt cannot name, and the reader
@@ -4376,6 +4396,12 @@ server name before deleting a server. Lightning offers the two honest pieces.
   a room change. Tags need no permission beyond posting and nobody can tag
   another member's thread. "All threads" hides nothing. Threads stay ordinary
   `m.thread` threads opened by their real room and root ids (§8).
+  "Search threads" (`forum::search`) keeps the loaded threads in which every
+  typed word occurs in the root, the last reply, or the public or personal name
+  of the starter, the last replier or a participant already known. A whole ID
+  counts only when the text starts with `@`, since a server name is in all of
+  them. No request is sent and nothing is stored; while older threads are not
+  loaded, the end of the results says so and offers to load more.
 - **Checklist / event cards.** An `m.room.message` with msgtype
   `org.lightning_matrix.checklist` or `org.lightning_matrix.event`, a plain
   `body` other clients show (the items, or title, zoned time, UTC time, place,
@@ -4441,9 +4467,12 @@ server name before deleting a server. Lightning offers the two honest pieces.
   at 500 rows (`MEMBER_SNAPSHOT_CAP`); a snapshot that left anybody out says
   `cut`, and then `mx_rust_room_roster` parks all joined, invited and banned
   members as lines that a worker thread parses. It is read once somebody needs
-  it: the People tab or a picker is open, the viewer can moderate, or a mention
-  is being typed. The result is one immutable `matrix::MemberRoster`;
-  the panel, the pickers and every composer's mention search share that pointer
+  it: the People tab, a picker, or the member pages of Space settings and Roles
+  and permissions are open, the viewer can moderate, or a mention is being
+  typed. The result is one immutable `matrix::MemberRoster`;
+  the panel, the pickers, the settings pages (`app.roomInfo.memberSettings`, a
+  view of its own because the panel stays open behind the dialog) and every
+  composer's mention search share that pointer
   and keep row numbers or a few results, never a second copy. It is read again
   at most every 5 seconds (30 for mentions) while members change. Above 5,000
   members searching and sorting run on a worker. "Showing N of M members"
@@ -4451,8 +4480,7 @@ server name before deleting a server. Lightning offers the two honest pieces.
   list was never fully loaded from the server the panel says it is incomplete.
   A join date is exact only when the event names the membership it replaced and
   that was not `join`; otherwise it is an upper bound, here and on the profile
-  card. Future and missing dates sort last both ways. Space settings still
-  lists the first 500.
+  card. Future and missing dates sort last both ways.
   "N changed identities" counts every warning in the room, whatever the filter
   or the row limits hide, and opens the review.
 

@@ -107,6 +107,7 @@ AppDialog {
         var id = root.scheduler.schedule(message, at)
         if (id.length > 0) {
             root.openerPane.composer.clear()
+            root.openerPane.composer.finishThreadTarget()
             root.close()
         }
     }

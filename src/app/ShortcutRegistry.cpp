@@ -806,6 +806,8 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("thread.targetSelectedMessage"), threadCat,
           tr("Send to the selected message's thread"), QStringLiteral("Ctrl+Shift+T"),
           MessageSelectionContext },
+        { QStringLiteral("thread.chooseComposerTarget"), threadCat,
+          tr("Choose the thread the next message goes to"), {}, GlobalContext },
         { QStringLiteral("thread.resetComposerTarget"), threadCat,
           tr("Send to the room instead of a thread"),
           QStringLiteral("Ctrl+Alt+Shift+T"), GlobalContext },

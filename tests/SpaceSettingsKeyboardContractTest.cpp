@@ -119,7 +119,7 @@ private Q_SLOTS:
     {
         const QString s = dialogSource();
         QVERIFY(s.contains(QStringLiteral("MiddleClickScroller {")));
-        QVERIFY(s.contains(QStringLiteral("view: bodyFlick")));
+        QVERIFY(s.contains(QStringLiteral("view: root.section === 1 ? membersView : bodyFlick")));
     }
 
     void wideSectionsHaveAMinimumContentWidth()
@@ -151,9 +151,8 @@ private Q_SLOTS:
         const QString s = dialogSource();
         QVERIFY(between(s, QStringLiteral("function openMemberMenu"), QStringLiteral("AppMenu {"))
                     .contains(QStringLiteral("notJoined")));
-        QVERIFY(between(s, QStringLiteral("text: qsTr(\"Member roles\")"),
-                        QStringLiteral("delegate: RowLayout"))
-                    .contains(QStringLiteral("m.membership !== \"banned\"")));
+        QVERIFY(s.contains(QStringLiteral(
+            "value: root.section === 1 ? membersSection.membership : \"joined\"")));
     }
 
     void copyConfirms()

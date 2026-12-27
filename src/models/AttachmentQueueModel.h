@@ -132,6 +132,8 @@ public:
         QString altDescription;
         QString replyToEventId;
         QString threadRootId;
+        // threadRootId was chosen as the destination of this one message.
+        bool threadChosen = false;
         bool spoiler = false;
         // A metadata strip for this send: held like a poster job (posterPending)
         // while it runs on a worker.

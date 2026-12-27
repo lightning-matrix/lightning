@@ -148,8 +148,16 @@ void MessageComposer::setDraftStore(DraftStore *store)
     m_draftConnections << connect(m_drafts, &DraftStore::sendReturned, this,
             [this](const QString &key) {
                 // An open edit finds the draft again when it ends.
-                if (key == draftKey() && m_editingEventId.isEmpty())
-                    reloadDraft();
+                if (key != draftKey() || !m_editingEventId.isEmpty())
+                    return;
+                // The returned text goes where it was sent, not to a thread
+                // chosen since for a message nobody has written yet.
+                if (m_threadTargetOnce && m_text.trimmed().isEmpty()) {
+                    m_threadTargetRootId.clear();
+                    m_threadTargetOnce = false;
+                    Q_EMIT threadStateChanged();
+                }
+                reloadDraft();
             });
 }
 
@@ -191,6 +199,9 @@ QVariantMap MessageComposer::currentDraft() const
             draft.insert(QStringLiteral("replyThreadRootId"),
                          m_replyThreadRootId);
     }
+    // Without this a draft written for a thread would come back as the room's.
+    if (m_threadTargetOnce)
+        draft.insert(QStringLiteral("threadTargetRootId"), m_threadTargetRootId);
     if (!m_mentionRefs.isEmpty()) {
         QVariantList refs;
         for (const mention::MentionRef &ref : m_mentionRefs) {
@@ -210,7 +221,7 @@ QString MessageComposer::draftKey() const
 {
     if (m_roomId.isEmpty())
         return {};
-    if (m_threadTargetRootId.isEmpty())
+    if (m_threadTargetRootId.isEmpty() || m_threadTargetOnce)
         return m_roomId;
     return MatrixClient::threadTimelineId(m_roomId, m_threadTargetRootId);
 }
@@ -267,11 +278,19 @@ void MessageComposer::restoreDraft()
         : draft.value(QStringLiteral("replyThreadRootId")).toString();
     const bool replyRootChanged = replyRoot != m_replyThreadRootId;
     m_replyThreadRootId = replyRoot;
+    const QString target =
+        draft.value(QStringLiteral("threadTargetRootId")).toString();
+    const bool targetChanged = target.startsWith(QLatin1Char('$'))
+        && draftKey() == m_roomId && target != m_threadTargetRootId;
+    if (targetChanged) {
+        m_threadTargetRootId = target;
+        m_threadTargetOnce = true;
+    }
     m_restoringDraft = false;
     Q_EMIT textChanged();
     Q_EMIT mentionRangesChanged();
     Q_EMIT replyStateChanged();
-    if (replyRootChanged)
+    if (replyRootChanged || targetChanged)
         Q_EMIT threadStateChanged();
     updateCanSend();
 }
@@ -330,6 +349,9 @@ void MessageComposer::setClient(MatrixClient *client)
                     if (opId != m_pendingPollOp)
                         return;
                     m_pendingPollOp = 0;
+                    const QString thread = std::exchange(m_pendingPollThread, {});
+                    if (ok && !thread.isEmpty() && thread == m_threadTargetRootId)
+                        finishThreadTarget();
                     Q_EMIT pollCreateFinished(
                         ok, std::exchange(m_pendingPollTransactionId, QString()));
                 });
@@ -399,8 +421,10 @@ void MessageComposer::setClient(MatrixClient *client)
             // account's plaintext. The text goes too.
             m_draftDebounce.stop();
             m_roomId.clear();
+            m_pendingPollThread.clear();
             if (!m_threadTargetRootId.isEmpty()) {
                 m_threadTargetRootId.clear();
+                m_threadTargetOnce = false;
                 Q_EMIT threadStateChanged();
             }
             cancelReplyOrEdit();
@@ -766,6 +790,7 @@ void MessageComposer::beginHeldSend(const QString &body,
     m_heldSend.replyThreadRootId = m_replyThreadRootId;
     m_heldSend.threadPreview = m_threadPreview;
     m_heldSend.threadTargetRootId = m_threadTargetRootId;
+    m_heldSend.threadTargetOnce = m_threadTargetOnce;
     if (m_client)
         m_heldSend.sendPlace = m_client->reserveSendPlace(
             m_heldSend.roomId, m_heldSend.threadRoot);
@@ -795,7 +820,7 @@ void MessageComposer::dispatchHeldSend()
                        held.replyToEventId, held.body, held.mentionIds,
                        held.bodySpec);
     }
-    Q_EMIT ownMessageSent();
+    Q_EMIT ownMessageSent(held.threadRoot);
 }
 
 void MessageComposer::sendPendingNow()
@@ -841,6 +866,7 @@ void MessageComposer::undoPendingSend()
     m_threadRootId = held.threadRootId;
     m_threadPreview = held.threadPreview;
     m_threadTargetRootId = held.threadTargetRootId;
+    m_threadTargetOnce = held.threadTargetOnce;
     Q_EMIT textChanged();
     Q_EMIT mentionRangesChanged();
     Q_EMIT replyStateChanged();
@@ -935,6 +961,7 @@ void MessageComposer::captureSendTarget(AttachmentQueueModel::Entry &entry) cons
     const QString root = sendThreadRootId();
     if (!root.isEmpty()) {
         entry.threadRootId = root;
+        entry.threadChosen = !chosenThread(root).isEmpty();
         if (entry.replyToEventId == root)
             entry.replyToEventId.clear();
     }
@@ -1250,7 +1277,8 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
                 QFile::remove(localPath);
                 rejection = tr("The voice message could not be sent.");
             } else {
-                m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom, target.serial});
+                m_voiceOps.insert(opId, VoiceOp{localPath, targetRoom, target.serial,
+                                                chosenThread(threadRoot)});
             }
         }
     }
@@ -1262,6 +1290,8 @@ void MessageComposer::sendVoiceMessage(const QString &localPath,
     }
     if (target.roomId == m_roomId && target.replyToEventId == m_replyingToEventId)
         clearReplyTarget();
+    if (target.roomId == m_roomId && !chosenThread(target.threadRootId).isEmpty())
+        finishThreadTarget();
 }
 
 void MessageComposer::reserveVoicePlace()
@@ -1330,7 +1360,7 @@ void MessageComposer::clearReplyTarget()
     m_replyingToPreview.clear();
     m_replyingToMediaKey.clear();
     Q_EMIT replyStateChanged();
-    if (!m_replyThreadRootId.isEmpty()) {
+    if (!m_replyThreadRootId.isEmpty() || m_threadTargetOnce) {
         m_replyThreadRootId.clear();
         Q_EMIT threadStateChanged();
     }
@@ -1340,7 +1370,7 @@ void MessageComposer::clearReplyTarget()
 
 void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
 {
-    if (m_threadTargetRootId == rootEventId)
+    if (m_threadTargetRootId == rootEventId && !m_threadTargetOnce)
         return;
     m_draftDebounce.stop();
     if (!m_editingEventId.isEmpty())
@@ -1356,6 +1386,7 @@ void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
     parkAttachments();
     parkEmoticonRefs();
     m_threadTargetRootId = rootEventId;
+    m_threadTargetOnce = false;
     m_slashJoinOp = 0;
     m_text.clear();
     m_mentionRefs.clear();
@@ -1372,12 +1403,89 @@ void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
     refreshTypingState();
 }
 
+void MessageComposer::chooseThreadTarget(const QString &rootEventId)
+{
+    if (!m_editingEventId.isEmpty())
+        cancelReplyOrEdit();
+    if (!m_threadTargetRootId.isEmpty() && !m_threadTargetOnce)
+        setThreadTargetRootId({});
+    const bool changed = m_threadTargetRootId != rootEventId;
+    m_threadTargetRootId = rootEventId;
+    m_threadTargetOnce = !rootEventId.isEmpty();
+    // The choice wins over a reply that belongs elsewhere.
+    if (sendThreadRootId() != rootEventId)
+        cancelReplyOrEdit();
+    // A file that failed on its way to another place follows the choice too.
+    for (AttachmentQueueModel::Entry &entry : m_attachments->entries()) {
+        const bool unsent = entry.state == QLatin1String("failed")
+            || (entry.state == QLatin1String("queued") && !entry.sendRequested);
+        if (unsent && entry.threadRootId != rootEventId) {
+            entry.threadRootId.clear();
+            entry.replyToEventId.clear();
+            entry.threadChosen = false;
+        }
+    }
+    if (!changed)
+        return;
+    Q_EMIT threadStateChanged();
+    if (m_drafts && !m_restoringDraft && !m_roomId.isEmpty())
+        m_draftDebounce.start();
+}
+
+void MessageComposer::finishThreadTarget()
+{
+    if (!m_threadTargetOnce || !m_text.trimmed().isEmpty()
+        || m_pastes.awaitsSend(draftKey()))
+        return;
+    const QList<AttachmentQueueModel::Entry> &entries = m_attachments->entries();
+    const bool unsentFile = std::any_of(
+        entries.cbegin(), entries.cend(),
+        [](const AttachmentQueueModel::Entry &entry) {
+            return entry.state == QLatin1String("failed")
+                || (entry.state == QLatin1String("queued") && !entry.sendRequested);
+        });
+    if (unsentFile)
+        return;
+    m_threadTargetRootId.clear();
+    m_threadTargetOnce = false;
+    Q_EMIT threadStateChanged();
+}
+
+void MessageComposer::returnThreadTarget(const QString &rootEventId)
+{
+    if (rootEventId.isEmpty() || m_roomId.isEmpty()
+        || !m_threadTargetRootId.isEmpty() || !m_text.trimmed().isEmpty()
+        || !m_replyingToEventId.isEmpty() || !m_threadRootId.isEmpty()
+        || !m_editingEventId.isEmpty())
+        return;
+    m_threadTargetRootId = rootEventId;
+    m_threadTargetOnce = true;
+    Q_EMIT threadStateChanged();
+}
+
+void MessageComposer::returnTargetOfFailedRows()
+{
+    for (const AttachmentQueueModel::Entry &entry :
+         std::as_const(m_attachments->entries())) {
+        if (entry.threadChosen && entry.state == QLatin1String("failed")) {
+            returnThreadTarget(entry.threadRootId);
+            return;
+        }
+    }
+}
+
 QString MessageComposer::sendThreadRootId() const
 {
     if (!m_threadRootId.isEmpty())
         return m_threadRootId;
-    if (!m_replyingToEventId.isEmpty() && !m_replyThreadRootId.isEmpty())
-        return m_replyThreadRootId;
+    if (!m_replyingToEventId.isEmpty()) {
+        if (!m_replyThreadRootId.isEmpty())
+            return m_replyThreadRootId;
+        // A reply to a room message belongs to the room, whatever thread was
+        // chosen before it.
+        if (m_threadTargetOnce && m_replyingToEventId != m_threadTargetRootId)
+            return {};
+    }
     return m_threadTargetRootId;
 }
 
@@ -1415,9 +1523,11 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
         const VoiceOp op = voiceIt.value();
         QFile::remove(op.localPath);
         m_voiceOps.erase(voiceIt);
-        if (!settled && op.roomId == m_roomId)
+        if (!settled && op.roomId == m_roomId) {
+            returnThreadTarget(op.chosenThread);
             Q_EMIT attachmentRejected(
                 tr("The voice message could not be sent."));
+        }
         return;
     }
     if (!roomId.isEmpty() && roomId != m_roomId) {
@@ -1447,6 +1557,7 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
             entries[row].error = tr("Upload failed. Retry or remove.");
             entries[row].opId = 0;
             m_attachments->updateEntry(row);
+            returnTargetOfFailedRows();
         }
         pumpAttachments();
         return;
@@ -1586,6 +1697,7 @@ void MessageComposer::setRoomId(const QString &r)
     parkEmoticonRefs();
     if (!m_threadTargetRootId.isEmpty()) {
         m_threadTargetRootId.clear();
+        m_threadTargetOnce = false;
         Q_EMIT threadStateChanged();
     }
     m_draftDebounce.stop();
@@ -1603,6 +1715,7 @@ void MessageComposer::setRoomId(const QString &r)
     Q_EMIT mentionRangesChanged();
     Q_EMIT roomIdChanged();
     updateCanSend();
+    returnTargetOfFailedRows();
 }
 
 bool MessageComposer::canSend() const
@@ -1751,11 +1864,15 @@ void MessageComposer::sendInternal(bool allowCommands)
             if (hold) {
                 beginHeldSend(body, mentionIds, QVariantMap(), true);
                 finishSuccessfulSend();
+                finishThreadTarget();
                 return;
             }
             sendComposed(body, mentionIds, QVariantMap());
         }
-        Q_EMIT ownMessageSent();
+        Q_EMIT ownMessageSent(sendThreadRootId());
+        finishSuccessfulSend();
+        finishThreadTarget();
+        return;
     }
     finishSuccessfulSend();
 }
@@ -1803,13 +1920,17 @@ void MessageComposer::sendPrepared(const QString &body, const QString &html,
             && !m_pastes.awaitsSend(draftKey())) {
             beginHeldSend(body, mentionUserIds, spec, true);
             finishSuccessfulSend();
+            finishThreadTarget();
             return;
         }
         dispatchHeldSend();
         dispatchAttachments();
         requestPendingPastes();
         sendComposed(body, mentionUserIds, spec);
-        Q_EMIT ownMessageSent();
+        Q_EMIT ownMessageSent(sendThreadRootId());
+        finishSuccessfulSend();
+        finishThreadTarget();
+        return;
     }
     finishSuccessfulSend();
 }
@@ -2010,10 +2131,12 @@ bool MessageComposer::executeCommand(const SlashCommands::Parse &parsed,
                                      const QStringList &mentionIds)
 {
     SlashCommands::Actions actions;
-    actions.send = [this](const QString &body, const QStringList &ids,
-                          const QVariantMap &spec) {
+    bool sent = false;
+    actions.send = [this, &sent](const QString &body, const QStringList &ids,
+                                 const QVariantMap &spec) {
         sendComposed(body, ids, spec);
-        Q_EMIT ownMessageSent();
+        Q_EMIT ownMessageSent(sendThreadRootId());
+        sent = true;
     };
     actions.join = [this](const QString &target) {
         m_slashJoinOp = m_client->joinRoomByIdOrAlias(target, QStringList());
@@ -2066,6 +2189,8 @@ bool MessageComposer::executeCommand(const SlashCommands::Parse &parsed,
     }
     if (outcome.retireDraft)
         finishSuccessfulSend();
+    if (sent)
+        finishThreadTarget();
     return true;
 }
 
@@ -2805,7 +2930,7 @@ void MessageComposer::beginReply(const QString &eventId,
     m_replyingToPreview = preview;
     m_replyingToMediaKey = mediaKey;
     Q_EMIT replyStateChanged();
-    if (m_replyThreadRootId != threadRootId) {
+    if (m_replyThreadRootId != threadRootId || m_threadTargetOnce) {
         m_replyThreadRootId = threadRootId;
         Q_EMIT threadStateChanged();
     }
@@ -2915,7 +3040,7 @@ void MessageComposer::cancelReplyOrEdit()
     const bool wasReplying = !m_replyingToEventId.isEmpty();
     const bool wasEditing  = !m_editingEventId.isEmpty();
     const bool wasInThread = !m_threadRootId.isEmpty()
-        || !m_replyThreadRootId.isEmpty();
+        || !m_replyThreadRootId.isEmpty() || (wasReplying && m_threadTargetOnce);
     m_replyThreadRootId.clear();
     m_replyingToEventId.clear();
     m_replyingToSender.clear();
@@ -3014,6 +3139,7 @@ bool MessageComposer::createPollWithIds(const QString &question,
         || (!answerIds.isEmpty() && answerIds.size() != answers.size()))
         return false;
     dispatchHeldSend();
+    m_pendingPollThread = chosenThread(sendThreadRootId());
     m_pendingPollOp = m_client->createPoll(m_roomId, sendThreadRootId(),
                                            question, answers, answerIds,
                                            undisclosed, maxSelections);

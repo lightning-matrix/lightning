@@ -10231,8 +10231,15 @@ void AppController::wirePersonalNames(TimelineModel *model)
 void AppController::wirePersonalNames(ConversationPane *pane)
 {
     wirePersonalNames(pane->timeline());
-    if (pane->thread())
+    if (pane->thread()) {
         wirePersonalNames(pane->thread()->model());
+        pane->thread()->setPersonalNames(personalNameLookup());
+        pane->thread()->setThreadPeople(
+            [this](const QString &roomId, const QString &rootEventId) {
+            return m_threads ? m_threads->participants(roomId, rootEventId)
+                             : QVariantList();
+        });
+    }
     MentionSuggestionModel *mentions = pane->mentionSuggestions();
     mentions->setPersonalNames(personalNameLookup());
     connect(m_personalNames.get(), &PersonalNames::changed, mentions,
