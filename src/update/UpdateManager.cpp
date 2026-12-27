@@ -1064,17 +1064,18 @@ QString UpdateManager::explainInstallError(const QString &token, const QString &
                   "update.");
     }
 
+#if defined(Q_OS_WIN)
     if (key == QLatin1String("installer-exit-32")) {
         return tr("Lightning was still running, so the installer stopped "
                   "before changing anything. Close every Lightning window, "
                   "including the one in the tray, and try the update again.");
     }
+#endif
 
     if (key.startsWith(QLatin1String("installer-exit-"))) {
         const QString code = key.mid(QStringLiteral("installer-exit-").size());
 #if defined(Q_OS_LINUX)
-        return tr("The system's package manager refused the update (code %1), "
-                  "usually because the package does not fit this system. "
+        return tr("The system's package manager refused the update (code %1). "
                   "Download the package for your distribution from the release "
                   "page and install it by hand (on Ubuntu, the file with "
                   "ubuntu in its name), or use the Flatpak from Flathub.")
@@ -1171,8 +1172,8 @@ QString UpdateManager::explainInstallError(const QString &token, const QString &
     if (key == QLatin1String("installer-did-not-run")) {
 #if defined(Q_OS_LINUX)
         return tr("The system's package manager could not be started, so "
-                  "nothing was changed. Installing the new version by hand "
-                  "will work.");
+                  "nothing was changed. Try installing the new version by "
+                  "hand.");
 #else
         return tr("The Windows installer could not be started, so nothing was "
                   "changed. Installing the new version by hand will work.");

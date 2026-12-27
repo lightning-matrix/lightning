@@ -34,11 +34,9 @@ Item {
         var bridge = app.mediaBridge
         if (!bridge || typeof bridge.downloadProgress !== "function")
             return
-        var now = bridge.downloadProgress(root.mediaKey)
-        if (!now || !(now.received > 0))
-            return
+        var now = bridge.downloadProgress(root.mediaKey) || ({})
         root.total = now.total || 0
-        root.received = now.received
+        root.received = now.received || 0
     }
     onMediaKeyChanged: {
         root.received = 0

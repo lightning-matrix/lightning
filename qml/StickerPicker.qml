@@ -51,14 +51,15 @@ AnchoredPopup {
     // One file goes to the personal pack, as before; several go to the pack
     // on screen when it may be changed.
     function addFiles(files) {
+        if (app.accountSwitching || app.appLock?.locked)
+            return
         const usage = picker.stickers.usage
         if (files.length === 1) {
             picker.stickers.uploadImage(files[0], "", usage)
             return
         }
-        const shown = picker.stickers.selectedPackId
         picker.watchUpload(() => picker.stickers.uploadImagesToPack(
-            picker.stickers.canManagePack(shown) ? shown : "user", files, usage))
+            stickerFileDialog.targetPackId, files, usage))
     }
     // An upload can be refused before `start` returns.
     function watchUpload(start) {
@@ -72,6 +73,12 @@ AnchoredPopup {
     property bool startedUpload: false
     property string uploadNotice: ""
     property bool uploadFailed: false
+    readonly property string uploadAccount: app.accounts?.activeUserId || ""
+    onUploadAccountChanged: {
+        stickerFileDialog.discardSelection()
+        picker.startedUpload = false
+        picker.uploadNotice = ""
+    }
     Connections {
         target: picker.stickers
         function onTransferFinished(kind, ok, category, added, skipped, failed, name,
@@ -217,6 +224,7 @@ AnchoredPopup {
             }
             NativeFileDialog {
                 id: stickerFileDialog
+                property string targetPackId: "user"
                 purpose: "image"
                 fileMode: "openMany"
                 title: qsTr("Choose stickers")
@@ -235,7 +243,14 @@ AnchoredPopup {
                 ToolTip.text: qsTr("Add stickers")
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
-                onClicked: stickerFileDialog.open()
+                onClicked: {
+                    if (stickerFileDialog.busy)
+                        return
+                    const shown = picker.stickers.selectedPackId
+                    stickerFileDialog.targetPackId =
+                        picker.stickers.canManagePack(shown) ? shown : "user"
+                    stickerFileDialog.open()
+                }
             }
             IconButton {
                 id: manageButton

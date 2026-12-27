@@ -837,6 +837,7 @@ Popup {
     // The row Ctrl+1 to Ctrl+9 opens, or -1 for any other press.
     function numberedRow(event) {
         if (!switcher.opened || !app.shortcuts
+                || (queryField.activeFocus && queryField.inputMethodComposing)
                 || (event.modifiers & ~Qt.KeypadModifier) !== Qt.ControlModifier)
             return -1
         const digit = app.shortcuts.digitForKey(event.key, event.modifiers)

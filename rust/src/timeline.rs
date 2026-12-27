@@ -240,6 +240,37 @@ pub(crate) fn caption_edit_content(
     }
 }
 
+pub(crate) fn caption_edit_on_latest(
+    content: EditedContent,
+    latest_edit: Option<&serde_json::Value>,
+) -> Result<EditedContent, ()> {
+    let Some(latest) = latest_edit.and_then(|event| event.pointer("/content/m.new_content")) else {
+        return Ok(content);
+    };
+    let EditedContent::MediaCaption { caption, formatted_caption, mentions } = content else {
+        return Err(());
+    };
+    let mut latest: RoomMessageEventContentWithoutRelation =
+        serde_json::from_value(latest.clone()).map_err(|_| ())?;
+    macro_rules! update_caption {
+        ($media:ident) => {{
+            let filename = $media.filename().to_owned();
+            $media.filename = caption.as_ref().map(|_| filename.clone());
+            $media.body = caption.unwrap_or(filename);
+            $media.formatted = formatted_caption;
+        }};
+    }
+    match &mut latest.msgtype {
+        MessageType::Audio(media) => update_caption!(media),
+        MessageType::File(media) => update_caption!(media),
+        MessageType::Image(media) => update_caption!(media),
+        MessageType::Video(media) => update_caption!(media),
+        _ => return Err(()),
+    }
+    latest.mentions = mentions;
+    Ok(EditedContent::RoomMessage(latest))
+}
+
 pub(crate) async fn build_spoiler_caption_edit(
     room: &matrix_sdk::Room,
     event_id: &EventId,
@@ -247,6 +278,8 @@ pub(crate) async fn build_spoiler_caption_edit(
     original_json: Option<&serde_json::Value>,
     latest_edit_json: Option<&serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
+    let content = caption_edit_on_latest(content, latest_edit_json)
+        .map_err(|_| "edit_rejected".to_owned())?;
     let edit_event = room
         .make_edit_event(event_id, content)
         .await
@@ -4637,6 +4670,9 @@ impl TimelineRegistry {
             let content = caption_edit_content(&new_caption, &spec, mention_user_ids);
             let (original_json, latest_edit_json) =
                 target_event_raw_jsons(&timeline, &event_id).await;
+            if !registry.lifecycle_current(lifecycle) {
+                return;
+            }
             let is_spoiler = crate::spoiler::event_spoiler(
                 original_json.as_ref(),
                 latest_edit_json.as_ref(),
@@ -4655,6 +4691,9 @@ impl TimelineRegistry {
                 {
                     Ok(edit_json) => match serde_json::value::to_raw_value(&edit_json) {
                         Ok(raw) => {
+                            if !registry.lifecycle_current(lifecycle) {
+                                return;
+                            }
                             unwedge_send_queue(&timeline);
                             room.send_queue()
                                 .send_raw(
@@ -4669,9 +4708,14 @@ impl TimelineRegistry {
                     Err(_) => false,
                 }
             } else {
-                let item_id = TimelineEventItemId::EventId(event_id);
-                unwedge_send_queue(&timeline);
-                timeline.edit(&item_id, content).await.is_ok()
+                match caption_edit_on_latest(content, latest_edit_json.as_ref()) {
+                    Ok(content) => {
+                        let item_id = TimelineEventItemId::EventId(event_id);
+                        unwedge_send_queue(&timeline);
+                        timeline.edit(&item_id, content).await.is_ok()
+                    }
+                    Err(()) => false,
+                }
             };
             if !ok {
                 let current = if in_thread {

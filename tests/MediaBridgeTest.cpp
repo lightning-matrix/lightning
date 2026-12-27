@@ -2469,13 +2469,23 @@ private Q_SLOTS:
         MediaBridge bridge;
         bridge.setClient(&client);
         const QString key = QStringLiteral("$played");
+        bridge.setProgressRevealMsForTest(0);
         bridge.prefetchPlayable(key, 1024 * 1024);
+        const quint64 preload = client.fetches.first().opId;
         QVERIFY(bridge.playableSource(key).isEmpty());
-        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.fetches.last().timeoutClass, 3);
+        QCOMPARE(client.cancels, QList<quint64>{preload});
+        const quint64 play = client.fetches.last().opId;
+        client.fail(preload, QStringLiteral("timeout"));
+        client.progress(play, 10, 40);
+        QCOMPARE(bridge.downloadProgress(key).value(QStringLiteral("received")).toLongLong(), 10);
         bridge.cancelPrefetch(key);
-        QCOMPARE(client.cancels.size(), 0);
-        bridge.cancelPlayable(key);
         QCOMPARE(client.cancels.size(), 1);
+        bridge.cancelPlayable(key);
+        QCOMPARE(client.cancels.size(), 2);
+        QCOMPARE(client.cancels.last(), play);
+        QVERIFY(bridge.downloadProgress(key).isEmpty());
     }
 
     void cancelPrefetchNeverDropsAnAnimatedConsumersFetch()
@@ -2973,10 +2983,12 @@ private Q_SLOTS:
 
         bridge.playableSource(QStringLiteral("$shared"));
         QCOMPARE(bridge.inflightCountForTest(), 1);
+        const quint64 play = client.fetches.last().opId;
+        QVERIFY(play != opId);
 
         bridge.setAdmissionLimits(1, 1, false);
-        QCOMPARE(client.cancels.size(), 0);
-        QVERIFY(!client.cancels.contains(opId));
+        QCOMPARE(client.cancels, QList<quint64>{opId});
+        QVERIFY(!client.cancels.contains(play));
         QCOMPARE(bridge.inflightCountForTest(), 1);
     }
 
@@ -6280,7 +6292,7 @@ true),
         client.fail(op, QStringLiteral("network"));
         QVERIFY(bridge.downloadProgress(key).isEmpty());
         client.progress(op, 20, 40);
-        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed.count(), 2);
         QVERIFY(bridge.downloadProgress(key).isEmpty());
     }
 

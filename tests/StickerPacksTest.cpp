@@ -55,6 +55,9 @@ public:
     QStringList uploadPaths;
     quint64 lastUploadOp = 0;
     QString uploadBody;
+    bool rejectUploadImmediately = false;
+    int uploadDepth = 0;
+    int maxUploadDepth = 0;
     void uploadStickerToUserPack(const QString &shortcode, const QString &body,
                                  const QString &localPath,
                                  const QString &usage, const QString &reuseUrl,
@@ -68,6 +71,12 @@ public:
         uploadBody = body;
         uploadUsage = usage;
         lastUploadOp = opId;
+        if (rejectUploadImmediately) {
+            ++uploadDepth;
+            maxUploadDepth = qMax(maxUploadDepth, uploadDepth);
+            Q_EMIT stickerPackAddFinished(opId, false, QStringLiteral("rejected"), {});
+            --uploadDepth;
+        }
     }
 
     void login(const QString &, const QString &, const QString &) override {}
@@ -2390,6 +2399,24 @@ private Q_SLOTS:
                     .contains(QStringLiteral("full")));
         manager.retryFailedUploads();
         QCOMPARE(client.uploadReuse, QStringLiteral("mxc://example.org/amedia"));
+    }
+
+    void immediateBatchRefusalsDoNotNestTheUploads()
+    {
+        FakeClient client;
+        client.rejectUploadImmediately = true;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        manager.applySnapshotForTest(kRoom, false, {});
+        QSignalSpy done(&manager, &StickerPackManager::transferFinished);
+        QVariantList files;
+        for (int i = 0; i < 8; ++i)
+            files.append(QUrl::fromLocalFile(QStringLiteral("/tmp/file%1.png").arg(i)));
+        manager.uploadImagesToPack(QStringLiteral("user"), files);
+        QCOMPARE(client.uploadCalls, 8);
+        QCOMPARE(client.maxUploadDepth, 1);
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.first().at(5).toInt(), 8);
     }
 
     void anEditorCanTellWhatAnotherDeviceChanged()

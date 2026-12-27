@@ -2579,9 +2579,14 @@ void UpdateManagerStateTest::aRunningLightningIsExplainedNotCalledARefusal()
 {
     const QString running = UpdateManager::explainInstallError(QStringLiteral("installer-exit-32"));
     const QString refused = UpdateManager::explainInstallError(QStringLiteral("installer-exit-1603"));
+#if defined(Q_OS_WIN)
     QVERIFY(running.contains(QStringLiteral("still running")));
     QVERIFY(running.contains(QStringLiteral("before changing anything")));
     QVERIFY(!running.contains(QStringLiteral("32")));
+#elif defined(Q_OS_LINUX)
+    QVERIFY(running.contains(QStringLiteral("package manager")));
+    QVERIFY(running.contains(QStringLiteral("32")));
+#endif
     QVERIFY(running != refused);
 }
 

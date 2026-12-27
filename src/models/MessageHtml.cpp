@@ -1343,7 +1343,10 @@ namespace {
 
 bool isMatrixToPillOrRoomId(const QUrl &url)
 {
-    if (url.host().compare(QLatin1String("matrix.to"), Qt::CaseInsensitive) != 0)
+    QString host = url.host();
+    if (host.endsWith(QLatin1Char('.')))
+        host.chop(1);
+    if (host.compare(QLatin1String("matrix.to"), Qt::CaseInsensitive) != 0)
         return false;
     QString frag = url.fragment(QUrl::FullyDecoded);
     while (frag.startsWith(QLatin1Char('/')))
@@ -1390,9 +1393,9 @@ QString MessageHtml::sanitizeForForward(const QString &html)
 {
     static constexpr qsizetype kMaxInput = 64 * 1024;
     static constexpr int kMaxForwardQuoteDepth = 10;
-    if (html.isEmpty())
+    if (html.isEmpty() || html.size() > kMaxInput)
         return {};
-    const QString in = html.size() > kMaxInput ? html.left(kMaxInput) : html;
+    const QString &in = html;
 
     QString out;
     out.reserve(in.size());
