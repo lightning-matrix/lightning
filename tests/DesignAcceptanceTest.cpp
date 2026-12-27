@@ -391,6 +391,26 @@ private slots:
         miniComposer->setHeight(originalHeight);
         QCoreApplication::processEvents();
 
+        // Formatting works in a thread as in the room, also in a narrow panel.
+        auto *formatToggle = item("threadFormatToggleButton");
+        auto *formatBar = item("threadFormatBar");
+        QVERIFY(formatToggle && formatBar);
+        QVERIFY(!formatBar->isVisible());
+        QMetaObject::invokeMethod(formatToggle, "click");
+        QTRY_VERIFY(formatBar->isVisible());
+        QTRY_VERIFY(formatBar->mapToItem(miniComposer, QPointF(0, formatBar->height())).y()
+                    <= composerRow->mapToItem(miniComposer, QPointF(0, 0)).y());
+        for (QQuickItem *button : formatBar->childItems())
+            QVERIFY(button->x() + button->width() <= formatBar->width() + 0.5);
+        auto *bold = item("threadFormat_bold");
+        QVERIFY(bold);
+        m_controller->thread()->setText(QString());
+        QMetaObject::invokeMethod(bold, "click");
+        QTRY_COMPARE(m_controller->thread()->text(), QStringLiteral("****"));
+        m_controller->thread()->setText(QString());
+        QMetaObject::invokeMethod(formatToggle, "click");
+        QTRY_VERIFY(!formatBar->isVisible());
+
         const QImage img = grabAndSave(QStringLiteral("design-thread-panel"));
         QVERIFY(!img.isNull());
         const QPointF p = panel->mapToScene(QPointF(8, 70));

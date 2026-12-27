@@ -1618,6 +1618,7 @@ set(APP_QML_FILES
     qml/SpoilerState.qml
     qml/FoldState.qml
     qml/MessageFoldToggle.qml
+    qml/ThreadFormatBar.qml
     qml/ShownNames.qml
     # One-line summary for a collapsed media or link embed.
     qml/CollapsedEmbedRow.qml

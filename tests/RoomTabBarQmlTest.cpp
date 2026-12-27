@@ -520,6 +520,45 @@ private Q_SLOTS:
         QCOMPARE(avatar->property("colorKey").toString(), key);
     }
 
+    void aTabShowsItsWholeNameBesideARoundUnreadMark()
+    {
+        const QString before = m_controller->roomList()->findRoom(kRoom)
+                                   .value(QStringLiteral("name")).toString();
+        m_mock->setRoomNameForTest(kRoom, QStringLiteral("Lightning Support"));
+        const auto label = [this]() -> QQuickItem * {
+            const auto texts = tab(0) ? tab(0)->childItems() : QList<QQuickItem *>();
+            for (QQuickItem *child : texts) {
+                if (child->property("text").toString() == QLatin1String("Lightning Support"))
+                    return child;
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(label());
+        QTRY_VERIFY(!label()->property("truncated").toBool());
+        const qreal width = tab(0)->width();
+
+        QTest::mouseMove(m_quick, QPoint(890, 100));
+        m_mock->setRoomUnreadCountsForTest(kRoom, 1, 0);
+        const auto mark = [this] {
+            return findItem(m_quick->contentItem(), QStringLiteral("roomTabUnread_0"));
+        };
+        QTRY_VERIFY(mark() && mark()->isVisible());
+        QTRY_VERIFY(mark()->width() >= mark()->height());
+        QCOMPARE(tab(0)->width(), width);
+        QVERIFY(!label()->property("truncated").toBool());
+
+        m_mock->setRoomUnreadCountsForTest(kRoom, 250, 0);
+        QTRY_VERIFY(mark() && mark()->width() > mark()->height());
+        QCOMPARE(tab(0)->width(), width);
+        const QRectF at = mark()->mapRectToItem(tab(0), QRectF(0, 0, mark()->width(),
+                                                               mark()->height()));
+        QVERIFY(at.right() <= width);
+        QVERIFY(at.left() >= label()->x() + label()->width() - 0.5);
+
+        m_mock->setRoomUnreadCountsForTest(kRoom, 0, 0);
+        m_mock->setRoomNameForTest(kRoom, before);
+    }
+
     void thePlusButtonOpensAnEmptyTab()
     {
         QQuickItem *plus = findItem(m_quick->contentItem(),

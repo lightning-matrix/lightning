@@ -714,6 +714,9 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
 
 ### Room tabs (opt-in workspace)
 
+- A tab is as wide as its name needs, up to a limit; the full name is the tooltip of
+  a cut one. The unread mark stands where the close button appears, so a message
+  arriving never shortens a name or moves the tabs.
 - The strip shows from two tabs up. Its + button or a double or middle click on
   its blank part
   opens an empty tab (`RoomTabsController::newTabPending`): the lobby shows and
@@ -4892,6 +4895,9 @@ live, and the server answers presence. Research and design: vault note
   chosen `composer/mode=rich` from a stale one, every profile is moved to
   Markdown once (`composer/markdownDefaultMigrated`); a rich-text choice made
   afterwards persists.
+- A thread has the same formatting as the room: "Aa" beside its message box opens
+  the buttons and the Markdown / Rich text switch (`ThreadFormatBar.qml`). The mode
+  is one setting for both. The buttons wrap in a narrow panel.
 
 ### Composer and navigation decisions from the 0.10.3 QA round
 

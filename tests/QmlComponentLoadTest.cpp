@@ -170,6 +170,7 @@ constexpr const char *kComponents[] = {
     "TextFileViewer",
     "RowGeometryTrace",
     "MessageFoldToggle",
+    "ThreadFormatBar",
     "SpaceLobby",
     "SpacePlacement",
     "SpaceMemberActionDialog",

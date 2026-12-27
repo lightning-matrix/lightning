@@ -97,9 +97,27 @@ Rectangle {
             property real dragStartContentX: 0
 
             objectName: "roomTab_" + index
+            readonly property int unreadNumber: modelData.highlightCount > 0
+                ? modelData.highlightCount : (modelData.unreadCount || 0)
+            // The close button and the unread mark share this place, so a new
+            // message neither shortens the name nor moves the tabs.
+            readonly property real trailingWidth: Math.max(closeButton.width,
+                                                           AppTheme.scaled(34))
             width: Math.max(AppTheme.scaled(150),
-                            Math.min(AppTheme.scaled(240),
-                                     labelText.implicitWidth + AppTheme.spacing24 + AppTheme.spacing16))
+                            Math.min(AppTheme.scaled(260),
+                                     Math.ceil(labelMetrics.advanceWidth) + 2
+                                     + tabAvatar.anchors.leftMargin + tabAvatar.width
+                                     + labelText.anchors.leftMargin
+                                     + labelText.anchors.rightMargin + trailingWidth
+                                     + AppTheme.spacing4))
+            // Always the current tab's weight, so switching keeps the width.
+            TextMetrics {
+                id: labelMetrics
+                font.family: labelText.font.family
+                font.pixelSize: AppTheme.textMeta
+                font.weight: AppTheme.weightStrong
+                text: tabItem.label
+            }
             height: tabList.height
             activeFocusOnTab: true
             z: dragging ? 2 : 0
@@ -256,8 +274,7 @@ Rectangle {
                 id: labelText
                 anchors.left: tabAvatar.right
                 anchors.leftMargin: AppTheme.spacing6
-                anchors.right: unreadBadge.visible ? unreadBadge.left
-                                                   : closeButton.left
+                anchors.right: trailing.left
                 anchors.rightMargin: AppTheme.spacing4
                 anchors.verticalCenter: parent.verticalCenter
                 text: tabItem.label
@@ -270,34 +287,43 @@ Rectangle {
                                              : Font.Normal
             }
 
-            Rectangle {
-                id: unreadBadge
-                objectName: "roomTabUnread_" + tabItem.index
-                visible: tabItem.unread
-                anchors.right: closeButton.left
+            PlainToolTip {
+                text: tabItem.label
+                visible: tabHover.hovered && labelText.truncated
+                         && !closeButton.hovered && !tabItem.dragging
+                delay: 700
+            }
+
+            Item {
+                id: trailing
+                anchors.right: parent.right
                 anchors.rightMargin: AppTheme.spacing4
                 anchors.verticalCenter: parent.verticalCenter
-                width: modelData.highlightCount > 0 || modelData.unreadCount > 1
-                       ? Math.max(AppTheme.scaled(16), badgeText.implicitWidth
-                                                      + AppTheme.spacing6)
-                       : AppTheme.scaled(8)
-                height: AppTheme.scaled(16)
-                radius: height / 2
-                color: modelData.highlightCount > 0
-                       ? AppTheme.roomMentionBadge : AppTheme.unreadCountFill
-                Text {
-                    id: badgeText
-                    anchors.centerIn: parent
-                    visible: modelData.highlightCount > 0
-                             || modelData.unreadCount > 1
-                    text: modelData.highlightCount > 0
-                          ? "@" + modelData.highlightCount
-                          : String(modelData.unreadCount || "")
+                width: tabItem.trailingWidth
+                height: AppTheme.scaled(18)
+                Rectangle {
+                    objectName: "roomTabUnread_" + tabItem.index
+                    visible: tabItem.unread && !closeButton.visible
+                    anchors.right: parent.right
+                    anchors.rightMargin: AppTheme.spacing4
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: tabItem.unreadNumber > 0 ? AppTheme.scaled(16) : AppTheme.scaled(8)
+                    width: tabItem.unreadNumber > 0
+                           ? Math.max(height, badgeNumber.inkWidth + AppTheme.scaled(8)) : height
+                    radius: height / 2
                     color: modelData.highlightCount > 0
-                           ? AppTheme.mentionBadgeInk : AppTheme.unreadCountInk
-                    font.pixelSize: AppTheme.scaled(10)
-                    font.weight: AppTheme.weightStrong
-                    textFormat: Text.PlainText
+                           ? AppTheme.roomMentionBadge : AppTheme.unreadCountFill
+                    BadgeNumber {
+                        id: badgeNumber
+                        visible: tabItem.unreadNumber > 0
+                        count: tabItem.unreadNumber
+                        // "@" so a mention is not told apart by colour alone.
+                        text: (modelData.highlightCount > 0 ? "@" : "")
+                              + (count > 99 ? "99+" : count)
+                        color: modelData.highlightCount > 0
+                               ? AppTheme.mentionBadgeInk : AppTheme.unreadCountInk
+                        font.pixelSize: AppTheme.scaled(10)
+                    }
                 }
             }
 

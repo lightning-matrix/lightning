@@ -3293,6 +3293,8 @@ Rectangle {
                                     + AppTheme.spacing8 * 2
                                     + (threadVimBadge.visible
                                        ? threadVimBadge.height + AppTheme.spacing4 : 0)
+                                    + (threadFormatBar.visible
+                                       ? threadFormatBar.height + AppTheme.spacing8 : 0)
                     radius: AppTheme.radiusLg
                     color: AppTheme.surface
                     border.color: AppTheme.border
@@ -3312,6 +3314,30 @@ Rectangle {
                         anchors.leftMargin: AppTheme.spacing12
                         normal: panel.vimNormal
                         pending: pane.composer.threadVim.pending
+                    }
+
+                    ThreadFormatBar {
+                        id: threadFormatBar
+                        objectName: "threadFormatBar"
+                        visible: panel.formatBarOpen && threadFormatToggle.shown
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.topMargin: AppTheme.spacing8
+                            + (threadVimBadge.visible
+                               ? threadVimBadge.height + AppTheme.spacing4 : 0)
+                        anchors.leftMargin: AppTheme.spacing8
+                        anchors.rightMargin: AppTheme.spacing8
+                        richMode: panel.richMode
+                        flags: panel.threadFormatFlags
+                        linkAvailable: !panel.richMode || flags["link"] === true
+                            || (threadRichInput.selectedText.length > 0
+                                && pane.richComposer.isSafeLinkTarget(threadRichInput.selectedText))
+                        onFormatRequested: (format) => panel.applyThreadFormat(format)
+                        onModeToggleRequested: {
+                            if (app.settings)
+                                app.settings.composerMode = panel.richMode ? "markdown" : "rich"
+                        }
                     }
 
                     GridLayout {
@@ -3374,7 +3400,7 @@ Rectangle {
                             visible: panel.richMode
                             Layout.row: 0
                             Layout.column: panel.composerStacked ? 0 : 1
-                            Layout.columnSpan: panel.composerStacked ? 10 : 1
+                            Layout.columnSpan: panel.composerStacked ? 11 : 1
                             Layout.fillWidth: true
                             Layout.maximumHeight: ComposerBehavior.editorHeight(
                                 panel.composerExpanded, AppTheme.scaled(140),
@@ -3605,7 +3631,7 @@ Rectangle {
                             onContentYChanged: threadSpellTimer.restart()
                             Layout.row: panel.composerStacked ? 1 : 0
                             Layout.column: panel.composerStacked ? 0 : 2
-                            Layout.columnSpan: panel.composerStacked ? 10 : 1
+                            Layout.columnSpan: panel.composerStacked ? 11 : 1
                             Layout.fillWidth: true
                             ToolTip.visible: !panel.richMode
                                              && pane.thread.commandError.length > 0
@@ -3974,13 +4000,49 @@ Rectangle {
                             Layout.column: 1
                         }
                         IconButton {
+                            id: threadFormatToggle
+                            objectName: "threadFormatToggleButton"
+                            Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            readonly property bool shown: panel.composerButtonShown("formatting")
+                            Layout.row: panel.composerStacked ? 2 : 0
+                            Layout.column: panel.composerStacked
+                                ? threadEmojiButton.stackedColumn - (threadEmojiButton.visible ? 1 : 0)
+                                : 3
+                            implicitWidth: 24; implicitHeight: 24
+                            radius: AppTheme.radiusControl
+                            iconName: ""
+                            visible: shown
+                            active: panel.formatBarOpen
+                            contentItem: Label {
+                                text: qsTr("Aa", "text-formatting button mark")
+                                textFormat: Text.PlainText
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.scaled(13)
+                                font.weight: AppTheme.weightStrong
+                                color: threadFormatToggle.active ? AppTheme.accent
+                                     : threadFormatToggle.hovered ? AppTheme.textPrimary
+                                                                  : AppTheme.icon
+                            }
+                            Accessible.name: qsTr("Formatting")
+                            ToolTip.text: panel.formatBarOpen ? qsTr("Hide formatting")
+                                                              : qsTr("Show formatting")
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            onClicked: {
+                                panel.formatBarOpen = !panel.formatBarOpen
+                                panel.focusComposer()
+                            }
+                        }
+                        IconButton {
                             id: threadEmojiButton
                             objectName: "threadEmojiButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
                             readonly property int stackedColumn: threadMediaButton.stackedColumn
                                                  - (threadMediaButton.shown ? 1 : 0)
                             Layout.row: panel.composerStacked ? 2 : 0
-                            Layout.column: panel.composerStacked ? stackedColumn : 3
+                            Layout.column: panel.composerStacked ? stackedColumn : 4
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "mood"
@@ -4001,7 +4063,7 @@ Rectangle {
                             readonly property int stackedColumn: threadDictationButton.stackedColumn
                                                  - (threadDictationButton.shown ? 1 : 0)
                             Layout.row: panel.composerStacked ? 2 : 0
-                            Layout.column: panel.composerStacked ? stackedColumn : 4
+                            Layout.column: panel.composerStacked ? stackedColumn : 5
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "gif_box"
@@ -4030,7 +4092,7 @@ Rectangle {
                             readonly property int stackedColumn: threadMicButton.stackedColumn
                                                  - (threadMicButton.shown ? 1 : 0)
                             Layout.row: panel.composerStacked ? 2 : 0
-                            Layout.column: panel.composerStacked ? stackedColumn : 5
+                            Layout.column: panel.composerStacked ? stackedColumn : 6
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "graphic_eq"
@@ -4065,7 +4127,7 @@ Rectangle {
                             readonly property int stackedColumn: threadVoicePill.stackedColumn
                                                  - (panel.voiceActive ? 1 : 0)
                             Layout.row: panel.composerStacked ? 2 : 0
-                            Layout.column: panel.composerStacked ? stackedColumn : 6
+                            Layout.column: panel.composerStacked ? stackedColumn : 7
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
                             iconName: "mic"
@@ -4098,7 +4160,7 @@ Rectangle {
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
                             readonly property int stackedColumn: panel.pendingVoice !== null ? 7 : 8
                             Layout.row: panel.composerStacked ? 2 : 0
-                            Layout.column: panel.composerStacked ? stackedColumn : 7
+                            Layout.column: panel.composerStacked ? stackedColumn : 8
                             implicitHeight: 24
                             implicitWidth: threadVoiceRow.implicitWidth + 14
                             radius: AppTheme.radiusPill
@@ -4221,7 +4283,7 @@ Rectangle {
                             compact: true
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
                             Layout.row: panel.composerStacked ? 2 : 0
-                            Layout.column: 8
+                            Layout.column: panel.composerStacked ? 8 : 9
                             visible: panel.pendingVoice !== null
                             filePath: panel.pendingVoice
                                       ? panel.pendingVoice.filePath : ""
@@ -4239,7 +4301,7 @@ Rectangle {
                             objectName: "threadSendButton"
                             Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
                             Layout.row: panel.composerStacked ? 2 : 0
-                            Layout.column: 9
+                            Layout.column: 10
                             implicitWidth: 28; implicitHeight: 28
                             radius: AppTheme.radiusControl
                             fill: true
@@ -5362,6 +5424,20 @@ Rectangle {
         pane.thread.cancelReply()
     }
 
+    property bool formatBarOpen: false
+    property int threadFormatTick: 0
+    readonly property var threadFormatFlags: {
+        var _tick = panel.threadFormatTick
+        if (!panel.formatBarOpen)
+            return ({})
+        var field = panel.richMode ? threadRichInput : threadComposerInput
+        var _at = field.cursorPosition + field.length
+        return panel.richMode
+            ? pane.richComposer.formatState(threadRichInput.textDocument,
+                                            field.selectionStart, field.selectionEnd)
+            : pane.composer.formatState(field.text, field.selectionStart,
+                                        field.selectionEnd)
+    }
     function applyThreadFormat(format) {
         if (panel.richMode) {
             panel.applyThreadRichFormat(format)
@@ -5507,6 +5583,7 @@ Rectangle {
         threadRichInput.forceActiveFocus()
         panel.reseatCaret(threadRichInput)
         panel.refreshThreadRichBlank()
+        panel.threadFormatTick++
     }
     function reseatCaret(field) {
         var start = field.selectionStart
