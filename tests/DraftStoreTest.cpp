@@ -89,6 +89,24 @@ public:
     }
 };
 
+// Takes thread texts and lets the test decide how each one ends.
+class HeldThreadClient final : public MockMatrixClient
+{
+public:
+    using MockMatrixClient::MockMatrixClient;
+    using MockMatrixClient::sendThreadReplyTo;
+
+    struct Text { quint64 id; QString root; QString replyTo; QString body; };
+    QList<Text> texts;
+
+    void sendThreadReplyTo(const QString &, const QString &root,
+                           const QString &replyTo, const QString &body,
+                           const QStringList &, const QVariantMap &) override
+    {
+        texts.append({ textSendId(), root, replyTo, body });
+    }
+};
+
 bool settingsContainText(SettingsManager &settings, const QString &needle)
 {
     for (const QVariant &value : settings.roomDrafts()) {
@@ -1556,6 +1574,94 @@ private Q_SLOTS:
         QVERIFY(composer.inThread());
         QVERIFY(!composer.isEditing());
         QVERIFY(!composer.isReplying());
+    }
+
+    void aChosenThreadIsForOneMessageAndComesBackWithAFailedOne()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        HeldThreadClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+        composer.setRoomId(kPlainRoom);
+        const QString rootA = QStringLiteral("$rootA");
+        const QString rootB = QStringLiteral("$rootB");
+
+        composer.setText(QStringLiteral("for A"));
+        composer.chooseThreadTarget(rootA);
+        QCOMPARE(composer.text(), QStringLiteral("for A"));
+        QCOMPARE(composer.draftKey(), kPlainRoom);
+        composer.send();
+        QCOMPARE(client.texts.size(), 1);
+        QCOMPARE(client.texts.constFirst().root, rootA);
+        QCOMPARE(client.roomTextSendsForTest(), 0);
+        QCOMPARE(composer.sendThreadRootId(), QString());
+        QVERIFY(composer.text().isEmpty());
+
+        // Refused while the box is idle, with another thread chosen meanwhile.
+        composer.chooseThreadTarget(rootB);
+        Q_EMIT client.textSendFailed(client.texts.constFirst().id);
+        QTRY_COMPARE(composer.text(), QStringLiteral("for A"));
+        QCOMPARE(composer.sendThreadRootId(), rootA);
+
+        // Refused after something was typed for the room: both texts stay, and
+        // neither may reach the room from here.
+        composer.send();
+        QCOMPARE(client.texts.size(), 2);
+        composer.setText(QStringLiteral("for the room"));
+        Q_EMIT client.textSendFailed(client.texts.constLast().id);
+        QTRY_VERIFY(composer.text().contains(QStringLiteral("for A")));
+        QVERIFY(composer.text().contains(QStringLiteral("for the room")));
+        QCOMPARE(composer.sendThreadRootId(), rootA);
+        QCOMPARE(client.roomTextSendsForTest(), 0);
+
+        // Another room has neither the draft nor the destination.
+        composer.setRoomId(kEncryptedRoom);
+        QCOMPARE(composer.sendThreadRootId(), QString());
+        QVERIFY(composer.text().isEmpty());
+        composer.setRoomId(kPlainRoom);
+        QCOMPARE(composer.sendThreadRootId(), rootA);
+
+        // A reply goes where its message is; cancelling it brings A back.
+        composer.beginReply(QStringLiteral("$plain"), QStringLiteral("Bob"),
+                            QStringLiteral("hi"));
+        QCOMPARE(composer.sendThreadRootId(), QString());
+        composer.cancelReplyOrEdit();
+        QCOMPARE(composer.sendThreadRootId(), rootA);
+        composer.beginReply(QStringLiteral("$inB"), QStringLiteral("Bob"),
+                            QStringLiteral("hi"), QString(), rootB);
+        QCOMPARE(composer.sendThreadRootId(), rootB);
+        composer.chooseThreadTarget(rootA);
+        QVERIFY(!composer.isReplying());
+        QCOMPARE(composer.sendThreadRootId(), rootA);
+
+        // A room command is no message, so it does not use the choice up.
+        composer.setText(QStringLiteral("/topic new topic"));
+        composer.send();
+        QCOMPARE(composer.sendThreadRootId(), rootA);
+        composer.setText(QStringLiteral("/me waves"));
+        composer.send();
+        QCOMPARE(client.texts.size(), 3);
+        QCOMPARE(client.texts.constLast().root, rootA);
+        QCOMPARE(composer.sendThreadRootId(), QString());
+
+        // Undo brings the text back together with its thread.
+        composer.setUndoSendSeconds(10);
+        composer.setText(QStringLiteral("held"));
+        composer.chooseThreadTarget(rootB);
+        composer.send();
+        QCOMPARE(composer.sendThreadRootId(), QString());
+        composer.undoPendingSend();
+        QCOMPARE(composer.text(), QStringLiteral("held"));
+        QCOMPARE(composer.sendThreadRootId(), rootB);
+        QCOMPARE(client.texts.size(), 3);
     }
 
     void aTextRefusedAsTheSessionEndsIsKept()

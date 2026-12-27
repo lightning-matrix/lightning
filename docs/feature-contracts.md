@@ -1264,19 +1264,39 @@ moves when pictures load.
     (`threadRepliesToggleButton`). The narrowed thread wins while set; the
     filter bar's "Back to the room" returns to the room as the reader keeps it.
   * **§8 still holds for sending**: while narrowed, the ROOM composer targets
-    the thread. In the interleaved Inline view, its target chip offers the
-    room and recent threads from the Threads list, without opening a thread
-    or changing the timeline filter. Ctrl+Shift+T targets the selected
-    message's root (or its thread root if it is a reply), and focuses the
-    composer; Ctrl+Alt+Shift+T or Esc on the chip returns to the room. Both
-    shortcuts are rebindable. `MessageComposer::threadTargetRootId` persists
-    across sends, clears on a room switch, and selects the corresponding
-    draft and attachment tray. Text, rich text, replies, attachments, voice,
-    polls, GIFs and stickers go through the SDK THREAD send paths
-    (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
-    thread, never a room send. A reply to a thread reply shown inline still
-    goes into its thread as an in-thread reply; the chip shows this effective
-    destination.
+    the thread (`setThreadTargetRootId`: the thread's own draft and tray, and
+    it stays across sends). Text, rich text, replies, attachments, voice,
+    polls, GIFs, stickers and scheduled messages go through the SDK THREAD send
+    paths (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
+    thread, never a room send.
+  * **A thread as the destination of the next message, in both styles**
+    (`MessageComposer::chooseThreadTarget`). The chip above the message box, or
+    `thread.chooseComposerTarget` (unbound by default), opens a picker over the
+    room's thread list: Room first, then the threads, with the Threads list's
+    search (`forum::search`), the shared dialog keys, and "Load more threads".
+    Choosing sends nothing and opens nothing. With replies in a panel the chip
+    shows only while a thread is chosen or being chosen; "Send to a thread…" in
+    the attach menu opens the picker there. Ctrl+Shift+T on a
+    selected message chooses its thread; Ctrl+Alt+Shift+T, or Esc on the chip,
+    returns to the room. Rules:
+    - There is one draft, the room box's. It stays in the box and goes where
+      the chip points; the thread's own draft is not touched. The destination
+      is saved in the draft (`threadTargetRootId`), so it comes back with it
+      after a room switch or a restart and never in another room or account. An
+      empty box forgets it on a room switch.
+    - It is used up by one message: back to Room once that was handed to the
+      thread send path (a poll: once queued). It stays while the box still
+      holds text or an unsent or failed file, and after a room command such as
+      `/topic`, which is no message.
+    - A failed text returns with its destination; when something else was typed
+      meanwhile, both texts are joined and point at the thread, never the room.
+      A failed file, voice message or GIF points the idle box there again.
+    - A reply goes where its message is: the chip shows that place, and the
+      chosen thread again when the reply is cancelled. Choosing a destination
+      drops a reply that belongs elsewhere.
+    - Checklists, events and the direct file send of a backend without an
+      attachment queue exist only for the room: with a thread chosen they are
+      refused with a notice.
   * The automatic read receipt covers only what the reader can see. Inline
     with the room shown whole it is UNTHREADED (the newest row may be a
     threaded event, which a main-thread receipt cannot name, and the reader

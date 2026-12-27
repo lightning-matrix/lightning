@@ -46,8 +46,8 @@ class MessageComposer : public QObject
     Q_PROPERTY(QString threadRootId READ threadRootId NOTIFY threadStateChanged)
     Q_PROPERTY(QString threadPreview READ threadPreview NOTIFY threadStateChanged)
     Q_PROPERTY(bool inThread READ inThread NOTIFY threadStateChanged)
-    // Inline style: persistent send destination, independent of the timeline
-    // filter unless narrowed. Replies to inline replies retain their own root.
+    // The chosen thread, or the narrowed one; a reply to a message elsewhere
+    // goes where that message is, see sendThreadRootId.
     Q_PROPERTY(QString threadTargetRootId READ threadTargetRootId
                    WRITE setThreadTargetRootId NOTIFY threadStateChanged)
     Q_PROPERTY(QString sendThreadRootId READ sendThreadRootId
@@ -125,7 +125,18 @@ public:
     }
     bool inThread()   const { return !m_threadRootId.isEmpty(); }
     QString threadTargetRootId() const { return m_threadTargetRootId; }
+    // The thread of a narrowed view: its own draft and tray, and it stays.
     void setThreadTargetRootId(const QString &rootEventId);
+    // The destination of the next message only; empty is the room. The draft,
+    // the reply and the tray stay the room box's and go where it points.
+    void chooseThreadTarget(const QString &rootEventId);
+    bool threadTargetIsForNextMessage() const { return m_threadTargetOnce; }
+    // After something was sent: back to the room, unless the box still holds
+    // text or files written for the thread.
+    Q_INVOKABLE void finishThreadTarget();
+    // A send into a chosen thread failed later: point there again, unless the
+    // box has moved on.
+    Q_INVOKABLE void returnThreadTarget(const QString &rootEventId);
     QString draftKey() const;
     QString sendThreadRootId() const;
 
@@ -366,7 +377,7 @@ Q_SIGNALS:
                       int failed, bool truncated);
     void attachmentRejected(const QString &reason);
     void droppedAttachmentsResolved();
-    void ownMessageSent();
+    void ownMessageSent(const QString &threadRootId);
     void pollCreateFinished(bool ok, const QString &transactionId);
     void pollVoteFinished(quint64 opId, const QString &pollEventId, bool ok,
                           const QString &category);
@@ -479,6 +490,15 @@ private:
     }
     QString m_threadRootId;
     QString m_threadTargetRootId;
+    // m_threadTargetRootId was chosen for one message, so draftKey() is the
+    // room's.
+    bool m_threadTargetOnce = false;
+    // The chosen thread the pending poll goes to.
+    QString m_pendingPollThread;
+    QString chosenThread(const QString &sendRoot) const
+    { return m_threadTargetOnce && sendRoot == m_threadTargetRootId
+          ? sendRoot : QString(); }
+    void returnTargetOfFailedRows();
     QString m_replyThreadRootId;
     QString m_threadPreview;
     QList<mention::MentionRef> m_mentionRefs;
@@ -508,6 +528,7 @@ private:
         QString roomId;
         // 0 once its session is gone: no answer will come.
         quint64 serial = 0;
+        QString chosenThread;
     };
     QHash<quint64, VoiceOp> m_voiceOps;
     bool    m_canSend = false;
@@ -549,6 +570,7 @@ private:
         QString replyThreadRootId;
         QString threadPreview;
         QString threadTargetRootId;
+        bool threadTargetOnce = false;
         quint64 sendPlace = 0;
     } m_heldSend;
     int m_undoSendSeconds = 0;

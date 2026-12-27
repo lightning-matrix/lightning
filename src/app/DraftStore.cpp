@@ -281,6 +281,20 @@ QVariantMap DraftStore::merged(const QVariantMap &first,
         below.value(QStringLiteral("replyToEventId")).toString().isEmpty()
             ? above : below;
     out.insert(QStringLiteral("text"), text);
+    // Text written for a thread must not end up in the room: a thread wins.
+    const QString targetKey = QStringLiteral("threadTargetRootId");
+    const QString target = above.value(targetKey).toString().isEmpty()
+        ? below.value(targetKey).toString() : above.value(targetKey).toString();
+    if (!target.isEmpty()) {
+        out.insert(targetKey, target);
+        const QString reply = out.value(QStringLiteral("replyToEventId")).toString();
+        if (!reply.isEmpty() && reply != target
+            && out.value(QStringLiteral("replyThreadRootId")).toString() != target) {
+            for (const char *key : { "replyToEventId", "replyToSender", "replyToPreview",
+                                     "replyToMediaKey", "replyThreadRootId" })
+                out.remove(QLatin1String(key));
+        }
+    }
     if (mentions.isEmpty())
         out.remove(QStringLiteral("mentions"));
     else

@@ -116,6 +116,7 @@ Q_SIGNALS:
 private:
     bool canChooseComposerThread() const;
     bool chooseComposerThread(const QString &rootEventId);
+    bool m_composerTargeted = false;
     QString m_paneId = QStringLiteral("p1");
     QString m_roomId;
     bool m_visible = true;

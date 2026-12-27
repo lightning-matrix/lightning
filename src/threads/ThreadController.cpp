@@ -2193,7 +2193,8 @@ QVariantList ThreadController::searchList(const QVariantList &threads,
 
 void ThreadController::paginateList()
 {
-    if (!m_client || !m_listOpen || m_listLoading || m_listEndReached)
+    if (!m_client || (!m_listOpen && !m_composerListRequested) || m_listLoading
+        || m_listEndReached)
         return;
     m_listLoading = true;
     Q_EMIT listStateChanged();

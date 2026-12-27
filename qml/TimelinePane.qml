@@ -264,6 +264,19 @@ Rectangle {
     Shortcut {
         sequences: {
             var _rev = app.shortcuts.bindingRevision
+            var seq = app.shortcuts.sequenceFor("thread.chooseComposerTarget")
+            return seq === "" ? [] : [seq]
+        }
+        enabled: !app.appLock.locked && root.isFocusedPane
+                 && app.currentScreen === 1 && app.loggedIn
+                 && !app.accountSwitching && !root.focusInOverlay
+                 && messageComposer.visible && messageComposer.threadTargetAvailable
+        onActivated: messageComposer.openThreadPicker()
+    }
+
+    Shortcut {
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
             var seq = app.shortcuts.sequenceFor("thread.resetComposerTarget")
             return seq === "" ? [] : [seq]
         }
@@ -6199,8 +6212,11 @@ Rectangle {
                     target: pane.composer
                     // Emitted before the composer clears its reply, so a reply
                     // sent from up in history keeps the reader at that context.
-                    function onOwnMessageSent() {
+                    function onOwnMessageSent(threadRootId) {
                         root.engageComposer(false)
+                        // It went to a thread this view does not show.
+                        if (threadRootId !== "" && !pane.timeline.threadRepliesInline)
+                            return
                         if (pane.composer.isReplying
                                 || !app.settings.jumpToNewestOnSend)
                             return

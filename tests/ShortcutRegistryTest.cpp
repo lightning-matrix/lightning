@@ -49,6 +49,7 @@ bool paletteOnly(const QString &id)
         QStringLiteral("nav.closeRoom"),
         QStringLiteral("thread.togglePlacement"),
         QStringLiteral("thread.openRootInRoom"),
+        QStringLiteral("thread.chooseComposerTarget"),
         QStringLiteral("tabs.next"),
         QStringLiteral("tabs.prev"),
         QStringLiteral("tabs.openInNew"),
@@ -1442,6 +1443,7 @@ private Q_SLOTS:
             { QStringLiteral("nav.nextUnreadRoom"), QStringLiteral("Alt+Shift+Down") },
             { QStringLiteral("nav.previousUnreadRoom"), QStringLiteral("Alt+Shift+Up") },
             { QStringLiteral("thread.targetSelectedMessage"), QStringLiteral("Ctrl+Shift+T") },
+            { QStringLiteral("thread.chooseComposerTarget"), QString() },
             { QStringLiteral("thread.resetComposerTarget"), QStringLiteral("Ctrl+Alt+Shift+T") },
         };
         for (const auto &row : expected) {

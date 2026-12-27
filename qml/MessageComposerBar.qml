@@ -52,9 +52,16 @@ Item {
 
     property bool toolbarExpanded: false
     readonly property bool threadTargetAvailable: pane.roomId !== ""
-        && pane.timeline.threadRepliesInline && pane.thread.supported
-        && !pane.thread.active && pane.timeline.threadFilterRootId === ""
+        && pane.thread.supported && pane.timeline.threadFilterRootId === ""
         && !root.postBlocked
+    property bool threadPickerOpen: false
+    function openThreadPicker() {
+        if (!root.threadTargetAvailable)
+            return false
+        root.threadPickerOpen = true
+        composerThreadMenu.open()
+        return true
+    }
 
     readonly property bool compactInputRow: root.width > 0 && root.width < 460
     readonly property int cardInset: root.compactInputRow && !root.postBlocked
@@ -1444,6 +1451,7 @@ Item {
         function onTargetChanged() {
             if (composerThreadMenu)
                 composerThreadMenu.close()
+            root.gifThread = ""
             mentionPopup.tokenActive = false
             mentionPopup.close()
             var discarded = root.pendingVoice !== null
@@ -1628,6 +1636,7 @@ Item {
                                     pane.composer.replyingToEventId)
         }
         pane.composer.clearReplyTarget()
+        pane.composer.finishThreadTarget()
     }
 
     function onGifPicked(result) {
@@ -1637,6 +1646,8 @@ Item {
         if (threadRoot.length > 0) {
             var replyTo = pane.composer.replyingToEventId === threadRoot
                     ? "" : pane.composer.replyingToEventId
+            root.gifFailed = false
+            root.gifThread = threadRoot
             app.gifSend.sendToThread(pane.roomId, threadRoot, result,
                                      replyTo)
         } else {
@@ -1644,11 +1655,23 @@ Item {
                                    pane.composer.replyingToEventId)
         }
         pane.composer.clearReplyTarget()
+        // A refused GIF answers before this line.
+        if (!root.gifFailed)
+            pane.composer.finishThreadTarget()
     }
+    // The thread a GIF from this box is on its way to.
+    property string gifThread: ""
+    property bool gifFailed: false
     Connections {
         target: app.gifSend
+        function onSendSucceeded(thread) { if (thread) root.gifThread = "" }
         function onSendFailed(category, thread) {
-            if (thread) return
+            if (thread && root.gifThread === "") return
+            if (thread) {
+                root.gifFailed = true
+                pane.composer.returnThreadTarget(root.gifThread)
+                root.gifThread = ""
+            }
             root.attachmentNotice = qsTr("The GIF could not be sent.")
             noticeTimer.restart()
         }
@@ -1664,6 +1687,15 @@ Item {
             root.attachmentNotice = reason
             noticeTimer.restart()
         }
+    }
+
+    // For what can only be sent to the room: says so instead of sending there.
+    function refusedForThread() {
+        if (pane.composer.sendThreadRootId === "")
+            return false
+        root.attachmentNotice = qsTr("This can only be sent to the room, not to a thread. Choose Room above the message box first.")
+        noticeTimer.restart()
+        return true
     }
 
     function openPicker(dialog) {
@@ -1689,14 +1721,16 @@ Item {
         currentFolder: app.defaultFileDialogFolder()
         nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp)")),
                        qsTr("All files (*)") ]
-        onAccepted: app.media.sendPickedImage(pane.roomId, selectedFile)
+        onAccepted: if (!root.refusedForThread())
+                        app.media.sendPickedImage(pane.roomId, selectedFile)
     }
     NativeFileDialog {
         id: pickFileDialog
         purpose: "attach"
         title: qsTr("Send file")
         currentFolder: app.defaultFileDialogFolder()
-        onAccepted: app.media.sendPickedFile(pane.roomId, selectedFile)
+        onAccepted: if (!root.refusedForThread())
+                        app.media.sendPickedFile(pane.roomId, selectedFile)
     }
     AppMenu {
         id: sizeVariantMenu
@@ -1942,14 +1976,23 @@ Item {
             iconName: "format_list_bulleted"
             text: qsTr("Create checklist…")
             visible: pane.composer.pollsSupported()
-            onTriggered: createCardDialog.openCreate(pane.roomId, "checklist")
+            onTriggered: if (!root.refusedForThread())
+                             createCardDialog.openCreate(pane.roomId, "checklist")
         }
         AppMenuItem {
             objectName: "createEventMenuItem"
             iconName: "schedule"
             text: qsTr("Create event…")
             visible: pane.composer.pollsSupported()
-            onTriggered: createCardDialog.openCreate(pane.roomId, "event")
+            onTriggered: if (!root.refusedForThread())
+                             createCardDialog.openCreate(pane.roomId, "event")
+        }
+        AppMenuItem {
+            objectName: "composerChooseThreadMenuItem"
+            iconName: "forum"
+            text: qsTr("Send to a thread…")
+            visible: root.threadTargetAvailable && !composerThreadChip.visible
+            onTriggered: Qt.callLater(root.openThreadPicker)
         }
         AppMenuItem {
             objectName: "composerEmojiMenuItem"
@@ -2219,14 +2262,19 @@ Item {
         AbstractButton {
             id: composerThreadChip
             objectName: "composerThreadTargetChip"
+            // With replies in a panel the room is the usual place, so the chip
+            // appears only when a thread is chosen or being chosen.
             visible: root.threadTargetAvailable
+                     && (pane.timeline.threadRepliesInline || root.threadPickerOpen
+                         || pane.composer.sendThreadRootId !== "")
             enabled: visible
             focusPolicy: Qt.StrongFocus
             hoverEnabled: true
             text: pane.composer.sendThreadRootId === ""
                   ? qsTr("Room")
-                  : qsTr("Thread: %1").arg(pane.composerThreadPreview
-                                         || pane.composer.sendThreadRootId)
+                  : pane.composerThreadPreview
+                    ? qsTr("Thread: %1").arg(pane.composerThreadPreview)
+                    : qsTr("Thread")
             Accessible.name: qsTr("Send to %1").arg(text)
             Layout.maximumWidth: Math.min(280, composerCol.width)
             padding: AppTheme.spacing6
@@ -2250,7 +2298,7 @@ Item {
                 }
                 Icon { name: "expand_more"; size: 14; color: AppTheme.text }
             }
-            onClicked: composerThreadMenu.open()
+            onClicked: root.openThreadPicker()
             onVisibleChanged: if (!visible && composerThreadMenu) composerThreadMenu.close()
             Keys.onShortcutOverride: (event) => {
                 if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier)
@@ -2265,6 +2313,7 @@ Item {
             ComposerThreadMenu {
                 id: composerThreadMenu
                 pane: root.pane
+                onClosed: root.threadPickerOpen = false
                 onTargetChosen: rootId => {
                     if (root.chooseThreadTarget(rootId, false))
                         Qt.callLater(root.focusEditor)
@@ -3600,7 +3649,7 @@ Item {
                                 }
                                 return qsTr("Edit message…")
                             }
-                            if ((pane.composer.threadTargetRootId || "").length > 0)
+                            if ((pane.composer.sendThreadRootId || "").length > 0)
                                 return qsTr("Reply in thread…")
                             var _rev = root.roomListRevision
                             return qsTr("Message %1").arg(root.isolatedRoomName())
