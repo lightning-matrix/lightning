@@ -6666,6 +6666,20 @@ Rectangle {
                 }
             }
 
+            RowGeometryTrace {
+                objectName: "timelineRowGeometryTrace"
+                surface: "room"
+                view: timeline
+                running: timeline.scrollTrace && timeline.visible
+                rows: function() {
+                    var out = []
+                    for (var row = Math.max(0, timeline.visibleFirstRow);
+                         row <= Math.min(timeline.visibleLastRow, timeline.count - 1); ++row)
+                        out.push({ row: row, item: timeline.itemAtViewRow(row) })
+                    return out
+                }
+            }
+
             SelectionHold {
                 id: messageSelectionHold
                 objectName: "timelineSelectionHold"

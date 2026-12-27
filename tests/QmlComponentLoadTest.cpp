@@ -165,6 +165,7 @@ constexpr const char *kComponents[] = {
     "LinkMediaCard",
     "ImageGroupToggle",
     "SelectionHold",
+    "RowGeometryTrace",
     "SpaceLobby",
     "SpacePlacement",
     "SpaceMemberActionDialog",

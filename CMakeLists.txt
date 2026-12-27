@@ -1615,6 +1615,8 @@ set(APP_QML_FILES
     qml/LinkMediaCard.qml
     qml/ImageGroupToggle.qml
     qml/SelectionHold.qml
+    qml/RowGeometryTrace.qml
+    qml/RowAudit.js
     qml/ImageGroupLayout.js
     qml/RoomActivityDelegate.qml
     qml/ShortcutRow.qml
@@ -4656,6 +4658,17 @@ if(BUILD_TESTING)
         QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME image-group-qml COMMAND image-group-qml-test)
     set_tests_properties(image-group-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Rows of a real pane never paint over each other while pictures load.
+    qt_add_executable(row-geometry-qml-test
+        tests/RowGeometryQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(row-geometry-qml-test)
+    target_link_libraries(row-geometry-qml-test PRIVATE Qt6::Test)
+    add_test(NAME row-geometry-qml COMMAND row-geometry-qml-test)
+    set_tests_properties(row-geometry-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # MSC4193 spoiler media: covered, tiny decode only, click/Enter reveals.

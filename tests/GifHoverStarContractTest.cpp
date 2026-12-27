@@ -19,8 +19,7 @@ class GifHoverStarContractTest : public QObject
         const int start = delegate.indexOf(QStringLiteral("id: gifStarLoader"));
         if (start < 0) return {};
         const int end = delegate.indexOf(QStringLiteral(
-            "Label {\n                anchors.centerIn: parent\n"
-            "                width: parent.width - 12"), start);
+            "active: imageBox.cannotShow"), start);
         if (end < start) return {};
         return delegate.mid(start, end - start);
     }

@@ -835,6 +835,19 @@ Item {
     property string heightSeedIdentity: ""
     property bool heightMeasurementReady: false
     implicitHeight: heightSeedActive ? heightSeed : naturalImplicitHeight
+    // Read by RowGeometryTrace only; no names, ids or text.
+    function geometryContent() { return layout.visible ? layout : null }
+    function geometryShape() {
+        return "kind=" + (mediaMsgtype || rowKind) + " size=" + Math.round(width)
+            + "x" + Math.round(height) + " natural=" + Math.round(naturalImplicitHeight)
+            + " seed=" + (heightSeedActive ? Math.round(heightSeed) : -1)
+            + " layout=" + Math.round(layout.height) + "/" + Math.round(layout.implicitHeight)
+            + " bubble=" + Math.round(bubble.height) + "/"
+            + Math.round(bubbleContent.implicitHeight)
+            + " media=" + Math.round(mediaBox.visible ? mediaBox.height : 0) + "/"
+            + Math.round(mediaBox.implicitHeight)
+            + " grid=" + imageGridIndex + " bubbles=" + (bubbleMode ? 1 : 0)
+    }
 
     readonly property string actionKey: (model.itemId && model.itemId.length > 0)
                                         ? model.itemId
@@ -6898,6 +6911,20 @@ Item {
     function eventIdForActions() { return model.eventId }
 
     Component {
+        id: previewPictureSkeleton
+        Skeleton {
+            id: pictureSkeleton
+            objectName: "previewPictureSkeleton"
+            // A picture that never comes must not keep the window repainting.
+            Timer {
+                interval: 15000
+                running: true
+                onTriggered: pictureSkeleton.active = false
+            }
+        }
+    }
+
+    Component {
         id: directMediaPreviewComponent
         Rectangle {
             id: directMedia
@@ -6944,11 +6971,18 @@ Item {
                                                              imageMime)
             }
             property int previewTick: 0
+            property bool pictureFailed: false
+            onSourceTextChanged: pictureFailed = false
             Connections {
                 target: app.mediaBridge
+                function onMediaFetchFailed(cacheKey, category) {
+                    if (cacheKey === "mxcimg:512:" + directMedia.sourceText)
+                        directMedia.pictureFailed = true
+                }
                 function onMediaCached(cacheKey) {
                     if (directMedia.sourceText.indexOf("mxc://") === 0
                         && cacheKey === "mxcimg:512:" + directMedia.sourceText) {
+                        directMedia.pictureFailed = false
                         directMedia.previewTick += 1
                         if (root.timelineView && root.timelineView.notePreviewRefresh)
                             root.timelineView.notePreviewRefresh()
@@ -6975,7 +7009,18 @@ Item {
             radius: AppTheme.radiusSm
             clip: true
 
+            Loader {
+                anchors.fill: parent
+                active: root.rowOnScreen && root.mediaPixmapRetained
+                        && directMedia.sourceText.length > 0
+                        && !directMedia.pictureFailed
+                        && directStill.status !== Image.Ready
+                        && directStill.status !== Image.Error
+                        && !directAnimated.visible
+                sourceComponent: previewPictureSkeleton
+            }
             Image {
+                id: directStill
                 anchors.fill: parent
                 visible: !directAnimated.visible
                 source: root.mediaPixmapRetained ? directMedia.staticSource : ""
@@ -7127,9 +7172,24 @@ Item {
                 ? app.mediaBridge.previewAnimatedSource(p.imageSource || "",
                                                         p.imageMime || "") : ""
             property int previewTick: 0
+            readonly property string pictureSource:
+                p.imageSource || p.imageMxc || ""
+            property bool pictureFailed: false
+            onPictureSourceChanged: pictureFailed = false
+            function isPictureKey(cacheKey) {
+                return card.pictureSource.indexOf("mxc://") === 0
+                    && cacheKey.indexOf("mxcimg:") === 0
+                    && cacheKey.endsWith(":" + card.pictureSource)
+            }
             Connections {
                 target: app.mediaBridge
+                function onMediaFetchFailed(cacheKey, category) {
+                    if (card.isPictureKey(cacheKey))
+                        card.pictureFailed = true
+                }
                 function onMediaCached(cacheKey) {
+                    if (card.isPictureKey(cacheKey))
+                        card.pictureFailed = false
                     var imageMxc = card.p.imageSource || ""
                     if (imageMxc.indexOf("mxc://") === 0
                         && cacheKey === "mxcimg:512:" + imageMxc) {
@@ -7434,6 +7494,16 @@ Item {
                             color: AppTheme.embedSurface
                             radius: AppTheme.radiusSm
                             clip: true
+                            Loader {
+                                anchors.fill: parent
+                                active: cardMedia.visible && root.rowOnScreen
+                                        && root.mediaPixmapRetained
+                                        && !card.pictureFailed
+                                        && thumb.status !== Image.Ready
+                                        && thumb.status !== Image.Error
+                                        && !cardAnimation.visible
+                                sourceComponent: previewPictureSkeleton
+                            }
                             Image {
                                 id: thumb
                                 anchors.fill: parent
@@ -8426,8 +8496,20 @@ Item {
             readonly property bool cannotShow:
                 !root.mediaHidden
                 && (img.status === Image.Error || bridgeFailed)
+            // Text on a flat or small picture would paint over the rows beside it.
+            readonly property bool roomForNotice: width >= 120 && height >= 44
+            readonly property string noticeText: imageBox.bridgeFailed
+                ? (imageBox.retrySeconds > 0
+                   ? qsTr("The media server is slow to answer — trying again soon")
+                   : qsTr("Image failed to load — click to retry"))
+                : imageBox.tooLargeToPreview
+                  ? (app.mediaBridge.cachedImageTooLarge(imageBox.bridgeSource, true)
+                     ? qsTr("Image too large to preview — save it to view it")
+                     : qsTr("Image too large to preview — open it to view or save"))
+                  : qsTr("Image unavailable")
             Accessible.role: Accessible.Graphic
             Accessible.name: root.imageFileName || qsTr("Image")
+            Accessible.description: cannotShow ? noticeText : ""
 
             readonly property bool isGif:
                 (model.mediaMimetype || "").toLowerCase() === "image/gif"
@@ -8639,6 +8721,7 @@ Item {
                          && !(imageBox.animateGif
                               && animatedImg.status === AnimatedImage.Ready)
                          && !imageBox.bridgeFailed
+                         && imageBox.height >= height + 10
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: 5
@@ -8718,6 +8801,7 @@ Item {
             Loader {
                 active: root.isSvgImage
                 visible: !root.mediaHidden && img.status === Image.Ready
+                         && imageBox.height >= height + 10
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: 5
@@ -8892,24 +8976,34 @@ Item {
                 enabled: imageBox.isGif && imageBox.gifMode === 1
             }
 
-            Label {
-                anchors.centerIn: parent
-                width: parent.width - 12
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                text: imageBox.bridgeFailed
-                      ? (imageBox.retrySeconds > 0
-                         ? qsTr("The media server is slow to answer — trying again soon")
-                         : qsTr("Image failed to load — click to retry"))
-                      : imageBox.tooLargeToPreview
-                        ? (app.mediaBridge.cachedImageTooLarge(imageBox.bridgeSource, true)
-                           ? qsTr("Image too large to preview — save it to view it")
-                           : qsTr("Image too large to preview — open it to view or save"))
-                        : qsTr("Image unavailable")
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
-                visible: imageBox.cannotShow
+            Loader {
+                anchors.fill: parent
+                active: imageBox.cannotShow
+                sourceComponent: Item {
+                    Label {
+                        objectName: "imageNotice"
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: imageBox.noticeText
+                        color: AppTheme.textMuted
+                        font.pixelSize: AppTheme.textMeta
+                        visible: imageBox.roomForNotice
+                    }
+                    Icon {
+                        objectName: "imageNoticeGlyph"
+                        anchors.centerIn: parent
+                        visible: !imageBox.roomForNotice
+                        name: imageBox.bridgeFailed ? "refresh" : "image"
+                        size: Math.max(1, Math.floor(Math.min(
+                                  24, imageBox.width - 4, (imageBox.height - 2) / 1.3)))
+                        color: AppTheme.textMuted
+                    }
+                }
             }
         }
     }
@@ -9459,6 +9553,8 @@ Item {
             Rectangle {
                 objectName: "videoResumeChip"
                 visible: videoBox.resumeMs > 0 && !videoBox.playerActive
+                         && videoBox.height >= videoPlayCircle.height
+                                               + 2 * (height + AppTheme.spacing6)
                 anchors.top: videoPlayCircle.bottom
                 anchors.topMargin: AppTheme.spacing6
                 anchors.horizontalCenter: parent.horizontalCenter

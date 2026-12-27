@@ -2613,6 +2613,22 @@ Rectangle {
                 }
             }
 
+            RowGeometryTrace {
+                objectName: "threadRowGeometryTrace"
+                surface: "thread"
+                view: replyList
+                running: pane.timelineScroll.scrollTraceEnabled && replyList.visible
+                rows: function() {
+                    var out = []
+                    for (var row = 0; row < replyList.count; ++row) {
+                        var item = replyList.itemAtIndex(row)
+                        if (item)
+                            out.push({ row: row, item: item })
+                    }
+                    return out
+                }
+            }
+
             SelectionHold {
                 id: threadSelectionHold
                 objectName: "threadSelectionHold"
