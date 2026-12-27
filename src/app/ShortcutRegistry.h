@@ -137,6 +137,10 @@ public:
 
     Q_INVOKABLE QString repliesPopupActionForKey(int key, int modifiers) const;
 
+    /// The digit of a press, 0 to 9, or -1. A main-row digit key counts on every
+    /// layout: Ctrl with it reads as "&" on French.
+    Q_INVOKABLE int digitForKey(int key, int modifiers) const;
+
     QString settingsActionForKey(int key, int modifiers,
                                  bool copyingSelectedText = false) const;
 

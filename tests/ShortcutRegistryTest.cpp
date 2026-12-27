@@ -77,6 +77,22 @@ class ShortcutRegistryTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void aDigitKeyIsReadOnEveryLayout()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const int ctrl = int(Qt::ControlModifier);
+        QCOMPARE(registry.digitForKey(Qt::Key_3, ctrl), 3);
+        QCOMPARE(registry.digitForKey(Qt::Key_Ampersand, ctrl), -1);
+
+        registry.setKeyboardPlatformForTesting(ShortcutRegistry::KeyboardPlatform::Xkb);
+        QObject target;
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Ampersand, Qt::ControlModifier, 10, 0, 0);
+        registry.eventFilter(&target, &press);
+        QCOMPARE(registry.digitForKey(Qt::Key_Ampersand, ctrl), 1);
+        QCOMPARE(registry.digitForKey(Qt::Key_A, ctrl), -1);
+    }
+
     void readerModeIsRegisteredWithItsDefault()
     {
         SettingsManager settings;

@@ -82,6 +82,7 @@ Popup {
         commandMode = false
         commandScope = "actions"
         switcher._pendingNewTab = false
+        switcher.numbersShown = false
         replacePaneId = ""
         if (switcher._labsRowsHeld)
             switcher.refreshLabsAccountRows()
@@ -574,6 +575,19 @@ Popup {
     }
     readonly property int resultRowHeight: 48
     readonly property int commandRowHeight: 44
+    component RowNumber: Label {
+        property bool shown: false
+        property int number: 0
+        objectName: "quickSwitcherRowNumber"
+        visible: shown && number <= 9
+        text: "" + number
+        textFormat: Text.PlainText
+        color: AppTheme.stormTextMuted
+        font.family: AppTheme.menuFont
+        font.pixelSize: AppTheme.textMeta
+        Accessible.ignored: true
+    }
+
     // Names are untrusted (a room or invite name is chosen by a stranger), so
     // the hover text is drawn by a plain-text Label; the attached tooltip text property
     // would auto-detect rich text and fetch remote <img> resources.
@@ -820,7 +834,24 @@ Popup {
         const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers, editingSelectedText)
         return action === "dialog.submit" ? "" : action
     }
+    // The row Ctrl+1 to Ctrl+9 opens, or -1 for any other press.
+    function numberedRow(event) {
+        if (!switcher.opened || !app.shortcuts
+                || (event.modifiers & ~Qt.KeypadModifier) !== Qt.ControlModifier)
+            return -1
+        const digit = app.shortcuts.digitForKey(event.key, event.modifiers)
+        return digit >= 1 && digit <= switcher.activeCount() ? digit - 1 : -1
+    }
+    // The first nine rows show their number while Ctrl alone is held.
+    property bool numbersShown: false
+    function noteHeldKeys(event) {
+        const others = Qt.AltModifier | Qt.ShiftModifier | Qt.MetaModifier
+        switcher.numbersShown = !(event.modifiers & others)
+            && (event.key === Qt.Key_Control
+                || (event.modifiers & Qt.ControlModifier) !== 0)
+    }
     function handleDialogKey(event) {
+        switcher.noteHeldKeys(event)
         if (app.settings.roomTabsEnabled
                 && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                 && (event.modifiers & Qt.ControlModifier)
@@ -844,6 +875,11 @@ Popup {
             const delta = action === "dialog.previousItem" ? -1 : 1
             const current = switcher.activeList().currentIndex
             switcher.selectRow(current < 0 ? 0 : current + delta)
+        } else if (switcher.numberedRow(event) >= 0) {
+            if (!event.isAutoRepeat) {
+                switcher.selectRow(switcher.numberedRow(event))
+                switcher.acceptCurrent()
+            }
         } else {
             return false
         }
@@ -930,6 +966,12 @@ Popup {
         Item {
             id: dialogKeySink
             Keys.onPressed: (event) => switcher.handleDialogKey(event)
+            Keys.onReleased: (event) => {
+                if (event.key === Qt.Key_Control)
+                    switcher.numbersShown = false
+            }
+            // The release goes elsewhere when the window loses focus.
+            Window.onActiveChanged: switcher.numbersShown = false
         }
         MultiEffect {
             source: card
@@ -953,7 +995,7 @@ Popup {
 
     contentItem: ColumnLayout {
         Keys.onShortcutOverride: (event) => {
-            if (switcher.dialogAction(event) !== "")
+            if (switcher.dialogAction(event) !== "" || switcher.numberedRow(event) >= 0)
                 event.accepted = true
         }
         Keys.onPressed: (event) => switcher.handleDialogKey(event)
@@ -1016,7 +1058,7 @@ Popup {
                     resultList.currentIndex = app.quickSwitcher.count > 0 ? 0 : -1
                 }
                 Keys.onShortcutOverride: (event) => {
-                    if (switcher.dialogAction(event) !== "")
+                    if (switcher.dialogAction(event) !== "" || switcher.numberedRow(event) >= 0)
                         event.accepted = true
                 }
                 Keys.onPressed: (event) => {
@@ -1379,6 +1421,10 @@ Popup {
                             iconName: "keyboard_return"
                             tinted: true
                         }
+                        RowNumber {
+                            shown: switcher.numbersShown
+                            number: index + 1
+                        }
                     }
                 }
             }
@@ -1533,6 +1579,10 @@ Popup {
                             visible: cmdRow.highlighted
                             iconName: "keyboard_return"
                             tinted: true
+                        }
+                        RowNumber {
+                            shown: switcher.numbersShown
+                            number: index + 1
                         }
                     }
                 }
