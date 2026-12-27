@@ -216,6 +216,9 @@ private:
         QStringList out;
         const auto children = parent->childItems();
         for (QQuickItem *child : children) {
+            // reuseItems pools removed delegates invisibly inside contentItem.
+            if (!child->isVisible())
+                continue;
             if (child->objectName() == QLatin1String("spaceMemberRow"))
                 out.append(child->property("uid").toString());
             out.append(memberRows(child));
