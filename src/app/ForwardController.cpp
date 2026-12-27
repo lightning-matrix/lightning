@@ -14,6 +14,7 @@
 #include <QSize>
 
 #include "matrix/EventPreview.h"
+#include "matrix/Permalink.h"
 #include "models/MessageHtml.h"
 #include "models/SendSerial.h"
 #include "matrix/MatrixClient.h"
@@ -56,6 +57,10 @@ void ForwardController::setClient(MatrixClient *client)
                 &ForwardController::onAttachmentQueueFinished);
         connect(m_client, &MatrixClient::roomSendFinished, this,
                 &ForwardController::onRoomSendFinished);
+        connect(m_client, &MatrixClient::roomsChanged, this, [this]() {
+            if (!m_sourceRoomId.isEmpty() && (m_selectionActive || m_selecting))
+                Q_EMIT changed();
+        });
     }
 }
 
@@ -256,8 +261,45 @@ QString ForwardController::bodyWithLinks(QString body, const QString &html)
     return body;
 }
 
+QString ForwardController::ContextAttribution::plainPrefix() const
+{
+    if (!line.isEmpty() && !permalink.isEmpty())
+        return line + QStringLiteral(" · ") + permalink + QLatin1Char('\n');
+    if (!line.isEmpty())
+        return line + QLatin1Char('\n');
+    if (!permalink.isEmpty())
+        return ForwardController::tr("Forwarded from %1").arg(permalink)
+            + QLatin1Char('\n');
+    return {};
+}
+
+QString ForwardController::ContextAttribution::htmlHeader() const
+{
+    const QString linkHtml = permalink.isEmpty()
+        ? QString()
+        : QStringLiteral("<a href=\"%1\">%1</a>")
+              .arg(permalink.toHtmlEscaped());
+    if (!line.isEmpty() && !linkHtml.isEmpty()) {
+        return QStringLiteral("<p>") + line.toHtmlEscaped()
+            + QStringLiteral(" · ") + linkHtml + QStringLiteral("</p>");
+    }
+    if (!line.isEmpty())
+        return QStringLiteral("<p>") + line.toHtmlEscaped()
+            + QStringLiteral("</p>");
+    if (!linkHtml.isEmpty()) {
+        const QString marker = QStringLiteral("\x1f");
+        return QStringLiteral("<p>")
+            + ForwardController::tr("Forwarded from %1")
+                  .arg(marker)
+                  .toHtmlEscaped()
+                  .replace(marker, linkHtml)
+            + QStringLiteral("</p>");
+    }
+    return {};
+}
+
 ForwardController::TextPayload ForwardController::prepareTextPayload(
-    const QVariantMap &snapshot, const QString &attribution)
+    const QVariantMap &snapshot, const ContextAttribution &attribution)
 {
     const QString rawBody = snapshot.value(QStringLiteral("body")).toString();
     QString cleanBody = matrix::preview::stripReplyFallback(rawBody);
@@ -268,17 +310,11 @@ ForwardController::TextPayload ForwardController::prepareTextPayload(
     cleanBody = bodyWithLinks(cleanBody, html);
 
     TextPayload out;
-    out.body = attribution + cleanBody;
+    out.body = attribution.plainPrefix() + cleanBody;
     if (!html.isEmpty()) {
-        if (!attribution.isEmpty()) {
-            QString header = attribution;
-            while (header.endsWith(QLatin1Char('\n')))
-                header.chop(1);
-            if (!header.isEmpty()) {
-                html = QStringLiteral("<p>") + header.toHtmlEscaped()
-                    + QStringLiteral("</p>") + html;
-            }
-        }
+        const QString header = attribution.htmlHeader();
+        if (!header.isEmpty())
+            html = header + html;
         out.bodySpec = QVariantMap{
             { QStringLiteral("format"), QStringLiteral("html") },
             { QStringLiteral("html"), html },
@@ -519,7 +555,53 @@ void ForwardController::setForwardMode(const QString &mode)
     Q_EMIT changed();
 }
 
-QString ForwardController::contextPrefixFor(const QVariantMap &snapshot) const
+RoomInfo ForwardController::sourceRoomInfo() const
+{
+    if (!m_client || m_sourceRoomId.isEmpty())
+        return {};
+    const QString realRoomId = m_sourceRoomId.contains(QChar(0x1f))
+        ? MatrixClient::threadTimelineRoomId(m_sourceRoomId)
+        : m_sourceRoomId;
+    return m_client->roomInfo(realRoomId);
+}
+
+bool ForwardController::sourceRoomAllowsLink(const RoomInfo &room)
+{
+    if (room.id.isEmpty())
+        return false;
+    const bool oneToOne = room.isDirect
+        && room.directUserIds.size() <= 1
+        && (room.activeMemberCount <= 0 || room.activeMemberCount <= 2);
+    if (oneToOne)
+        return false;
+    // Fail closed while encryption state or an encrypted room's join rule is unknown.
+    if (room.encrypted || !room.encryptionKnown) {
+        const QString rule = room.joinRule.trimmed().toLower();
+        if (rule.isEmpty() || rule == QLatin1String("invite")
+            || rule == QLatin1String("private"))
+            return false;
+    }
+    return true;
+}
+
+bool ForwardController::sourceAllowsLink() const
+{
+    return sourceRoomAllowsLink(sourceRoomInfo());
+}
+
+QString ForwardController::sourcePermalinkFor(const QString &eventId) const
+{
+    if (eventId.isEmpty() || eventId.startsWith(QLatin1String("local:")))
+        return {};
+    const RoomInfo info = sourceRoomInfo();
+    if (!sourceRoomAllowsLink(info))
+        return {};
+    return matrix::permalink::eventLink(
+        info.id, eventId, matrix::permalink::serversFor(info, info.id));
+}
+
+ForwardController::ContextAttribution ForwardController::contextAttributionFor(
+    const QVariantMap &snapshot) const
 {
     const QString sender = withoutRoomPing(
         snapshot.value(QStringLiteral("senderName")).toString());
@@ -536,10 +618,12 @@ QString ForwardController::contextPrefixFor(const QVariantMap &snapshot) const
             QDateTime::fromMSecsSinceEpoch(ts).toLocalTime(),
             QStringLiteral("d MMM yyyy hh:mm"));
     }
-    if (bits.isEmpty())
-        return {};
-    return tr("Forwarded from %1").arg(bits.join(QStringLiteral(" · ")))
-        + QLatin1Char('\n');
+    ContextAttribution out;
+    if (!bits.isEmpty())
+        out.line = tr("Forwarded from %1").arg(bits.join(QStringLiteral(" · ")));
+    out.permalink = sourcePermalinkFor(
+        snapshot.value(QStringLiteral("eventId")).toString());
+    return out;
 }
 
 void ForwardController::sendSelection(const QVariantList &targets)
@@ -563,8 +647,8 @@ void ForwardController::sendSelection(const QVariantList &targets)
     }
     for (const QVariant &snapValue : ordered) {
         const QVariantMap snapshot = snapValue.toMap();
-        const QString attribution =
-            attributed ? contextPrefixFor(snapshot) : QString();
+        const ContextAttribution attribution =
+            attributed ? contextAttributionFor(snapshot) : ContextAttribution{};
         for (const QVariant &targetValue : targets) {
             const QVariantMap target = targetValue.toMap();
             const QString roomId =
@@ -835,7 +919,7 @@ bool ForwardController::pumpMedia()
     const Pending head = m_queue.constFirst();
     QString caption = mediaCaption(head.snapshot);
     if (!head.attribution.isEmpty())
-        caption = (head.attribution + caption).trimmed();
+        caption = (head.attribution.plainPrefix() + caption).trimmed();
     const QString refusal =
         mediaSendRefusal(head.snapshot, head.threadRootId, caption);
     if (!refusal.isEmpty()) {

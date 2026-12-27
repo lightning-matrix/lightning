@@ -240,8 +240,12 @@ AppDialog {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: app.forward.forwardMode === "context"
-                      ? qsTr("Everyone in the rooms you pick will see the "
-                             + "sender, this room and the time.")
+                      ? (app.forward.sourceAllowsLink
+                         ? qsTr("Everyone in the rooms you pick will see the "
+                                + "sender, this room, the time and a link to "
+                                + "the original message.")
+                         : qsTr("Everyone in the rooms you pick will see the "
+                                + "sender, this room and the time."))
                       : qsTr("A clean copy, with nothing identifying where it "
                              + "came from.")
                 color: AppTheme.stormTextMuted
