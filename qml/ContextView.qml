@@ -559,16 +559,23 @@ Rectangle {
                 property Item selectionHold: contextSelectionHold
                 // Keeps the row's top edge where the reader sees it while
                 // `change` resizes the row, or brings it back on screen.
-                function resizeRow(item, change) {
+                // `opening` leaves a top edge above the screen where it is; a row
+                // that ends above the screen keeps its bottom edge instead.
+                function resizeRow(item, change, opening) {
                     contextWheel.stopGlide()
-                    var below = Math.max(0, item.y - contentY)
+                    var gone = opening === true && item.y + item.height <= contentY
+                    var below = gone ? item.y + item.height - contentY
+                              : opening ? item.y - contentY
+                              : Math.max(0, item.y - contentY)
                     change()
                     forceLayout()
                     var lowest = originY - topMargin
                     contentY = Math.max(lowest, Math.min(
                         Math.max(lowest, originY + contentHeight + bottomMargin - height),
-                        item.y - below))
+                        (gone ? item.y + item.height : item.y) - below))
                 }
+                readonly property color rowGround: view.color
+                readonly property real foldViewHeight: view.height
                 property var openImage: view.openImage
                 property var openArtwork: view.openArtwork
                 property var saveMedia: view.saveMedia

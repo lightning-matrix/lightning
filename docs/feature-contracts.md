@@ -983,6 +983,13 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   animating. Hide is on the action bar and in the menu; once hidden the
   placeholder's Show image is the only control, because a second control
   offering to hide what is already hidden is noise. Live validation NOT TESTED
+- **Long messages fold.** A text taller than 60 lines or 1.5 viewports, whichever
+  is less (never under 20 lines), shows 24 lines or 0.6 viewport with "Show more".
+  The whole text stays loaded and only the Loader is clipped, so copy, quote, edit,
+  selection and search see all of it. Open ids live in the `FoldState` singleton
+  for the session. A jump, a find hit in the hidden part and a finished selection
+  that runs into it open the message; thread search never folds. Opening and
+  folding go through the view's `resizeRow()`, as picture groups do.
 - **Spoiler media (MSC4193, GitHub #69).** Read: an image or video whose
   content (original, or its latest edit's `m.new_content`; either marks it)
   carries `page.codeberg.everypizza.msc4193.spoiler: true` or a stable

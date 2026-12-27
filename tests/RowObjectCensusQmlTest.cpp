@@ -633,8 +633,8 @@ private Q_SLOTS:
         AppController controller(AppController::MockBackend);
         struct Bound { const char *kind; const char *subtree; int max; };
         const Bound bounds[] = {
-            { "image-png", "messagePresentationRow", 141 },
-            { "image-png", "imageMedia", 29 },
+            { "image-png", "messagePresentationRow", 146 },
+            { "image-png", "imageMedia", 31 },
             { "video", "videoMedia", 40 },
             { "file", "fileCard", 30 },
             { "sticker", "stickerMedia", 33 },

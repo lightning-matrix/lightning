@@ -205,6 +205,9 @@ Item {
         return out
     }
     function dragTextItemAt(scenePoint) {
+        if (folded && foldText.mapFromItem(null, scenePoint.x, scenePoint.y).y
+                >= foldShownHeight)
+            return null
         var items = dragTextItems()
         for (var i = 0; i < items.length; ++i) {
             var p = items[i].mapFromItem(null, scenePoint.x, scenePoint.y)
@@ -221,6 +224,7 @@ Item {
                 || name === "reactionChip"
                 || name === "reactionAddChip"
                 || name === "messageRepliesChip"
+                || name === "messageFoldToggle"
                 || name === "previewRestoreInline"
                 || name === "gifHoverStarButton"
                 || name === "collapsedEmbedRow"
@@ -849,6 +853,81 @@ Item {
             + " grid=" + imageGridIndex + " bubbles=" + (bubbleMode ? 1 : 0)
     }
 
+    // A long text shows its first part until it is opened. All of it stays
+    // loaded, so copying, selecting and searching see the whole text.
+    readonly property string foldKey: model.eventId || root.actionKey
+    readonly property var foldText: segmentsLoader.item || bodyLoader.item
+    readonly property real foldFullHeight: foldText ? foldText.implicitHeight : 0
+    // Of the view, but steady while the message box grows.
+    readonly property real foldViewHeight:
+        root.timelineView && root.timelineView.foldViewHeight > 0
+        ? root.timelineView.foldViewHeight : Infinity
+    readonly property bool foldable: {
+        var line = emptyBodyLine.height
+        if (foldFullHeight <= line * 20 || model.redacted === true
+                || (root.timelineView && root.timelineView.threadSearchQuery
+                    && root.timelineView.threadSearchQuery.trim().length > 0))
+            return false
+        return foldFullHeight > Math.min(line * 60, foldViewHeight * 1.5)
+    }
+    readonly property bool folded: {
+        if (!foldable)
+            return false
+        var revision = FoldState.revision
+        return !FoldState.isOpen(foldKey)
+    }
+    readonly property real foldShownHeight: folded
+        ? Math.round(Math.min(emptyBodyLine.height * 24, foldViewHeight * 0.6))
+        : foldFullHeight
+    function setFoldOpen(open) {
+        var before = foldShownHeight
+        FoldState.setOpen(foldKey, open)
+        return foldShownHeight - before
+    }
+    function toggleFold() {
+        if (!rowActionsEnabled)
+            return
+        var open = folded
+        resizeInPlace(function() { return root.setFoldOpen(open) }, open)
+    }
+    function openFold() {
+        if (folded)
+            resizeInPlace(function() { return root.setFoldOpen(true) }, true)
+    }
+    // For a view about to place this row: the row has its new height at once.
+    function openFoldForJump() {
+        if (folded && foldHidesTarget())
+            resizeNow(function() { return root.setFoldOpen(true) })
+    }
+    function foldHides(item, position) {
+        var end = item.positionToRectangle(position)
+        return item.mapToItem(foldText, 0, end.y + end.height).y > foldShownHeight + 1
+    }
+    function foldHidesTarget() {
+        if (!isCurrentSearchHit)
+            return true
+        var needle = searchHighlight.toLowerCase()
+        var found = false
+        var items = dragTextItems()
+        for (var i = 0; i < items.length; ++i) {
+            var at = items[i].getText(0, items[i].length).toLowerCase().lastIndexOf(needle)
+            if (at < 0)
+                continue
+            found = true
+            if (foldHides(items[i], at + needle.length))
+                return true
+        }
+        return !found
+    }
+    function foldHidesSelection() {
+        var items = dragTextItems()
+        for (var i = 0; i < items.length; ++i) {
+            if (items[i].selectedText !== "" && foldHides(items[i], items[i].selectionEnd))
+                return true
+        }
+        return false
+    }
+
     readonly property string actionKey: (model.itemId && model.itemId.length > 0)
                                         ? model.itemId
                                         : (model.eventId || "")
@@ -1232,8 +1311,8 @@ Item {
         heightSeedReleaseTimer.restart()
     }
     onNaturalImplicitHeightChanged: {
-        if (imageGroupResizing) {
-            imageGroupResizing = false
+        if (partResizing) {
+            partResizing = false
             heightSeedActive = false
         }
         if (TableView.view && root.timelineView) {
@@ -1783,28 +1862,35 @@ Item {
     readonly property bool imageGridFollower: imageGridShown && imageGridIndex > 0
     readonly property var imageGridItems:
         imageGridIndex === 0 ? (model.imageGridItems || []) : []
-    // The layouts between the group and the row only take the new size on the
+    // The layouts between a part and the row only take the new size on the
     // next polish; the row takes it now, so the view can place it in one step.
-    property bool imageGroupResizing: false
+    // `resize` returns by how much the part grew.
+    property bool partResizing: false
+    function resizeNow(resize) {
+        var natural = root.naturalImplicitHeight
+        var height = root.implicitHeight
+        var grown = resize()
+        if (grown === 0 || root.naturalImplicitHeight !== natural)
+            return
+        root.heightSeed = height + grown
+        root.partResizing = true
+        root.heightSeedActive = true
+    }
+    function resizeInPlace(resize, opening) {
+        var change = function() { root.resizeNow(resize) }
+        if (root.timelineView && root.timelineView.resizeRow)
+            root.timelineView.resizeRow(root, change, opening === true)
+        else
+            change()
+    }
     function toggleImageGroup(group) {
         if (!root.rowActionsEnabled)
             return
-        var change = function() {
+        root.resizeInPlace(function() {
             var before = group.implicitHeight
-            var natural = root.naturalImplicitHeight
-            var height = root.implicitHeight
             group.setExpanded(!group.expanded)
-            var grown = group.implicitHeight - before
-            if (grown === 0 || root.naturalImplicitHeight !== natural)
-                return
-            root.heightSeed = height + grown
-            root.imageGroupResizing = true
-            root.heightSeedActive = true
-        }
-        if (root.timelineView && root.timelineView.resizeRow)
-            root.timelineView.resizeRow(root, change)
-        else
-            change()
+            return group.implicitHeight - before
+        })
     }
     // How far below this row's top its group draws that message's picture; a
     // folded one is behind the last tile. 0 for a row without a group.
@@ -2521,7 +2607,8 @@ Item {
                 height: parent.height
                 implicitHeight: root.showsIdentity && !root.smallAvatarMode
                                 && !root.gutterAvatarsHidden
-                                ? 34 : bodyLoader.item ? bodyLoader.item.implicitHeight
+                                ? 34 : root.folded ? root.foldShownHeight
+                                : bodyLoader.item ? bodyLoader.item.implicitHeight
                                                        : emptyBodyLine.height
                 // An empty body line's height, kept by a row that builds no body.
                 FontMetrics {
@@ -2661,6 +2748,7 @@ Item {
                                 ? metaRowLoader.item.statusItem : null,
                             receiptStripLoader.row,
                             replyLoader.visible ? replyLoader : null,
+                            messageFoldLoader.item,
                             identityLoader.visible ? identityLoader : null
                         ]
                         for (var i = 0; i < bands.length; ++i) {
@@ -3216,6 +3304,9 @@ Item {
                         }
                         active: bodyText.length > 0
                         visible: active && !root.showsDecryptingSkeleton
+                        clip: root.folded
+                        Layout.maximumHeight: root.folded ? root.foldShownHeight
+                                                          : Number.POSITIVE_INFINITY
                         Layout.maximumWidth: bubbleRow.width > 8
                                              ? Math.max(1, root.bodyTextCap
                                                    - root.receiptRailReserve)
@@ -3343,6 +3434,9 @@ Item {
                         readonly property string plainBody: model.body || ""
                         active: root.hasMessageSegments
                         visible: active
+                        clip: root.folded
+                        Layout.maximumHeight: root.folded ? root.foldShownHeight
+                                                          : Number.POSITIVE_INFINITY
                         Layout.fillWidth: true
                         Layout.maximumWidth: bubbleRow.width > 8
                                              ? root.bodyTextCap
@@ -3351,7 +3445,14 @@ Item {
                         readonly property real segmentCap:
                             Math.max(80, Math.min(root.bodyTextCap,
                                                   root.contentInnerCap - 8))
-                        sourceComponent: ColumnLayout {
+                        // Folded, the Loader is shorter than this: a layout would
+                        // squeeze its parts, a plain item leaves them to be clipped.
+                        sourceComponent: Item {
+                            implicitWidth: segmentColumn.implicitWidth
+                            implicitHeight: segmentColumn.implicitHeight
+                            ColumnLayout {
+                            id: segmentColumn
+                            width: parent.width
                             spacing: 4
                             Accessible.role: Accessible.StaticText
                             Accessible.name: segmentsLoader.plainBody
@@ -3483,6 +3584,45 @@ Item {
                                     }
                                 }
                             }
+                            }
+                        }
+                    }
+
+                    Loader {
+                        id: messageFoldLoader
+                        objectName: "messageFoldLoader"
+                        active: root.foldable && !root.showsDecryptingSkeleton
+                        visible: active
+                        Layout.alignment: Qt.AlignLeft
+                        sourceComponent: MessageFoldToggle {
+                            folded: root.folded
+                            interactive: root.rowActionsEnabled
+                            rtl: root.rtl
+                            ink: root.inlineLinkInk
+                            fadeColor: {
+                                if (root.bubbleMode)
+                                    return bubble.color
+                                var ground = root.timelineView
+                                             ? root.timelineView.rowGround : undefined
+                                if (ground === undefined || ground.a === 0)
+                                    return "transparent"
+                                return rowHighlight.wanted
+                                       ? Qt.tint(ground, rowHighlight.color) : ground
+                            }
+                            fadeWidth: segmentsLoader.active ? segmentsLoader.width
+                                                             : bodyLoader.width
+                            fadeGap: bubbleContent.spacing
+                            jumpedTo: root.navigationHighlightId !== ""
+                                      && root.navigationHighlightId
+                                         === (model.eventId || "")
+                            selectionTick: root.textSelectionTick
+                            selecting: !!root.timelineView
+                                       && !!root.timelineView.dragSelection
+                                       && root.timelineView.dragSelection.dragging
+                            hidesTarget: root.foldHidesTarget
+                            hidesSelection: root.foldHidesSelection
+                            onToggled: root.toggleFold()
+                            onOpenRequested: root.openFold()
                         }
                     }
 

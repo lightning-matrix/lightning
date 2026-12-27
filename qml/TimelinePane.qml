@@ -3814,6 +3814,11 @@ Rectangle {
                 property bool selectionDetached: false
 
                 property Item dragSelection: messageDragSelection
+                readonly property color rowGround: chatBackdrop.active
+                    ? "transparent" : AppTheme.timelineBackground
+                // Without the message box's own height, which changes while typing.
+                readonly property real foldViewHeight:
+                    root.height - AppTheme.headerBandHeight - AppTheme.scaled(64)
                 property Item selectionHold: messageSelectionHold
                 // Where each reader's receipt was last drawn, so it can glide on.
                 readonly property var receiptPositions: ({})
@@ -4254,12 +4259,18 @@ Rectangle {
                 }
                 // Keeps the row's top edge where the reader sees it while
                 // `change` resizes the row, or brings it back on screen.
-                function resizeRow(item, change) {
+                // `opening` also keeps a top edge that is already above the screen.
+                function resizeRow(item, change, opening) {
+                    // Rows older than the screen grow away from the reader.
+                    if (opening && item.y >= contentY + height) {
+                        change()
+                        return
+                    }
                     root.stopAutoscroll()
                     cancelWheelMotion()
                     noteReaderTookControl()
                     var above = anchorPositionForItem(item) - contentY
-                    if (above > height)
+                    if (above > height && !opening)
                         above = height - topMargin
                     change()
                     rowColumn.forceLayout()
@@ -4536,6 +4547,8 @@ Rectangle {
                                      + " ticks=" + navigationTotalAttempts)
                         return false
                     }
+                    if (navigationPendingHighlight && item.openFoldForJump)
+                        item.openFoldForJump()
                     rowColumn.forceLayout()
                     const pixelOffset = navigationPendingOffset
                     const highlight = navigationPendingHighlight

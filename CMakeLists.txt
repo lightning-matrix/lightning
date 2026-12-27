@@ -1608,6 +1608,8 @@ set(APP_QML_FILES
     qml/MediaHiddenPlaceholder.qml
     qml/SpoilerCover.qml
     qml/SpoilerState.qml
+    qml/FoldState.qml
+    qml/MessageFoldToggle.qml
     qml/ShownNames.qml
     # One-line summary for a collapsed media or link embed.
     qml/CollapsedEmbedRow.qml
@@ -1924,6 +1926,8 @@ set_source_files_properties(qml/DownloadNotices.qml
 set_source_files_properties(qml/MotionPolicy.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/SpoilerState.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/FoldState.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/ShownNames.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -4669,6 +4673,17 @@ if(BUILD_TESTING)
     target_link_libraries(row-geometry-qml-test PRIVATE Qt6::Test)
     add_test(NAME row-geometry-qml COMMAND row-geometry-qml-test)
     set_tests_properties(row-geometry-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Long messages fold; opening and folding keep the reader's place.
+    qt_add_executable(message-fold-qml-test
+        tests/MessageFoldQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(message-fold-qml-test)
+    target_link_libraries(message-fold-qml-test PRIVATE Qt6::Test)
+    add_test(NAME message-fold-qml COMMAND message-fold-qml-test)
+    set_tests_properties(message-fold-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # MSC4193 spoiler media: covered, tiny decode only, click/Enter reveals.
