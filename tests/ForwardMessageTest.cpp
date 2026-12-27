@@ -2405,6 +2405,7 @@ private Q_SLOTS:
         QCOMPARE(client.roomSends.size(), 1);
         QCOMPARE(client.roomSends.at(0).body, QStringLiteral("clean copy"));
         QVERIFY(!client.roomSends.at(0).body.contains(QStringLiteral("matrix.to")));
+        client.ackAll();
 
         fwd.begin(kRoomA, QStringLiteral("$ev1"), snap);
         fwd.forwardTo(kRoomB);

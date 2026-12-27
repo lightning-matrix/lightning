@@ -982,8 +982,11 @@ private Q_SLOTS:
             auto *cover = group->findChild<QQuickItem *>(QStringLiteral("spoilerCover"));
             QVERIFY(cover && cover->isVisible());
             QVERIFY(d.root->property("spoilerHidden").toBool());
-            auto *fileRow = group->findChild<QQuickItem *>(QStringLiteral("messageGalleryFile"));
-            QVERIFY(fileRow && !fileRow->isEnabled());
+            QList<QQuickItem *> fileRows;
+            collect(group, QStringLiteral("messageGalleryFile"), fileRows);
+            QCOMPARE(fileRows.size(), 1);
+            QQuickItem *fileRow = fileRows.first();
+            QVERIFY(!fileRow->isEnabled());
             QTRY_COMPARE(misses() - before, qint64(1));
             QList<QQuickItem *> images;
             collect(group, QStringLiteral("messageGalleryTileImage"), images);
