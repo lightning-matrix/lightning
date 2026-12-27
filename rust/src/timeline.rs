@@ -240,57 +240,7 @@ pub(crate) fn caption_edit_content(
     }
 }
 
-fn latest_new_content(
-    latest_edit: Option<&serde_json::Value>,
-) -> Option<&serde_json::Map<String, serde_json::Value>> {
-    latest_edit?.get("content")?.get("m.new_content")?.as_object()
-}
-
-/// Whether an earlier edit put another file in the place of the first one.
-pub(crate) fn file_was_replaced(
-    original: Option<&serde_json::Value>,
-    latest_edit: Option<&serde_json::Value>,
-) -> bool {
-    let (Some(first), Some(latest)) =
-        (original.and_then(|e| e.get("content")), latest_new_content(latest_edit))
-    else {
-        return false;
-    };
-    first.get("url") != latest.get("url")
-        || first["file"].get("url") != latest.get("file").and_then(|f| f.get("url"))
-}
-
-/// The SDK builds a caption edit from the original event, so an earlier edit's
-/// file has to be put back or the first one returns.
-pub(crate) fn keep_replaced_file(
-    edit: &mut serde_json::Value,
-    latest_edit: Option<&serde_json::Value>,
-) {
-    let Some(latest) = latest_new_content(latest_edit) else { return };
-    let name = latest.get("filename").or_else(|| latest.get("body")).cloned();
-    let put = |content: &mut serde_json::Map<String, serde_json::Value>, prefix: &str| {
-        for key in ["msgtype", "url", "file", "info"] {
-            match latest.get(key) {
-                Some(value) => content.insert(key.to_owned(), value.clone()),
-                None => content.remove(key),
-            };
-        }
-        let Some(name) = name.as_ref().and_then(serde_json::Value::as_str) else { return };
-        // Without a caption the body is the file name.
-        if content.contains_key("filename") {
-            content.insert("filename".to_owned(), json!(name));
-        } else {
-            content.insert("body".to_owned(), json!(format!("{prefix}{name}")));
-        }
-    };
-    let Some(top) = edit.as_object_mut() else { return };
-    put(top, "* ");
-    if let Some(new_content) = top.get_mut("m.new_content").and_then(|c| c.as_object_mut()) {
-        put(new_content, "");
-    }
-}
-
-pub(crate) async fn build_caption_edit(
+pub(crate) async fn build_spoiler_caption_edit(
     room: &matrix_sdk::Room,
     event_id: &EventId,
     content: EditedContent,
@@ -304,9 +254,6 @@ pub(crate) async fn build_caption_edit(
     let mut edit_json =
         serde_json::to_value(&edit_event).map_err(|_| "edit_rejected".to_owned())?;
     crate::spoiler::preserve_spoiler_in_edit(&mut edit_json, original_json, latest_edit_json);
-    if file_was_replaced(original_json, latest_edit_json) {
-        keep_replaced_file(&mut edit_json, latest_edit_json);
-    }
     Ok(edit_json)
 }
 
@@ -4695,10 +4642,9 @@ impl TimelineRegistry {
                 latest_edit_json.as_ref(),
             )
             .is_some();
-            let replaced = file_was_replaced(original_json.as_ref(), latest_edit_json.as_ref());
-            let ok = if is_spoiler || replaced {
+            let ok = if is_spoiler {
                 let room = timeline.room();
-                match build_caption_edit(
+                match build_spoiler_caption_edit(
                     room,
                     &event_id,
                     content,
