@@ -40,6 +40,19 @@ Window {
         width: 900
         height: 36
     }
+    TextEdit {
+        objectName: "messageField"
+        y: 50
+        width: 200
+        height: 24
+    }
+    Item {
+        objectName: "otherStop"
+        y: 80
+        width: 200
+        height: 24
+        activeFocusOnTab: true
+    }
 }
 )QML";
 
@@ -624,6 +637,58 @@ private Q_SLOTS:
 
         m_mock->setRoomNameForTest(kDevs, QStringLiteral("Renamed Devs"));
         QTRY_VERIFY_WITH_TIMEOUT(changed.count() >= 1, 5000);
+    }
+
+    void aNewMessageLeavesTheKeyboardWhereTheUserPutIt_data()
+    {
+        QTest::addColumn<QString>("target");
+        QTest::newRow("message box") << QStringLiteral("messageField");
+        QTest::newRow("another control") << QStringLiteral("otherStop");
+    }
+    void aNewMessageLeavesTheKeyboardWhereTheUserPutIt()
+    {
+        QFETCH(QString, target);
+        QQuickItem *item = findItem(m_quick->contentItem(), target);
+        QVERIFY(item);
+        QVERIFY(focusTab(1));
+        item->forceActiveFocus();
+        QVERIFY(item->hasActiveFocus());
+
+        QQuickItem *before = tab(1);
+        m_mock->setRoomUnreadCountsForTest(kDevs, 1, 0);
+        QTRY_VERIFY(tab(1) && tab(1) != before);
+        settle();
+        QVERIFY(item->hasActiveFocus());
+        m_mock->setRoomUnreadCountsForTest(kDevs, 0, 0);
+        settle();
+        QVERIFY(item->hasActiveFocus());
+    }
+
+    void aNewMessageWhileAwayLeavesTheMessageBoxFocused()
+    {
+        QQuickItem *field = findItem(m_quick->contentItem(),
+                                     QStringLiteral("messageField"));
+        QVERIFY(field);
+        QVERIFY(focusTab(1));
+        field->forceActiveFocus();
+        QVERIFY(field->hasActiveFocus());
+
+        QWindow other;
+        other.resize(50, 50);
+        other.show();
+        other.requestActivate();
+        QTRY_VERIFY(!m_quick->isActive());
+
+        QQuickItem *before = tab(1);
+        m_mock->setRoomUnreadCountsForTest(kDevs, 1, 0);
+        QTRY_VERIFY(tab(1) && tab(1) != before);
+        settle();
+        m_mock->setRoomUnreadCountsForTest(kDevs, 0, 0);
+        settle();
+
+        m_quick->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_quick));
+        QTRY_VERIFY(field->hasActiveFocus());
     }
 
     void focusSurvivesARenameRefresh()
