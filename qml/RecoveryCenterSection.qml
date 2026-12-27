@@ -131,7 +131,7 @@ ColumnLayout {
             return ""
         const time = root.clockTimeFormat.length > 0
                    ? Qt.formatTime(when, root.clockTimeFormat)
-                   : Qt.formatDateTime(when, Qt.DefaultLocaleShortDate)
+                   : Qt.locale(AppLocale.name).toString(when, Locale.ShortFormat)
         return qsTr("Checked %1").arg(time)
     }
     function activate(actionId) {

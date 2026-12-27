@@ -10299,7 +10299,7 @@ Item {
                     return qsTr("%n min ago", "", min)
                 if (min < 1440)
                     return qsTr("%n h ago", "", Math.floor(min / 60))
-                return Qt.formatDateTime(new Date(fixTs), Locale.ShortFormat)
+                return Qt.locale(AppLocale.name).toString(new Date(fixTs), Locale.ShortFormat)
             }
             readonly property string coordinates:
                 Number(model.locationLat || 0).toFixed(5) + ", "
@@ -10992,8 +10992,8 @@ Item {
                     color: AppTheme.textMuted
                     font.pixelSize: AppTheme.scaled(11)
                     text: qsTr("Planned close: %1. Your app closes it when it is running; it may close late.")
-                              .arg(Qt.formatDateTime(new Date(pollCard.closeAt),
-                                                     Qt.DefaultLocaleShortDate))
+                              .arg(Qt.locale(AppLocale.name).toString(
+                                       new Date(pollCard.closeAt), Locale.ShortFormat))
                 }
 
                 RowLayout {

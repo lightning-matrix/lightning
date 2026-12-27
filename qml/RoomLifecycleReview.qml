@@ -45,7 +45,8 @@ ColumnLayout {
         color: AppTheme.stormTextSecondary
         text: root.review.activityKnown
             ? qsTr("Last known activity: %1. This device may not have all activity.")
-                .arg(Qt.formatDateTime(root.review.lastActivity, Qt.DefaultLocaleShortDate))
+                .arg(Qt.locale(AppLocale.name).toString(
+                         new Date(root.review.lastActivity), Locale.ShortFormat))
             : qsTr("Last activity is not known. Missing history does not prove inactivity.")
     }
     Label {
