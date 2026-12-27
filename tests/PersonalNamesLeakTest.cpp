@@ -426,6 +426,7 @@ private Q_SLOTS:
         invite.isDirect = true;
         invite.directUserId = kBob;
         invite.directUserIds = { kBob };
+        invite.namePeerId = kBob;
         RoomInfo groupDm;
         groupDm.id = QStringLiteral("!trio:example.org");
         groupDm.name = QStringLiteral("Trio");

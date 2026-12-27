@@ -2433,7 +2433,7 @@ async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
         assert_eq!(val["m.new_content"]["info"]["size"], size, "{id}");
     }
 
-    let spoiler_added = build_spoiler_caption_edit(
+    let spoiler_added = build_caption_edit(
         &room,
         &EventId::parse("$own_spoiler").unwrap(),
         caption_edit_content("spoiler note", &md_spec, vec![]),
@@ -2463,7 +2463,7 @@ async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
         true
     );
 
-    let spoiler_removed = build_spoiler_caption_edit(
+    let spoiler_removed = build_caption_edit(
         &room,
         &EventId::parse("$own_spoiler").unwrap(),
         caption_edit_content("", &md_spec, vec![]),
@@ -2669,4 +2669,41 @@ async fn received_media_caption_edits_update_main_and_thread_timelines() {
         row(&main, "$tmedia").await.is_null(),
         "thread media reply leaked into main timeline"
     );
+}
+
+#[test]
+fn a_caption_edit_keeps_the_file_an_earlier_edit_put_there() {
+    use crate::timeline::{file_was_replaced, keep_replaced_file};
+    let file = |url: &str, body: &str| serde_json::json!({
+        "msgtype": "m.image", "url": url, "body": body, "info": { "w": url.len() },
+    });
+    let original = serde_json::json!({ "content": file("mxc://hs/old", "old.png") });
+    let swapped = serde_json::json!({
+        "content": { "m.new_content": file("mxc://hs/newer", "newer.png") },
+    });
+    let recaptioned = serde_json::json!({
+        "content": { "m.new_content": file("mxc://hs/old", "a caption") },
+    });
+    assert!(file_was_replaced(Some(&original), Some(&swapped)));
+    assert!(!file_was_replaced(Some(&original), Some(&recaptioned)));
+    assert!(!file_was_replaced(Some(&original), None));
+
+    let mut captioned = file("mxc://hs/old", "* hello");
+    captioned["filename"] = "old.png".into();
+    captioned["m.new_content"] = file("mxc://hs/old", "hello");
+    captioned["m.new_content"]["filename"] = "old.png".into();
+    keep_replaced_file(&mut captioned, Some(&swapped));
+    for (content, body) in [(&captioned, "* hello"), (&captioned["m.new_content"], "hello")] {
+        assert_eq!(content["url"], "mxc://hs/newer");
+        assert_eq!(content["info"]["w"], "mxc://hs/newer".len());
+        assert_eq!(content["filename"], "newer.png");
+        assert_eq!(content["body"], body);
+    }
+
+    let mut bare = file("mxc://hs/old", "* old.png");
+    bare["m.new_content"] = file("mxc://hs/old", "old.png");
+    keep_replaced_file(&mut bare, Some(&swapped));
+    assert_eq!(bare["body"], "* newer.png");
+    assert_eq!(bare["m.new_content"]["body"], "newer.png");
+    assert!(bare["m.new_content"].get("filename").is_none());
 }
