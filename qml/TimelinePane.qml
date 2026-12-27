@@ -1444,7 +1444,7 @@ Rectangle {
             }
         }
         function onRoomTabsLatestRequested() {
-            if (pane.roomId !== app.currentRoomId)
+            if (!root.isFocusedPane)
                 return
             if (root.focusedContextActive)
                 app.eventContext.jumpToLatest()

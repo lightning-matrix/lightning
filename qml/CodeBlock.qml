@@ -237,7 +237,7 @@ Rectangle {
             Accessible.onPressAction: root.copyCode()
             onClicked: root.copyCode()
 
-            ToolTip {
+            PlainToolTip {
                 objectName: "codeBlockCopyTip"
                 visible: copyButton.hovered || root.copied
                 delay: root.copied ? 0 : 500
