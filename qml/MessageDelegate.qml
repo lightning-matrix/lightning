@@ -2734,7 +2734,7 @@ Item {
                                 color: AppTheme.textSelection
                             }
                             ToolTip.text: whoIsThis || model.sender
-                            ToolTip.visible: nameHover.hovered
+                            ToolTip.visible: nameHover.hovered && !root.transientOwnerBlocks
                             ToolTip.delay: 400
                             HoverHandler {
                                 id: nameHover
@@ -2743,7 +2743,10 @@ Item {
                             TapHandler {
                                 enabled: root.rowActionsEnabled
                                 acceptedButtons: Qt.LeftButton
-                                onTapped: root.openSenderProfileForRow(parent)
+                                onTapped: {
+                                    nameLabel.ToolTip.hide()
+                                    root.openSenderProfileForRow(parent)
+                                }
                             }
                         }
                         Loader {

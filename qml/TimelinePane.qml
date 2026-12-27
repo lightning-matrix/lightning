@@ -1304,8 +1304,14 @@ Rectangle {
         pane: root.pane
         objectName: "senderProfilePopover"
         parent: Overlay.overlay
-        onOpened: timeline.claimTransientInteraction("profile")
-        onClosed: timeline.releaseTransientInteraction("profile")
+        onOpened: {
+            timeline.claimTransientInteraction("profile")
+            contextView.claimTransientInteraction("profile")
+        }
+        onClosed: {
+            timeline.releaseTransientInteraction("profile")
+            contextView.releaseTransientInteraction("profile")
+        }
     }
     InvitePeopleDialog {
         id: roomInviteDialog

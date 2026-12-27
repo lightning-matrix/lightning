@@ -150,7 +150,10 @@ Item {
                             anchors.fill: parent
                             size: card.faceSize
                             mxc: parent.person ? parent.person.avatarUrl : ""
-                            name: parent.person ? parent.person.displayName : ""
+                            name: parent.person
+                                  ? ShownNames.shown(parent.person.userId || "",
+                                                     parent.person.displayName || "")
+                                  : ""
                             colorKey: parent.person ? parent.person.userId : ""
                         }
                         Rectangle {

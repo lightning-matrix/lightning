@@ -2405,10 +2405,6 @@ Rectangle {
                                         Layout.fillWidth: true
                                         text: memberRow.shownName.length > 0
                                               ? memberRow.shownName : member.userId
-                                        ToolTip.text: memberRow.whoIsThis
-                                        ToolTip.visible: memberRow.hovered
-                                                         && memberRow.whoIsThis.length > 0
-                                        ToolTip.delay: 400
                                         textFormat: Text.PlainText
                                         color: memberSection.byDate ? AppTheme.textPrimary
                                                                    : AppTheme.userColor(member.userId || "")
@@ -2445,8 +2441,10 @@ Rectangle {
                             PlainToolTip {
                                 objectName: "memberUserIdTip"
                                 visible: parent.hovered && !memberProfile.opened
+                                         && !memberMenu.opened
                                 delay: 600
-                                text: member.userId + (joinDate ? "\n" + joinDate : "")
+                                text: (memberRow.whoIsThis || member.userId)
+                                      + (joinDate ? "\n" + joinDate : "")
                                       + (joinDateNote ? "\n" + joinDateNote : "")
                                 x: parent.width - width - AppTheme.spacing12
                                 y: (parent.height - height) / 2

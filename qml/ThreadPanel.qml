@@ -5188,6 +5188,8 @@ Rectangle {
         id: threadSenderProfile
         pane: panel.pane
         parent: Overlay.overlay
+        onOpened: replyList.claimTransientInteraction("profile")
+        onClosed: replyList.releaseTransientInteraction("profile")
     }
     Connections {
         target: pane
