@@ -51,7 +51,18 @@ Rectangle {
         flatFill: false
     }
     visible: width > 0
-    onVisibleChanged: if (!visible) app.roomInfo.rosterNeeded = false
+    onVisibleChanged: {
+        if (!visible)
+            app.roomInfo.rosterNeeded = false
+        else
+            Qt.callLater(root.claimRoster)
+    }
+    // The panel of the pane that just lost the focus can clear it after this
+    // one's Binding has written it.
+    function claimRoster() {
+        if (visible)
+            app.roomInfo.rosterNeeded = section === "people"
+    }
     clip: true
 
     property var roomData: ({})
