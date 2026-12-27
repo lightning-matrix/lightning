@@ -1604,13 +1604,15 @@ char *mx_rust_stickers_set_room_pack_enabled(void *client,
  * Upload a LOCAL image file and add it to this account's own pack. This is
  * the only way to create a pack from nothing — every other route needs an
  * mxc that already exists. Bounded at 4 MiB, MIME sniffed from the bytes,
- * SVG refused. Same result event as the save path.
+ * SVG refused. `reuse_url` is the mxc an earlier attempt uploaded, or "".
+ * Same result event as the save path, plus `uploaded_url`.
  */
 char *mx_rust_stickers_upload_to_user_pack(void *client,
                                            const char *shortcode,
                                            const char *body,
                                            const char *local_path,
                                            const char *usage,
+                                           const char *reuse_url,
                                            uint64_t op_id);
 
 /* MSC2545 pack management. `room_id` empty = this account's own pack

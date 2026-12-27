@@ -17,6 +17,7 @@
 #include <QSettings>
 #include <QDir>
 #include <QJSEngine>
+#include <QRegularExpression>
 #include <QImage>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -50,16 +51,17 @@ public:
     QString saveShortcode, saveUrl, saveBody, saveMime, saveUsage;
     int uploadCalls = 0;
     QString uploadPath;
-    QString uploadShortcode, uploadUsage;
+    QString uploadShortcode, uploadUsage, uploadReuse;
     QStringList uploadPaths;
     quint64 lastUploadOp = 0;
     QString uploadBody;
     void uploadStickerToUserPack(const QString &shortcode, const QString &body,
                                  const QString &localPath,
-                                 const QString &usage,
+                                 const QString &usage, const QString &reuseUrl,
                                  quint64 opId) override
     {
         ++uploadCalls;
+        uploadReuse = reuseUrl;
         uploadPath = localPath;
         uploadPaths.append(localPath);
         uploadShortcode = shortcode;
@@ -2304,6 +2306,92 @@ private Q_SLOTS:
         QCOMPARE(client.roomUploadCalls, 4);
     }
 
+    void severalImagesGoToThePersonalPackInItsOwnFormat()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        manager.applySnapshotForTest(kRoom, false, twoPacks());
+        QSignalSpy done(&manager, &StickerPackManager::transferFinished);
+        manager.uploadImagesToPack(QStringLiteral("user"),
+            { QUrl::fromLocalFile(QStringLiteral("/tmp/cat.png")),
+              QUrl::fromLocalFile(QStringLiteral("/tmp/dog.png")) },
+            QStringLiteral("sticker"));
+        QCOMPARE(client.roomUploadCalls, 0);
+        QCOMPARE(client.uploadCalls, 1);
+        QVERIFY(manager.transferring());
+        QCOMPARE(manager.transferKind(), QStringLiteral("upload"));
+        QCOMPARE(manager.transferTotal(), 2);
+        // The pack already has a "cat"; it keeps it.
+        QCOMPARE(client.uploadShortcode, QStringLiteral("cat-2"));
+        QCOMPARE(client.uploadUsage, QStringLiteral("sticker"));
+        QVERIFY(client.uploadReuse.isEmpty());
+        Q_EMIT client.stickerPackAddFinished(client.lastUploadOp, true, QString(),
+                                             QStringLiteral("cat-2"));
+        QCOMPARE(client.uploadShortcode, QStringLiteral("dog"));
+        Q_EMIT client.stickerPackUploaded(client.lastUploadOp,
+                                          QStringLiteral("mxc://example.org/dogmedia"));
+        Q_EMIT client.stickerPackAddFinished(client.lastUploadOp, false,
+                                             QStringLiteral("network"), QString());
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.at(0).at(3).toInt(), 1);
+        QCOMPARE(done.at(0).at(5).toInt(), 1);
+        QCOMPARE(manager.failedUploadCount(), 1);
+
+        manager.retryFailedUploads();
+        QCOMPARE(client.uploadCalls, 3);
+        QCOMPARE(client.uploadReuse, QStringLiteral("mxc://example.org/dogmedia"));
+        QCOMPARE(client.uploadUsage, QStringLiteral("sticker"));
+        Q_EMIT client.stickerPackAddFinished(client.lastUploadOp, true, QString(),
+                                             QStringLiteral("dog"));
+        QCOMPARE(manager.failedUploadCount(), 0);
+        QCOMPARE(client.roomUploadCalls, 0);
+    }
+
+    void severalImagesStartAPersonalPackThatDoesNotExistYet()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        manager.applySnapshotForTest(kRoom, false, {});
+        manager.uploadImagesToPack(QStringLiteral("user"),
+            { QUrl::fromLocalFile(QStringLiteral("/tmp/a.png")),
+              QUrl::fromLocalFile(QStringLiteral("/tmp/b.png")) });
+        QCOMPARE(client.uploadCalls, 1);
+        QCOMPARE(client.uploadShortcode, QStringLiteral("a"));
+        manager.uploadImagesToPack(QStringLiteral("gone"),
+            { QUrl::fromLocalFile(QStringLiteral("/tmp/c.png")) });
+        QCOMPARE(client.uploadCalls, 1);
+    }
+
+    void aFullPackEndsAnUploadAndKeepsTheRestForRetry()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        manager.applySnapshotForTest(kRoom, false, twoPacks());
+        QSignalSpy done(&manager, &StickerPackManager::transferFinished);
+        manager.uploadImagesToPack(QStringLiteral("user"),
+            { QUrl::fromLocalFile(QStringLiteral("/tmp/a.png")),
+              QUrl::fromLocalFile(QStringLiteral("/tmp/b.png")),
+              QUrl::fromLocalFile(QStringLiteral("/tmp/c.png")) });
+        Q_EMIT client.stickerPackUploaded(client.lastUploadOp,
+                                          QStringLiteral("mxc://example.org/amedia"));
+        Q_EMIT client.stickerPackAddFinished(client.lastUploadOp, false,
+                                             QStringLiteral("pack_full"), QString());
+        QCOMPARE(client.uploadCalls, 1);
+        QCOMPARE(done.count(), 1);
+        QVERIFY(!done.at(0).at(1).toBool());
+        QCOMPARE(done.at(0).at(2).toString(), QStringLiteral("pack_full"));
+        QCOMPARE(done.at(0).at(5).toInt(), 3);
+        QCOMPARE(manager.failedUploadCount(), 3);
+        QVERIFY(manager.transferMessage(QStringLiteral("upload"), false,
+                                        QStringLiteral("pack_full"), 0, 0, 3, QString())
+                    .contains(QStringLiteral("full")));
+        manager.retryFailedUploads();
+        QCOMPARE(client.uploadReuse, QStringLiteral("mxc://example.org/amedia"));
+    }
+
     void anEditorCanTellWhatAnotherDeviceChanged()
     {
         FakeClient client;
@@ -2585,6 +2673,13 @@ private Q_SLOTS:
         QVERIFY(editor.contains(QStringLiteral("fileMode: \"openMany\"")));
         QVERIFY(editor.contains(QStringLiteral(
             "root.stickers.uploadImagesToPack(root.packId, selectedFiles)")));
+        QVERIFY(editor.contains(QRegularExpression(QStringLiteral(
+            "objectName: \"stickerPackAddImagesButton\"\\s*visible: root\\.canManage\\n"))));
+        const QString picker = read(QStringLiteral("StickerPicker.qml"));
+        QVERIFY(picker.contains(QStringLiteral("fileMode: \"openMany\"")));
+        QVERIFY(picker.contains(QStringLiteral("onAccepted: picker.addFiles(selectedFiles)")));
+        QVERIFY(picker.contains(QStringLiteral(
+            "picker.stickers.canManagePack(shown) ? shown : \"user\"")));
         QVERIFY(editor.contains(QStringLiteral("root.stickers.copyShareText(root.packId)")));
         QVERIFY(editor.contains(QStringLiteral("&& !root.transferring")));
         const int finished = editor.indexOf(QStringLiteral("function onTransferFinished("));

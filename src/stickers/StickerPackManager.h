@@ -182,8 +182,10 @@ public:
                                        const QString &candidate) const;
 
     Q_INVOKABLE void exportPack(const QString &packId, const QUrl &zipFile);
+    // `usage` is stored per image, in the personal pack only.
     Q_INVOKABLE void uploadImagesToPack(const QString &packId,
-                                        const QVariantList &fileUrls);
+                                        const QVariantList &fileUrls,
+                                        const QString &usage = QString());
     Q_INVOKABLE void cancelTransfer();
     Q_INVOKABLE void retryFailedUploads();
     Q_INVOKABLE int failedUploadCount() const { return int(m_failedUploads.size()); }
@@ -292,6 +294,10 @@ private:
 
     void startUpload(const QUrl &fileUrl, const QString &shortcode,
                      const QString &usage);
+    // Hands `upload` the file, or a raster copy of an SVG; a refused SVG ends
+    // the operation instead.
+    void withRasterFile(const QString &path, quint64 opId,
+                        std::function<void(const QString &file)> upload);
     void beginTransfer(const QString &kind, const QString &name, int total);
     void finishTransfer(bool ok, const QString &category);
     void advanceBatch();

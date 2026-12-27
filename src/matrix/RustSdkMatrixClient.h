@@ -412,7 +412,7 @@ public:
                                    bool enabled, quint64 opId) override;
     void uploadStickerToUserPack(const QString &shortcode, const QString &body,
                                  const QString &localPath,
-                                 const QString &usage,
+                                 const QString &usage, const QString &reuseUrl,
                                  quint64 opId) override;
     void addStickerToUserPack(const QString &shortcode, const QString &url,
                               const QString &body, const QString &mimetype,

@@ -5226,7 +5226,7 @@ void RustSdkMatrixClient::setStickerRoomPackEnabled(const QString &roomId,
 
 void RustSdkMatrixClient::uploadStickerToUserPack(
     const QString &shortcode, const QString &body, const QString &localPath,
-    const QString &usage, quint64 opId)
+    const QString &usage, const QString &reuseUrl, quint64 opId)
 {
     if (refuseIfStoreMaintenance()) {
         Q_EMIT stickerPackAddFinished(opId, false, QStringLiteral("maintenance"),
@@ -5242,9 +5242,10 @@ void RustSdkMatrixClient::uploadStickerToUserPack(
     const QByteArray alt = body.toUtf8();
     const QByteArray path = localPath.toUtf8();
     const QByteArray use = usage.toUtf8();
+    const QByteArray reuse = reuseUrl.toUtf8();
     const QString result = takeRustString(mx_rust_stickers_upload_to_user_pack(
         m_rustHandle, code.constData(), alt.constData(), path.constData(),
-        use.constData(), opId));
+        use.constData(), reuse.constData(), opId));
     if (!result.isEmpty()) {
         qCWarning(lcRust) << "sticker upload rejected";
         Q_EMIT stickerPackAddFinished(opId, false, QStringLiteral("rejected"),

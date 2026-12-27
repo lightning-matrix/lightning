@@ -809,10 +809,11 @@ public:
                                          const QString &body,
                                          const QString &localPath,
                                          const QString &usage,
+                                         const QString &reuseUrl,
                                          quint64 opId)
     {
         Q_UNUSED(shortcode); Q_UNUSED(body); Q_UNUSED(localPath);
-        Q_UNUSED(usage); Q_UNUSED(opId);
+        Q_UNUSED(usage); Q_UNUSED(reuseUrl); Q_UNUSED(opId);
     }
     virtual void addStickerToUserPack(const QString &shortcode,
                                       const QString &url, const QString &body,
