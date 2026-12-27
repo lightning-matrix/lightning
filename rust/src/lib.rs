@@ -134,6 +134,7 @@ mod mediafiles;
 mod mediahealth;
 mod mediahistory;
 mod mediastore;
+mod mediastream;
 mod missingtrace;
 mod cachelayout;
 mod storelocking;
