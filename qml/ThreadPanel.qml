@@ -2277,6 +2277,10 @@ Rectangle {
                     return true
                 }
                 Keys.onShortcutOverride: (event) => {
+                    if (app.forward.selecting && app.forward.selectedCount > 0
+                            && app.forward.sourceRoomId === pane.roomId
+                            && event.matches(StandardKey.Copy))
+                        return
                     var action = activeFocus
                                  ? app.shortcuts.messageSelectionActionForKey(
                                        event.key, event.modifiers) : ""
@@ -2292,6 +2296,12 @@ Rectangle {
                         event.accepted = true
                 }
                 Keys.onPressed: (event) => {
+                    if (app.forward.selecting && app.forward.selectedCount > 0
+                            && app.forward.sourceRoomId === pane.roomId
+                            && event.matches(StandardKey.Copy)) {
+                        event.accepted = false
+                        return
+                    }
                     if (threadDragSelection.active && event.matches(StandardKey.Copy)) {
                         threadDragSelection.copy(app.settings.clockTimeFormat)
                         event.accepted = true

@@ -3237,8 +3237,10 @@ Item {
                                     if (typeof app !== "undefined"
                                             && typeof app.noteClipboardCopy === "function")
                                         app.noteClipboardCopy()
+                                    event.accepted = true
+                                } else {
+                                    event.accepted = false
                                 }
-                                event.accepted = true
                             }
 
                             ParagraphDirection {
@@ -3398,8 +3400,10 @@ Item {
                                                     if (typeof app !== "undefined"
                                                             && typeof app.noteClipboardCopy === "function")
                                                         app.noteClipboardCopy()
+                                                    event.accepted = true
+                                                } else {
+                                                    event.accepted = false
                                                 }
-                                                event.accepted = true
                                             }
                                             ParagraphDirection {
                                                 document: segmentText.textDocument

@@ -5159,6 +5159,107 @@ ShortcutRow {
                      QStringLiteral("timeline.olderMessage")), QStringLiteral("H"));
     }
 
+    void ctrlCInSelectMessagesModeCopiesSelectedWithPublicNames()
+    {
+        openJoinedRoom();
+        auto *model = m_controller->timeline();
+        auto *forward = m_controller->forward();
+        const QString room = m_controller->currentRoomId();
+        const QString fmt = m_controller->settings()->clockTimeFormat();
+
+        QStringList copyable;
+        for (int r = 0; r < model->rowCount() && copyable.size() < 2; ++r) {
+            const QString id = model->eventIdAt(r);
+            if (!id.isEmpty() && !model->copyTextForEvent(id).isEmpty())
+                copyable.append(id);
+        }
+        QCOMPARE(copyable.size(), 2);
+
+        const QString secret = QStringLiteral("Zorro Secret");
+        model->setPersonalNames([secret](const QString &) { return secret; });
+        const int firstRow = model->rowForEventId(copyable.at(0));
+        QVERIFY(firstRow >= 0);
+        const QString publicSender = model->data(
+            model->index(firstRow, 0), TimelineModel::SenderDisplayNameRole).toString();
+        QVERIFY(!publicSender.isEmpty());
+        QCOMPARE(model->data(model->index(firstRow, 0),
+                             TimelineModel::ShownSenderNameRole).toString(),
+                 secret);
+
+        forward->beginSelecting(room);
+        // Select newer before older: copy must still be chronological.
+        forward->toggleSelected(copyable.at(1), {});
+        forward->toggleSelected(copyable.at(0), {});
+        auto *bar = item("messageSelectionBar");
+        QVERIFY(bar && bar->isVisible());
+        QTRY_VERIFY(item("timelineListView")->hasActiveFocus());
+
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        const QString expected = model->plainTextForMessages(copyable, fmt);
+        QVERIFY(!expected.isEmpty());
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
+        QVERIFY(expected.contains(publicSender));
+        QVERIFY(!expected.contains(secret));
+        QVERIFY(forward->selecting());
+
+        // With nothing selected, Ctrl+C leaves the clipboard alone.
+        forward->toggleSelected(copyable.at(0), {});
+        forward->toggleSelected(copyable.at(1), {});
+        QCOMPARE(forward->selectedCount(), 0);
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTest::qWait(80);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("untouched"));
+        forward->cancelSelecting();
+
+        // Also works when a thread covers the room and replyList has focus.
+        const QString devRoom = QStringLiteral("!dev:lightning.example");
+        m_controller->settings()->setThreadPlacement(1);
+        m_controller->openRoom(devRoom);
+        QTRY_COMPARE(m_controller->currentRoomId(), devRoom);
+        QTRY_VERIFY(m_controller->timeline()->realEventCount() > 2);
+        QString threadRoot;
+        for (const TimelineEvent &e : m_controller->timeline()->events()) {
+            if (e.isThreadRoot) {
+                threadRoot = e.eventId;
+                break;
+            }
+        }
+        QVERIFY(!threadRoot.isEmpty());
+        m_controller->thread()->openThread(devRoom, threadRoot);
+        auto *threadModel = m_controller->thread()->model();
+        QTRY_VERIFY(threadModel->rowCount() > 2);
+        QTRY_VERIFY(!item("roomColumn")->isVisible());
+
+        QStringList threadCopyable;
+        for (int r = 0; r < threadModel->rowCount() && threadCopyable.size() < 2; ++r) {
+            const QString id = threadModel->eventIdAt(r);
+            if (!id.isEmpty() && !threadModel->copyTextForEvent(id).isEmpty())
+                threadCopyable.append(id);
+        }
+        QCOMPARE(threadCopyable.size(), 2);
+        threadModel->setPersonalNames([secret](const QString &) { return secret; });
+
+        forward->beginSelecting(devRoom);
+        forward->toggleSelected(threadCopyable.at(1), {});
+        forward->toggleSelected(threadCopyable.at(0), {});
+        auto *replyList = item("threadReplyList");
+        QVERIFY(replyList);
+        replyList->forceActiveFocus();
+        QTRY_VERIFY(replyList->hasActiveFocus());
+
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        const QString expectedThread =
+            threadModel->plainTextForMessages(threadCopyable, fmt);
+        QVERIFY(!expectedThread.isEmpty());
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), expectedThread);
+        QVERIFY(!expectedThread.contains(secret));
+        forward->cancelSelecting();
+        m_controller->thread()->close();
+    }
+
 };
 
 int main(int argc, char *argv[])
