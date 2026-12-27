@@ -4579,6 +4579,7 @@ impl TimelineRegistry {
         room: matrix_sdk::Room,
         room_id: String,
         body: String,
+        spec: SendBodySpec,
         op_id: u64,
     ) {
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
@@ -4588,7 +4589,7 @@ impl TimelineRegistry {
         self.spawn_ordered(runtime, lane, async move {
             let content = AnyMessageLikeEventContent::RoomMessage(outgoing_content(
                 &body,
-                &SendBodySpec::default(),
+                &spec,
                 Vec::new(),
             ));
             let (updates, handle) = crate::sendrecovery::enqueue_watched(&room, content).await;
@@ -11163,6 +11164,60 @@ fn img_src_is_mxc(tag: &str) -> bool {
     false
 }
 
+fn strip_mx_reply(html: &str) -> String {
+    if !html
+        .as_bytes()
+        .windows(8)
+        .any(|w| w.eq_ignore_ascii_case(b"mx-reply"))
+    {
+        return html.to_owned();
+    }
+    let mut out = String::with_capacity(html.len());
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    let mut depth = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            if let Some(rel_gt) = html[i..].find('>') {
+                let tag = &html[i..i + rel_gt + 1];
+                let inner = tag[1..tag.len() - 1].trim_start();
+                let (closing, rest) = match inner.strip_prefix('/') {
+                    Some(r) => (true, r.trim_start()),
+                    None => (false, inner),
+                };
+                if rest
+                    .get(..8)
+                    .is_some_and(|n| n.eq_ignore_ascii_case("mx-reply"))
+                    && matches!(
+                        rest.as_bytes().get(8).copied(),
+                        None | Some(b' ') | Some(b'\t') | Some(b'\n')
+                            | Some(b'\r') | Some(b'/') | Some(b'>')
+                    )
+                {
+                    if closing {
+                        depth = depth.saturating_sub(1);
+                    } else if !inner.trim_end().ends_with('/') {
+                        depth += 1;
+                    }
+                    i += rel_gt + 1;
+                    continue;
+                }
+                if depth == 0 {
+                    out.push_str(tag);
+                }
+                i += rel_gt + 1;
+                continue;
+            }
+        }
+        let step = html[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        if depth == 0 {
+            out.push_str(&html[i..i + step]);
+        }
+        i += step;
+    }
+    out
+}
+
 pub(crate) fn sanitize_outgoing_formatted(msgtype: &mut MessageType) {
     use matrix_sdk::ruma::html::{
         ElementAttributesSchemes, Html, ListBehavior, PropertiesNames,
@@ -11204,7 +11259,8 @@ pub(crate) fn sanitize_outgoing_formatted(msgtype: &mut MessageType) {
             ],
             ListBehavior::Override,
         );
-    let html = Html::parse(&strip_non_mxc_images(&formatted.body));
+    let without_reply = strip_mx_reply(&formatted.body);
+    let html = Html::parse(&strip_non_mxc_images(&without_reply));
     html.sanitize_with(&config);
     formatted.body = html.to_string();
     if formatted.body.trim().is_empty() {
@@ -13871,6 +13927,34 @@ mod tests {
                 assert!(formatted.body.contains("alt="));
                 assert!(formatted.body.contains("height="));
                 assert_eq!(text.body, "hi :blob:");
+            }
+            other => panic!("unexpected msgtype: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn forwarded_html_drops_mx_reply_and_keeps_quotes_lists_code_and_emoji() {
+        use super::{composed_content, parse_body_spec};
+        use matrix_sdk::ruma::events::room::message::MessageType;
+        let spec = parse_body_spec(
+            r#"{"format":"html","html":"<mx-reply><blockquote><a href=\"https://matrix.to/#/!r/$e\">In reply to</a><br>orig</blockquote></mx-reply><blockquote><p>typed quote</p></blockquote><p>my answer</p><ul><li>one</li></ul><ol start=\"3\"><li>three</li></ol><pre><code class=\"language-rust\">fn main() {}</code></pre><img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" height=\"32\">"}"#,
+        )
+        .unwrap();
+        let content = composed_content("> typed quote\nmy answer", &spec);
+        match content.msgtype {
+            MessageType::Text(text) => {
+                assert_eq!(text.body, "> typed quote\nmy answer");
+                let html = text.formatted.expect("formatted body").body;
+                assert!(!html.contains("mx-reply"), "mx-reply survived: {html}");
+                assert!(!html.contains("orig"), "reply fallback survived: {html}");
+                assert!(
+                    html.contains("<blockquote><p>typed quote</p></blockquote><p>my answer</p>"),
+                    "quote and answer were broken: {html}"
+                );
+                assert!(html.contains("<ul><li>one</li></ul>"), "{html}");
+                assert!(html.contains("<ol start=\"3\"><li>three</li></ol>"), "{html}");
+                assert!(html.contains("<pre><code class=\"language-rust\">fn main() {}</code></pre>"), "{html}");
+                assert!(html.contains("data-mx-emoticon") && html.contains("mxc://e.org/blob"), "{html}");
             }
             other => panic!("unexpected msgtype: {other:?}"),
         }
@@ -17840,7 +17924,7 @@ mod attachment_offline_handoff_tests {
 }
 
 
-/// Plain thread message through the thread-focused send path; answered by
+/// Thread message through the thread-focused send path; answered by
 /// `acked_send_result`.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
@@ -17848,6 +17932,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
     room_id: *const std::ffi::c_char,
     root_event_id: *const std::ffi::c_char,
     body: *const std::ffi::c_char,
+    body_spec: *const std::ffi::c_char,
     op_id: u64,
 ) -> *mut std::ffi::c_char {
     crate::ffi_string(|| {
@@ -17855,6 +17940,12 @@ pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
         let room_id = unsafe { crate::cstr_arg(room_id) }?;
         let root = unsafe { crate::cstr_arg(root_event_id) }?;
         let body = unsafe { crate::cstr_arg(body) }?;
+        let spec_raw = if body_spec.is_null() {
+            String::new()
+        } else {
+            unsafe { crate::cstr_arg(body_spec) }?
+        };
+        let spec = parse_body_spec(&spec_raw)?;
         if op_id == 0 || body.trim().is_empty() {
             return Err("invalid_arguments".to_owned());
         }
@@ -17865,25 +17956,32 @@ pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
             .timelines
             .send_thread_text_op(
                 &bridge.runtime, client, room_id, root, body, None, Vec::new(),
-                SendBodySpec::default(), op_id, 0,
+                spec, op_id, 0,
             )
             .map(|_| String::new())
     })
 }
 
-/// Plain room message through the room's send queue; answered by
+/// Room message through the room's send queue; answered by
 /// `acked_send_result`.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_send_text_acked(
     ptr: *mut std::ffi::c_void,
     room_id: *const std::ffi::c_char,
     body: *const std::ffi::c_char,
+    body_spec: *const std::ffi::c_char,
     op_id: u64,
 ) -> *mut std::ffi::c_char {
     crate::ffi_string(|| {
         let bridge = unsafe { crate::bridge(ptr)? };
         let room_id = unsafe { crate::cstr_arg(room_id) }?;
         let body = unsafe { crate::cstr_arg(body) }?;
+        let spec_raw = if body_spec.is_null() {
+            String::new()
+        } else {
+            unsafe { crate::cstr_arg(body_spec) }?
+        };
+        let spec = parse_body_spec(&spec_raw)?;
         if op_id == 0 || body.trim().is_empty() {
             return Err("invalid_arguments".to_owned());
         }
@@ -17893,7 +17991,7 @@ pub unsafe extern "C" fn mx_rust_send_text_acked(
         let room = crate::rooms::joined_room(&client, &room_id)?;
         bridge
             .timelines
-            .send_room_text_op(&bridge.runtime, room, room_id, body, op_id);
+            .send_room_text_op(&bridge.runtime, room, room_id, body, spec, op_id);
         Ok(String::new())
     })
 }

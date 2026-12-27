@@ -3965,6 +3965,21 @@ QString TimelineModel::accessibleTextForEvent(const QString &eventId) const
     return text;
 }
 
+QString TimelineModel::forwardHtmlForEvent(const QString &eventId) const
+{
+    const int row = rowForEventId(eventId);
+    if (row < 0)
+        return {};
+    const auto &event = m_events.at(row);
+    if (!isVisualMessage(event) || event.redacted || event.undecryptable
+        || event.formattedBody.isEmpty())
+        return {};
+    if (event.formattedBody.contains(QLatin1String("data-mx-spoiler"),
+                                     Qt::CaseInsensitive))
+        return {};
+    return MessageHtml::sanitizeForForward(event.formattedBody);
+}
+
 QVariantMap TimelineModel::forwardSnapshotForEvent(const QString &eventId) const
 {
     const int row = rowForEventId(eventId);
@@ -3993,6 +4008,7 @@ QVariantMap TimelineModel::forwardSnapshotForEvent(const QString &eventId) const
         {QStringLiteral("timestampMs"), event.timestamp.toMSecsSinceEpoch()},
         {QStringLiteral("body"), visibleBodyFor(event)},
         {QStringLiteral("formattedBody"), data(index(row), FormattedBodyRole)},
+        {QStringLiteral("forwardHtml"), forwardHtmlForEvent(eventId)},
         {QStringLiteral("previewBody"), replyPreviewForEvent(eventId)},
         {QStringLiteral("mediaKey"), event.mediaKey},
         {QStringLiteral("mediaSourceAvailable"), event.mediaSourceAvailable},

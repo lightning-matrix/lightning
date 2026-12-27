@@ -295,6 +295,7 @@ public:
     // What a screen reader may read: the visible text, with a covered
     // spoiler replaced by a spoken placeholder rather than block glyphs.
     Q_INVOKABLE QString accessibleTextForEvent(const QString &eventId) const;
+    Q_INVOKABLE QString forwardHtmlForEvent(const QString &eventId) const;
     Q_INVOKABLE QVariantMap forwardSnapshotForEvent(const QString &eventId) const;
     // Every message row, unlike messageIdsBetween(), which lists text to copy.
     Q_INVOKABLE QStringList forwardIdsBetween(const QString &firstId,

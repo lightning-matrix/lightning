@@ -615,9 +615,16 @@ public:
     bool supportsAcknowledgedTextSend() const override { return true; }
     quint64 sendRoomTextAcked(const QString &roomId,
                               const QString &body) override;
+    quint64 sendRoomTextAcked(const QString &roomId,
+                              const QString &body,
+                              const QVariantMap &bodySpec) override;
     quint64 sendThreadTextAcked(const QString &roomId,
                                 const QString &threadRootId,
                                 const QString &body) override;
+    quint64 sendThreadTextAcked(const QString &roomId,
+                                const QString &threadRootId,
+                                const QString &body,
+                                const QVariantMap &bodySpec) override;
     quint64 sendRoomMessage(const QString &roomId, const QString &body,
                             const QVariantMap &bodySpec,
                             const QStringList &mentionUserIds,

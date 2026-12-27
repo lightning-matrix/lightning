@@ -353,6 +353,7 @@ private Q_SLOTS:
     void markVisibleAsReadNeverSendsARoomReceiptForAThread();
     void copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia();
     void aForwardedRangeIncludesAttachments();
+    void aForwardSnapshotKeepsRawQuotesAndEmojiInsteadOfDisplayHtml();
     void aQuoteIsABlockquoteWithALinkedAttribution();
     void aQuoteKeepsCodeFencedAndEscapesTheRest();
     void quotePartsCoverSelectionsSendersAndThreadPermalinks();
@@ -4577,6 +4578,36 @@ void TimelineModelDiffTest::aForwardedRangeIncludesAttachments()
     QCOMPARE(image.value(QStringLiteral("mediaMimetype")).toString(), bare.mediaMimetype);
     QVERIFY(m_model->forwardSnapshotForEvent(poll.eventId)
                 .value(QStringLiteral("isPoll")).toBool());
+}
+
+void TimelineModelDiffTest::aForwardSnapshotKeepsRawQuotesAndEmojiInsteadOfDisplayHtml()
+{
+    auto quoted = makeEvent(QStringLiteral("$q"), QStringLiteral("> quoted\nanswer :blob:"));
+    quoted.formattedBody = QStringLiteral(
+        "<mx-reply><blockquote><a href=\"https://matrix.to/#/!r:e/$0\">In reply to</a>"
+        "<br>orig</blockquote></mx-reply>"
+        "<blockquote><p>quoted</p></blockquote>"
+        "<pre><code class=\"language-rust\">let x = 1;</code></pre>"
+        "<p>answer <img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" title=\"blob\" height=\"20\"></p>");
+    auto spoiler = makeEvent(QStringLiteral("$sp"), QStringLiteral("secret"));
+    spoiler.formattedBody = QStringLiteral("<span data-mx-spoiler>secret</span>");
+    m_client->mirror = { quoted, spoiler };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantMap snap = m_model->forwardSnapshotForEvent(quoted.eventId);
+    const QString forwardHtml = snap.value(QStringLiteral("forwardHtml")).toString();
+    QVERIFY2(forwardHtml.contains(QStringLiteral("<blockquote><p>quoted</p></blockquote>")),
+             qPrintable(forwardHtml));
+    QVERIFY2(!forwardHtml.contains(QStringLiteral("<table")),
+             "display quote table leaked into forwardHtml");
+    QVERIFY2(!forwardHtml.contains(QStringLiteral("mx-reply")), qPrintable(forwardHtml));
+    QVERIFY2(!forwardHtml.contains(QStringLiteral("orig")), qPrintable(forwardHtml));
+    QVERIFY(forwardHtml.contains(QStringLiteral("<pre><code class=\"language-rust\">let x = 1;</code></pre>")));
+    QVERIFY(forwardHtml.contains(QStringLiteral("<img data-mx-emoticon src=\"mxc://e.org/blob\"")));
+    QVERIFY(!forwardHtml.contains(QStringLiteral("image://")));
+    QVERIFY(!forwardHtml.contains(QStringLiteral("copycode:")));
+
+    QVERIFY(m_model->forwardHtmlForEvent(spoiler.eventId).isEmpty());
 }
 
 void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia()
