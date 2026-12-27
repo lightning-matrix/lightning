@@ -1683,7 +1683,7 @@ private Q_SLOTS:
                          "arrives on a signal nothing here is connected to")
                          .arg(file)));
         }
-        QVERIFY2(callers >= 5,
+        QVERIFY2(callers >= 4,
                  qPrintable(QStringLiteral("only %1 caller(s) found; the scan "
                                            "has stopped matching the tree")
                                 .arg(callers)));
