@@ -291,6 +291,12 @@ public:
                      const QString &newBody,
                      const QStringList &mentionUserIds,
                      const QVariantMap &bodySpec) override;
+    bool supportsMediaCaptionEdit() const override { return true; }
+    void editMediaCaption(const QString &roomId,
+                          const QString &targetEventId,
+                          const QString &newCaption,
+                          const QStringList &mentionUserIds = QStringList(),
+                          const QVariantMap &bodySpec = QVariantMap()) override;
     void redactEvent(const QString &roomId,
                      const QString &eventId,
                      const QString &reason = QString()) override;

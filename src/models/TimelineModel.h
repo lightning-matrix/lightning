@@ -400,6 +400,7 @@ public:
     // As a live row renders it: spoilers hidden, inline images resolved.
     QString renderHtml(const QString &html) const;
     Q_INVOKABLE bool canEditEvent(const QString &eventId) const;
+    Q_INVOKABLE QVariantMap editPayloadForEvent(const QString &eventId) const;
     Q_INVOKABLE bool canRedactEvent(const QString &eventId,
                                     bool canRedactOthers = false) const;
     Q_INVOKABLE void redactEvent(const QString &eventId,

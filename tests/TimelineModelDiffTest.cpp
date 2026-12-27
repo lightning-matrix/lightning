@@ -184,6 +184,11 @@ public:
     void sendTextMessage(const QString &, const QString &) override {}
     void sendReply(const QString &, const QString &, const QString &) override {}
     void editMessage(const QString &, const QString &, const QString &) override {}
+    bool mediaCaptionEditSupported = false;
+    bool supportsMediaCaptionEdit() const override
+    {
+        return mediaCaptionEditSupported;
+    }
     QStringList redacted;
     void redactEvent(const QString &, const QString &eventId,
                      const QString &) override
@@ -316,6 +321,8 @@ private Q_SLOTS:
     void messageDetailValuesGoThroughTheTranslator();
     void moderatorsMayRemoveOthersMessagesButNeverEditThem();
     void anUndecryptableOwnMessageCannotBeEdited();
+    void mediaCaptionEditingChecksCapabilityAuthorKindAndState();
+    void editPayloadForEventSeparatesCaptionsFromFilenames();
     void theWaveformRoleCarriesTheRawBuckets();
     void aSenderNameEqualToTheMxidFallsThroughToARealName();
     void pollRolesExposeOutcomeAndEndPermission();
@@ -5059,6 +5066,151 @@ void TimelineModelDiffTest::inlineCodeInTheBodyRoleBecomesACopyLink()
 
     QVERIFY(!m_model->sanitizedHtmlForEvent(QStringLiteral("$inline"))
                  .contains(QStringLiteral("copycode:")));
+}
+
+void TimelineModelDiffTest::mediaCaptionEditingChecksCapabilityAuthorKindAndState()
+{
+    const QString me = QStringLiteral("@me:example.org");
+    auto text = makeEvent(QStringLiteral("$txt"), QStringLiteral("hi"));
+    text.sender = me;
+    auto img = makeImage(QStringLiteral("$img"), me, 1);
+    auto vid = makeMedia(QStringLiteral("$vid"), TimelineEvent::Video,
+                         QStringLiteral("video/mp4"));
+    vid.sender = me;
+    auto aud = makeMedia(QStringLiteral("$aud"), TimelineEvent::Audio,
+                         QStringLiteral("audio/ogg"));
+    aud.sender = me;
+    auto file = makeMedia(QStringLiteral("$file"), TimelineEvent::File,
+                          QStringLiteral("application/pdf"));
+    file.sender = me;
+    auto sticker = makeImage(QStringLiteral("$stk"), me, 2);
+    sticker.type = TimelineEvent::Sticker;
+    auto gallery = makeImage(QStringLiteral("$gal"), me, 3);
+    GalleryItem g1;
+    g1.mediaKey = QStringLiteral("$gal:0");
+    GalleryItem g2;
+    g2.mediaKey = QStringLiteral("$gal:1");
+    gallery.galleryItems = { g1, g2 };
+    auto pending = makeImage(QStringLiteral("$pend"), me, 4);
+    pending.status = TimelineEvent::Sending;
+    auto utd = makeImage(QStringLiteral("$utd"), me, 5);
+    utd.undecryptable = true;
+    auto redacted = makeImage(QStringLiteral("$red"), me, 6);
+    redacted.redacted = true;
+    auto remote = makeImage(QStringLiteral("$rem"), QStringLiteral("@bob:example.org"), 7);
+
+    m_client->mirror = { text, img, vid, aud, file, sticker, gallery,
+                         pending, utd, redacted, remote };
+    m_client->mediaCaptionEditSupported = false;
+    Q_EMIT m_client->loginSucceeded(me);
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    QVERIFY(m_model->canEditEvent(text.eventId));
+    QVERIFY(!m_model->canEditEvent(img.eventId));
+    QVERIFY(!m_model->canEditEvent(vid.eventId));
+    QVERIFY(!m_model->canEditEvent(aud.eventId));
+    QVERIFY(!m_model->canEditEvent(file.eventId));
+
+    m_client->mediaCaptionEditSupported = true;
+    QVERIFY(m_model->canEditEvent(img.eventId));
+    QVERIFY(m_model->canEditEvent(vid.eventId));
+    QVERIFY(m_model->canEditEvent(aud.eventId));
+    QVERIFY(m_model->canEditEvent(file.eventId));
+    QVERIFY(!m_model->canEditEvent(sticker.eventId));
+    QVERIFY(!m_model->canEditEvent(gallery.eventId));
+    QVERIFY(!m_model->canEditEvent(pending.eventId));
+    QVERIFY(!m_model->canEditEvent(utd.eventId));
+    QVERIFY(!m_model->canEditEvent(redacted.eventId));
+    QVERIFY(!m_model->canEditEvent(remote.eventId));
+}
+
+void TimelineModelDiffTest::editPayloadForEventSeparatesCaptionsFromFilenames()
+{
+    const QString me = QStringLiteral("@me:example.org");
+    auto txt = makeEvent(QStringLiteral("$txt"), QStringLiteral("hello"));
+    txt.sender = me;
+
+    auto bareImg = makeImage(QStringLiteral("$bare"), me, 1);
+    bareImg.body = QStringLiteral("cat.png");
+    bareImg.mediaFilename.clear();
+
+    auto namedImg = makeImage(QStringLiteral("$named"), me, 2);
+    namedImg.body = QStringLiteral("cat.png");
+    namedImg.mediaFilename = QStringLiteral("cat.png");
+
+    auto captioned = makeImage(QStringLiteral("$cap"), me, 3);
+    captioned.body = QStringLiteral("a nice cat");
+    captioned.mediaFilename = QStringLiteral("cat.png");
+    captioned.formattedBody = QStringLiteral("<b>a nice</b> cat");
+
+    auto formattedSame = makeImage(QStringLiteral("$fmtsame"), me, 4);
+    formattedSame.body = QStringLiteral("cat.png");
+    formattedSame.mediaFilename = QStringLiteral("cat.png");
+    formattedSame.formattedBody = QStringLiteral("<b>cat.png</b>");
+
+    auto replyCap = makeImage(QStringLiteral("$repcap"), me, 5);
+    replyCap.body = QStringLiteral("> <@bob:example.org> hi\n\nlook here");
+    replyCap.mediaFilename = QStringLiteral("pic.png");
+
+    auto bareFile = makeMedia(QStringLiteral("$bfile"), TimelineEvent::File,
+                              QStringLiteral("application/pdf"));
+    bareFile.sender = me;
+    bareFile.body = QStringLiteral("report.pdf");
+    bareFile.mediaFilename.clear();
+
+    auto namelessCap = makeMedia(QStringLiteral("$nlcap"), TimelineEvent::Video,
+                                 QStringLiteral("video/mp4"));
+    namelessCap.sender = me;
+    namelessCap.body = QStringLiteral("look at this clip");
+    namelessCap.mediaFilename.clear();
+
+    m_client->mirror = { txt, bareImg, namedImg, captioned, formattedSame,
+                         replyCap, bareFile, namelessCap };
+    m_client->mediaCaptionEditSupported = true;
+    Q_EMIT m_client->loginSucceeded(me);
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantMap pTxt = m_model->editPayloadForEvent(txt.eventId);
+    QCOMPARE(pTxt.value(QStringLiteral("isMediaCaption")).toBool(), false);
+    QCOMPARE(pTxt.value(QStringLiteral("body")).toString(), QStringLiteral("hello"));
+
+    const QVariantMap pBare = m_model->editPayloadForEvent(bareImg.eventId);
+    QCOMPARE(pBare.value(QStringLiteral("isMediaCaption")).toBool(), true);
+    QCOMPARE(pBare.value(QStringLiteral("body")).toString(), QString());
+    QCOMPARE(pBare.value(QStringLiteral("sanitizedHtml")).toString(), QString());
+    QCOMPARE(pBare.value(QStringLiteral("label")).toString(), QStringLiteral("cat.png"));
+
+    const QVariantMap pNamed = m_model->editPayloadForEvent(namedImg.eventId);
+    QCOMPARE(pNamed.value(QStringLiteral("isMediaCaption")).toBool(), true);
+    QCOMPARE(pNamed.value(QStringLiteral("body")).toString(), QString());
+    QCOMPARE(pNamed.value(QStringLiteral("label")).toString(), QStringLiteral("cat.png"));
+
+    const QVariantMap pCap = m_model->editPayloadForEvent(captioned.eventId);
+    QCOMPARE(pCap.value(QStringLiteral("isMediaCaption")).toBool(), true);
+    QCOMPARE(pCap.value(QStringLiteral("body")).toString(), QStringLiteral("a nice cat"));
+    QVERIFY(pCap.value(QStringLiteral("sanitizedHtml")).toString()
+                .contains(QStringLiteral("<b>a nice</b>")));
+    QCOMPARE(pCap.value(QStringLiteral("label")).toString(), QStringLiteral("cat.png"));
+
+    const QVariantMap pFmtSame = m_model->editPayloadForEvent(formattedSame.eventId);
+    QCOMPARE(pFmtSame.value(QStringLiteral("isMediaCaption")).toBool(), true);
+    QCOMPARE(pFmtSame.value(QStringLiteral("body")).toString(), QStringLiteral("cat.png"));
+    QVERIFY(pFmtSame.value(QStringLiteral("sanitizedHtml")).toString()
+                .contains(QStringLiteral("<b>cat.png</b>")));
+
+    const QVariantMap pRepCap = m_model->editPayloadForEvent(replyCap.eventId);
+    QCOMPARE(pRepCap.value(QStringLiteral("isMediaCaption")).toBool(), true);
+    QCOMPARE(pRepCap.value(QStringLiteral("body")).toString(), QStringLiteral("look here"));
+
+    const QVariantMap pFile = m_model->editPayloadForEvent(bareFile.eventId);
+    QCOMPARE(pFile.value(QStringLiteral("isMediaCaption")).toBool(), true);
+    QCOMPARE(pFile.value(QStringLiteral("body")).toString(), QString());
+    QCOMPARE(pFile.value(QStringLiteral("label")).toString(), QStringLiteral("report.pdf"));
+
+    const QVariantMap pNl = m_model->editPayloadForEvent(namelessCap.eventId);
+    QCOMPARE(pNl.value(QStringLiteral("isMediaCaption")).toBool(), true);
+    QCOMPARE(pNl.value(QStringLiteral("body")).toString(),
+             QStringLiteral("look at this clip"));
 }
 
 QTEST_GUILESS_MAIN(TimelineModelDiffTest)

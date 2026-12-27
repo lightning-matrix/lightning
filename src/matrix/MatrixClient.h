@@ -460,6 +460,19 @@ public:
         Q_UNUSED(bodySpec);
         editMessage(roomId, targetEventId, newBody, mentionUserIds);
     }
+    virtual bool supportsMediaCaptionEdit() const { return false; }
+    virtual void editMediaCaption(const QString &roomId,
+                                  const QString &targetEventId,
+                                  const QString &newCaption,
+                                  const QStringList &mentionUserIds = QStringList(),
+                                  const QVariantMap &bodySpec = QVariantMap())
+    {
+        Q_UNUSED(roomId);
+        Q_UNUSED(targetEventId);
+        Q_UNUSED(newCaption);
+        Q_UNUSED(mentionUserIds);
+        Q_UNUSED(bodySpec);
+    }
     virtual void redactEvent(const QString &roomId,
                              const QString &eventId,
                              const QString &reason = QString()) = 0;

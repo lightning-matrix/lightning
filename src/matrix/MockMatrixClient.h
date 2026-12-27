@@ -428,6 +428,15 @@ public:
     void editMessage(const QString &roomId,
                      const QString &targetEventId,
                      const QString &newBody) override;
+    bool supportsMediaCaptionEdit() const override
+    { return m_mediaCaptionEditSupported; }
+    void setMediaCaptionEditSupportedForTest(bool supported)
+    { m_mediaCaptionEditSupported = supported; }
+    void editMediaCaption(const QString &roomId,
+                          const QString &targetEventId,
+                          const QString &newCaption,
+                          const QStringList &mentionUserIds = QStringList(),
+                          const QVariantMap &bodySpec = QVariantMap()) override;
     void redactEvent(const QString &roomId,
                      const QString &eventId,
                      const QString &reason) override;
@@ -1033,4 +1042,5 @@ public:
     QString m_lastIdentityAction;
     QString m_lastIdentityUserId;
     quint64 m_lastIdentityOpId = 0;
+    bool m_mediaCaptionEditSupported = true;
 };

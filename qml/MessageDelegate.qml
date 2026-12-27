@@ -1540,6 +1540,18 @@ Item {
             ? app.localAiPaneIdForModel(root.timelineModel) : ""
     function beginEditOf(eventId) {
         var target = root.inThreadPanel ? pane.thread : pane.composer
+        var p = typeof root.timelineModel.editPayloadForEvent === "function"
+            ? root.timelineModel.editPayloadForEvent(eventId) : null
+        if (p && p.isMediaCaption !== undefined) {
+            target.beginEdit(
+                eventId,
+                p.body || "",
+                p.sanitizedHtml || "",
+                root.timelineModel.roomId,
+                p.isMediaCaption === true,
+                p.label || "")
+            return
+        }
         target.beginEdit(
             eventId,
             root.timelineModel.visibleTextForEvent(eventId),
@@ -1879,7 +1891,8 @@ Item {
         var name = (model.mediaFilename || "").trim()
         return body.length > 0
                && (name.length === 0
-                   || body.toLowerCase() !== name.toLowerCase())
+                   || body.toLowerCase() !== name.toLowerCase()
+                   || (model.formattedBody || "").length > 0)
     }
     readonly property bool isEmoteRow:
         model.eventType === 1 && model.redacted !== true
@@ -4154,7 +4167,9 @@ Item {
                         visible: root.timelineModel
                                  && root.timelineModel.canEditEvent(
                                         root.eventIdForActions())
-                        Accessible.name: qsTr("Edit message")
+                        Accessible.name: root.mediaRowBody
+                                         ? qsTr("Edit caption")
+                                         : qsTr("Edit message")
                         ToolTip {
                             visible: threadEditButton.hovered
                             delay: 500

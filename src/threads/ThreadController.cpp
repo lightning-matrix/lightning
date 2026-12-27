@@ -709,7 +709,8 @@ void ThreadController::sendTextInternal(const QString &body, bool allowCommands)
     const QStringList mentionIds = expansion.userIds;
 
     if (!m_editEventId.isEmpty()) {
-        if (m_text == m_editSeedText)
+        if (m_text == m_editSeedText
+            || (m_editMediaCaption && outBody.isEmpty() && !canRemoveCaption()))
             cancelEdit();
         else
             sendEdit(outBody, mentionIds, QVariantMap());
@@ -823,11 +824,15 @@ void ThreadController::sendPrepared(const QString &body, const QString &html,
                                     const QStringList &mentionUserIds)
 {
     if (!m_client || m_state == Closed || m_roomId.isEmpty()
-        || m_rootEventId.isEmpty() || body.trimmed().isEmpty())
+        || m_rootEventId.isEmpty())
         return;
     if (!m_editEventId.isEmpty()) {
         if (m_text.trimmed() == m_editSeedText.trimmed()) {
             cancelEdit();
+            return;
+        }
+        if (body.trimmed().isEmpty()) {
+            sendEdit(QString(), QStringList(), QVariantMap());
             return;
         }
         sendEdit(body, mentionUserIds,
@@ -839,6 +844,8 @@ void ThreadController::sendPrepared(const QString &body, const QString &html,
                                     { QStringLiteral("html"), html } });
         return;
     }
+    if (body.trimmed().isEmpty())
+        return;
     dispatchAttachments();
     requestPendingPastes();
     sendThreadBody(body, mentionUserIds,
@@ -856,6 +863,12 @@ void ThreadController::sendEdit(const QString &bodyIn,
                                 const QVariantMap &specIn)
 {
     if (bodyIn.trimmed().isEmpty()) {
+        if (m_editMediaCaption) {
+            m_client->editMediaCaption(m_editTimelineId, m_editEventId,
+                                       QString(), QStringList(), QVariantMap());
+            cancelEdit();
+            return;
+        }
         setCommandError(QCoreApplication::translate(
             "MessageComposer",
             "An edit cannot be empty. Delete the message instead."));
@@ -874,6 +887,11 @@ void ThreadController::sendEdit(const QString &bodyIn,
             if (!spec.contains(QStringLiteral("format")))
                 spec.insert(QStringLiteral("format"), QStringLiteral("markdown"));
             spec.insert(QStringLiteral("emoticons"), emoticons);
+        }
+        if (m_editMediaCaption) {
+            m_client->editMediaCaption(m_editTimelineId, m_editEventId, body,
+                                       mentionIds, spec);
+            return;
         }
         if (spec.isEmpty())
             m_client->editMessage(m_editTimelineId, m_editEventId, body,
@@ -1676,7 +1694,9 @@ void ThreadController::cancelReply()
 
 void ThreadController::beginEdit(const QString &eventId, const QString &body,
                                  const QString &sanitizedHtml,
-                                 const QString &editTimelineId)
+                                 const QString &editTimelineId,
+                                 bool isMediaCaption,
+                                 const QString &captionLabel)
 {
     if (m_state == Closed || eventId.isEmpty())
         return;
@@ -1695,6 +1715,7 @@ void ThreadController::beginEdit(const QString &eventId, const QString &body,
     }
     cancelReply();
     m_editEventId = eventId;
+    m_editMediaCaption = isMediaCaption;
     m_editTimelineId = MatrixClient::isContextTimelineId(editTimelineId)
         ? MatrixClient::threadTimelineRoomId(editTimelineId) : editTimelineId;
     QString seedHtml = sanitizedHtml;
@@ -1728,6 +1749,8 @@ void ThreadController::beginEdit(const QString &eventId, const QString &body,
     m_editPreview = sanitizedHtml.isEmpty()
         ? plainSeed
         : RichComposition::plainTextOfSanitizedHtml(sanitizedHtml);
+    if (m_editMediaCaption && m_editPreview.trimmed().isEmpty())
+        m_editPreview = captionLabel;
     setCommandError(QString());
     Q_EMIT textChanged();
     Q_EMIT mentionRangesChanged();
@@ -1752,6 +1775,7 @@ void ThreadController::resetEditState()
     m_editSeedText.clear();
     m_editEmoticons.clear();
     m_editPreview.clear();
+    m_editMediaCaption = false;
     Q_EMIT editStateChanged();
 }
 

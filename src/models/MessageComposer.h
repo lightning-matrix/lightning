@@ -41,6 +41,8 @@ class MessageComposer : public QObject
     Q_PROPERTY(QString editOriginalText READ editOriginalText NOTIFY editStateChanged)
     Q_PROPERTY(bool isReplying READ isReplying NOTIFY replyStateChanged)
     Q_PROPERTY(bool isEditing READ isEditing NOTIFY editStateChanged)
+    Q_PROPERTY(bool editingMediaCaption READ editingMediaCaption NOTIFY editStateChanged)
+    Q_PROPERTY(bool canRemoveCaption READ canRemoveCaption NOTIFY editStateChanged)
     Q_PROPERTY(QString threadRootId READ threadRootId NOTIFY threadStateChanged)
     Q_PROPERTY(QString threadPreview READ threadPreview NOTIFY threadStateChanged)
     Q_PROPERTY(bool inThread READ inThread NOTIFY threadStateChanged)
@@ -113,6 +115,14 @@ public:
     QString editOriginalText() const { return m_editPreview; }
     bool isReplying() const { return !m_replyingToEventId.isEmpty(); }
     bool isEditing()  const { return !m_editingEventId.isEmpty(); }
+    bool editingMediaCaption() const
+    {
+        return !m_editingEventId.isEmpty() && m_editingMediaCaption;
+    }
+    bool canRemoveCaption() const
+    {
+        return editingMediaCaption() && !m_editSeedText.trimmed().isEmpty();
+    }
     bool inThread()   const { return !m_threadRootId.isEmpty(); }
     QString threadTargetRootId() const { return m_threadTargetRootId; }
     void setThreadTargetRootId(const QString &rootEventId);
@@ -239,7 +249,9 @@ public:
     Q_INVOKABLE void beginEdit(const QString &eventId,
                                const QString &currentBody,
                                const QString &sanitizedHtml = QString(),
-                               const QString &timelineId = QString());
+                               const QString &timelineId = QString(),
+                               bool isMediaCaption = false,
+                               const QString &captionLabel = QString());
     Q_INVOKABLE void beginThreadReply(const QString &rootEventId,
                                       const QString &preview);
     Q_INVOKABLE void cancelReplyOrEdit();
@@ -460,6 +472,7 @@ private:
     QString m_editSeedText;
     QString m_editSeedHtml;
     QString m_editPreview;
+    bool    m_editingMediaCaption = false;
     QString editTargetTimelineId() const
     {
         return m_editingTimelineId.isEmpty() ? m_roomId : m_editingTimelineId;

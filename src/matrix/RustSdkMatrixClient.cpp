@@ -4204,6 +4204,41 @@ void RustSdkMatrixClient::editMessage(const QString &roomId,
     }
 }
 
+void RustSdkMatrixClient::editMediaCaption(const QString &roomId,
+                                           const QString &targetEventId,
+                                           const QString &newCaption,
+                                           const QStringList &mentionUserIds,
+                                           const QVariantMap &bodySpec)
+{
+    if (refuseIfStoreMaintenance())
+        return;
+    if (!timelineActiveFor(roomId)) {
+        refuseUntilTimelineReady("editMediaCaption");
+        return;
+    }
+    const bool inThread = isThreadTimelineId(roomId);
+    const QString realRoom = inThread ? threadTimelineRoomId(roomId) : roomId;
+    const QString threadRoot = inThread ? threadTimelineRootId(roomId) : QString();
+    const QByteArray rootBytes = threadRoot.toUtf8();
+    const QByteArray roomBytes = realRoom.toUtf8();
+    const QByteArray targetBytes = targetEventId.toUtf8();
+    const QByteArray captionBytes = newCaption.toUtf8();
+    const QByteArray mentionBytes =
+        mentionUserIds.join(QLatin1Char('\n')).toUtf8();
+    const QByteArray specBytes =
+        bodySpec.isEmpty() ? QByteArray() : bodySpecJson(bodySpec);
+    const QString result = takeRustString(mx_rust_timeline_edit_media_caption(
+        m_rustHandle, roomBytes.constData(), rootBytes.constData(),
+        targetBytes.constData(), captionBytes.constData(),
+        mentionUserIds.isEmpty() ? nullptr : mentionBytes.constData(),
+        specBytes.isEmpty() ? nullptr : specBytes.constData()));
+    if (!result.isEmpty()) {
+        Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
+                                 ? result.mid(7)
+                                 : result);
+    }
+}
+
 void RustSdkMatrixClient::redactEventVia(bool others, const QString &roomId,
                                       const QString &eventId,
                                       const QString &reason)

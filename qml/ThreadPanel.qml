@@ -2900,7 +2900,9 @@ Rectangle {
             Layout.topMargin: AppTheme.spacing4
             spacing: AppTheme.spacing8
             Accessible.role: Accessible.StaticText
-            Accessible.name: qsTr("Editing message")
+            Accessible.name: pane.thread.inCaptionEdit
+                             ? qsTr("Editing caption")
+                             : qsTr("Editing message")
 
             Rectangle {
                 Layout.fillHeight: true
@@ -2914,7 +2916,9 @@ Rectangle {
                 spacing: 0
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Editing message")
+                    text: pane.thread.inCaptionEdit
+                          ? qsTr("Editing caption")
+                          : qsTr("Editing message")
                     textFormat: Text.PlainText
                     color: AppTheme.textPrimary
                     font.pixelSize: AppTheme.textMeta
@@ -3390,8 +3394,14 @@ Rectangle {
                                     }
                                 }
                                 textFormat: TextEdit.RichText
-                                placeholderText: panel.threadRichBlank
-                                                 ? qsTr("Reply in thread") : ""
+                                placeholderText: !panel.threadRichBlank ? ""
+                                                 : pane.thread.inCaptionEdit
+                                                   ? (pane.thread.canRemoveCaption
+                                                      ? qsTr("Edit caption (leave empty to remove)…")
+                                                      : qsTr("Add a caption…"))
+                                                   : pane.thread.inEdit
+                                                     ? qsTr("Edit message…")
+                                                     : qsTr("Reply in thread")
                                 placeholderTextColor: AppTheme.placeholderInk
                                 inputMethodHints: Qt.ImhNone
                                 wrapMode: TextArea.Wrap
@@ -3578,9 +3588,15 @@ Rectangle {
                             TextArea.flickable: TextArea {
                             id: threadComposerInput
                             objectName: "threadComposerInput"
-                            placeholderText: width < AppTheme.scaled(210)
-                                             ? qsTr("Reply…")
-                                             : qsTr("Reply in thread")
+                            placeholderText: pane.thread.inCaptionEdit
+                                             ? (pane.thread.canRemoveCaption
+                                                ? qsTr("Edit caption (leave empty to remove)…")
+                                                : qsTr("Add a caption…"))
+                                             : pane.thread.inEdit
+                                               ? qsTr("Edit message…")
+                                               : width < AppTheme.scaled(210)
+                                                 ? qsTr("Reply…")
+                                                 : qsTr("Reply in thread")
                             placeholderTextColor: AppTheme.placeholderInk
                             inputMethodHints: Qt.ImhNone
                             wrapMode: TextArea.Wrap
@@ -4189,13 +4205,29 @@ Rectangle {
                             implicitWidth: 28; implicitHeight: 28
                             radius: AppTheme.radiusControl
                             fill: true
-                            iconName: "send"
+                            readonly property bool removingCaption:
+                                pane.thread.canRemoveCaption
+                                && (panel.richMode ? panel.threadRichBlank
+                                                   : pane.thread.text.trim().length === 0)
+                            iconName: pane.thread.inEdit ? "check" : "send"
                             iconSize: 16
                             enabled: pane.thread.state === ThreadController.Ready
                                      && (pane.thread.text.trim().length > 0
-                                         || pane.thread.hasAttachments)
-                            Accessible.name: qsTr("Send thread reply")
-                            ToolTip.text: qsTr("Send")
+                                         || pane.thread.hasAttachments
+                                         || pane.thread.canRemoveCaption)
+                            Accessible.name: !pane.thread.inEdit
+                                             ? qsTr("Send thread reply")
+                                             : !pane.thread.inCaptionEdit
+                                               ? qsTr("Save edit")
+                                               : removingCaption
+                                                 ? qsTr("Remove caption")
+                                                 : qsTr("Save caption")
+                            ToolTip.text: !pane.thread.inEdit
+                                          ? qsTr("Send")
+                                          : (pane.thread.inCaptionEdit
+                                             && removingCaption)
+                                            ? qsTr("Remove caption")
+                                            : qsTr("Save")
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
                             onClicked: panel.sendComposerText()
@@ -5359,8 +5391,16 @@ Rectangle {
             var id = m.eventIdAt(row)
             if (id === "" || !m.canEditEvent(id))
                 continue
-            pane.thread.beginEdit(id, m.visibleTextForEvent(id),
-                                  m.sanitizedHtmlForEvent(id), m.roomId)
+            var p = typeof m.editPayloadForEvent === "function"
+                ? m.editPayloadForEvent(id) : null
+            if (p && p.isMediaCaption !== undefined) {
+                pane.thread.beginEdit(id, p.body || "", p.sanitizedHtml || "",
+                                      m.roomId, p.isMediaCaption === true,
+                                      p.label || "")
+            } else {
+                pane.thread.beginEdit(id, m.visibleTextForEvent(id),
+                                      m.sanitizedHtmlForEvent(id), m.roomId)
+            }
             return true
         }
         return false
@@ -5371,7 +5411,8 @@ Rectangle {
             return
         if (panel.richMode) {
             var plain = threadRichInput.getText(0, threadRichInput.length).trim()
-            if (plain.length === 0 && !pane.thread.hasAttachments)
+            if (plain.length === 0 && !pane.thread.hasAttachments
+                    && !pane.thread.canRemoveCaption)
                 return
             if (pane.thread.commandError.length > 0
                     && panel.commandErrorText === plain) {
@@ -5388,7 +5429,8 @@ Rectangle {
             return
         }
         var body = threadComposerInput.text.trim()
-        if (body.length === 0 && !pane.thread.hasAttachments)
+        if (body.length === 0 && !pane.thread.hasAttachments
+                && !pane.thread.canRemoveCaption)
             return
         if (pane.thread.commandError.length > 0 && panel.commandErrorText === body)
             pane.thread.sendTextBypassingCommands(body)

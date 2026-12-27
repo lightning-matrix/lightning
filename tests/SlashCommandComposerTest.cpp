@@ -170,6 +170,15 @@ public:
         sends.append({ QStringLiteral("edit"), roomId, target, body,
                        mentionIds, spec, textSendId() });
     }
+    bool supportsMediaCaptionEdit() const override { return true; }
+    void editMediaCaption(const QString &roomId, const QString &target,
+                          const QString &newCaption,
+                          const QStringList &mentionIds,
+                          const QVariantMap &spec) override
+    {
+        sends.append({ QStringLiteral("captionEdit"), roomId, target,
+                       newCaption, mentionIds, spec, textSendId() });
+    }
 
     quint64 kickUser(const QString &roomId, const QString &userId,
                      const QString &reason) override
@@ -1375,6 +1384,96 @@ private Q_SLOTS:
         settings.setActiveAccountUserId(kAccount);
         QVERIFY(drafts.load(kRoom).isEmpty());
         m_composer->setDraftStore(nullptr);
+    }
+
+    void editingAMediaCaptionSupportsAddingUpdatingAndRemoving()
+    {
+        DraftStore drafts;
+        drafts.setClient(m_client);
+        m_composer->setDraftStore(&drafts);
+        m_composer->setText(QStringLiteral("unfinished draft"));
+
+        // Add a caption to a captionless image.
+        m_composer->beginEdit(QStringLiteral("$img"), QString(), QString(),
+                              QString(), true, QStringLiteral("cat.png"));
+        QVERIFY(m_composer->isEditing());
+        QVERIFY(m_composer->editingMediaCaption());
+        QVERIFY(!m_composer->canRemoveCaption());
+        QVERIFY(!m_composer->canSend());
+        QCOMPARE(m_composer->editOriginalText(), QStringLiteral("cat.png"));
+        m_composer->send();
+        QVERIFY(m_client->sends.isEmpty());
+        QVERIFY(m_composer->isEditing());
+
+        m_composer->setText(QStringLiteral("sunset"));
+        QVERIFY(m_composer->canSend());
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 1);
+        QCOMPARE(m_client->sends.last().kind, QStringLiteral("captionEdit"));
+        QCOMPARE(m_client->sends.last().roomId, kRoom);
+        QCOMPARE(m_client->sends.last().target, QStringLiteral("$img"));
+        QCOMPARE(m_client->sends.last().body, QStringLiteral("sunset"));
+        QVERIFY(!m_composer->isEditing());
+        QVERIFY(!m_composer->editingMediaCaption());
+        QCOMPARE(m_composer->text(), QStringLiteral("unfinished draft"));
+        m_composer->setDraftStore(nullptr);
+
+        // Remove an existing caption by clearing the box (plain mode).
+        m_composer->beginEdit(QStringLiteral("$img"),
+                              QStringLiteral("old caption"), QString(),
+                              QString(), true, QStringLiteral("cat.png"));
+        QVERIFY(m_composer->editingMediaCaption());
+        QVERIFY(m_composer->canRemoveCaption());
+        QCOMPARE(m_composer->editOriginalText(), QStringLiteral("old caption"));
+        m_composer->setText(QString());
+        QVERIFY(m_composer->canSend());
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 2);
+        QCOMPARE(m_client->sends.last().kind, QStringLiteral("captionEdit"));
+        QCOMPARE(m_client->sends.last().body, QString());
+        QVERIFY(m_composer->commandError().isEmpty());
+        QVERIFY(!m_composer->isEditing());
+
+        // Remove an existing caption in rich mode (sendPrepared with empty body).
+        m_composer->beginEdit(QStringLiteral("$img"),
+                              QStringLiteral("old caption"),
+                              QStringLiteral("<p><b>old</b> caption</p>"),
+                              QString(), true, QStringLiteral("cat.png"));
+        m_composer->setText(QString());
+        m_composer->sendPrepared(QString(), QString(), {});
+        QCOMPARE(m_client->sends.size(), 3);
+        QCOMPARE(m_client->sends.last().kind, QStringLiteral("captionEdit"));
+        QCOMPARE(m_client->sends.last().body, QString());
+        QVERIFY(!m_composer->isEditing());
+
+        // Rich mode empty submit on a captionless media is a no-op.
+        m_composer->beginEdit(QStringLiteral("$img"), QString(), QString(),
+                              QString(), true, QStringLiteral("cat.png"));
+        m_composer->sendPrepared(QString(), QString(), {});
+        QCOMPARE(m_client->sends.size(), 3);
+        QVERIFY(!m_composer->isEditing());
+
+        // /spoiler works when editing a caption.
+        m_composer->beginEdit(QStringLiteral("$img"), QStringLiteral("old"),
+                              QString(), QString(), true,
+                              QStringLiteral("cat.png"));
+        m_composer->setText(QStringLiteral("/spoiler secret"));
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 4);
+        QCOMPARE(m_client->sends.last().kind, QStringLiteral("captionEdit"));
+        QVERIFY(m_client->sends.last().spec.value(QStringLiteral("html"))
+                    .toString().contains(QStringLiteral("data-mx-spoiler")));
+
+        // Regular text edits still refuse empty submissions.
+        m_composer->beginEdit(QStringLiteral("$txt"), QStringLiteral("hi"),
+                              QString());
+        QVERIFY(!m_composer->editingMediaCaption());
+        QVERIFY(!m_composer->canRemoveCaption());
+        m_composer->setText(QString());
+        m_composer->send();
+        QCOMPARE(m_client->sends.size(), 4);
+        QVERIFY(!m_composer->commandError().isEmpty());
+        m_composer->cancelReplyOrEdit();
     }
 
 
