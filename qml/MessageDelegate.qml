@@ -472,6 +472,9 @@ Item {
             senderName: model.senderDisplayName || "",
             body: model.body || "",
             formattedBody: model.formattedBody || "",
+            forwardHtml: typeof root.timelineModel.forwardHtmlForEvent === "function"
+                ? root.timelineModel.forwardHtmlForEvent(root.eventIdForActions())
+                : "",
             previewBody: root.timelineModel.replyPreviewForEvent(
                 root.eventIdForActions()),
             mediaKey: model.mediaKey || "",
@@ -5408,6 +5411,9 @@ Item {
                 senderDisplayName: model.senderDisplayName || "",
                 body: model.body || "",
                 formattedBody: model.formattedBody || "",
+                forwardHtml: typeof root.timelineModel.forwardHtmlForEvent === "function"
+                    ? root.timelineModel.forwardHtmlForEvent(root.menuEventId)
+                    : "",
                 previewBody: root.timelineModel.replyPreviewForEvent(
                     root.menuEventId),
                 mediaKey: model.mediaKey || "",

@@ -18,8 +18,8 @@ class MediaBridge;
 //   be entitled to the source mxc, and an encrypted source's `file` block
 //   carries keys that must not reach another room. The normal attachment path
 //   re-encrypts for the target.
-// - Text carries the plain body only; formatted_body can hold pills and
-//   permalinks into the source room.
+// - Text carries the plain body and sanitized composer-subset formatted_body
+//   (mx-reply fallback, mention pills and room-id permalinks stripped).
 // - The source's relation (reply, m.thread) is never carried over.
 // - forwarded() fires only once the send is dispatched. Failures before
 //   dispatch set `error`; a send refused afterwards is reported through
@@ -149,7 +149,13 @@ private:
     static QString buildPreview(const QVariantMap &snapshot);
     static QString mediaFileName(const QVariantMap &snapshot);
     static QString mediaCaption(const QVariantMap &snapshot);
-    static QString bodyWithLinks(const QVariantMap &snapshot);
+    struct TextPayload {
+        QString body;
+        QVariantMap bodySpec;
+    };
+    static QString bodyWithLinks(QString body, const QString &html);
+    static TextPayload prepareTextPayload(const QVariantMap &snapshot,
+                                          const QString &attribution = QString());
     static bool captionHasSpoiler(const QVariantMap &snapshot);
     static QString refusalFor(const QVariantMap &snapshot);
 
