@@ -284,9 +284,11 @@ AppDialog {
                                senderId, preview, encrypted, seen, timestampMs) {
         var body = encrypted ? qsTr("encrypted message")
                              : previewText(kind, preview, reactionKey)
+        var who = kind === "invite"
+                  ? inviteSenderLabel(senderName, senderId)
+                  : isolate(senderLabel(senderName, senderId))
         var vals = [kindLabel(kind, reactionKey), isolate(roomName),
-                    isolate(senderLabel(senderName, senderId)), body,
-                    timeLabel(timestampMs)]
+                    who, body, timeLabel(timestampMs)]
         return fill(seen ? qsTr("%1 in %2, %3: %4, %5")
                          : qsTr("Unread. %1 in %2, %3: %4, %5"), vals)
     }
@@ -342,6 +344,16 @@ AppDialog {
             return colon > 0 ? id.substring(0, colon) : id
         }
         return n
+    }
+    // Invites show the public name and ID so a personal name cannot mask a stranger.
+    function inviteSenderLabel(senderName, senderId) {
+        var name = String(senderName || "").trim()
+        var id = String(senderId || "").trim()
+        if (name.length > 0 && id.length > 0 && name !== id)
+            return isolate(name) + " \u00b7 " + isolate(id)
+        if (id.length > 0)
+            return isolate(id)
+        return isolate(name)
     }
 
 
@@ -868,7 +880,9 @@ AppDialog {
                     Accessible.role: Accessible.Button
                     objectName: "activityRow"
                     readonly property string shownRoom:
-                        ShownNames.roomTitle(row.roomId, row.roomName)
+                        row.kind === "invite"
+                        ? row.roomName
+                        : ShownNames.roomTitle(row.roomId, row.roomName)
                     readonly property string a11yName: root.rowAccessibleName(
                         row.kind, row.reactionKey, row.shownRoom, row.senderName,
                         row.senderId, row.preview, row.encrypted, row.seen,
@@ -917,6 +931,7 @@ AppDialog {
                                 Layout.fillWidth: true
                                 spacing: AppTheme.spacing6
                                 Label {
+                                    objectName: "activityRowRoom"
                                     text: row.shownRoom
                                     // Room names are attacker-chosen, and an
                                     // unsolicited invite puts a stranger's here;
@@ -945,13 +960,15 @@ AppDialog {
                                 }
                             }
                             Label {
+                                objectName: "activityRowBody"
                                 Layout.fillWidth: true
                                 text: row.encrypted
                                       ? qsTr("Encrypted message")
                                       : (row.kind === "invite"
-                                         ? root.fill(qsTr("From %1"), [root.isolate(
-                                               root.senderLabel(row.senderName,
-                                                                row.senderId))])
+                                         ? root.fill(qsTr("From %1"),
+                                                     [root.inviteSenderLabel(
+                                                          row.senderName,
+                                                          row.senderId)])
                                          : (root.isolate(root.senderLabel(
                                                 row.senderName, row.senderId))
                                             + ": " + root.previewText(
