@@ -5700,6 +5700,80 @@ private Q_SLOTS:
                                     displayed.height() - 1 - redAt.y())));
     }
 
+    // What Firefox offers on Linux: every type is written from one RGBA
+    // picture, and with glycin 2.2 the JPEG among them has no colour.
+    void aPngOnTheClipboardWinsOverAGrayJpeg_data()
+    {
+        QTest::addColumn<QImage::Format>("format");
+        QTest::newRow("rgb32") << QImage::Format_RGB32;
+        QTest::newRow("argb32") << QImage::Format_ARGB32;
+        QTest::newRow("argb32-premultiplied")
+            << QImage::Format_ARGB32_Premultiplied;
+        QTest::newRow("rgb888") << QImage::Format_RGB888;
+        QTest::newRow("rgba8888") << QImage::Format_RGBA8888;
+        QTest::newRow("rgb16") << QImage::Format_RGB16;
+        QTest::newRow("rgba64") << QImage::Format_RGBA64;
+        QTest::newRow("indexed8") << QImage::Format_Indexed8;
+    }
+
+    void aPngOnTheClipboardWinsOverAGrayJpeg()
+    {
+        QFETCH(QImage::Format, format);
+        QImage source(64, 32, QImage::Format_RGB32);
+        source.fill(Qt::blue);
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+                source.setPixel(x, y, qRgb(255, 0, 0));
+        const auto encoded = [](const QImage &image, const char *as) {
+            QByteArray bytes;
+            QBuffer buffer(&bytes);
+            buffer.open(QIODevice::WriteOnly);
+            image.save(&buffer, as);
+            return bytes;
+        };
+        const QByteArray gray =
+            encoded(source.convertToFormat(QImage::Format_Grayscale8), "JPG");
+        QVERIFY(QImage::fromData(gray, "JPG").isGrayscale());
+
+        QMimeData mime;
+        mime.setData(QStringLiteral("image/png"),
+                     encoded(source.convertToFormat(format), "PNG"));
+        mime.setData(QStringLiteral("image/jpeg"), gray);
+        const QImage pasted = AttachmentQueueModel::clipboardImage(&mime);
+        QCOMPARE(pasted.size(), source.size());
+        QVERIFY(isRed(pasted.pixel(4, 4)));
+        QVERIFY(qBlue(pasted.pixel(60, 28)) > 200
+                && qRed(pasted.pixel(60, 28)) < 60);
+    }
+
+    void aDecodedClipboardImageKeepsItsColour_data()
+    {
+        aPngOnTheClipboardWinsOverAGrayJpeg_data();
+    }
+
+    void aDecodedClipboardImageKeepsItsColour()
+    {
+        QFETCH(QImage::Format, format);
+        QImage source(8, 8, QImage::Format_RGB32);
+        source.fill(QColor(255, 0, 0));
+        QMimeData mime;
+        mime.setImageData(source.convertToFormat(format));
+        const QImage pasted = AttachmentQueueModel::clipboardImage(&mime);
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        QVERIFY(pasted.save(&buffer, "PNG"));
+        QVERIFY(isRed(QImage::fromData(png, "PNG").pixel(4, 4)));
+    }
+
+    void aBrokenClipboardPngFallsBackToTheJpeg()
+    {
+        QMimeData mime;
+        mime.setData(QStringLiteral("image/png"), QByteArrayLiteral("not a png"));
+        mime.setData(QStringLiteral("image/jpeg"), rotatedJpeg(1));
+        QVERIFY(isRed(AttachmentQueueModel::clipboardImage(&mime).pixel(4, 4)));
+    }
+
     void aDecodedClipboardImageIsPastedAsIs()
     {
         QImage image(5, 3, QImage::Format_RGB32);

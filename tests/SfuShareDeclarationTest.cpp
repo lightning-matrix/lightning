@@ -557,6 +557,89 @@ private slots:
         f.engine.stop();
     }
 
+    void everyShareKeepsItsOwnLevel_data()
+    {
+        QTest::addColumn<QString>("otherUser");
+        QTest::newRow("two-people") << QStringLiteral("@him:x");
+        QTest::newRow("one-person-on-two-devices") << QStringLiteral("@two:x");
+    }
+
+    void everyShareKeepsItsOwnLevel()
+    {
+        QFETCH(QString, otherUser);
+        const QString user = QStringLiteral("@two:x");
+        SettingsManager settings;
+        settings.saveSession(QStringLiteral("https://example.org"),
+                             QStringLiteral("@me:x"), QStringLiteral("DEV"),
+                             QStringLiteral("token-fixture"));
+        const auto forget = [&] {
+            for (const QString &who : {user, otherUser}) {
+                settings.setCallParticipantVolume(who, 100);
+                settings.setCallShareVolume(who, 100);
+            }
+        };
+        forget();
+
+        KeyedCall f;
+        f.engine.setTestSourceMode(true);
+        f.call.setSettings(&settings);
+        f.members({{user, QStringLiteral("ONE")},
+                   {otherUser, QStringLiteral("TWO")}});
+        const auto person = [](const QString &identity, const QString &sid) {
+            const auto track = [&](const char *source, const char *key) {
+                return QVariant(QVariantMap{
+                    {QStringLiteral("source"), QLatin1String(source)},
+                    {QStringLiteral("sid"), QLatin1String(key) + sid},
+                    {QStringLiteral("muted"), false}});
+            };
+            QVariantMap row = sfuRow(identity, sid);
+            row.insert(QStringLiteral("tracks"),
+                       QVariantList{track("microphone", "TR_mic_"),
+                                    track("screen_share", "TR_share_"),
+                                    track("screen_share_audio", "TR_sound_")});
+            return QVariant(row);
+        };
+        Q_EMIT f.client.sfuJoined(
+            QStringLiteral("@me:x:DEV"),
+            {person(user + QStringLiteral(":ONE"), QStringLiteral("PA_1")),
+             person(otherUser + QStringLiteral(":TWO"), QStringLiteral("PA_2"))},
+            {}, QByteArray());
+        QCOMPARE(f.call.shareModel()->rowCount(), 2);
+
+        const QString first = QStringLiteral("TR_share_PA_1");
+        const QString second = QStringLiteral("TR_share_PA_2");
+        const auto sound = [&](const char *sid) {
+            const QString stream = QString::fromLatin1(sid);
+            return f.engine.chosenVolumeForTest(
+                stream, QStringLiteral("TR_sound_") + stream);
+        };
+        const auto mic = [&](const char *sid) {
+            const QString stream = QString::fromLatin1(sid);
+            return f.engine.chosenVolumeForTest(
+                stream, QStringLiteral("TR_mic_") + stream);
+        };
+
+        f.call.setShareVolume(first, 30);
+        QCOMPARE(sound("PA_1"), 30);
+        QCOMPARE(sound("PA_2"), 100);
+        QCOMPARE(f.call.shareVolume(second), 100);
+
+        f.call.setShareVolume(second, 70);
+        QCOMPARE(sound("PA_1"), 30);
+        QCOMPARE(sound("PA_2"), 70);
+        QCOMPARE(f.call.shareVolume(first), 30);
+        QCOMPARE(f.call.shareVolume(second), 70);
+        QCOMPARE(settings.callShareVolume(otherUser), 70);
+
+        f.call.setParticipantVolume(otherUser + QStringLiteral(":TWO"), 50);
+        QCOMPARE(mic("PA_2"), 50);
+        QCOMPARE(sound("PA_1"), 30);
+        QCOMPARE(sound("PA_2"), 70);
+
+        forget();
+        f.engine.stop();
+    }
+
     void aStableKeyReachesItsProtocolScopedEngineRing()
     {
         KeyedCall f;

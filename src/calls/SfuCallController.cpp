@@ -9362,8 +9362,20 @@ void SfuCallController::setShareVolume(const QString &shareId, int percent)
         return;
     m_shareVolumes.insert(shareId, clamped);
     const QString ownerUserId = userIdForIdentity(identity);
-    if (m_settings && !ownerUserId.isEmpty())
+    if (m_settings && !ownerUserId.isEmpty()) {
+        // The level is stored per person, so storing it would also move the
+        // share from their other device: that one keeps the level it has.
+        const int stored = m_settings->callShareVolume(ownerUserId);
+        if (stored != clamped) {
+            const QStringList shares = m_shareModel->shareIds();
+            for (const QString &other : shares) {
+                if (!m_shareVolumes.contains(other)
+                    && shareOwnerUserId(other) == ownerUserId)
+                    m_shareVolumes.insert(other, stored);
+            }
+        }
         m_settings->setCallShareVolume(ownerUserId, clamped);
+    }
     applyEngineShareVolume(shareId, identity, clamped);
     Q_EMIT shareVolumeChanged(shareId, clamped);
 }

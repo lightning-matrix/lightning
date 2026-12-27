@@ -898,18 +898,25 @@ void AttachmentQueueModel::cancelPosterJob(const Entry &entry)
 
 QImage AttachmentQueueModel::clipboardImage(const QMimeData *mime)
 {
-    // Qt's own clipboard conversion decodes JPEG without its EXIF orientation.
-    if (mime->hasFormat(QStringLiteral("image/jpeg"))) {
-        QByteArray bytes = mime->data(QStringLiteral("image/jpeg"));
+    const auto decode = [mime](const QString &type, const char *format) {
+        QByteArray bytes = mime->hasFormat(type) ? mime->data(type) : QByteArray();
+        if (bytes.isEmpty())
+            return QImage();
         QBuffer buffer(&bytes);
         buffer.open(QIODevice::ReadOnly);
-        QImageReader reader(&buffer, "jpeg");
+        QImageReader reader(&buffer, format);
+        // Qt's own clipboard conversion leaves the EXIF orientation out.
         reader.setAutoTransform(true);
-        const QImage image = reader.read();
-        if (!image.isNull())
-            return image;
-    }
-    return mime->hasImage() ? qvariant_cast<QImage>(mime->imageData()) : QImage();
+        return reader.read();
+    };
+    // PNG first: a GTK source re-encodes its picture for every type it offers,
+    // and glycin 2.2 writes a picture with an alpha channel as a gray JPEG.
+    QImage image = decode(QStringLiteral("image/png"), "png");
+    if (image.isNull())
+        image = decode(QStringLiteral("image/jpeg"), "jpeg");
+    if (image.isNull() && mime->hasImage())
+        image = qvariant_cast<QImage>(mime->imageData());
+    return image;
 }
 
 bool AttachmentQueueModel::sourceChangedSinceAttach(const Entry &entry) const
