@@ -529,8 +529,6 @@ bool isCaptionEditableMedia(const TimelineEvent &event)
         || event.type == TimelineEvent::File;
 }
 
-constexpr int kReplyPreviewCap = 320;
-
 bool quotedTextWasEdited(const TimelineEvent &event)
 {
     if (!event.edited || event.redacted || event.body.trimmed().isEmpty())
@@ -2584,8 +2582,17 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return replyPreviewForEvent(e.replyToEventId);
         // The copy a reply carries can be older than the edit.
         if (target && quotedTextWasEdited(*target)) {
-            const QString text = replyPreviewForEvent(e.replyToEventId).left(kReplyPreviewCap);
-            return target->type == TimelineEvent::Emote ? QStringLiteral("* ") + text : text;
+            const QString text = matrix::preview::normalizePreviewText(
+                target->formattedBody.isEmpty()
+                    ? target->body
+                    : MessageHtml::plainTextConcealingSpoilers(
+                          target->formattedBody, QString(),
+                          [this](const QString &userId) {
+                              return mentionNameFor(userId, false);
+                          }),
+                matrix::preview::kReplyPreviewMaxChars);
+            if (!text.isEmpty())
+                return target->type == TimelineEvent::Emote ? QStringLiteral("* ") + text : text;
         }
         return e.replyToPreview;
     }

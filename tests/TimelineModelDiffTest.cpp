@@ -3200,6 +3200,14 @@ void TimelineModelDiffTest::aQuoteFollowsAnEditOfTheLoadedOriginal()
     // Loaded with the edit already in it, beside a copy from before.
     Q_EMIT m_client->timelineReset(kRoom);
     QCOMPARE(quote(), QStringLiteral("second text"));
+
+    // The quote shows the text, not its Markdown source, and every line of it.
+    edited.body = QStringLiteral("**bold** [site](https://example.org)\nnext line");
+    edited.formattedBody = QStringLiteral(
+        "<p><strong>bold</strong> <a href=\"https://example.org\">site</a></p><p>next line</p>");
+    m_client->mirror = { edited, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(quote(), QStringLiteral("bold site next line"));
 }
 
 void TimelineModelDiffTest::aRedactedTargetDropsTheQuoteAndItsCachedExcerpt()
