@@ -3667,10 +3667,11 @@ a failed message in that room. "With original sender" puts the line at the start
 of the attachment's caption. Voice messages arrive as audio files. Messages
 typed in a destination while a forward runs can land between the copies.
 
-The dialog can be closed once Stop was pressed; the screen lock closes it at any
-time. What was already handed over, or after a lock the whole rest, then goes on
-unwatched, and copies that fail are reported in one notice at the end. While
-copies are still queued a new selection or forward is refused.
+The dialog can be closed once Stop was pressed. What was already handed over
+then goes on unwatched, and copies that fail are reported in one notice at the
+end. The screen lock hides the dialog and unlocking brings it back, still
+running or with its result. While copies are still queued a new selection or
+forward is refused.
 
 Deleted, undecryptable, poll, location, album, call and text-spoiler messages,
 and attachments with a spoiler in the caption,
