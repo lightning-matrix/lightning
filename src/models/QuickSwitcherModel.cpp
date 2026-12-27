@@ -246,10 +246,21 @@ QuickSwitcherModel::Result QuickSwitcherModel::resultFor(const RoomInfo &room,
             QCoreApplication::translate("QuickSwitcher", "Space");
     } else if (room.isDirect) {
         r.category = QStringLiteral("dm");
-        r.subtitle = room.directUserId.isEmpty()
-            ? QCoreApplication::translate("QuickSwitcher",
-                                          "Direct message")
-            : room.directUserId;
+        if (room.directUserId.isEmpty()) {
+            r.subtitle = QCoreApplication::translate("QuickSwitcher",
+                                                     "Direct message");
+        } else {
+            const QString peerName =
+                room.directUserIds.size() <= 1
+                        && room.directUserId != room.namePeerId
+                    ? personalNameOr(m_personalNames, room.directUserId,
+                                     QString())
+                    : QString();
+            r.subtitle = peerName.isEmpty()
+                ? room.directUserId
+                : QStringLiteral("%1 \u00b7 %2")
+                      .arg(peerName, room.directUserId);
+        }
     } else {
         r.category = QStringLiteral("room");
         r.subtitle = room.canonicalAlias;
@@ -324,8 +335,16 @@ void QuickSwitcherModel::collectMatches(QList<Result> &next, QVariantMap &hidden
             QStringList alternates;
             if (!room.canonicalAlias.isEmpty())
                 alternates << room.canonicalAlias;
-            if (room.isDirect && !room.directUserId.isEmpty())
+            QString peerPersonal;
+            if (room.isDirect && !room.directUserId.isEmpty()) {
                 alternates << room.directUserId;
+                if (room.membership != RoomInfo::Invited
+                    && room.directUserIds.size() <= 1
+                    && room.directUserId != room.namePeerId) {
+                    peerPersonal = personalNameOr(m_personalNames,
+                                                  room.directUserId, QString());
+                }
+            }
             if (m_query.contains(QLatin1Char('!')))
                 alternates << room.id;
 
@@ -336,6 +355,15 @@ void QuickSwitcherModel::collectMatches(QList<Result> &next, QVariantMap &hidden
                 personalNameOr(m_personalNames, room.namePeerId, displayName);
             if (shownName != displayName)
                 score = std::max(score, matchScore(m_query, shownName, alternates));
+            if (!peerPersonal.isEmpty()) {
+                QStringList withPeer = alternates;
+                withPeer << peerPersonal;
+                // Cap below an exact title match so a chat titled with that
+                // name stays ahead of a renamed direct chat.
+                const int peerScore = matchScore(m_query, displayName, withPeer);
+                if (peerScore >= 0)
+                    score = std::max(score, std::min(peerScore, 1500));
+            }
             if (score < 0)
                 continue;
             next.append(resultFor(room, score));
