@@ -2433,6 +2433,34 @@ async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
         assert_eq!(val["m.new_content"]["info"]["size"], size, "{id}");
     }
 
+    let replaced_file = json!({
+        "content": {
+            "m.new_content": {
+                "msgtype": "m.image",
+                "body": "replacement caption",
+                "filename": "new.png",
+                "url": "mxc://localhost/replaced",
+                "info": { "mimetype": "image/png", "size": 3333 },
+            },
+        },
+    });
+    let replacement = crate::timeline::caption_edit_on_latest(
+        caption_edit_content("", &md_spec, vec![]),
+        Some(&replaced_file),
+    )
+    .unwrap();
+    let edited = room
+        .make_edit_event(&EventId::parse("$own_img").unwrap(), replacement)
+        .await
+        .unwrap();
+    let edited = serde_json::to_value(&edited).unwrap();
+    assert_eq!(edited["m.relates_to"]["event_id"], "$own_img");
+    assert_eq!(edited["m.new_content"]["body"], "new.png");
+    assert_eq!(edited["m.new_content"]["url"], "mxc://localhost/replaced");
+    assert_eq!(edited["m.new_content"]["info"]["size"], 3333);
+    assert!(edited["m.new_content"].get("file").is_none());
+    assert!(edited["m.new_content"].get("filename").is_none());
+
     let spoiler_added = build_spoiler_caption_edit(
         &room,
         &EventId::parse("$own_spoiler").unwrap(),

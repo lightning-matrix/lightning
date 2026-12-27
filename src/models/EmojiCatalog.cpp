@@ -339,7 +339,7 @@ QString EmojiCatalog::sanitizeTextReaction(const QString &raw)
         finder.setPosition(int(cut));
         if (!finder.isAtBoundary()) {
             const qsizetype prev = finder.toPreviousBoundary();
-            if (prev > 0)
+            if (prev >= 0)
                 cut = prev;
         }
     }

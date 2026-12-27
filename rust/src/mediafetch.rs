@@ -364,8 +364,14 @@ pub(crate) fn user_download(
     store_path: &std::path::Path,
     limits: Limits,
 ) -> (SharedFuture<SharedBytes>, Arc<Progress>) {
-    let key = coalesce_key(
+    let account = format!(
+        "{store_path:?}\u{1f}{}\u{1f}{}\u{1f}{}",
+        client.homeserver(),
         client.user_id().map(|u| u.as_str()).unwrap_or(""),
+        client.device_id().map(|d| d.as_str()).unwrap_or(""),
+    );
+    let key = coalesce_key(
+        &account,
         request,
         use_cache,
         limits.overall,
@@ -440,8 +446,11 @@ pub(crate) async fn follow(
         tokio::select! {
             biased;
             outcome = &mut download => {
-                return outcome
-                    .map(|bytes| Arc::try_unwrap(bytes).unwrap_or_else(|shared| (*shared).clone()));
+                let bytes = outcome?;
+                if bytes.len() as u64 > cap {
+                    return Err(Arc::new(mediastream::StreamError::TooLarge.into()));
+                }
+                return Ok(Arc::try_unwrap(bytes).unwrap_or_else(|shared| (*shared).clone()));
             }
             _ = tick.tick() => {
                 if progress.exceeds(cap) {

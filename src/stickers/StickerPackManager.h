@@ -289,6 +289,7 @@ private:
     };
     Transfer m_transfer;
     quint64 m_transferGeneration = 0;
+    bool m_advancingBatch = false;
     QTimer *m_transferWatchdog = nullptr;
     std::unique_ptr<QTemporaryDir> m_importDir;
 

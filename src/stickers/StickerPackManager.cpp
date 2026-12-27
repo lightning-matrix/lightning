@@ -18,6 +18,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QThreadPool>
@@ -490,7 +491,7 @@ void StickerPackManager::withRasterFile(
     QByteArray head;
     {
         QFile file(path);
-        if (file.open(QIODevice::ReadOnly))
+        if (QFileInfo(file).isFile() && file.open(QIODevice::ReadOnly))
             head = file.read(svg::kMaxSourceBytes + 1);
     }
     const bool svgz = svg::isGzip(head)
@@ -1717,7 +1718,10 @@ void StickerPackManager::startBatch(const QString &kind, const QString &name,
 
 void StickerPackManager::advanceBatch()
 {
-    while (m_transfer.active) {
+    if (m_advancingBatch)
+        return;
+    const QScopedValueRollback advancing(m_advancingBatch, true);
+    while (m_transfer.active && m_transfer.kind != QLatin1String("export")) {
         if (m_transfer.index >= m_transfer.items.size()) {
             const bool failedAll =
                 m_transfer.added == 0 && m_transfer.failed > 0;
@@ -1728,7 +1732,7 @@ void StickerPackManager::advanceBatch()
                                             ? QStringLiteral("rejected")
                                             : m_transfer.category)
                            : full ? m_transfer.category : QString());
-            return;
+            continue;
         }
         const BatchItem item = m_transfer.items.at(m_transfer.index++);
         if ((!item.path.isEmpty() || !item.reuseUrl.isEmpty())
@@ -1773,8 +1777,10 @@ void StickerPackManager::advanceBatch()
                                            item.mimetype, 0, 0, 0, item.usage,
                                            opId);
         }
-        emitStateChanged();
-        return;
+        if (m_transfer.op == opId) {
+            emitStateChanged();
+            return;
+        }
     }
 }
 
@@ -1835,8 +1841,13 @@ void StickerPackManager::uploadImagesToPack(const QString &packId,
     // namespace, and the first image creates it.
     const bool personal = packId == QLatin1String("user");
     if (!m_client || !available() || m_transfer.active || m_saveOp != 0
-        || m_editOp != 0 || (!personal && !canManagePack(packId)))
+        || m_editOp != 0)
         return;
+    if (!personal && !canManagePack(packId)) {
+        Q_EMIT transferFinished(QStringLiteral("upload"), false,
+                                QStringLiteral("forbidden"), 0, 0, 0, QString());
+        return;
+    }
     const int row = m_packs->indexOfPack(packId);
     const stickers::Pack pack =
         row >= 0 ? m_packs->packs().at(row) : stickers::Pack();

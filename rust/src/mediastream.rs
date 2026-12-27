@@ -128,33 +128,75 @@ impl Progress {
     }
 }
 
-/// The SDK client's transport settings (route, user agent, TLS floor) with one
-/// difference its own client cannot give: a redirect is followed only on the
-/// homeserver's origin, so neither the token nor the request goes elsewhere.
-fn http_client(store_path: &Path, homeserver: &url::Url) -> Result<reqwest::Client, StreamError> {
-    let builder = match crate::route::client_for_builder(store_path)
-        .map_err(|_| StreamError::NoRoute)?
-    {
-        Some(builder) => builder,
-        None => reqwest::Client::builder()
-            .user_agent(crate::USER_AGENT)
-            .min_tls_version(reqwest::tls::Version::TLS_1_2),
-    };
+fn http_client(
+    store_path: &Path,
+    homeserver: &url::Url,
+) -> Result<(reqwest::Client, bool), StreamError> {
+    let configured = crate::route::client_for_builder(store_path)
+        .map_err(|_| StreamError::NoRoute)?;
+    let proxy_resolves = configured.is_some()
+        || ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some());
+    let client = build_client(configured.unwrap_or_else(direct_builder), homeserver)?;
+    Ok((client, proxy_resolves))
+}
+
+fn direct_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .user_agent(crate::USER_AGENT)
+        .min_tls_version(reqwest::tls::Version::TLS_1_2)
+}
+
+fn build_client(
+    builder: reqwest::ClientBuilder,
+    homeserver: &url::Url,
+) -> Result<reqwest::Client, StreamError> {
     builder
         .https_only(homeserver.scheme() == "https")
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            let stays = attempt
-                .previous()
-                .first()
-                .is_some_and(|first| first.origin() == attempt.url().origin());
-            if stays && attempt.previous().len() <= MAX_REDIRECTS {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        }))
+        .redirect(reqwest::redirect::Policy::none())
+        .referer(false)
         .build()
         .map_err(|_| StreamError::NoRoute)
+}
+
+async fn redirect_target(
+    current: &url::Url,
+    location: &str,
+    homeserver: &url::Url,
+    proxy_resolves: bool,
+    first_by: Instant,
+) -> Result<(url::Url, Option<reqwest::Client>), StreamError> {
+    let mut next = current.join(location).map_err(|_| StreamError::Redirected)?;
+    next.set_fragment(None);
+    if !matches!(next.scheme(), "http" | "https")
+        || (current.scheme() == "https" && next.scheme() != "https")
+        || (homeserver.scheme() == "https" && next.scheme() != "https")
+        || !next.username().is_empty()
+        || next.password().is_some()
+    {
+        return Err(StreamError::Redirected);
+    }
+    if next.origin() == homeserver.origin() {
+        return Ok((next, None));
+    }
+    let is_name = matches!(next.host(), Some(url::Host::Domain(_)));
+    if is_name && proxy_resolves {
+        // A proxy can resolve the hostname again and bypass the address pin.
+        return Err(StreamError::Redirected);
+    }
+    let address = timeout_at(first_by, crate::rooms::public_media_address(&next))
+        .await
+        .map_err(|_| StreamError::Stalled)?
+        .map_err(|failure| match failure {
+            "dns_failure" => StreamError::NoRoute,
+            _ => StreamError::Redirected,
+        })?;
+    let pinned = is_name.then(|| (next.host_str().expect("checked host"), address));
+    let http = pinned.map(|(host, address)| {
+        build_client(direct_builder().no_proxy().resolve(host, address), homeserver)
+    }).transpose()?;
+    Ok((next, http))
 }
 
 fn media_request(
@@ -218,7 +260,8 @@ async fn attempt(
     // One wait for everything before the first byte, or the parts would add up
     // past MediaBridge's watchdog.
     let first_by = Instant::now() + limits.first_byte;
-    let http = http_client(store_path, &client.homeserver())?;
+    let homeserver = client.homeserver();
+    let (http, proxy_resolves) = http_client(store_path, &homeserver)?;
     let versions = timeout_at(first_by, client.supported_versions())
         .await
         .map_err(|_| StreamError::Stalled)??;
@@ -226,14 +269,18 @@ async fn attempt(
         .is_supported(&versions);
 
     let request = media_request(client, uri, authenticated, &versions)?;
-    match receive(&http, request, first_by, limits, progress).await {
+    let (response, stayed_home) =
+        open(&http, request, proxy_resolves, &homeserver, first_by, limits).await?;
+    match receive(response, first_by, limits, progress).await {
         Err(err)
-            if authenticated
+            if authenticated && stayed_home
                 && matches!(err.client_api_error_kind(), Some(ErrorKind::UnknownToken(_))) =>
         {
             refresh_token(client, first_by).await?;
             let request = media_request(client, uri, authenticated, &versions)?;
-            receive(&http, request, first_by, limits, progress).await
+            let (response, _) =
+                open(&http, request, proxy_resolves, &homeserver, first_by, limits).await?;
+            receive(response, first_by, limits, progress).await
         }
         outcome => outcome,
     }
@@ -269,19 +316,56 @@ fn transport_error(err: reqwest::Error) -> matrix_sdk::Error {
     }
 }
 
-async fn receive(
+async fn open(
     http: &reqwest::Client,
     mut request: reqwest::Request,
+    proxy_resolves: bool,
+    homeserver: &url::Url,
+    first_by: Instant,
+    limits: Limits,
+) -> matrix_sdk::Result<(reqwest::Response, bool)> {
+    use reqwest::header::{AUTHORIZATION, LOCATION};
+    use reqwest::StatusCode;
+
+    let mut stayed_home = true;
+    let mut pinned_client = None;
+    for redirects in 0..=MAX_REDIRECTS {
+        let authorization = request.headers().get(AUTHORIZATION).cloned();
+        *request.timeout_mut() = Some(limits.overall);
+        let response = timeout_at(
+            first_by, pinned_client.as_ref().unwrap_or(http).execute(request),
+        )
+        .await
+        .map_err(|_| StreamError::Stalled)?
+        .map_err(transport_error)?;
+        match response.status() {
+            StatusCode::MOVED_PERMANENTLY | StatusCode::FOUND | StatusCode::SEE_OTHER
+            | StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT
+                if redirects < MAX_REDIRECTS => {}
+            _ => return Ok((response, stayed_home)),
+        }
+        let location = response.headers().get(LOCATION).and_then(|value| value.to_str().ok())
+            .ok_or(StreamError::Redirected)?;
+        let (next, pin) =
+            redirect_target(response.url(), location, homeserver, proxy_resolves, first_by).await?;
+        stayed_home &= next.origin() == homeserver.origin();
+        pinned_client = pin;
+        request = reqwest::Request::new(reqwest::Method::GET, next);
+        if stayed_home {
+            if let Some(authorization) = authorization {
+                request.headers_mut().insert(AUTHORIZATION, authorization);
+            }
+        }
+    }
+    unreachable!()
+}
+
+async fn receive(
+    mut response: reqwest::Response,
     first_by: Instant,
     limits: Limits,
     progress: &Progress,
 ) -> matrix_sdk::Result<Vec<u8>> {
-    // Replaces the client's 30 s default, which covers the body too.
-    *request.timeout_mut() = Some(limits.overall);
-    let mut response = timeout_at(first_by, http.execute(request))
-        .await
-        .map_err(|_| StreamError::Stalled)?
-        .map_err(transport_error)?;
     let status = response.status();
     if !status.is_success() {
         return Err(if status.as_u16() < 400 {
@@ -297,7 +381,7 @@ async fn receive(
     progress.begin(announced);
     let reserve = announced.unwrap_or(0).min(MAX_RESERVE as u64) as usize;
     let mut body: Vec<u8> = Vec::with_capacity(reserve);
-    let mut deadline = first_by.max(Instant::now() + limits.stall);
+    let mut deadline = first_by;
     loop {
         let chunk = timeout_at(deadline, response.chunk())
             .await
@@ -325,7 +409,10 @@ async fn refusal(mut response: reqwest::Response) -> matrix_sdk::Error {
     let mut body: Vec<u8> = Vec::new();
     while body.len() < MAX_ERROR_BODY {
         match timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => body.extend_from_slice(&chunk),
+            Ok(Ok(Some(chunk))) => {
+                let remaining = MAX_ERROR_BODY - body.len();
+                body.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+            }
             _ => break,
         }
     }
@@ -434,10 +521,14 @@ mod tests {
         limits: Limits,
         progress: &Progress,
     ) -> matrix_sdk::Result<Vec<u8>> {
-        let http = http_client(Path::new(""), url).unwrap();
+        let store = Path::new("");
+        let (http, proxy_resolves) = http_client(store, url).unwrap();
         let request = reqwest::Request::new(reqwest::Method::GET, url.clone());
         let first_by = Instant::now() + limits.first_byte;
-        tokio::time::timeout(BOUND, receive(&http, request, first_by, limits, progress))
+        tokio::time::timeout(BOUND, async {
+            let (response, _) = open(&http, request, proxy_resolves, url, first_by, limits).await?;
+            receive(response, first_by, limits, progress).await
+        })
             .await
             .expect("bounded")
     }
@@ -580,28 +671,124 @@ mod tests {
         assert_eq!(bearer(file), Some(format!("Bearer {}", client.access_token().unwrap())));
     }
 
-    #[tokio::test]
-    async fn a_redirect_to_another_host_is_refused_and_never_asked() {
-        let (server, client) = logged_in().await;
-        let elsewhere = MockServer::start().await;
-        Mock::given(method("GET"))
-            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"bytes".to_vec()))
-            .expect(0)
-            .mount(&elsewhere)
-            .await;
+    async fn check_external_redirect(return_home: bool) {
+        let (_server, client) = logged_in().await;
+        let proxy = MockServer::start().await;
+        let proxy_url = url::Url::parse(&proxy.uri()).unwrap();
+        let store = std::path::PathBuf::from(proxy_url.as_str());
+        let route = crate::route::RouteConfig {
+            kind: crate::route::RouteKind::Http,
+            host: proxy_url.host_str().unwrap().to_owned(),
+            port: proxy_url.port().unwrap(),
+            username: None,
+            password: None,
+        };
+        crate::route::set(0, &store, Some(crate::route::RouteState::Configured(route)));
+
         Mock::given(method("GET"))
             .and(path_regex(FILE))
-            .respond_with(
-                ResponseTemplate::new(307)
-                    .insert_header("location", format!("{}/file", elsewhere.uri()).as_str()),
+            .respond_with(ResponseTemplate::new(307)
+                .insert_header("location", "http://93.184.215.14/cdn")
+                .insert_header("set-cookie", "session=private"))
+            .expect(1)
+            .mount(&proxy)
+            .await;
+        let file = ResponseTemplate::new(200).set_body_bytes(b"bytes".to_vec());
+        let cdn = if return_home {
+            Mock::given(method("GET"))
+                .and(path("/stored"))
+                .respond_with(file)
+                .expect(1)
+                .mount(&proxy)
+                .await;
+            ResponseTemplate::new(308).insert_header(
+                "location", format!("{}/stored", client.homeserver().origin().ascii_serialization()),
             )
+        } else {
+            file
+        };
+        Mock::given(method("GET")).and(path("/cdn")).respond_with(cdn)
+            .expect(1).mount(&proxy).await;
+
+        let outcome = download(
+            &client, &store, &OwnedMxcUri::from("mxc://remote.example/Away"),
+            limits(), &Progress::default(),
+        ).await;
+        crate::route::forget(0, &store);
+        assert_eq!(outcome.unwrap(), b"bytes");
+        let requests = proxy.received_requests().await.unwrap();
+        assert_eq!(requests.len(), if return_home { 3 } else { 2 });
+        assert_eq!(requests[0].url.origin(), client.homeserver().origin());
+        assert!(bearer(&requests[0]).is_some());
+        assert_eq!(requests[1].url.host_str(), Some("93.184.215.14"));
+        if return_home {
+            assert_eq!(requests[2].url.origin(), client.homeserver().origin());
+        }
+        for request in &requests[1..] {
+            assert!(bearer(request).is_none());
+            assert!(!request.headers.contains_key("cookie"));
+            assert!(!request.headers.contains_key("referer"));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_external_redirect_delivers_the_file_without_credentials() {
+        check_external_redirect(false).await;
+    }
+
+    #[tokio::test]
+    async fn an_external_redirect_cannot_restore_credentials_on_return() {
+        check_external_redirect(true).await;
+    }
+
+    #[tokio::test]
+    async fn a_redirect_cannot_downgrade_https() {
+        let home = url::Url::parse("https://homeserver.example").unwrap();
+        let result = redirect_target(
+            &home, "http://93.184.215.14/file", &home, false, Instant::now(),
+        ).await;
+        assert_eq!(result.unwrap_err(), StreamError::Redirected);
+    }
+
+    #[tokio::test]
+    async fn a_redirect_to_another_private_origin_is_refused() {
+        let (server, client) = logged_in().await;
+        let home = client.homeserver();
+        let elsewhere = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(FILE))
+            .respond_with(ResponseTemplate::new(307).insert_header("location", elsewhere.uri()))
             .expect(1)
             .mount(server.server())
             .await;
-        let err = ask(&client, &plain("Away"), false, 100).await.expect_err("refused");
+        assert_ne!(home.origin(), url::Url::parse(&elsewhere.uri()).unwrap().origin());
+        let err = ask(&client, &plain("Private"), false, 100).await.unwrap_err();
         assert_eq!(stream_error(&err), Some(StreamError::Redirected));
-        assert_eq!(crate::mediafetch::failure_category(&err), "blocked");
         assert!(elsewhere.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_redirect_to_a_local_hostname_is_refused_before_dns() {
+        let home = url::Url::parse("https://homeserver.example").unwrap();
+        let result = redirect_target(
+            &home, "https://cdn.localhost./file", &home, false,
+            Instant::now() + limits().first_byte,
+        ).await;
+        assert_eq!(result.unwrap_err(), StreamError::Redirected);
+    }
+
+    #[tokio::test]
+    async fn a_redirect_loop_stops_at_the_limit() {
+        let (server, client) = logged_in().await;
+        Mock::given(method("GET"))
+            .and(path_regex(FILE))
+            .respond_with(ResponseTemplate::new(307)
+                .insert_header("location", "/_matrix/client/v1/media/download/remote.example/Loop"))
+            .expect((MAX_REDIRECTS + 1) as u64)
+            .mount(server.server())
+            .await;
+        let err = ask(&client, &plain("Loop"), false, 100).await.unwrap_err();
+        assert_eq!(stream_error(&err), Some(StreamError::Redirected));
     }
 
     #[tokio::test]
@@ -723,14 +910,23 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &second), "one download has one progress");
         let (play, save) = tokio::time::timeout(BOUND, async {
             tokio::join!(
-                follow(play, &first, 100, None, |_, _| {}),
+                follow(play, &first, 4, None, |_, _| {}),
                 follow(save, &second, 100, None, |_, _| {}),
             )
         })
         .await
         .expect("bounded");
-        assert_eq!(play.unwrap(), b"bytes");
+        assert_eq!(stream_error(&play.unwrap_err()), Some(StreamError::TooLarge));
         assert_eq!(save.unwrap(), b"bytes");
+    }
+
+    #[tokio::test]
+    async fn a_completed_download_still_respects_the_waiters_cap() {
+        let bytes = Arc::new(b"bytes".to_vec());
+        let outcome = follow(
+            std::future::ready(Ok(bytes)), &Progress::default(), 4, None, |_, _| {},
+        ).await;
+        assert_eq!(stream_error(&outcome.unwrap_err()), Some(StreamError::TooLarge));
     }
 
     #[tokio::test]

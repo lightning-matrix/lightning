@@ -2364,6 +2364,10 @@ private Q_SLOTS:
         QVERIFY(!allows);
         QVERIFY(!body.contains(QStringLiteral("matrix.to")));
 
+        body = sendOnce(makeRoom(false, false, false, QStringLiteral("public")), &allows);
+        QVERIFY(!allows);
+        QVERIFY(!body.contains(QStringLiteral("matrix.to")));
+
         // Public encrypted, restricted encrypted, knock encrypted and unencrypted
         // invite-only rooms allow the link.
         for (const RoomInfo &allowed : {

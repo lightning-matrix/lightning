@@ -608,16 +608,7 @@ pub(crate) async fn safe_open(url: &url::Url, accept: &str,
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some()
         || url.host_str().is_none() { return Err("invalid_url"); }
     let host = url.host_str().unwrap();
-    let lower = host.to_ascii_lowercase();
-    if lower == "localhost" || lower.ends_with(".localhost") || lower.ends_with(".local") {
-        return Err("blocked_destination");
-    }
-    let port = url.port_or_known_default().unwrap_or(443);
-    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await
-        .map_err(|_| "dns_failure")?.collect();
-    if addresses.is_empty() || addresses.iter().any(|a| !public_ip(a.ip())) {
-        return Err("blocked_destination");
-    }
+    let address = public_media_address(url).await?;
     // Pin the validated DNS answer so a second lookup cannot rebind the host.
     // No proxy: reqwest honours HTTPS_PROXY/ALL_PROXY by default, and a proxied
     // request asks the proxy to reach the origin by name, bypassing the pinned
@@ -625,13 +616,33 @@ pub(crate) async fn safe_open(url: &url::Url, accept: &str,
     let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
         .no_proxy()
         .connect_timeout(CONNECT_TIMEOUT).timeout(timeout)
-        .user_agent(crate::USER_AGENT).resolve(host, addresses[0]).build()
+        .user_agent(crate::USER_AGENT).resolve(host, address).build()
         .map_err(|_| "request_failure")?;
     client.get(url.clone())
         .header(reqwest::header::ACCEPT, accept)
         .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
         .send().await.map_err(|e|
         if e.is_timeout() { "timeout" } else { "request_failure" })
+}
+
+pub(crate) async fn public_media_address(url: &url::Url)
+    -> Result<std::net::SocketAddr, &'static str> {
+    let port = url.port_or_known_default().ok_or("invalid_url")?;
+    let addresses: Vec<std::net::SocketAddr> = match url.host().ok_or("invalid_url")? {
+        url::Host::Ipv4(ip) => vec![(ip, port).into()],
+        url::Host::Ipv6(ip) => vec![(ip, port).into()],
+        url::Host::Domain(host) => {
+            let name = host.trim_end_matches('.');
+            if name == "localhost" || name.ends_with(".localhost") || name.ends_with(".local") {
+                return Err("blocked_destination");
+            }
+            tokio::net::lookup_host((host, port)).await.map_err(|_| "dns_failure")?.collect()
+        }
+    };
+    if addresses.is_empty() || addresses.iter().any(|a| !public_ip(a.ip())) {
+        return Err("blocked_destination");
+    }
+    Ok(addresses[0])
 }
 
 fn body_error(e: reqwest::Error) -> &'static str {
@@ -6887,7 +6898,7 @@ pub(crate) fn media_fetch(
     }
     let aborts = Arc::clone(&bridge.media_fetch_aborts);
     let events = Arc::clone(&bridge.events);
-    let store_path = bridge.store_path.clone();
+    let route_of = crate::route::key_for(bridge as *const RustClient as usize, &bridge.store_path);
     let health_identity = match &source {
         MediaSource::Plain(uri) => crate::mediahealth::identify(uri),
         MediaSource::Encrypted(file) => crate::mediahealth::identify(&file.url),
@@ -6921,7 +6932,7 @@ pub(crate) fn media_fetch(
             // Bounds itself: by silence, not by how long the file takes.
             None if streamed => {
                 let (download, progress) = crate::mediafetch::user_download(
-                    &client, &request, use_cache, &store_path,
+                    &client, &request, use_cache, &route_of,
                     crate::mediastream::Limits::for_user(),
                 );
                 Ok(crate::mediafetch::follow(

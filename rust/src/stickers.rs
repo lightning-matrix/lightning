@@ -1845,10 +1845,22 @@ async fn image_to_add(
     reuse: Option<String>,
     local_path: &str,
 ) -> Result<ImageToAdd, String> {
+    use tokio::io::AsyncReadExt;
+
     if let Some(url) = reuse {
         return Ok(ImageToAdd { url, mimetype: String::new(), width: 0, height: 0, size: 0 });
     }
-    let data = tokio::fs::read(local_path).await.map_err(|_| "read_failed".to_owned())?;
+    let file = tokio::fs::File::open(local_path).await.map_err(|_| "read_failed".to_owned())?;
+    let metadata = file.metadata().await.map_err(|_| "read_failed".to_owned())?;
+    if !metadata.is_file() || metadata.len() > MAX_STICKER_UPLOAD_BYTES {
+        return Err("read_failed".to_owned());
+    }
+    let mut data = Vec::new();
+    file.take(MAX_STICKER_UPLOAD_BYTES + 1)
+        .read_to_end(&mut data).await.map_err(|_| "read_failed".to_owned())?;
+    if data.len() as u64 > MAX_STICKER_UPLOAD_BYTES {
+        return Err("read_failed".to_owned());
+    }
     let mimetype = crate::rooms::sniff_image_mime(&data)
         .ok_or_else(|| "unsupported_image".to_owned())?;
     let mime: mime::Mime = mimetype.parse().map_err(|_| "unsupported_image".to_owned())?;
@@ -2105,6 +2117,9 @@ pub(crate) fn upload_to_room_pack(
     bridge.spawn_room_action(async move {
         let mut uploaded = String::new();
         let outcome = async {
+            if reuse.is_none() && !can_manage_room_packs(&client, &room_id, namespace).await {
+                return Err("forbidden".to_owned());
+            }
             let image = image_to_add(&client, reuse, &local_path).await?;
             uploaded = image.url.clone();
             add_to_room_pack_inner(
@@ -2168,14 +2183,14 @@ pub(crate) fn add_image_to_pack_content(
         .as_object_mut()
         .ok_or_else(|| "rejected".to_owned())?;
 
-    if images.len() >= MAX_IMAGES_PER_PACK {
-        return Err("pack_full".to_owned());
-    }
     if images
         .values()
         .any(|v| v.get("url").and_then(|u| u.as_str()) == Some(url.as_str()))
     {
         return Err("duplicate".to_owned());
+    }
+    if images.len() >= MAX_IMAGES_PER_PACK {
+        return Err("pack_full".to_owned());
     }
 
     let base = if requested.is_empty() {
@@ -3842,6 +3857,10 @@ mod tests {
             );
         }
         let full = json!({ "images": Value::Object(images) });
+        assert_eq!(
+            add(full.clone(), "new", "mxc://example.org/0"),
+            Err("duplicate".to_owned())
+        );
         assert_eq!(
             add(full, "new", "mxc://example.org/new"),
             Err("pack_full".to_owned())

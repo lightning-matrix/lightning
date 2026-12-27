@@ -567,19 +567,17 @@ RoomInfo ForwardController::sourceRoomInfo() const
 
 bool ForwardController::sourceRoomAllowsLink(const RoomInfo &room)
 {
-    if (room.id.isEmpty())
+    if (room.id.isEmpty() || !room.encryptionKnown)
         return false;
     const bool oneToOne = room.isDirect
         && room.directUserIds.size() <= 1
         && (room.activeMemberCount <= 0 || room.activeMemberCount <= 2);
     if (oneToOne)
         return false;
-    // Fail closed while encryption state or an encrypted room's join rule is unknown.
-    if (room.encrypted || !room.encryptionKnown) {
+    if (room.encrypted) {
         const QString rule = room.joinRule.trimmed().toLower();
-        if (rule.isEmpty() || rule == QLatin1String("invite")
-            || rule == QLatin1String("private"))
-            return false;
+        return rule == QLatin1String("public") || rule == QLatin1String("restricted")
+            || rule == QLatin1String("knock") || rule == QLatin1String("knock_restricted");
     }
     return true;
 }
@@ -918,8 +916,11 @@ bool ForwardController::pumpMedia()
 {
     const Pending head = m_queue.constFirst();
     QString caption = mediaCaption(head.snapshot);
-    if (!head.attribution.isEmpty())
-        caption = (head.attribution.plainPrefix() + caption).trimmed();
+    ContextAttribution attribution = head.attribution;
+    if (!attribution.permalink.isEmpty() && !sourceAllowsLink())
+        attribution.permalink.clear();
+    if (!attribution.isEmpty())
+        caption = (attribution.plainPrefix() + caption).trimmed();
     const QString refusal =
         mediaSendRefusal(head.snapshot, head.threadRootId, caption);
     if (!refusal.isEmpty()) {
@@ -970,8 +971,11 @@ bool ForwardController::pumpMedia()
 
 void ForwardController::sendTextPair(const Pending &pair)
 {
+    ContextAttribution attribution = pair.attribution;
+    if (!attribution.permalink.isEmpty() && !sourceAllowsLink())
+        attribution.permalink.clear();
     const TextPayload payload =
-        prepareTextPayload(pair.snapshot, pair.attribution);
+        prepareTextPayload(pair.snapshot, attribution);
     if (m_client->supportsAcknowledgedTextSend()) {
         // A thread target stays on the thread-focused path (§8).
         const quint64 op = pair.threadRootId.isEmpty()

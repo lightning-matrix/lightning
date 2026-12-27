@@ -362,6 +362,8 @@ private Q_SLOTS:
         QTest::newRow("zwj-boundary")
             << (QString(63, QLatin1Char('a')) + QStringLiteral("👨‍👩‍👧‍👦"))
             << QString(63, QLatin1Char('a'));
+        QTest::newRow("first-grapheme-too-long")
+            << (QStringLiteral("a") + QString(64, QChar(0x0301))) << QString();
     }
 
     void sanitizeTextReactionValidatesAndCaps()

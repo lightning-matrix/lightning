@@ -1220,12 +1220,15 @@ MediaBridge::CancelledClaims MediaBridge::abortFetches(
         }
     }
     QList<quint64> cancelled;
+    QSet<QString> progressKeys;
     for (auto it = m_inflight.begin(); it != m_inflight.end();) {
         if (!matches(it.value())) {
             ++it;
             continue;
         }
         collect(it.value());
+        if (it->progressShown)
+            progressKeys.insert(it->mediaKey);
         cancelled.append(it.key());
         ++m_statCancelled;
         qCDebug(lcMediaTrace, "cancel %s opId=%llu",
@@ -1249,6 +1252,8 @@ MediaBridge::CancelledClaims MediaBridge::abortFetches(
         if (m_client)
             m_client->cancelMediaFetch(opId);
     }
+    for (const QString &key : std::as_const(progressKeys))
+        Q_EMIT downloadProgressChanged(key);
     return claims;
 }
 
@@ -1996,7 +2001,11 @@ void MediaBridge::checkInflightTimeouts()
             continue;
         const Pending request = it.value();
         m_inflight.erase(it);
+        if (request.progressShown)
+            Q_EMIT downloadProgressChanged(request.mediaKey);
         ++m_statTimedOut;
+        if (m_client && opId < kLocalOpIdBase && request.timeoutClass >= 2)
+            m_client->cancelMediaFetch(opId);
         qCWarning(lcMedia, "timeout %s reclaiming slot (inflight now %lld)",
                   qUtf8Printable(keyTag(request.cacheKey)),
                   static_cast<long long>(m_inflight.size()));
@@ -2033,7 +2042,10 @@ void MediaBridge::onMediaProgress(quint64 opId, qint64 received, qint64 total)
     if (it->revealArmed)
         return;
     it->revealArmed = true;
-    QTimer::singleShot(int(hiddenMs), this, [this, opId, mediaKey] {
+    QTimer::singleShot(int(hiddenMs), this,
+                       [this, opId, mediaKey, session = m_sessionGeneration] {
+        if (session != m_sessionGeneration)
+            return;
         const auto held = m_inflight.find(opId);
         if (held == m_inflight.end() || held->progressShown)
             return;
@@ -2119,6 +2131,8 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
     }
     const Pending request = it.value();
     m_inflight.erase(it);
+    if (request.progressShown)
+        Q_EMIT downloadProgressChanged(request.mediaKey);
     const auto pumpAfterCompletion = qScopeGuard([self = QPointer<MediaBridge>(this)] {
         if (self)
             self->pump();
@@ -2137,10 +2151,18 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
         return;
     }
     if (request.starRequest) {
-        Q_EMIT mediaBytesForStar(request.mediaKey, true, bytes, QString());
+        Q_EMIT mediaBytesForStar(request.mediaKey, !bytes.isEmpty(), bytes,
+                                 bytes.isEmpty() ? QStringLiteral("gone") : QString());
         return;
     }
     pump();
+    if (bytes.isEmpty()) {
+        ++m_statFailed;
+        dropInterestSets(request.cacheKey);
+        markFailed(request, QStringLiteral("gone"));
+        Q_EMIT mediaFetchFailed(request.cacheKey, QStringLiteral("gone"));
+        return;
+    }
     // Markup is refused on every class (CLAUDE.md §6): image rows fall back to
     // "full" when the sender omits a thumbnail, the viewer always asks for
     // "full", and banners are fetched as kind 0. Nothing legitimate here starts
@@ -2451,6 +2473,8 @@ void MediaBridge::promoteQueuedRequest(const QString &cacheKey, int priority,
         Pending &p = it.value();
         if (p.cacheKey != cacheKey || p.saveRequest || p.starRequest)
             continue;
+        const bool startStream = timeoutClass == 3 && p.timeoutClass < 2
+            && p.kind == 0 && !p.isMxc && !isLinkMediaKey(p.mediaKey);
         const bool changed = priority < p.priority || p.speculative
             || timeoutClass > p.timeoutClass;
         if (priority < p.priority)
@@ -2458,9 +2482,27 @@ void MediaBridge::promoteQueuedRequest(const QString &cacheKey, int priority,
         p.speculative = false;
         if (timeoutClass > p.timeoutClass)
             p.timeoutClass = timeoutClass;
+        if (startStream) {
+            const Pending replacement = p;
+            const quint64 oldOp = it.key();
+            const auto session = m_sessionGeneration;
+            m_inflight.erase(it);
+            m_client->cancelMediaFetch(oldOp);
+            if (m_client && session == m_sessionGeneration)
+                dispatch(replacement);
+            return;
+        }
         if (changed)
             pump();
         return;
+    }
+    for (Pending &p : m_parked) {
+        if (p.cacheKey == cacheKey) {
+            p.priority = qMin(p.priority, priority);
+            p.speculative = false;
+            p.timeoutClass = qMax(p.timeoutClass, timeoutClass);
+            return;
+        }
     }
 }
 
@@ -2645,6 +2687,8 @@ void MediaBridge::onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
     }
     const Pending request = it.value();
     m_inflight.erase(it);
+    if (request.progressShown)
+        Q_EMIT downloadProgressChanged(request.mediaKey);
     const auto pumpAfterCompletion = qScopeGuard([self = QPointer<MediaBridge>(this)] {
         if (self)
             self->pump();
@@ -2946,6 +2990,8 @@ void MediaBridge::onOperationCancelled(quint64 opId)
         return;
     const Pending request = it.value();
     m_inflight.erase(it);
+    if (request.progressShown)
+        Q_EMIT downloadProgressChanged(request.mediaKey);
     if (request.saveRequest)
         settleSaveCancel(request.saveId);
     pump();
@@ -3243,6 +3289,11 @@ void MediaBridge::clear()
     }
     m_fetchCounts.clear();
     m_windowRefetches.clear();
+    QSet<QString> progressKeys;
+    for (const Pending &request : std::as_const(m_inflight)) {
+        if (request.progressShown)
+            progressKeys.insert(request.mediaKey);
+    }
     m_inflight.clear();
     m_queue.clear();
     m_parked.clear();
@@ -3284,6 +3335,8 @@ void MediaBridge::clear()
     m_pinnedPlayables.clear();
     m_playableWriting.clear();
     ++m_sessionGeneration;
+    for (const QString &key : std::as_const(progressKeys))
+        Q_EMIT downloadProgressChanged(key);
     if (m_playableWriter)
         m_playableWriter->cancelAll();
     m_playableNameSalt.clear();

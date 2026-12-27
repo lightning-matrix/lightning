@@ -49,11 +49,14 @@ AppDialog {
     }
 
     onClosed: {
+        addImagesDialog.discardSelection()
         if (root.stickers)
             root.stickers.editorPackId = ""
         if (restoreTo)
             restoreTo.forceActiveFocus(Qt.TabFocusReason)
     }
+    readonly property string uploadAccount: app.accounts?.activeUserId || ""
+    onUploadAccountChanged: addImagesDialog.discardSelection()
 
     /// The image whose Remove was pressed once, by its EXACT key (`null` when
     /// none: "" is itself a key a malformed pack can hold); the second press
@@ -129,6 +132,8 @@ AppDialog {
         }
     }
     function applyUploads(selectedFiles) {
+        if (app.accountSwitching || app.appLock?.locked)
+            return
         if (root.isRoomPack)
             root.stickers.stageRoomPackUploads(root.packId, selectedFiles)
         else

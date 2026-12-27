@@ -16204,16 +16204,14 @@ void RustSdkMatrixClient::handleMediaReady(const QJsonObject &event)
         static_cast<quint64>(event.value(QStringLiteral("op_id")).toDouble());
     size_t len = 0;
     unsigned char *raw = mx_rust_media_take(m_rustHandle, opId, &len);
-    if (!raw || len == 0) {
-        if (raw)
-            mx_rust_media_free(raw, len);
+    if (!raw) {
         Q_EMIT mediaFailed(opId, event.value(QStringLiteral("key")).toString(),
                            event.value(QStringLiteral("kind")).toInt(),
                            QStringLiteral("gone"));
         return;
     }
-    QByteArray bytes(reinterpret_cast<const char *>(raw),
-                     static_cast<qsizetype>(len));
+    const QByteArray bytes = len == 0 ? QByteArray()
+        : QByteArray(reinterpret_cast<const char *>(raw), static_cast<qsizetype>(len));
     mx_rust_media_free(raw, len);
     Q_EMIT mediaReady(opId, event.value(QStringLiteral("key")).toString(),
                       event.value(QStringLiteral("kind")).toInt(), bytes,

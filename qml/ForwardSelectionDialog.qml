@@ -20,7 +20,7 @@ AppDialog {
     readonly property bool lockRequestActive: !closesItself
         && (sending || finished || app.forward.selectedCount > 0)
     onLockHiddenChanged: if (!lockHidden && !visible) leave()
-    onOpened: (picking ? filterField : sending ? stopButton : dismissButton)
+    onOpened: (picking ? filterField : sending && !stopping ? stopButton : dismissButton)
               .forceActiveFocus()
     onClosed: if (!lockHidden) leave()
     function leave() {
@@ -52,8 +52,15 @@ AppDialog {
     readonly property bool closesItself: submitted && !sending && finished
         && app.settings?.autoCloseSuccessfulForward === true
         && app.forward.failureCount === 0 && app.forward.unconfirmedCount === 0
+    onClosesItselfChanged: if (visible && closesItself) close()
     property bool stopping: false
-    onSendingChanged: if (!sending) stopping = false
+    onSendingChanged: {
+        if (!sending) {
+            stopping = false
+            if (opened && finished)
+                dismissButton.forceActiveFocus()
+        }
+    }
     readonly property var blocked: visible && picking ? app.forward.blockedMessages : []
     readonly property bool nothingToSend:
         blocked.length > 0 && blocked.length >= app.forward.selectedCount
@@ -96,15 +103,6 @@ AppDialog {
     function dismiss() {
         if (!sending || stopping)
             root.close()
-    }
-
-    Connections {
-        target: app.forward
-        ignoreUnknownSignals: true
-        function onChanged() {
-            if (root.visible && root.closesItself)
-                root.close()
-        }
     }
 
     ForwardRoomPickerKeys {
