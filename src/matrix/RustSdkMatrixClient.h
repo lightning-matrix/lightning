@@ -580,6 +580,8 @@ public:
                      const QString &reason) override;
     quint64 refuseJoinRequest(const QString &roomId, const QString &userId,
                               const QString &eventId) override;
+    quint64 acceptJoinRequest(const QString &roomId, const QString &userId,
+                              const QString &eventId) override;
     quint64 withdrawInvite(const QString &roomId, const QString &userId,
                            const QString &reason, const QString &eventId) override;
     quint64 banUser(const QString &roomId, const QString &userId,

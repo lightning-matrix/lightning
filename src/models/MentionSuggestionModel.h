@@ -9,6 +9,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantMap>
 
 class MatrixClient;
@@ -134,6 +135,8 @@ private:
     bool m_rosterOwed = false;
     quint64 m_rosterOp = 0;
     QElapsedTimer m_rosterAge;
+    QTimer m_rosterRefresh;
+    quint64 m_rosterRevision = 0;
     bool m_searching = false;
     QList<Member> m_results;
 };

@@ -7,7 +7,9 @@
 #include <QAtomicInteger>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
+#include <QFutureWatcher>
 #include <QMutex>
+#include <QPromise>
 #include <QThreadPool>
 #include "app/SyncLatencyTracer.h"
 
@@ -63,6 +65,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 Q_LOGGING_CATEGORY(lcRust, "matrix.rust")
 Q_LOGGING_CATEGORY(lcRustPagination, "matrix.rust.pagination", QtInfoMsg)
@@ -7774,7 +7777,9 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         qCInfo(lcRust) << "rejected operation terminal"
                        << "type=" << type
                        << "verdict=" << static_cast<int>(settled.verdict);
-        if (type == QLatin1String("room_roster") && m_rustHandle) {
+        if (type == QLatin1String("room_roster") && m_rustHandle
+            && settled.verdict != matrix::operations::Settlement::ForeignContext
+            && settled.verdict != matrix::operations::Settlement::ForeignFamily) {
             size_t len = 0;
             if (auto *raw = mx_rust_media_take(m_rustHandle, quint64(opId), &len))
                 mx_rust_media_free(raw, len);
@@ -11988,19 +11993,21 @@ void RustSdkMatrixClient::parseRoster(quint64 opId, const QString &roomId,
     const QByteArray rows(reinterpret_cast<const char *>(raw),
                           static_cast<qsizetype>(len));
     mx_rust_media_free(raw, len);
-    QPointer<RustSdkMatrixClient> self(this);
-    QThreadPool::globalInstance()->start([self, opId, roomId, complete, generation,
-                                          rows, own = currentUserId()] {
-        const matrix::MemberRosterPtr roster =
-            matrix::rosterFromLines(rows, own, complete);
-        QCoreApplication *app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, opId, roomId, generation, roster] {
-            if (self && self->m_lifecycle.acceptsActive(generation))
-                self->finishRoster(opId, roomId, roster);
-        }, Qt::QueuedConnection);
+    auto *watcher = new QFutureWatcher<matrix::MemberRosterPtr>(this);
+    connect(watcher, &QFutureWatcher<matrix::MemberRosterPtr>::finished, this,
+            [this, watcher, opId, roomId, generation] {
+        watcher->deleteLater();
+        if (m_lifecycle.acceptsActive(generation))
+            finishRoster(opId, roomId, watcher->result());
     });
+    QPromise<matrix::MemberRosterPtr> promise;
+    watcher->setFuture(promise.future());
+    QThreadPool::globalInstance()->start(
+        [rows, own = currentUserId(), complete, promise = std::move(promise)]() mutable {
+            promise.start();
+            promise.addResult(matrix::rosterFromLines(rows, own, complete));
+            promise.finish();
+        });
 }
 
 void RustSdkMatrixClient::finishRoster(quint64 opId, const QString &roomId,
@@ -12011,6 +12018,8 @@ void RustSdkMatrixClient::finishRoster(quint64 opId, const QString &roomId,
         slot->op = 0;
         if (roster)
             slot->held = roster;
+    } else if (roster) {
+        return;
     }
     Q_EMIT roomRosterReceived(opId, roomId, roster);
 }
@@ -12191,6 +12200,13 @@ quint64 RustSdkMatrixClient::refuseJoinRequest(const QString &roomId,
                                                const QString &eventId)
 {
     return moderateUser(roomId, userId, QString(), 4, eventId);
+}
+
+quint64 RustSdkMatrixClient::acceptJoinRequest(const QString &roomId,
+                                               const QString &userId,
+                                               const QString &eventId)
+{
+    return moderateUser(roomId, userId, QString(), 5, eventId);
 }
 
 quint64 RustSdkMatrixClient::banUser(const QString &roomId,
@@ -17810,6 +17826,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                         event.value(QStringLiteral("current")).toBool());
         snapshot.insert(QStringLiteral("cut"),
                         event.value(QStringLiteral("cut")).toBool());
+        if (event.contains(QStringLiteral("roster_total")))
+            snapshot.insert(QStringLiteral("rosterTotal"),
+                            event.value(QStringLiteral("roster_total")).toInt());
         snapshot.insert(QStringLiteral("complete"),
                         event.value(QStringLiteral("complete")).toBool(true));
         QVariantList members;
@@ -19162,6 +19181,8 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                   row.value(QStringLiteral("key")).toString() },
                 { QStringLiteral("targetType"),
                   row.value(QStringLiteral("target_type")).toString() },
+                { QStringLiteral("targetId"),
+                  row.value(QStringLiteral("target_id")).toString() },
                 { QStringLiteral("after"), after },
             });
         }

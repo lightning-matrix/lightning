@@ -4132,8 +4132,10 @@ true, ringSeconds, acceptOffered,
         primaryPane()->timeline()->setShowHiddenEvents(m_settings->showHiddenEvents());
         const QList<ConversationPane *> shownPanes = m_panes->panes();
         for (ConversationPane *pane : shownPanes) {
-            if (pane)
+            if (pane && pane != primaryPane()) {
+                pane->timeline()->setShowRedactions(redactions);
                 pane->timeline()->setShowHiddenEvents(m_settings->showHiddenEvents());
+            }
         }
         if (m_eventContext) {
             m_eventContext->model()->setShowRoomActivity(shown);
@@ -4385,6 +4387,7 @@ true, ringSeconds, acceptOffered,
     });
     connect(m_auth.get(), &AuthManager::logoutPendingChanged, this, [this] {
         m_roomInfo->setLogoutPending(m_auth->logoutPending());
+        m_joinRequests->setLogoutPending(m_auth->logoutPending());
         if (!m_auth->logoutPending())
             return;
         retireMatrixLinkNavigation();

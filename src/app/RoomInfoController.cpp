@@ -50,7 +50,10 @@ RoomInfoController::RoomInfoController(QObject *parent)
     m_memberPicker->setRoleLabels(roleLabels);
     m_memberPicker->setActive(false);
     connect(m_memberPicker, &MemberListModel::activeChanged, this,
-            &RoomInfoController::requestFullRoster);
+            [this] {
+        requestFullRoster();
+        Q_EMIT membersChanged();
+    });
     m_rosterTimer.setSingleShot(true);
     connect(&m_rosterTimer, &QTimer::timeout, this,
             &RoomInfoController::requestFullRoster);
@@ -417,6 +420,7 @@ void RoomInfoController::clearSnapshot()
 {
     m_rosterRead = false;
     m_rosterSynced = true;
+    m_rosterTotal = 0;
     m_rosterCut = false;
     m_rosterFailed = false;
     m_rosterOwed = false;
@@ -538,11 +542,9 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
         const QString own =
             snapshot.value(QStringLiteral("ownMembership")).toString();
         if (!own.isEmpty() && own != QLatin1String("joined")) {
+            clearSnapshot();
             m_ownMembership = own;
-            clearPermissions();
             m_canPublishCallMembership = false;
-            publishRoster();
-            Q_EMIT memberRowsReplaced();
         } else if (!partial) {
             m_rosterOwed = true;
             requestFullRoster();
@@ -655,6 +657,8 @@ void RoomInfoController::onRoomMembersReceived(quint64 opId,
     rebuildMemberIndexes();
     m_rosterCut = snapshot.value(QStringLiteral("cut")).toBool()
         || snapshot.value(QStringLiteral("truncated")).toBool();
+    m_rosterTotal = snapshot.value(QStringLiteral("rosterTotal"),
+                                   m_joinedCount + m_invitedCount).toInt();
     m_rosterSynced =
         snapshot.value(QStringLiteral("complete"), true).toBool();
     if (!m_rosterCut) {
@@ -704,6 +708,8 @@ void RoomInfoController::setRosterNeeded(bool needed)
     if (m_rosterNeeded == needed)
         return;
     m_rosterNeeded = needed;
+    if (needed && m_rosterFailed)
+        m_rosterOwed = true;
     Q_EMIT rosterNeededChanged();
     requestFullRoster();
     Q_EMIT membersChanged();
@@ -773,7 +779,7 @@ void RoomInfoController::setPersonalNames(PersonalNameLookup lookup)
 
 void RoomInfoController::personalNamesChanged()
 {
-    if (m_members.isEmpty())
+    if (m_members.isEmpty() && !m_fullRoster)
         return;
     rebuildMemberIndexes();
     publishRoster();

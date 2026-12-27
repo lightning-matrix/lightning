@@ -29,19 +29,28 @@ ColumnLayout {
     // Every answer replaces the rows; the scroll position and the keyboard
     // focus must survive that.
     onRowsChanged: {
+        if (!requestList)
+            return
         const y = requestList.contentY
         let focused = -1
+        let focusedEvent = ""
         for (let i = 0; i < requestList.count; ++i) {
             const item = requestList.itemAtIndex(i)
-            if (item && item.holdsFocus)
+            if (item && item.holdsFocus) {
                 focused = i
+                focusedEvent = item.modelData.eventId
+                break
+            }
         }
         requestList.model = rows
         requestList.forceLayout()
         requestList.contentY = Math.max(requestList.originY, Math.min(
             y, requestList.originY + requestList.contentHeight - requestList.height))
         if (focused >= 0 && requestList.count > 0) {
-            const item = requestList.itemAtIndex(Math.min(focused, requestList.count - 1))
+            const same = rows.findIndex(row => row.eventId === focusedEvent)
+            const index = same >= 0 ? same : Math.min(focused, requestList.count - 1)
+            requestList.positionViewAtIndex(index, ListView.Contain)
+            const item = requestList.itemAtIndex(index)
             if (item)
                 item.takeFocus()
         }
@@ -59,6 +68,7 @@ ColumnLayout {
     ListView {
         id: requestList
         objectName: "joinRequestRows"
+        Component.onCompleted: model = root.rows
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
@@ -180,7 +190,8 @@ ColumnLayout {
                         text: qsTr("Accept")
                         Accessible.name: qsTr("Accept %1").arg(requestRow.shownName)
                         onClicked: app.joinRequests.accept(root.roomId,
-                                                           requestRow.modelData.userId)
+                                                           requestRow.modelData.userId,
+                                                           requestRow.modelData.eventId)
                     }
                     AppButton {
                         id: refuseButton
@@ -191,7 +202,8 @@ ColumnLayout {
                         text: qsTr("Refuse")
                         Accessible.name: qsTr("Refuse %1").arg(requestRow.shownName)
                         onClicked: app.joinRequests.refuse(root.roomId,
-                                                           requestRow.modelData.userId)
+                                                           requestRow.modelData.userId,
+                                                           requestRow.modelData.eventId)
                     }
                 }
             }

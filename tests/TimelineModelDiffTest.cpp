@@ -3333,7 +3333,8 @@ void TimelineModelDiffTest::hiddenEventsStandUnderTheRowBeforeThem()
     QTRY_COMPARE(m_client->hiddenAsks, 1);
 
     const auto line = [](const QString &id, const QString &kind, const QStringList &after,
-                         const QString &key = {}, const QString &target = {}) {
+                         const QString &key = {}, const QString &target = {},
+                         const QString &targetId = {}) {
         return QVariantMap{
             { QStringLiteral("eventId"), id },
             { QStringLiteral("kind"), kind },
@@ -3341,6 +3342,7 @@ void TimelineModelDiffTest::hiddenEventsStandUnderTheRowBeforeThem()
             { QStringLiteral("timestampMs"), qlonglong(1700000000000LL) },
             { QStringLiteral("key"), key },
             { QStringLiteral("targetType"), target },
+            { QStringLiteral("targetId"), targetId },
             { QStringLiteral("after"), after },
         };
     };
@@ -3353,6 +3355,8 @@ void TimelineModelDiffTest::hiddenEventsStandUnderTheRowBeforeThem()
         line(QStringLiteral("$e"), QStringLiteral("edit"), { QStringLiteral("$join") }),
         line(QStringLiteral("$x"), QStringLiteral("removal"), { QStringLiteral("$gone") }, {},
              QStringLiteral("m.room.message")),
+        line(QStringLiteral("$xr"), QStringLiteral("removal"), { QStringLiteral("$first") }, {},
+             QStringLiteral("m.room.message"), reply.eventId),
         line(QStringLiteral("$lost"), QStringLiteral("edit"), { QStringLiteral("$notLoaded") }),
     };
     const auto shown = [this](const QString &eventId, int role) {

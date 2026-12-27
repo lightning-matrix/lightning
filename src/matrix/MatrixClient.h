@@ -1018,6 +1018,10 @@ public:
     virtual quint64 refuseJoinRequest(const QString &roomId, const QString &userId,
                                       const QString &eventId)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(eventId); return 0; }
+    // Answered by moderationFinished as an "invite".
+    virtual quint64 acceptJoinRequest(const QString &roomId, const QString &userId,
+                                      const QString &eventId)
+    { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(eventId); return 0; }
     virtual quint64 banUser(const QString &roomId, const QString &userId,
                             const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
@@ -2492,7 +2496,7 @@ Q_SIGNALS:
                            bool changed, const QString &category);
     void pinnedEventsChanged(const QString &roomId);
     // Oldest first: eventId, kind ("reaction", "edit", "removal"), sender,
-    // timestampMs, key, targetType and `after`, the nearest older event ids.
+    // timestampMs, key, targetType, targetId and `after`, the nearest older event ids.
     void hiddenEventsReceived(quint64 opId, const QString &roomId, bool ok,
                               const QVariantList &events);
     void roomPollsReceived(quint64 opId, const QString &roomId,

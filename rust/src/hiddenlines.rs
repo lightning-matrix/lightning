@@ -23,6 +23,7 @@ struct Target {
     kind: String,
     sender: String,
     threaded: bool,
+    parent: Option<String>,
 }
 
 fn text<'a>(event: &'a Value, key: &str) -> &'a str {
@@ -39,6 +40,7 @@ fn as_target(event: &Value) -> Target {
         kind: text(event, "type").to_owned(),
         sender: text(event, "sender").to_owned(),
         threaded: relation(event).0 == "m.thread",
+        parent: hidden(event).map(|(_, parent)| parent.to_owned()),
     }
 }
 
@@ -52,10 +54,12 @@ fn hidden(event: &Value) -> Option<(&'static str, &str)> {
             let old = text(event, "redacts");
             ("removal", if old.is_empty() { text(&event["content"], "redacts") } else { old })
         }
-        ("m.reaction", ("m.annotation", target)) => ("reaction", target),
+        ("m.reaction", ("m.annotation", target))
+            if event["content"]["m.relates_to"]["key"].is_string() => ("reaction", target),
         // Still unreadable, so it has a row of its own.
         ("m.room.encrypted", _) => return None,
-        (_, ("m.replace", target)) => ("edit", target),
+        (_, ("m.replace", target)) if event["content"]["m.new_content"].is_object() =>
+            ("edit", target),
         _ => return None,
     };
     (!target.is_empty()).then_some((kind, target))
@@ -90,6 +94,20 @@ fn missing_targets(events: &[Value]) -> Vec<String> {
     out
 }
 
+fn main_target<'a>(mut id: &'a str, targets: &'a HashMap<String, Target>) -> Option<&'a str> {
+    for _ in 0..ANCHORS {
+        let target = targets.get(id)?;
+        if target.threaded {
+            return None;
+        }
+        match target.parent.as_deref() {
+            Some(parent) => id = parent,
+            None => return Some(id),
+        }
+    }
+    None
+}
+
 fn lines(
     events: &[Value],
     looked_up: &HashMap<String, Target>,
@@ -112,20 +130,26 @@ fn lines(
         };
         let sender = text(event, "sender");
         let target = targets.get(target_id);
-        // What happens inside a thread stays there. A removed event no longer
-        // says whether it was in one.
-        let shown = match (kind, target) {
-            ("removal", Some(target)) => !target.threaded,
-            ("removal", None) => true,
-            ("edit", Some(target)) => !target.threaded && target.sender == sender,
-            (_, Some(target)) => !target.threaded,
-            (_, None) => false,
+        let anchor_target = match target {
+            Some(target) => {
+                if kind == "edit" && (target.sender != sender || target.kind != text(event, "type")) {
+                    continue;
+                }
+                let Some(main) = main_target(target_id, &targets) else { continue };
+                main
+            }
+            None if kind == "removal" => target_id,
+            None => continue,
         };
-        if !shown || id.is_empty() || ignored(sender) {
+        if relation(event).0 == "m.thread" || id.is_empty() || ignored(sender) {
             continue;
         }
         let key = if kind == "reaction" {
-            crate::bound_reaction_event_key(text(&event["content"]["m.relates_to"], "key"))
+            let key = crate::bound_reaction_event_key(text(&event["content"]["m.relates_to"], "key"));
+            if key.is_empty() {
+                continue;
+            }
+            key
         } else {
             String::new()
         };
@@ -135,6 +159,7 @@ fn lines(
             "sender": sender,
             "ts": event["origin_server_ts"].as_u64().unwrap_or(0),
             "key": key,
+            "target_id": anchor_target,
             "target_type": target.map(|target| target.kind.as_str()).unwrap_or_default(),
             "after": anchors.iter().collect::<Vec<_>>(),
         }));
@@ -268,7 +293,9 @@ mod tests {
     #[test]
     fn nothing_inside_a_thread_becomes_a_line_or_an_anchor() {
         let events = [message("$1"), in_thread("$t"), reaction("$r", "$t"),
-                      edit("$e", "@ann:hs", "$t"), removal("$x", "$t"), reaction("$ok", "$1")];
+                      edit("$e", "@ann:hs", "$t"), removal("$x", "$t"),
+                      removal("$xr", "$r"), removal("$xe", "$e"),
+                      reaction("$ok", "$1")];
         let rows = lines(&events, &HashMap::new(), |_| false);
         assert_eq!(short(&rows), [line("$ok", "reaction", &["$1"])]);
     }

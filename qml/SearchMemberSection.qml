@@ -41,6 +41,15 @@ ColumnLayout {
         text: root.needle
         onTextEdited: root.needleChangedByUser(text)
     }
+    SettingsHint {
+        Layout.fillWidth: true
+        visible: root.expanded && !!root.members
+                 && (app.roomInfo.rosterPartial || root.members.searching)
+        text: app.roomInfo.rosterLoading || (root.members && root.members.searching)
+              ? qsTr("Loading members…")
+              : qsTr("Showing %1 of %2 members.").arg(app.roomInfo.rosterShown)
+                                                     .arg(app.roomInfo.rosterTotal)
+    }
     ListView {
         id: memberList
         visible: root.expanded

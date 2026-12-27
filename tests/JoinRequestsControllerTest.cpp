@@ -47,11 +47,12 @@ public:
     bool canPaginate(const QString &) const override { return false; }
     bool paginating(const QString &) const override { return false; }
 
-    quint64 inviteUsers(const QString &roomId, const QStringList &userIds) override
+    quint64 acceptJoinRequest(const QString &roomId, const QString &userId,
+                              const QString &eventId) override
     {
         if (refuseWork)
             return 0;
-        invited.append(roomId + QLatin1Char(' ') + userIds.join(QLatin1Char(',')));
+        invited.append(roomId + QLatin1Char(' ') + userId + QLatin1Char(' ') + eventId);
         return lastOp = nextOp++;
     }
     quint64 refuseJoinRequest(const QString &roomId, const QString &userId,
@@ -65,6 +66,7 @@ public:
 const QString kRoom = QStringLiteral("!room:hs");
 const QString kAnn = QStringLiteral("@ann:hs");
 const QString kBen = QStringLiteral("@ben:hs");
+const QString kAnnRequest = QStringLiteral("$a");
 
 QVariantMap knock(const QString &userId, const QString &eventId,
                   const QString &reason = {}, qlonglong level = 0)
@@ -127,8 +129,8 @@ private Q_SLOTS:
 
         f.roster(snapshot({ knock(kAnn, QStringLiteral("$a")) }, false, false));
         QVERIFY(!f.row(0).value(QStringLiteral("canAccept")).toBool());
-        f.requests.accept(kRoom, kAnn);
-        f.requests.refuse(kRoom, kAnn);
+        f.requests.accept(kRoom, kAnn, kAnnRequest);
+        f.requests.refuse(kRoom, kAnn, kAnnRequest);
         QVERIFY(f.client.invited.isEmpty() && f.client.refused.isEmpty());
     }
 
@@ -138,14 +140,15 @@ private Q_SLOTS:
         const QVariantMap both = snapshot({ knock(kAnn, QStringLiteral("$a")),
                                             knock(kBen, QStringLiteral("$b")) });
         f.roster(both);
-        f.requests.accept(kRoom, kAnn);
-        f.requests.accept(kRoom, kAnn);
-        QCOMPARE(f.client.invited, QStringList{ QStringLiteral("!room:hs @ann:hs") });
+        f.requests.accept(kRoom, kAnn, kAnnRequest);
+        f.requests.accept(kRoom, kAnn, kAnnRequest);
+        QCOMPARE(f.client.invited, QStringList{ QStringLiteral("!room:hs @ann:hs $a") });
         QVERIFY(f.busy(0) && !f.busy(1));
-        Q_EMIT f.client.inviteUserFinished(999, kRoom, kAnn, true, {});
+        Q_EMIT f.client.moderationFinished(f.client.lastOp, kRoom, kBen,
+                                           QStringLiteral("invite"), true, {});
         QVERIFY(f.busy(0));
-        Q_EMIT f.client.inviteUserFinished(f.client.lastOp, kRoom, kAnn, true, {});
-        Q_EMIT f.client.inviteBatchFinished(f.client.lastOp, kRoom, 1, 0);
+        Q_EMIT f.client.moderationFinished(f.client.lastOp, kRoom, kAnn,
+                                           QStringLiteral("invite"), true, {});
         QCOMPARE(f.requests.countFor(kRoom), 1);
         // A snapshot from before the answer must not bring it back.
         f.roster(both);
@@ -156,13 +159,20 @@ private Q_SLOTS:
         f.roster(snapshot({ knock(kAnn, QStringLiteral("$a2")),
                             knock(kBen, QStringLiteral("$b")) }));
         QCOMPARE(f.requests.countFor(kRoom), 2);
+        Q_EMIT f.client.roomMembersReceived(76, kRoom, both);
+        QCOMPARE(f.row(0).value(QStringLiteral("eventId")).toString(), QStringLiteral("$a2"));
+        f.requests.accept(kRoom, kAnn, kAnnRequest);
+        f.requests.refuse(kRoom, kAnn, kAnnRequest);
+        f.requests.accept(kRoom, kBen, QStringLiteral("$a2"));
+        QCOMPARE(f.client.invited.size(), 1);
+        QVERIFY(f.client.refused.isEmpty());
     }
 
     void refuseNamesTheRequestItAnswers()
     {
         Fixture f;
         f.roster(snapshot({ knock(kAnn, QStringLiteral("$a")) }));
-        f.requests.refuse(kRoom, kAnn);
+        f.requests.refuse(kRoom, kAnn, kAnnRequest);
         QCOMPARE(f.client.refused, QStringList{ QStringLiteral("!room:hs @ann:hs $a") });
         Q_EMIT f.client.moderationFinished(f.client.lastOp, kRoom, kAnn,
                                            QStringLiteral("kick"), false,
@@ -170,7 +180,7 @@ private Q_SLOTS:
         QCOMPARE(f.requests.countFor(kRoom), 1);
         QVERIFY(!f.busy(0) && !f.error(0).isEmpty());
 
-        f.requests.refuse(kRoom, kAnn);
+        f.requests.refuse(kRoom, kAnn, kAnnRequest);
         QVERIFY(f.error(0).isEmpty());
         // Somebody else was faster.
         Q_EMIT f.client.moderationFinished(f.client.lastOp, kRoom, kAnn,
@@ -184,7 +194,7 @@ private Q_SLOTS:
         Fixture f;
         f.requests.setAnswerMsForTest(10);
         f.roster(snapshot({ knock(kAnn, QStringLiteral("$a")) }));
-        f.requests.refuse(kRoom, kAnn);
+        f.requests.refuse(kRoom, kAnn, kAnnRequest);
         QVERIFY(f.busy(0));
         QTRY_VERIFY(!f.busy(0));
         QVERIFY(!f.error(0).isEmpty());
@@ -198,7 +208,7 @@ private Q_SLOTS:
         Fixture f;
         f.client.refuseWork = true;
         f.roster(snapshot({ knock(kAnn, QStringLiteral("$a")) }));
-        f.requests.accept(kRoom, kAnn);
+        f.requests.accept(kRoom, kAnn, kAnnRequest);
         QVERIFY(!f.busy(0) && !f.error(0).isEmpty());
     }
 
@@ -206,7 +216,7 @@ private Q_SLOTS:
     {
         Fixture f;
         f.roster(snapshot({ knock(kAnn, QStringLiteral("$a")) }));
-        f.requests.accept(kRoom, kAnn);
+        f.requests.accept(kRoom, kAnn, kAnnRequest);
         const quint64 op = f.client.lastOp;
         f.client.logout();
         QCOMPARE(f.requests.countFor(kRoom), 0);
@@ -214,7 +224,7 @@ private Q_SLOTS:
         f.requests.setClient(&next);
         Q_EMIT next.roomMembersReceived(1, kRoom,
                                         snapshot({ knock(kAnn, QStringLiteral("$a")) }));
-        Q_EMIT f.client.inviteUserFinished(op, kRoom, kAnn, true, {});
+        Q_EMIT f.client.moderationFinished(op, kRoom, kAnn, QStringLiteral("invite"), true, {});
         QCOMPARE(f.requests.countFor(kRoom), 1);
         // Leaving the room ends its list.
         Q_EMIT next.roomMembersReceived(2, kRoom, {

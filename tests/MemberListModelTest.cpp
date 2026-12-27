@@ -133,6 +133,7 @@ private Q_SLOTS:
     {
         MemberListModel model(true);
         const MemberRosterPtr everyone = crowd(50000);
+        QSignalSpy changed(&model, &MemberListModel::countChanged);
         QElapsedTimer timer;
         timer.start();
         model.setRoster(everyone, {}, 0);
@@ -142,6 +143,7 @@ private Q_SLOTS:
         QVERIFY(model.searching());
         QTRY_VERIFY(!model.searching());
         QCOMPARE(model.count(), 11);
+        QCOMPARE(changed.count(), 1);
         model.setNeedle(QString());
         QTRY_COMPARE(model.count(), 50002);
         // The model holds row numbers, not a second copy of the people.

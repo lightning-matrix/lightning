@@ -44,6 +44,7 @@ class RoomInfoController : public QObject
     Q_PROPERTY(bool rosterPartial READ rosterPartial NOTIFY membersChanged)
     Q_PROPERTY(bool rosterLoading READ rosterLoading NOTIFY membersChanged)
     Q_PROPERTY(int rosterShown READ rosterShown NOTIFY membersChanged)
+    Q_PROPERTY(int rosterTotal READ rosterTotal NOTIFY membersChanged)
     // False while the member list was never fully loaded from the server.
     Q_PROPERTY(bool rosterComplete READ rosterComplete NOTIFY membersChanged)
     Q_PROPERTY(bool canInvite READ canInvite NOTIFY membersChanged)
@@ -148,6 +149,7 @@ public:
     { return rosterPartial() && !m_rosterFailed && wantsFullRoster(); }
     int rosterShown() const
     { return m_fullRoster ? int(m_fullRoster->members.size()) : int(m_members.size()); }
+    int rosterTotal() const { return m_rosterTotal; }
     bool rosterComplete() const
     { return m_rosterRead && m_rosterSynced && (!m_fullRoster || m_fullRoster->complete); }
 
@@ -450,6 +452,7 @@ private:
     bool m_rosterNeeded = false;
     bool m_rosterFailed = false;
     bool m_rosterSynced = true;
+    int m_rosterTotal = 0;
     // A snapshot arrived since the full list was last asked for.
     bool m_rosterOwed = false;
     quint64 m_rosterOp = 0;
