@@ -93,11 +93,31 @@ Rectangle {
         } else if (forumAnchorStale()) {
             cancelForumAnchor()
         }
+        if (_keyboardThreadRootId === "")
+            _keyboardThreadRootId = keyboardThreadRow
         forumDisplayThreads = forumThreads
         if (_forumAnchorRootId !== "") {
             _forumRestorePending = true
             Qt.callLater(panel.restoreForumAnchor)
         }
+        if (_keyboardThreadRootId !== "")
+            Qt.callLater(panel.restoreKeyboardThread)
+    }
+    // A new list puts the keyboard on its first row, so it is taken back to its thread.
+    property string keyboardThreadRow: ""
+    property string _keyboardThreadRootId: ""
+    function restoreKeyboardThread() {
+        const root = _keyboardThreadRootId
+        _keyboardThreadRootId = ""
+        const inList = threadListView.activeFocus || !panel.Window.activeFocusItem
+        if (root === "" || !inList || !pane.thread.listOpen || pane.thread.active)
+            return
+        const row = forumDisplayThreads.findIndex(t => (t.rootEventId || "") === root)
+        const target = row >= 0 ? threadListView.itemAtIndex(row) : null
+        if (target)
+            target.forceActiveFocus(Qt.OtherFocusReason)
+        else
+            focusThreadRow(row)
     }
     function restoreForumAnchor() {
         if (forumAnchorStale() || forumAnchorRow() < 0) {
@@ -1157,6 +1177,13 @@ Rectangle {
                     }
 
                     activeFocusOnTab: true
+                    readonly property string rootId: modelData.rootEventId || ""
+                    onActiveFocusChanged: {
+                        if (activeFocus)
+                            panel.keyboardThreadRow = rootId
+                        else if (panel.keyboardThreadRow === rootId)
+                            panel.keyboardThreadRow = ""
+                    }
                     Accessible.role: Accessible.Button
                     Accessible.name: {
                         var parts = [threadRow.rowSender,

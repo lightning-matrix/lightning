@@ -1044,6 +1044,19 @@ ApplicationWindow {
         QVERIFY(thread->listOpen());
         QTRY_COMPARE(list->property("count").toInt(), 12);
 
+        // A live update keeps the keyboard on its thread.
+        for (int i = 0; i < 5; ++i)
+            QTest::keyClick(m_window, Qt::Key_Down);
+        auto *panel = item("threadPanel");
+        QCOMPARE(panel->property("keyboardThreadRow").toString(), QStringLiteral("$find4"));
+        QVariantMap answered = entries.at(9).toMap();
+        answered.insert(QStringLiteral("replyCount"), 3);
+        entries[9] = answered;
+        Q_EMIT mock()->threadListUpdated(room, entries, false, false);
+        QTest::qWait(50);
+        QCOMPARE(panel->property("keyboardThreadRow").toString(), QStringLiteral("$find4"));
+        field->forceActiveFocus();
+
         field->setProperty("text", QStringLiteral("subject bob"));
         QTRY_COMPARE(list->property("count").toInt(), 12);
         field->setProperty("text", QStringLiteral("number7"));
