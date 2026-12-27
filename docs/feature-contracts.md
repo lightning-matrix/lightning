@@ -4367,8 +4367,9 @@ server name before deleting a server. Lightning offers the two honest pieces.
   `org.lightning_matrix.moderation_cases`: room id, user id, status, time,
   newest 500 kept. Reports sent with "Report" go to the homeserver's admins
   and do not reach this queue.
-- **People** (Room information). Moderators can select from the newest 2,000
-  pending invites and confirm a single withdrawal run. An invite is a person
+- **People** (Room information). Moderators can select pending invites, "older
+  than 30 days" in one press, and confirm a single withdrawal run. Of more than
+  2,000 the newest and the oldest 1,000 are listed. An invite is a person
   AND its event id: a replaced invite leaves the selection, is not retried and
   is skipped by the server check. Before every kick, also after a rate limit or
   a token renewal, the server's full member event must still be that invite;

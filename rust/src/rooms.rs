@@ -3521,6 +3521,14 @@ pub(crate) fn roster_name(raw: &str) -> String {
     raw.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
+/// Keeps both ends: the oldest invites are the ones people withdraw.
+fn drop_middle<T>(rows: &mut Vec<T>, cap: usize) {
+    if rows.len() > cap {
+        let tail = cap / 2;
+        rows.drain(cap - tail..rows.len() - tail);
+    }
+}
+
 /// Pending invites, newest first, with who sent each and when.
 fn invite_rows(
     members: &[matrix_sdk::room::RoomMember],
@@ -3535,9 +3543,9 @@ fn invite_rows(
         .map(|m| (m.event().timestamp().map(u64::from).and_then(crate::roster::past_time).unwrap_or(0), m))
         .collect();
     invited.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.user_id().cmp(b.1.user_id())));
+    drop_middle(&mut invited, crate::roster::WITHDRAW_CAP);
     invited
         .into_iter()
-        .take(crate::roster::WITHDRAW_CAP)
         .map(|(at, member)| {
             let inviter = member.event().sender();
             inviters.entry(inviter.to_string()).or_insert_with(|| {
@@ -9510,6 +9518,19 @@ mod member_freshness_tests {
         assert!(none.is_null());
         drop(server);
         drop(rt);
+    }
+
+    #[test]
+    fn too_many_invites_keep_the_newest_and_the_oldest() {
+        let kept = |len: usize, cap: usize| {
+            let mut rows: Vec<usize> = (0..len).collect();
+            drop_middle(&mut rows, cap);
+            rows
+        };
+        assert_eq!(kept(3, 4), [0, 1, 2]);
+        assert_eq!(kept(4, 4), [0, 1, 2, 3]);
+        assert_eq!(kept(9, 4), [0, 1, 7, 8]);
+        assert_eq!(kept(9, 5), [0, 1, 2, 7, 8]);
     }
 
     #[test]

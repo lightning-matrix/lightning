@@ -61,6 +61,12 @@ public:
     Q_INVOKABLE void toggle(const QString &userId);
     Q_INVOKABLE bool allSelected(const QString &needle) const;
     Q_INVOKABLE void selectAll(const QString &needle, bool selected);
+    // The withdrawable invites sent at least `days` ago; an invite without a
+    // date is never one of them.
+    Q_INVOKABLE int olderCount(const QString &needle, int days) const
+    { return int(olderThan(needle, days).size()); }
+    // Selects exactly those.
+    Q_INVOKABLE void selectOlder(const QString &needle, int days);
     Q_INVOKABLE void withdrawSelected();
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void stop();
@@ -73,6 +79,7 @@ Q_SIGNALS:
 private:
     void reset();
     void onRowsReplaced();
+    QStringList olderThan(const QString &needle, int days) const;
     void start(const QStringList &userIds);
     void onProgress(quint64 opId, const QString &roomId, int done, int total);
     void onFinished(quint64 opId, const QString &roomId,

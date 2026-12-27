@@ -2,6 +2,7 @@
 #include "app/RoomInfoController.h"
 #include "matrix/MatrixClient.h"
 
+#include <QDateTime>
 #include <QEvent>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
@@ -220,6 +221,31 @@ private Q_SLOTS:
         f.withdraw.selectAll(QStringLiteral("berta"), false);
         QVERIFY(f.withdraw.isSelected(id("bert")));
         QVERIFY(!f.withdraw.isSelected(id("berta")));
+    }
+
+    void oldInvitesAreSelectedInOneGo()
+    {
+        const auto aged = [](const char *name, double days, qlonglong level = 0) {
+            QVariantMap row = invite(name, level);
+            row.insert(QStringLiteral("invitedAtMs"),
+                       days < 0 ? 0.0
+                                : double(QDateTime::currentMSecsSinceEpoch())
+                                      - days * 24 * 60 * 60 * 1000);
+            return row;
+        };
+        Fixture f;
+        f.roster(snapshot({ aged("fresh", 1), aged("almost", 29.9), aged("old", 30.1),
+                            aged("ancient", 400), aged("undated", -1), aged("peer", 90, 50) }));
+        QCOMPARE(f.withdraw.olderCount({}, 30), 2);
+        QCOMPARE(f.withdraw.olderCount(QStringLiteral("anc"), 30), 1);
+        f.withdraw.toggle(id("fresh"));
+        f.withdraw.selectOlder({}, 30);
+        QCOMPARE(f.withdraw.selectedCount(), 2);
+        QVERIFY(f.withdraw.isSelected(id("old")) && f.withdraw.isSelected(id("ancient")));
+        f.withdraw.withdrawSelected();
+        QCOMPARE(f.client.runs.constLast().users, (QStringList{ id("old"), id("ancient") }));
+        f.withdraw.selectOlder({}, 1);
+        QCOMPARE(f.withdraw.selectedCount(), 2);
     }
 
     void somebodyNoLongerInvitedLeavesTheSelection()
