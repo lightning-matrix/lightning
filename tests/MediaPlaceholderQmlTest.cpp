@@ -590,6 +590,101 @@ private Q_SLOTS:
         }
     }
 
+    void aRebuiltRowShowsAFailureThatIsAlreadyKnown_data()
+    {
+        QTest::addColumn<QString>("kindRole");
+        QTest::addColumn<QString>("box");
+        QTest::newRow("image") << QStringLiteral("isImage") << QStringLiteral("imageMedia");
+        QTest::newRow("sticker") << QStringLiteral("isSticker") << QStringLiteral("stickerMedia");
+    }
+    void aRebuiltRowShowsAFailureThatIsAlreadyKnown()
+    {
+        QFETCH(QString, kindRole);
+        QFETCH(QString, box);
+        ReplyMediaClient client;
+        AppController controller(AppController::MockBackend);
+        MediaBridge *bridge = controller.mediaBridge();
+        bridge->setClient(&client);
+        bridge->mediaSource(QStringLiteral("$gone"), QStringLiteral("full"));
+        Q_EMIT client.mediaFailed(client.ops.value(0), QStringLiteral("$gone"), 0,
+                                  QStringLiteral("not_found"));
+
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(kindRole, true);
+        fixture.insert(QStringLiteral("mediaWidth"), 64);
+        fixture.insert(QStringLiteral("mediaHeight"), 64);
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/png"));
+        fixture.insert(QStringLiteral("mediaKey"), QStringLiteral("$gone"));
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        auto *item = d.root->findChild<QQuickItem *>(box);
+        QVERIFY(item);
+        QTRY_VERIFY2(item->property("bridgeFailed").toBool(),
+                     "the row shimmers for ever over a file that is known to be missing");
+        QCOMPARE(client.lastOp, quint64(1));
+    }
+
+    void aFreshPictureKeepsShimmeringUntilItsFileArrives()
+    {
+        ReplyMediaClient client;
+        AppController controller(AppController::MockBackend);
+        MediaBridge *bridge = controller.mediaBridge();
+        bridge->setClient(&client);
+        bridge->setEventTimeResolver([](const QString &) {
+            return QDateTime::currentMSecsSinceEpoch();
+        });
+        bridge->setUploadWaitsForTest({ 0, 0, 0 });
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isImage"), true);
+        fixture.insert(QStringLiteral("mediaWidth"), 64);
+        fixture.insert(QStringLiteral("mediaHeight"), 64);
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/png"));
+        fixture.insert(QStringLiteral("mediaKey"), QStringLiteral("$new"));
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QTRY_VERIFY(client.ops.contains(0));
+        auto *item = d.root->findChild<QQuickItem *>(QStringLiteral("imageMedia"));
+        QVERIFY(item);
+
+        const quint64 first = client.ops.value(0);
+        Q_EMIT client.mediaFailed(first, QStringLiteral("$new"), 0, QStringLiteral("not_found"));
+        QVERIFY(!item->property("bridgeFailed").toBool());
+
+        QVERIFY(d.root->setProperty("mediaInBand", false));
+        bridge->checkInflightTimeouts();
+        QCOMPARE(client.ops.value(0), first);
+        QVERIFY(d.root->setProperty("mediaInBand", true));
+        QTRY_VERIFY2(client.ops.value(0) > first, "the picture was not asked for again");
+
+        Q_EMIT client.mediaReady(client.ops.value(0), QStringLiteral("$new"), 0,
+                                 QByteArray("pixels"), QStringLiteral("image/png"), QString{});
+        QTRY_VERIFY(!item->property("bridgeSource").toString().isEmpty());
+        QVERIFY(!item->property("bridgeFailed").toBool());
+    }
+
+    void aMovingPictureThatCannotBeFetchedFallsBackToItsStill()
+    {
+        ReplyMediaClient client;
+        AppController controller(AppController::MockBackend);
+        controller.mediaBridge()->setClient(&client);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isImage"), true);
+        fixture.insert(QStringLiteral("mediaWidth"), 64);
+        fixture.insert(QStringLiteral("mediaHeight"), 64);
+        fixture.insert(QStringLiteral("mediaMimetype"), QStringLiteral("image/gif"));
+        fixture.insert(QStringLiteral("mediaKey"), QStringLiteral("$gif"));
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        fixture.insert(QStringLiteral("mediaThumbAvailable"), true);
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QTRY_VERIFY(client.ops.contains(0));
+        Q_EMIT client.mediaFailed(client.ops.value(0), QStringLiteral("$gif"), 0,
+                                  QStringLiteral("not_found"));
+        QTRY_VERIFY2(client.ops.contains(1), "the still picture was never asked for");
+    }
+
     void replyThumbnailReleasesAndReloadsWithoutSourceBindingLoops_data()
     {
         QTest::addColumn<bool>("decodeError");

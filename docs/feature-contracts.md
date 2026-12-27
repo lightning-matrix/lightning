@@ -5129,6 +5129,14 @@ wall-clock number from one machine is never a threshold.
   `aLargeImageEditRendersOffTheGuiThread`; `ThreadControllerTest`
   `aLargeThreadPhotoIsStrippedOffTheGuiThreadEvenAfterTheThreadCloses`;
   `MediaBridgeTest` `aSaveThatRunsOutOfSpaceFailsOnceAndLeavesNothing`.
+- A message can arrive before its sender's server hands out the picture. A 404 for
+  the media of a loaded message younger than ten minutes is asked for again after
+  5, 20 and 60 seconds, near the viewport only, and the row shimmers meanwhile; after
+  that it is final. Avatars, pack images, link previews, media lists and a pressed Play
+  fail at once. Gate: `MediaBridgeTest`
+  `aFreshPictureTheServerDoesNotHaveYetIsAskedForAgain`.
+- A rebuilt row reads a known failure from `MediaBridge::failureCategory`: the bridge
+  signals a failure once.
 - Playable-file writes hold at most 64 MiB pending in total
   (`MediaBridge::kPlayablePendingBudget`). Gate: `MediaBridgeTest`
   `playableWritesStayInsideTheirPendingBudget`.

@@ -19,6 +19,7 @@
 
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -214,6 +215,7 @@ void MediaBridge::setClient(MatrixClient *client)
             for (const Pending &request : std::as_const(m_parked))
                 dropInterestSets(request.cacheKey);
             m_parked.clear();
+            m_parkedDropped.clear();
         });
     }
     Q_EMIT supportedChanged();
@@ -507,7 +509,8 @@ bool MediaBridge::alreadyPending(const QString &cacheKey) const
 
 QString MediaBridge::failureCategory(const QString &cacheKey) const
 {
-    return m_failed.value(cacheKey).category;
+    const FailureMark mark = m_failed.value(cacheKey);
+    return mark.awaitingUpload ? QString() : mark.category;
 }
 
 QString MediaBridge::avatarFailureCategory(const QString &mxcUri) const
@@ -525,6 +528,8 @@ void MediaBridge::retry(const QString &cacheKey)
 
 qint64 MediaBridge::markExpiryMs(const FailureMark &mark) const
 {
+    if (mark.awaitingUpload)
+        return mark.retryAfterMs;
     if (mark.category == QLatin1String("server_unreachable")
         && mark.retryAfterMs > 0)
         return mark.retryAfterMs;
@@ -574,7 +579,7 @@ bool MediaBridge::failureBlocks(const QString &cacheKey)
     const auto it = m_failed.find(cacheKey);
     if (it == m_failed.end())
         return false;
-    if (isPermanentCategory(it->category))
+    if (it->permanent())
         return true;
     if (m_failureClock.elapsed() - it->markedAtMs
         >= markExpiryMs(*it)) {
@@ -591,7 +596,7 @@ void MediaBridge::sweepExpiredFailureMarks()
     const qint64 now = m_failureClock.elapsed();
     QStringList retryable;
     for (auto it = m_failed.begin(); it != m_failed.end();) {
-        if (!isPermanentCategory(it->category)
+        if (!it->permanent()
             && now - it->markedAtMs
                 >= markExpiryMs(*it)) {
             retryable.append(it.key());
@@ -1005,7 +1010,7 @@ QString MediaBridge::playableSource(const QString &mediaKey)
     // Asked for by pressing play, so an earlier passing failure (often of a
     // background load) does not answer for the server.
     const auto failed = m_failed.constFind(cacheKey);
-    if (failed != m_failed.constEnd() && !isPermanentCategory(failed->category))
+    if (failed != m_failed.constEnd() && !failed->permanent())
         m_failed.erase(failed);
     ++m_playableWanted[cacheKey];
     if (failureBlocks(cacheKey)) {
@@ -1829,8 +1834,12 @@ void MediaBridge::dispatch(const Pending &request)
                                     tracked.timeoutClass);
     if (opId == 0 && !m_client->isLoggedIn() && !tracked.saveRequest
         && !tracked.starRequest && !isLinkMediaKey(tracked.mediaKey)) {
-        if (m_parked.size() >= kMaxParked)
-            dropInterestSets(m_parked.takeFirst().cacheKey);
+        if (m_parked.size() >= kMaxParked) {
+            const QString dropped = m_parked.takeFirst().cacheKey;
+            dropInterestSets(dropped);
+            if (m_parkedDropped.size() < kMaxParked)
+                m_parkedDropped.insert(dropped);
+        }
         m_parked.append(request);
         return;
     }
@@ -2194,6 +2203,7 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
     ++m_statCompleted;
     m_failed.remove(request.cacheKey);
     m_serverErrors.remove(request.cacheKey);
+    m_uploadWaits.remove(request.cacheKey);
     const bool playableWanted = m_playableWanted.contains(request.cacheKey);
     const bool prefetchWanted = m_prefetchWanted.contains(request.cacheKey);
     const bool learnedSize = request.kind == 0 && !isLinkMediaKey(request.mediaKey)
@@ -2433,6 +2443,7 @@ void MediaBridge::dropQueuedSpeculative()
     if (m_queue.isEmpty())
         return;
     int dropped = 0;
+    QStringList wanted;
     for (int i = m_queue.size() - 1; i >= 0; --i) {
         const Pending &p = m_queue.at(i);
         if (p.priority == 3 && !p.saveRequest && !p.starRequest
@@ -2441,6 +2452,8 @@ void MediaBridge::dropQueuedSpeculative()
             m_animatedDemanded.remove(p.cacheKey);
             m_prefetchWanted.remove(p.cacheKey);
             m_posterWanted.remove(p.cacheKey);
+            if (!p.speculative)
+                wanted.append(p.cacheKey);
             m_queue.removeAt(i);
             ++dropped;
         }
@@ -2448,6 +2461,15 @@ void MediaBridge::dropQueuedSpeculative()
     if (dropped > 0) {
         qCDebug(lcMedia, "dropped %d queued speculative fetches (room left)",
                 dropped);
+    }
+    // Rows of the room being left are gone by then; one in another pane asks again.
+    if (!wanted.isEmpty()) {
+        QMetaObject::invokeMethod(this, [this, wanted, session = m_sessionGeneration] {
+            if (session != m_sessionGeneration)
+                return;
+            for (const QString &cacheKey : wanted)
+                Q_EMIT mediaRetryable(cacheKey);
+        }, Qt::QueuedConnection);
     }
 }
 
@@ -2663,6 +2685,28 @@ void MediaBridge::markFailed(const Pending &request, const QString &category,
                      serverErrors});
 }
 
+qint64 MediaBridge::nextUploadWaitMs(const Pending &request)
+{
+    constexpr qint64 kYoungEventMs = 10 * 60 * 1000;
+    if (!m_eventTimeMs || request.isMxc || request.speculative
+        || isLinkMediaKey(request.mediaKey)
+        || (request.kind != 0 && request.kind != 1)
+        || m_playableWanted.contains(request.cacheKey)
+        || m_prefetchWanted.contains(request.cacheKey))
+        return -1;
+    const qint64 sentMs = m_eventTimeMs(request.mediaKey.section(QLatin1Char('#'), 0, 0));
+    if (sentMs <= 0
+        || QDateTime::currentMSecsSinceEpoch() - sentMs >= kYoungEventMs)
+        return -1;
+    const int waited = m_uploadWaits.value(request.cacheKey);
+    if (waited >= m_uploadWaitsMs.size())
+        return -1;
+    if (m_uploadWaits.size() >= kMaxFailureMarks)
+        m_uploadWaits.clear();
+    m_uploadWaits.insert(request.cacheKey, waited + 1);
+    return m_uploadWaitsMs.at(waited);
+}
+
 void MediaBridge::onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
                                 const QString &rawCategory)
 {
@@ -2724,6 +2768,8 @@ void MediaBridge::onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
         qCWarning(lcMedia, "failed %s category=%s",
                   qUtf8Printable(keyTag(request.cacheKey)),
                   qUtf8Printable(category));
+    const qint64 uploadWaitMs = category == QLatin1String("not_found")
+        ? nextUploadWaitMs(request) : -1;
     dropInterestSets(request.cacheKey);
     if (category == QLatin1String("too_large")
         && request.cacheKey.startsWith(QLatin1String("motion:"))) {
@@ -2731,7 +2777,11 @@ void MediaBridge::onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
             m_motionVerdict.clear();
         m_motionVerdict.insert(request.cacheKey, 0);
     }
-    markFailed(request, category, retryAfterMs);
+    markFailed(request, category, uploadWaitMs >= 0 ? uploadWaitMs : retryAfterMs);
+    if (uploadWaitMs >= 0) {
+        m_failed[request.cacheKey].awaitingUpload = true;
+        return;
+    }
     Q_EMIT mediaFetchFailed(request.cacheKey, category);
 }
 
@@ -3297,6 +3347,7 @@ void MediaBridge::clear()
     m_inflight.clear();
     m_queue.clear();
     m_parked.clear();
+    m_parkedDropped.clear();
     const bool hadSaves = !m_activeSaves.isEmpty();
     m_activeSaves.clear();
     for (const SaveWrite &write : std::as_const(m_saveWrites))
@@ -3305,6 +3356,7 @@ void MediaBridge::clear()
     m_cancelRequestedSaves.clear();
     m_failed.clear();
     m_serverErrors.clear();
+    m_uploadWaits.clear();
     m_animatedFiles.clear();
     m_animatedSizes.clear();
     m_animatedLru.clear();
@@ -3463,6 +3515,7 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         m_motionVerdict.remove(key);
         m_failed.remove(key);
         m_serverErrors.remove(key);
+        m_uploadWaits.remove(key);
         m_pinnedPlayables.remove(key);
     }
     QStringList failedScratch;
@@ -3578,6 +3631,9 @@ void MediaBridge::onLoggedOut()
 void MediaBridge::onClientReady()
 {
     const QList<Pending> parked = std::exchange(m_parked, {});
+    const QSet<QString> dropped = std::exchange(m_parkedDropped, {});
     for (const Pending &request : parked)
         dispatch(request);
+    for (const QString &cacheKey : dropped)
+        Q_EMIT mediaRetryable(cacheKey);
 }

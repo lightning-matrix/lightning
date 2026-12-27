@@ -2146,6 +2146,23 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         return m_linkPreviews ? m_linkPreviews->resolveLinkMedia(mediaKey)
                               : QVariantMap{};
     });
+    m_mediaBridge->setEventTimeResolver([this](const QString &eventId) -> qint64 {
+        if (!m_panes)
+            return 0;
+        for (const ConversationPane *pane : m_panes->panes()) {
+            if (!pane)
+                continue;
+            for (const TimelineModel *model : { pane->timeline(), pane->thread()->model() }) {
+                const int row = model->rowForEventId(eventId);
+                if (row < 0)
+                    continue;
+                const QDateTime sent = model->data(model->index(row),
+                                                   TimelineModel::TimestampRole).toDateTime();
+                return sent.isValid() ? sent.toMSecsSinceEpoch() : 0;
+            }
+        }
+        return 0;
+    });
     m_gifTransport = std::make_unique<MatrixGifTransport>(this);
     m_gif          = std::make_unique<GifSearchController>(this);
     m_gif->setTransport(m_gifTransport.get());

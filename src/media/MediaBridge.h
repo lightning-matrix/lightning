@@ -62,6 +62,12 @@ public:
     {
         m_linkResolver = std::move(resolver);
     }
+    // Milliseconds since the epoch of a loaded event, 0 when it is not known.
+    using EventTimeResolver = std::function<qint64(const QString &eventId)>;
+    void setEventTimeResolver(EventTimeResolver resolver)
+    {
+        m_eventTimeMs = std::move(resolver);
+    }
     static bool isLinkMediaKey(const QString &mediaKey)
     {
         return mediaKey.startsWith(QLatin1String("link:"));
@@ -140,11 +146,13 @@ public:
     Q_INVOKABLE QString previewImageSource(const QString &dataSource,
                                            const QString &mimetype);
 
+    // Empty while the bridge is still going to ask again by itself.
     Q_INVOKABLE QString failureCategory(const QString &cacheKey) const;
     Q_INVOKABLE QString avatarFailureCategory(const QString &mxcUri) const;
     Q_INVOKABLE void retry(const QString &cacheKey);
     Q_INVOKABLE int failureRetrySeconds(const QString &cacheKey) const;
     void setFailureRetryMsForTest(qint64 ms) { m_failureRetryMs = ms; }
+    void setUploadWaitsForTest(const QList<qint64> &ms) { m_uploadWaitsMs = ms; }
     qint64 failurePauseMsForTest(const QString &cacheKey) const
     { return markExpiryMs(m_failed.value(cacheKey)); }
     // kind: 1 thumb, 2 list_thumb, 0 full; same classes mediaSource() asks for.
@@ -336,6 +344,7 @@ private:
     bool failureBlocks(const QString &cacheKey);
     void sweepExpiredFailureMarks();
     static bool isPermanentCategory(const QString &category);
+    qint64 nextUploadWaitMs(const Pending &request);
     // Every terminal outcome must clear the key's interest sets, or they grow
     // without bound and veto cancelPlayable.
     void dropInterestSets(const QString &cacheKey);
@@ -429,16 +438,25 @@ private:
     // Refused for want of a session, sent on the next sign-in: mainly the
     // startup restore. A switch or a failed sign-in drops them; views ask again.
     QList<Pending> m_parked;
+    // Pushed out of m_parked; their views are told to ask again.
+    QSet<QString> m_parkedDropped;
     struct FailureMark {
         QString category;
         qint64 markedAtMs = 0;
         qint64 retryAfterMs = 0;
         int serverErrors = 0;
+        bool awaitingUpload = false;
+        bool permanent() const
+        { return !awaitingUpload && isPermanentCategory(category); }
     };
     qint64 markExpiryMs(const FailureMark &mark) const;
     QHash<QString, FailureMark> m_failed;
     // 5xx answers in a row per key; outlives the mark, so the pause can grow.
     QHash<QString, int> m_serverErrors;
+    // A message can arrive before its sender's server hands out the file.
+    EventTimeResolver m_eventTimeMs;
+    QList<qint64> m_uploadWaitsMs{5 * 1000, 20 * 1000, 60 * 1000};
+    QHash<QString, int> m_uploadWaits;
     // Scratch files QFile could not remove; retried by retryMediaEviction().
     QStringList m_failedScratchRemovals;
     QElapsedTimer m_failureClock;

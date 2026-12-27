@@ -31,6 +31,7 @@
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
+#include <QDateTime>
 
 #include <algorithm>
 #include <atomic>
@@ -909,6 +910,145 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 1);
     }
 
+    void aFreshPictureTheServerDoesNotHaveYetIsAskedForAgain()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QStringList askedFor;
+        bridge.setEventTimeResolver([&askedFor](const QString &eventId) {
+            askedFor.append(eventId);
+            return QDateTime::currentMSecsSinceEpoch() - 1000;
+        });
+        bridge.setUploadWaitsForTest({ 0, 0, 0 });
+        QSignalSpy failed(&bridge, &MediaBridge::mediaFetchFailed);
+        QSignalSpy retryable(&bridge, &MediaBridge::mediaRetryable);
+        const QString key = QStringLiteral("$new#item2");
+        const QString cacheKey = QStringLiteral("thumb:") + key;
+
+        for (int wait = 1; wait <= 3; ++wait) {
+            bridge.mediaSource(key, QStringLiteral("thumb"));
+            QCOMPARE(client.fetches.size(), wait);
+            client.fail(client.fetches.last().opId, QStringLiteral("not_found"));
+            QCOMPARE(failed.count(), 0);
+            QVERIFY(bridge.failureCategory(cacheKey).isEmpty());
+            bridge.checkInflightTimeouts();
+            QCOMPARE(retryable.count(), wait);
+            QCOMPARE(retryable.last().at(0).toString(), cacheKey);
+        }
+        QCOMPARE(askedFor.first(), QStringLiteral("$new"));
+
+        bridge.mediaSource(key, QStringLiteral("thumb"));
+        client.fail(client.fetches.last().opId, QStringLiteral("not_found"));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(bridge.failureCategory(cacheKey), QStringLiteral("not_found"));
+        bridge.checkInflightTimeouts();
+        QCOMPARE(bridge.mediaSource(key, QStringLiteral("thumb")), QString());
+        QCOMPARE(client.fetches.size(), 4);
+        QCOMPARE(retryable.count(), 3);
+
+        // A click asks once more and does not start another round of waiting.
+        bridge.retry(cacheKey);
+        bridge.mediaSource(key, QStringLiteral("thumb"));
+        QCOMPARE(client.fetches.size(), 5);
+        client.fail(client.fetches.last().opId, QStringLiteral("not_found"));
+        QCOMPARE(failed.count(), 2);
+    }
+
+    void theWaitForAFreshPictureGrowsAndHoldsTheRequest()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setEventTimeResolver([](const QString &) {
+            return QDateTime::currentMSecsSinceEpoch();
+        });
+        const QString key = QStringLiteral("full:$new");
+        bridge.mediaSource(QStringLiteral("$new"), QStringLiteral("full"));
+        for (const qint64 seconds : { 5, 20, 60 }) {
+            client.fail(client.fetches.last().opId, QStringLiteral("not_found"));
+            QCOMPARE(bridge.failurePauseMsForTest(key), seconds * 1000);
+            const auto before = client.fetches.size();
+            bridge.checkInflightTimeouts();
+            bridge.mediaSource(QStringLiteral("$new"), QStringLiteral("full"));
+            QCOMPARE(client.fetches.size(), before);
+            bridge.retry(key);
+            bridge.mediaSource(QStringLiteral("$new"), QStringLiteral("full"));
+            QCOMPARE(client.fetches.size(), before + 1);
+        }
+        client.succeed(client.fetches.last().opId, QByteArray("pixels"));
+        QVERIFY(!bridge.mediaSource(QStringLiteral("$new"), QStringLiteral("full")).isEmpty());
+    }
+
+    void otherMissingMediaStillFailsAtOnce_data()
+    {
+        QTest::addColumn<QString>("what");
+        QTest::addColumn<qint64>("ageMs");
+        QTest::addColumn<QString>("category");
+        const QString missing = QStringLiteral("not_found");
+        QTest::newRow("old message") << QStringLiteral("picture") << qint64(11 * 60 * 1000) << missing;
+        QTest::newRow("unknown message") << QStringLiteral("picture") << qint64(-1) << missing;
+        QTest::newRow("broken address") << QStringLiteral("picture") << qint64(0)
+                                        << QStringLiteral("bad_request");
+        QTest::newRow("avatar") << QStringLiteral("avatar") << qint64(0) << missing;
+        QTest::newRow("room picture") << QStringLiteral("mxc") << qint64(0) << missing;
+        QTest::newRow("media list") << QStringLiteral("list") << qint64(0) << missing;
+        QTest::newRow("play pressed") << QStringLiteral("play") << qint64(0) << missing;
+    }
+    void otherMissingMediaStillFailsAtOnce()
+    {
+        QFETCH(QString, what);
+        QFETCH(qint64, ageMs);
+        QFETCH(QString, category);
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setEventTimeResolver([ageMs](const QString &) {
+            return ageMs < 0 ? qint64(0) : QDateTime::currentMSecsSinceEpoch() - ageMs;
+        });
+        bridge.setUploadWaitsForTest({ 0, 0, 0 });
+        QSignalSpy failed(&bridge, &MediaBridge::mediaFetchFailed);
+        const auto ask = [&] {
+            const QString mxc = QStringLiteral("mxc://remote.example/gone");
+            if (what == QLatin1String("avatar"))
+                bridge.avatarSource(mxc, 64);
+            else if (what == QLatin1String("mxc"))
+                bridge.mxcImageSource(mxc, 256);
+            else if (what == QLatin1String("play"))
+                bridge.playableSource(QStringLiteral("$gone"));
+            else
+                bridge.mediaSource(QStringLiteral("$gone"),
+                                   what == QLatin1String("list") ? QStringLiteral("list_thumb")
+                                                                 : QStringLiteral("full"));
+        };
+        ask();
+        QCOMPARE(client.fetches.size(), 1);
+        client.fail(client.fetches.first().opId, category);
+        QCOMPARE(failed.count(), 1);
+        bridge.checkInflightTimeouts();
+        ask();
+        QCOMPARE(client.fetches.size(), 1);
+    }
+
+    void aDroppedRequestTellsItsRowToAskAgain()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy retryable(&bridge, &MediaBridge::mediaRetryable);
+        for (int i = 0; i < 7; ++i)
+            bridge.mediaSource(QStringLiteral("$m%1").arg(i), QStringLiteral("thumb"));
+        bridge.mediaSource(QStringLiteral("$open"), QStringLiteral("full"));
+        bridge.animatedSource(QStringLiteral("$guess"), true);
+        bridge.animatedSource(QStringLiteral("$gif"));
+        QCOMPARE(bridge.queuedCountForTest(), 2);
+        bridge.dropQueuedSpeculative();
+        QCOMPARE(bridge.queuedCountForTest(), 0);
+        QCOMPARE(retryable.count(), 0);
+        QTRY_COMPARE(retryable.count(), 1);
+        QCOMPARE(retryable.first().at(0).toString(), QStringLiteral("full:$gif"));
+    }
+
     void badRequestIsPermanentForTheSession()
     {
         FakeClient client;
@@ -1100,6 +1240,7 @@ private Q_SLOTS:
         MediaBridge bridge;
         bridge.setClient(&client);
         bridge.setAdmissionLimits(601, 601, true);
+        QSignalSpy retryable(&bridge, &MediaBridge::mediaRetryable);
         for (int i = 0; i < 600; ++i)
             bridge.avatarSource(QStringLiteral("mxc://example.org/a%1").arg(i), 64);
         client.rejectFetches = false;
@@ -1109,6 +1250,8 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 512);
         QCOMPARE(client.fetches.first().key, QStringLiteral("mxc://example.org/a88"));
         QCOMPARE(client.fetches.last().key, QStringLiteral("mxc://example.org/a599"));
+        // The rest is not sent, but its views are told to ask again.
+        QCOMPARE(retryable.count(), 88);
     }
 
     void droppedParkedRequestsReleaseTheirPrefetchInterest()
