@@ -47,12 +47,6 @@ Window {
         function onMatchChanged() { root.showMatch() }
         function onChanged() {
             root.saveNote = ""
-            if (saveDialog.mediaKey !== root.file.mediaKey) {
-                if (saveChooser.requestId === saveDialog.requestId)
-                    saveChooser.cancel()
-                saveDialog.discardSelection()
-                saveDialog.mediaKey = ""
-            }
             if (root.ready || root.file.failed)
                 return
             findField.text = ""
@@ -89,37 +83,11 @@ Window {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: !saveDialog.busy
         onActivated: {
             if (findField.text !== "")
                 findField.text = ""
             else
                 root.close()
-        }
-    }
-
-    FileChooserDialog {
-        id: saveChooser
-        inAppHost: root.contentItem
-    }
-    NativeFileDialog {
-        id: saveDialog
-        objectName: "textFileSaveDialog"
-        inAppHost: root.contentItem
-        fileMode: "save"
-        title: qsTr("Save file")
-        currentFolder: typeof app !== "undefined" && app
-                       ? app.defaultFileDialogFolder() : ""
-        property string mediaKey: ""
-        onAccepted: {
-            if (mediaKey !== "" && root.file && mediaKey === root.file.mediaKey)
-                app.mediaBridge.saveAs(mediaKey, selectedFile)
-            mediaKey = ""
-            discardSelection()
-        }
-        onRejected: {
-            mediaKey = ""
-            discardSelection()
         }
     }
 
@@ -158,13 +126,12 @@ Window {
                 minWidth: 0
                 iconName: "download"
                 text: qsTr("Save as…")
-                enabled: !!root.file && root.file.active && !saveDialog.busy
+                enabled: !!root.file && root.file.active
+                         && typeof app !== "undefined" && !!app && !!app.downloads
                 onClicked: {
                     root.saveNote = ""
-                    saveDialog.mediaKey = root.file.mediaKey
-                    saveDialog.currentName =
-                        app.mediaBridge.suggestedSaveName(root.file.fileName)
-                    saveDialog.open()
+                    app.downloads.saveAs(root.file.mediaKey,
+                                         root.file.fileName, "", "m.file")
                 }
             }
         }

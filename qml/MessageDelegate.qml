@@ -7144,6 +7144,13 @@ Item {
                     if (cacheKey === "mxcimg:512:" + directMedia.sourceText)
                         directMedia.pictureFailed = true
                 }
+                function onMediaRetryable(cacheKey) {
+                    if (directMedia.sourceText.indexOf("mxc://") === 0
+                        && cacheKey === "mxcimg:512:" + directMedia.sourceText) {
+                        directMedia.pictureFailed = false
+                        directMedia.previewTick += 1
+                    }
+                }
                 function onMediaCached(cacheKey) {
                     if (directMedia.sourceText.indexOf("mxc://") === 0
                         && cacheKey === "mxcimg:512:" + directMedia.sourceText) {
@@ -7351,6 +7358,12 @@ Item {
                 function onMediaFetchFailed(cacheKey, category) {
                     if (card.isPictureKey(cacheKey))
                         card.pictureFailed = true
+                }
+                function onMediaRetryable(cacheKey) {
+                    if (card.isPictureKey(cacheKey)) {
+                        card.pictureFailed = false
+                        card.previewTick += 1
+                    }
                 }
                 function onMediaCached(cacheKey) {
                     if (card.isPictureKey(cacheKey))
@@ -7679,6 +7692,7 @@ Item {
                                 property int resolveTick: 0
                                 source: {
                                     var _tick = resolveTick
+                                    var _previewTick = card.previewTick
                                     if (!root.mediaPixmapRetained)
                                         return ""
                                     return card.previewStatic.length > 0
