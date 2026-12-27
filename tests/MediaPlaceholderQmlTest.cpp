@@ -345,7 +345,9 @@ private Q_SLOTS:
         collectItems(d.root, QStringLiteral("messageGalleryTile"), tiles);
         QCOMPARE(tiles.size(), 2);
         QVERIFY(tiles.at(0)->width() >= 48.0);
-        QCOMPARE(tiles.at(0)->width(), tiles.at(0)->height());
+        QCOMPARE(tiles.at(0)->height(), tiles.at(1)->height());
+        QVERIFY(tiles.at(0)->height() >= 90.0 && tiles.at(0)->height() <= 320.0);
+        QVERIFY(qAbs(tiles.at(0)->width() / tiles.at(0)->height() - 16.0 / 9.0) < 0.05);
         QCOMPARE(tiles.at(0)->width(), tiles.at(1)->width());
         QCOMPARE(tiles.at(0)->y(), tiles.at(1)->y());
         QVERIFY(tiles.at(1)->x() > tiles.at(0)->x());
@@ -2966,7 +2968,8 @@ QtObject {
                 const QRectF r = tile->mapRectToItem(
                     grid, QRectF(0, 0, tile->width(), tile->height()));
                 QVERIFY(r.width() >= 48);
-                QCOMPARE(r.width(), r.height());
+                QVERIFY(r.height() >= 90 && r.height() <= 320);
+                QVERIFY(qAbs(r.width() / r.height() - 16.0 / 9.0) < 0.05);
                 QVERIFY2(r.left() >= 0 && r.top() >= 0
                              && r.right() <= grid->width() + 0.5
                              && r.bottom() <= grid->height() + 0.5,
@@ -2983,6 +2986,8 @@ QtObject {
             });
             QCOMPARE(rects.at(0).top(), rects.at(1).top());
             QCOMPARE(rects.at(0).top(), rects.at(2).top());
+            QCOMPARE(rects.at(0).height(), rects.at(1).height());
+            QCOMPARE(rects.at(0).height(), rects.at(2).height());
             QVERIFY(rects.at(1).left() > rects.at(0).right());
             QVERIFY(rects.at(2).left() > rects.at(1).right());
             QCOMPARE(rects.at(2).right(), grid->width());
