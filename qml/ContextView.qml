@@ -25,7 +25,12 @@ Rectangle {
     property var openSenderProfile: function(member, anchor) {}
     property var openReceiptList: function(readers, totalOthers, point, eventId) {}
     property var closeTransientRowSurfaces: function() {}
+    property var copySelectedMessages: function(event) { return false }
     property var currentRoom: ({})
+    function claimTransientInteraction(owner) { list.claimTransientInteraction(owner) }
+    function releaseTransientInteraction(owner, fallback) {
+        list.releaseTransientInteraction(owner, fallback)
+    }
 
     property string replySelectionTarget: ""
     property var jumpFromReply: function(eventId, selectTarget) { pane.pagination.jumpToEvent(eventId) }
@@ -572,6 +577,7 @@ Rectangle {
                 property var openSenderProfile: view.openSenderProfile
                 property var openReceiptList: view.openReceiptList
                 property var closeTransientRowSurfaces: view.closeTransientRowSurfaces
+                property var copySelectedMessages: view.copySelectedMessages
                 property string navigationHighlightEventId: view.highlightEventId
                 property var navigateToEvent: function(eventId, selectTarget) {
                     if (!eventId)

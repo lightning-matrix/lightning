@@ -14,6 +14,7 @@
 #include <QSize>
 
 #include "matrix/EventPreview.h"
+#include "matrix/Permalink.h"
 #include "models/MessageHtml.h"
 #include "models/SendSerial.h"
 #include "matrix/MatrixClient.h"
@@ -56,6 +57,10 @@ void ForwardController::setClient(MatrixClient *client)
                 &ForwardController::onAttachmentQueueFinished);
         connect(m_client, &MatrixClient::roomSendFinished, this,
                 &ForwardController::onRoomSendFinished);
+        connect(m_client, &MatrixClient::roomsChanged, this, [this]() {
+            if (!m_sourceRoomId.isEmpty() && (m_selectionActive || m_selecting))
+                Q_EMIT changed();
+        });
     }
 }
 
@@ -116,7 +121,8 @@ QString ForwardController::refusalFor(const QVariantMap &snapshot)
     }
     if (snapshotHasTextSpoiler(snapshot))
         return tr("Spoilers can't be forwarded.");
-    if (snapshot.value(QStringLiteral("body")).toString().trimmed().isEmpty())
+    if (matrix::preview::stripReplyFallback(
+            snapshot.value(QStringLiteral("body")).toString()).trimmed().isEmpty())
         return tr("Nothing to send.");
     return {};
 }
@@ -142,11 +148,14 @@ QVariantList ForwardController::blockedMessages() const
 // spoiler with a spoiler:toggle anchor instead; raw snapshots keep the span.
 bool ForwardController::snapshotHasTextSpoiler(const QVariantMap &snapshot)
 {
-    const QString html =
-        snapshot.value(QStringLiteral("formattedBody")).toString();
-    return html.contains(QLatin1String("data-mx-spoiler"), Qt::CaseInsensitive)
-        || html.contains(QLatin1String("href=\"spoiler:toggle\""),
-                         Qt::CaseInsensitive);
+    const auto hasMarker = [](const QString &html) {
+        return html.contains(QLatin1String("data-mx-spoiler"),
+                             Qt::CaseInsensitive)
+            || html.contains(QLatin1String("href=\"spoiler:toggle\""),
+                             Qt::CaseInsensitive);
+    };
+    return hasMarker(snapshot.value(QStringLiteral("formattedBody")).toString())
+        || hasMarker(snapshot.value(QStringLiteral("forwardHtml")).toString());
 }
 
 // MSC2530: without a separate file name the body is the file name. Bridges
@@ -194,13 +203,10 @@ QString ForwardController::mediaCaption(const QVariantMap &snapshot)
 }
 
 // The plain body drops the address of a link whose text is not the address,
-// which is how bridges relay links; the shared send path renders Markdown.
-QString ForwardController::bodyWithLinks(const QVariantMap &snapshot)
+// which is how bridges relay links; keep the URL in the plain fallback too.
+QString ForwardController::bodyWithLinks(QString body, const QString &html)
 {
-    QString body = snapshot.value(QStringLiteral("body")).toString();
-    const QString html =
-        snapshot.value(QStringLiteral("formattedBody")).toString();
-    if (html.isEmpty())
+    if (html.isEmpty() || !html.contains(QLatin1String("<a"), Qt::CaseInsensitive))
         return body;
 
     static const QRegularExpression anchor(
@@ -253,6 +259,73 @@ QString ForwardController::bodyWithLinks(const QVariantMap &snapshot)
     if (!unplaced.isEmpty())
         body += QLatin1Char('\n') + unplaced.join(QLatin1Char('\n'));
     return body;
+}
+
+QString ForwardController::ContextAttribution::plainPrefix() const
+{
+    if (!line.isEmpty() && !permalink.isEmpty())
+        return line + QStringLiteral(" · ") + permalink + QLatin1Char('\n');
+    if (!line.isEmpty())
+        return line + QLatin1Char('\n');
+    if (!permalink.isEmpty())
+        return ForwardController::tr("Forwarded from %1").arg(permalink)
+            + QLatin1Char('\n');
+    return {};
+}
+
+QString ForwardController::ContextAttribution::htmlHeader() const
+{
+    const QString linkHtml = permalink.isEmpty()
+        ? QString()
+        : QStringLiteral("<a href=\"%1\">%1</a>")
+              .arg(permalink.toHtmlEscaped());
+    if (!line.isEmpty() && !linkHtml.isEmpty()) {
+        return QStringLiteral("<p>") + line.toHtmlEscaped()
+            + QStringLiteral(" · ") + linkHtml + QStringLiteral("</p>");
+    }
+    if (!line.isEmpty())
+        return QStringLiteral("<p>") + line.toHtmlEscaped()
+            + QStringLiteral("</p>");
+    if (!linkHtml.isEmpty()) {
+        const QString marker = QStringLiteral("\x1f");
+        return QStringLiteral("<p>")
+            + ForwardController::tr("Forwarded from %1")
+                  .arg(marker)
+                  .toHtmlEscaped()
+                  .replace(marker, linkHtml)
+            + QStringLiteral("</p>");
+    }
+    return {};
+}
+
+ForwardController::TextPayload ForwardController::prepareTextPayload(
+    const QVariantMap &snapshot, const ContextAttribution &attribution)
+{
+    const QString rawBody = snapshot.value(QStringLiteral("body")).toString();
+    QString cleanBody = matrix::preview::stripReplyFallback(rawBody);
+    const QString rawHtml = snapshot.contains(QStringLiteral("forwardHtml"))
+        ? snapshot.value(QStringLiteral("forwardHtml")).toString()
+        : snapshot.value(QStringLiteral("formattedBody")).toString();
+    QString html = MessageHtml::sanitizeForForward(rawHtml);
+    cleanBody = bodyWithLinks(cleanBody, html);
+
+    TextPayload out;
+    out.body = attribution.plainPrefix() + cleanBody;
+    if (!html.isEmpty()) {
+        const QString header = attribution.htmlHeader();
+        if (!header.isEmpty())
+            html = header + html;
+        out.bodySpec = QVariantMap{
+            { QStringLiteral("format"), QStringLiteral("html") },
+            { QStringLiteral("html"), html },
+        };
+    } else {
+        // Explicit plain prevents Markdown re-parsing of plain messages or attribution.
+        out.bodySpec = QVariantMap{
+            { QStringLiteral("format"), QStringLiteral("plain") },
+        };
+    }
+    return out;
 }
 
 QString ForwardController::buildPreview(const QVariantMap &snapshot)
@@ -335,7 +408,9 @@ void ForwardController::begin(const QString &sourceRoomId,
             setError(tr("This message can't be forwarded."));
             return;
         }
-    } else if (snapshot.value(QStringLiteral("body")).toString().trimmed().isEmpty()) {
+    } else if (matrix::preview::stripReplyFallback(
+                   snapshot.value(QStringLiteral("body")).toString())
+                   .trimmed().isEmpty()) {
         setError(tr("This message can't be forwarded."));
         return;
     }
@@ -480,7 +555,53 @@ void ForwardController::setForwardMode(const QString &mode)
     Q_EMIT changed();
 }
 
-QString ForwardController::contextPrefixFor(const QVariantMap &snapshot) const
+RoomInfo ForwardController::sourceRoomInfo() const
+{
+    if (!m_client || m_sourceRoomId.isEmpty())
+        return {};
+    const QString realRoomId = m_sourceRoomId.contains(QChar(0x1f))
+        ? MatrixClient::threadTimelineRoomId(m_sourceRoomId)
+        : m_sourceRoomId;
+    return m_client->roomInfo(realRoomId);
+}
+
+bool ForwardController::sourceRoomAllowsLink(const RoomInfo &room)
+{
+    if (room.id.isEmpty())
+        return false;
+    const bool oneToOne = room.isDirect
+        && room.directUserIds.size() <= 1
+        && (room.activeMemberCount <= 0 || room.activeMemberCount <= 2);
+    if (oneToOne)
+        return false;
+    // Fail closed while encryption state or an encrypted room's join rule is unknown.
+    if (room.encrypted || !room.encryptionKnown) {
+        const QString rule = room.joinRule.trimmed().toLower();
+        if (rule.isEmpty() || rule == QLatin1String("invite")
+            || rule == QLatin1String("private"))
+            return false;
+    }
+    return true;
+}
+
+bool ForwardController::sourceAllowsLink() const
+{
+    return sourceRoomAllowsLink(sourceRoomInfo());
+}
+
+QString ForwardController::sourcePermalinkFor(const QString &eventId) const
+{
+    if (eventId.isEmpty() || eventId.startsWith(QLatin1String("local:")))
+        return {};
+    const RoomInfo info = sourceRoomInfo();
+    if (!sourceRoomAllowsLink(info))
+        return {};
+    return matrix::permalink::eventLink(
+        info.id, eventId, matrix::permalink::serversFor(info, info.id));
+}
+
+ForwardController::ContextAttribution ForwardController::contextAttributionFor(
+    const QVariantMap &snapshot) const
 {
     const QString sender = withoutRoomPing(
         snapshot.value(QStringLiteral("senderName")).toString());
@@ -497,10 +618,12 @@ QString ForwardController::contextPrefixFor(const QVariantMap &snapshot) const
             QDateTime::fromMSecsSinceEpoch(ts).toLocalTime(),
             QStringLiteral("d MMM yyyy hh:mm"));
     }
-    if (bits.isEmpty())
-        return {};
-    return tr("Forwarded from %1").arg(bits.join(QStringLiteral(" · ")))
-        + QLatin1Char('\n');
+    ContextAttribution out;
+    if (!bits.isEmpty())
+        out.line = tr("Forwarded from %1").arg(bits.join(QStringLiteral(" · ")));
+    out.permalink = sourcePermalinkFor(
+        snapshot.value(QStringLiteral("eventId")).toString());
+    return out;
 }
 
 void ForwardController::sendSelection(const QVariantList &targets)
@@ -524,8 +647,8 @@ void ForwardController::sendSelection(const QVariantList &targets)
     }
     for (const QVariant &snapValue : ordered) {
         const QVariantMap snapshot = snapValue.toMap();
-        const QString attribution =
-            attributed ? contextPrefixFor(snapshot) : QString();
+        const ContextAttribution attribution =
+            attributed ? contextAttributionFor(snapshot) : ContextAttribution{};
         for (const QVariant &targetValue : targets) {
             const QVariantMap target = targetValue.toMap();
             const QString roomId =
@@ -796,7 +919,7 @@ bool ForwardController::pumpMedia()
     const Pending head = m_queue.constFirst();
     QString caption = mediaCaption(head.snapshot);
     if (!head.attribution.isEmpty())
-        caption = (head.attribution + caption).trimmed();
+        caption = (head.attribution.plainPrefix() + caption).trimmed();
     const QString refusal =
         mediaSendRefusal(head.snapshot, head.threadRootId, caption);
     if (!refusal.isEmpty()) {
@@ -847,13 +970,16 @@ bool ForwardController::pumpMedia()
 
 void ForwardController::sendTextPair(const Pending &pair)
 {
-    const QString body = pair.attribution + bodyWithLinks(pair.snapshot);
+    const TextPayload payload =
+        prepareTextPayload(pair.snapshot, pair.attribution);
     if (m_client->supportsAcknowledgedTextSend()) {
         // A thread target stays on the thread-focused path (§8).
         const quint64 op = pair.threadRootId.isEmpty()
-            ? m_client->sendRoomTextAcked(pair.targetRoomId, body)
+            ? m_client->sendRoomTextAcked(pair.targetRoomId, payload.body,
+                                          payload.bodySpec)
             : m_client->sendThreadTextAcked(pair.targetRoomId,
-                                            pair.threadRootId, body);
+                                            pair.threadRootId, payload.body,
+                                            payload.bodySpec);
         if (op == 0)
             notePairResult(pair, false, tr("Couldn't send to this room."));
         else
@@ -864,9 +990,11 @@ void ForwardController::sendTextPair(const Pending &pair)
     // copy counts at dispatch there.
     if (!pair.threadRootId.isEmpty()) {
         m_client->sendThreadReplyTo(pair.targetRoomId, pair.threadRootId,
-                                    QString(), body);
+                                    QString(), payload.body, QStringList(),
+                                    payload.bodySpec);
     } else {
-        m_client->sendTextMessage(pair.targetRoomId, body);
+        m_client->sendTextMessage(pair.targetRoomId, payload.body,
+                                  QStringList(), payload.bodySpec);
     }
     notePairResult(pair, true, QString());
 }
@@ -886,13 +1014,12 @@ void ForwardController::forwardTo(const QString &targetRoomId)
             setError(tr("Spoilers can't be forwarded."));
             return;
         }
-        // formatted_body is not reused: its pills point into the source
-        // room. Only its http(s) link targets are folded into the Markdown
-        // body, so the copy is not byte-faithful.
-        // Neither send path attaches a relation.
-        const QString body = bodyWithLinks(m_snapshot);
+        // Neither send path attaches a relation; HTML goes through the same
+        // outgoing sanitizer subset as the composer.
+        const TextPayload payload = prepareTextPayload(m_snapshot);
         if (m_client->supportsAcknowledgedTextSend()) {
-            const quint64 op = m_client->sendRoomTextAcked(targetRoomId, body);
+            const quint64 op = m_client->sendRoomTextAcked(
+                targetRoomId, payload.body, payload.bodySpec);
             if (op == 0) {
                 m_busy = !m_inFlight.isEmpty();
                 setError(tr("Couldn't forward this message."));
@@ -900,7 +1027,8 @@ void ForwardController::forwardTo(const QString &targetRoomId)
             }
             m_dispatchedSends.insert(op, { targetRoomId, 0 });
         } else {
-            m_client->sendTextMessage(targetRoomId, body);
+            m_client->sendTextMessage(targetRoomId, payload.body,
+                                      QStringList(), payload.bodySpec);
         }
         const QString target = targetRoomId;
         resetToIdle();

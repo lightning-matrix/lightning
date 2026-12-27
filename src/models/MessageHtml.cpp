@@ -1339,6 +1339,412 @@ QString MessageHtml::sanitize(
     return markEmoji(out);
 }
 
+namespace {
+
+bool isMatrixToPillOrRoomId(const QUrl &url)
+{
+    if (url.host().compare(QLatin1String("matrix.to"), Qt::CaseInsensitive) != 0)
+        return false;
+    QString frag = url.fragment(QUrl::FullyDecoded);
+    while (frag.startsWith(QLatin1Char('/')))
+        frag = frag.mid(1);
+    return frag.startsWith(QLatin1Char('@'))
+        || frag.startsWith(QLatin1Char('!'))
+        || frag.startsWith(QLatin1Char('$'));
+}
+
+bool isSafeForwardHref(const QString &href)
+{
+    const QString trimmed = href.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    for (const QChar c : trimmed) {
+        if (c.category() == QChar::Other_Control)
+            return false;
+    }
+    const QUrl u(trimmed);
+    if (!u.isValid() || !u.userInfo().isEmpty())
+        return false;
+    const QString scheme = u.scheme().toLower();
+    if (scheme == QLatin1String("http") || scheme == QLatin1String("https"))
+        return !u.host().isEmpty() && !isMatrixToPillOrRoomId(u);
+    if (scheme == QLatin1String("mailto"))
+        return !u.path().isEmpty();
+    return false;
+}
+
+bool closesOpenParagraph(const QString &name)
+{
+    return name == QLatin1String("p") || name == QLatin1String("blockquote")
+        || name == QLatin1String("pre") || name == QLatin1String("ul")
+        || name == QLatin1String("ol") || name == QLatin1String("hr")
+        || name == QLatin1String("table") || name == QLatin1String("h1")
+        || name == QLatin1String("h2") || name == QLatin1String("h3")
+        || name == QLatin1String("h4") || name == QLatin1String("h5")
+        || name == QLatin1String("h6");
+}
+
+}
+
+QString MessageHtml::sanitizeForForward(const QString &html)
+{
+    static constexpr qsizetype kMaxInput = 64 * 1024;
+    static constexpr int kMaxForwardQuoteDepth = 10;
+    if (html.isEmpty())
+        return {};
+    const QString in = html.size() > kMaxInput ? html.left(kMaxInput) : html;
+
+    QString out;
+    out.reserve(in.size());
+    QStringList dropStack;
+    bool droppedReply = false;
+    bool sawNonParagraphTag = false;
+    int paragraphCount = 0;
+    int quoteDepth = 0;
+    int preDepth = 0;
+    int openAnchorCount = 0;
+    QStringList openTags;
+    QList<bool> anchorEmitted;
+    QList<bool> tableEmitted;
+    QList<qsizetype> tableStarts;
+    QList<qsizetype> tableStackDepths;
+    qint64 tableCellsKept = 0;
+
+    const auto popOneTag = [&]() {
+        const QString tag = openTags.takeLast();
+        if (tag == QLatin1String("blockquote"))
+            --quoteDepth;
+        else if (tag == QLatin1String("pre"))
+            preDepth = qMax(0, preDepth - 1);
+        else if (tag == QLatin1String("a")) {
+            openAnchorCount = qMax(0, openAnchorCount - 1);
+            while (!anchorEmitted.isEmpty() && !anchorEmitted.last())
+                anchorEmitted.removeLast();
+            if (!anchorEmitted.isEmpty())
+                anchorEmitted.removeLast();
+        }
+        out += QStringLiteral("</") + tag + QLatin1Char('>');
+    };
+
+    const auto closeTag = [&](const QString &closingName) {
+        const qsizetype floor = tableStackDepths.isEmpty()
+            ? 0 : tableStackDepths.last() + 1;
+        qsizetype at = openTags.size() - 1;
+        while (at >= floor && openTags.at(at) != closingName)
+            --at;
+        if (at < floor)
+            return;
+        while (openTags.size() > at)
+            popOneTag();
+    };
+
+    const auto closeTopTable = [&]() {
+        if (tableStarts.isEmpty())
+            return;
+        const qsizetype stackAt = tableStackDepths.takeLast();
+        const qsizetype startPos = tableStarts.takeLast();
+        while (openTags.size() > stackAt + 1)
+            popOneTag();
+        if (!openTags.isEmpty() && openTags.last() == QLatin1String("table"))
+            openTags.removeLast();
+        const EmittedTableShape shape = measureEmittedTable(out, startPos);
+        if (!shape.wellFormed || shape.columns > kMaxTableColumns
+            || tableCellsKept + shape.cells > kMaxTableCells) {
+            flattenEmittedTables(out, startPos);
+            return;
+        }
+        out += QStringLiteral("</table>");
+        if (tableStarts.isEmpty())
+            tableCellsKept += shape.cells;
+    };
+
+    const auto separateFlattened = [&out]() {
+        if (!out.isEmpty() && !out.endsWith(QLatin1Char(' '))
+            && !out.endsWith(QLatin1String("<br>")))
+            out += QLatin1Char(' ');
+    };
+
+    const qsizetype n = in.size();
+    TagScanner scanner(in);
+    qsizetype i = 0;
+    while (i < n) {
+        if (in[i] != QLatin1Char('<')) {
+            qsizetype lt = in.indexOf(QLatin1Char('<'), i);
+            if (lt < 0)
+                lt = n;
+            if (dropStack.isEmpty()) {
+                QStringView chunk = QStringView(in).mid(i, lt - i);
+                if (droppedReply && out.isEmpty() && preDepth == 0) {
+                    while (!chunk.isEmpty()
+                           && (chunk.first() == QLatin1Char('\n')
+                               || chunk.first() == QLatin1Char('\r')))
+                        chunk = chunk.mid(1);
+                }
+                if (!chunk.isEmpty()) {
+                    out += chunk;
+                    droppedReply = false;
+                }
+            }
+            i = lt;
+            continue;
+        }
+
+        const qsizetype ltPos = i;
+        qsizetype end = 0;
+        const ParsedTag t = scanner.tagAt(ltPos, end);
+        if (!t.valid) {
+            if (dropStack.isEmpty()) {
+                out += QLatin1String("&lt;");
+                droppedReply = false;
+            }
+            i = ltPos + 1;
+            continue;
+        }
+        i = end;
+
+        const QString &name = t.name;
+
+        if (dropContentTags().contains(name)) {
+            if (t.closing) {
+                qsizetype at = dropStack.size() - 1;
+                while (at >= 0 && dropStack.at(at) != name)
+                    --at;
+                if (at >= 0)
+                    dropStack.resize(at);
+            } else {
+                if (name == QLatin1String("mx-reply"))
+                    droppedReply = true;
+                if (name != QLatin1String("embed")
+                    && !t.raw.endsWith(QLatin1Char('/')))
+                    dropStack.append(name);
+            }
+            continue;
+        }
+        if (!dropStack.isEmpty())
+            continue;
+
+        // Fail closed on spoilers: never emit unmasked spoiler text as HTML.
+        if (name == QLatin1String("span")) {
+            if (!t.closing && isSpoilerSpan(t.raw))
+                return {};
+            continue;
+        }
+
+        if (name == QLatin1String("img")) {
+            if (t.closing || !hasEmoticonMarker(t.raw))
+                continue;
+            const QString src = extractAttr(t.raw, QStringLiteral("src"));
+            if (!isValidMxcUri(src))
+                continue;
+            const auto cleanAttr = [](QString v) {
+                v = decodeEntities(v);
+                v.removeIf([](QChar c) {
+                    return c.category() == QChar::Other_Control;
+                });
+                return v.trimmed();
+            };
+            QString title = cleanAttr(extractAttr(t.raw, QStringLiteral("title")));
+            QString alt = cleanAttr(extractAttr(t.raw, QStringLiteral("alt")));
+            if (alt.isEmpty())
+                alt = title;
+            if (title.isEmpty())
+                title = alt;
+            alt.truncate(160);
+            title.truncate(100);
+            out += QStringLiteral("<img data-mx-emoticon src=\"")
+                + src.toHtmlEscaped() + QLatin1Char('"');
+            if (!alt.isEmpty())
+                out += QStringLiteral(" alt=\"") + alt.toHtmlEscaped()
+                    + QLatin1Char('"');
+            if (!title.isEmpty())
+                out += QStringLiteral(" title=\"") + title.toHtmlEscaped()
+                    + QLatin1Char('"');
+            out += QStringLiteral(" height=\"32\">");
+            sawNonParagraphTag = true;
+            droppedReply = false;
+            continue;
+        }
+
+        if (name == QLatin1String("a")) {
+            if (t.closing) {
+                if (!anchorEmitted.isEmpty()) {
+                    if (anchorEmitted.last())
+                        closeTag(QStringLiteral("a"));
+                    else
+                        anchorEmitted.removeLast();
+                }
+                continue;
+            }
+            const QString href = extractHref(t.raw);
+            if (href.compare(QLatin1String("spoiler:toggle"),
+                             Qt::CaseInsensitive) == 0)
+                return {};
+            if (t.raw.endsWith(QLatin1Char('/')))
+                continue;
+            if (openAnchorCount == 0 && isSafeForwardHref(href)) {
+                out += QStringLiteral("<a href=\"")
+                    + href.trimmed().toHtmlEscaped() + QStringLiteral("\">");
+                openTags.append(QStringLiteral("a"));
+                ++openAnchorCount;
+                anchorEmitted.append(true);
+                sawNonParagraphTag = true;
+                droppedReply = false;
+            } else {
+                anchorEmitted.append(false);
+            }
+            continue;
+        }
+
+        if (tableTags().contains(name)) {
+            if (!t.closing && t.raw.endsWith(QLatin1Char('/')))
+                continue;
+            if (name == QLatin1String("table")) {
+                if (!t.closing) {
+                    if (tableStarts.size() >= kMaxTableDepth) {
+                        tableEmitted.append(false);
+                        separateFlattened();
+                        continue;
+                    }
+                    if (!openTags.isEmpty() && openTags.last() == QLatin1String("p"))
+                        popOneTag();
+                    tableEmitted.append(true);
+                    tableStarts.append(out.size());
+                    tableStackDepths.append(openTags.size());
+                    openTags.append(QStringLiteral("table"));
+                    out += QStringLiteral("<table>");
+                    sawNonParagraphTag = true;
+                    droppedReply = false;
+                } else if (!tableEmitted.isEmpty()) {
+                    if (tableEmitted.takeLast())
+                        closeTopTable();
+                }
+                continue;
+            }
+            if (tableEmitted.isEmpty() || !tableEmitted.last()
+                || tableStarts.isEmpty()) {
+                if (t.closing && (name == QLatin1String("td")
+                                  || name == QLatin1String("th")))
+                    out += QLatin1Char(' ');
+                else if (t.closing && name == QLatin1String("tr")) {
+                    out += QStringLiteral("<br>");
+                    sawNonParagraphTag = true;
+                }
+                continue;
+            }
+            if (t.closing) {
+                closeTag(name);
+            } else {
+                if (name == QLatin1String("td") || name == QLatin1String("th")) {
+                    closeTag(QStringLiteral("td"));
+                    closeTag(QStringLiteral("th"));
+                } else if (name == QLatin1String("tr")) {
+                    closeTag(QStringLiteral("tr"));
+                } else if (name == QLatin1String("thead")
+                           || name == QLatin1String("tbody")) {
+                    closeTag(QStringLiteral("thead"));
+                    closeTag(QStringLiteral("tbody"));
+                }
+                out += QLatin1Char('<') + name + QLatin1Char('>');
+                openTags.append(name);
+                sawNonParagraphTag = true;
+                droppedReply = false;
+            }
+            continue;
+        }
+
+        if (!allowedTags().contains(name))
+            continue;
+
+        if (name == QLatin1String("br") || name == QLatin1String("hr")) {
+            if (t.closing)
+                continue;
+            if (name == QLatin1String("hr") && !openTags.isEmpty()
+                && openTags.last() == QLatin1String("p"))
+                popOneTag();
+            out += QLatin1Char('<') + name + QLatin1Char('>');
+            sawNonParagraphTag = true;
+            droppedReply = false;
+            continue;
+        }
+
+        if (t.closing) {
+            closeTag(name);
+            continue;
+        }
+        if (t.raw.endsWith(QLatin1Char('/')))
+            continue;
+
+        if (name == QLatin1String("blockquote")) {
+            if (quoteDepth >= kMaxForwardQuoteDepth) {
+                separateFlattened();
+                continue;
+            }
+            if (!openTags.isEmpty() && openTags.last() == QLatin1String("p"))
+                popOneTag();
+            ++quoteDepth;
+            openTags.append(name);
+            out += QStringLiteral("<blockquote>");
+            sawNonParagraphTag = true;
+            droppedReply = false;
+            continue;
+        }
+
+        if (closesOpenParagraph(name) && !openTags.isEmpty()
+            && openTags.last() == QLatin1String("p")) {
+            popOneTag();
+        } else if (name == QLatin1String("li") && !openTags.isEmpty()
+                   && openTags.last() == QLatin1String("li")) {
+            popOneTag();
+        }
+
+        if (name == QLatin1String("ol")) {
+            const QString rawStart = extractAttr(t.raw, QStringLiteral("start"));
+            bool ok = false;
+            const int startAt = rawStart.toInt(&ok);
+            if (ok && startAt >= 1 && startAt <= 1000000) {
+                out += QStringLiteral("<ol start=\"")
+                    + QString::number(startAt) + QStringLiteral("\">");
+            } else {
+                out += QStringLiteral("<ol>");
+            }
+            sawNonParagraphTag = true;
+        } else if (name == QLatin1String("code")) {
+            const QString lang = languageFromClass(t.raw);
+            if (!lang.isEmpty()) {
+                out += QStringLiteral("<code class=\"language-")
+                    + lang + QStringLiteral("\">");
+            } else {
+                out += QStringLiteral("<code>");
+            }
+            sawNonParagraphTag = true;
+        } else if (name == QLatin1String("p")) {
+            out += QStringLiteral("<p>");
+            ++paragraphCount;
+        } else {
+            if (name == QLatin1String("pre"))
+                ++preDepth;
+            out += QLatin1Char('<') + name + QLatin1Char('>');
+            sawNonParagraphTag = true;
+        }
+        openTags.append(name);
+        droppedReply = false;
+    }
+
+    while (!openTags.isEmpty()) {
+        if (!tableStackDepths.isEmpty()
+            && openTags.size() - 1 == tableStackDepths.last()) {
+            closeTopTable();
+        } else {
+            popOneTag();
+        }
+    }
+
+    if (out.trimmed().isEmpty()
+        || (!sawNonParagraphTag && paragraphCount <= 1))
+        return {};
+    return out;
+}
+
 QString MessageHtml::plainTextConcealingSpoilers(
     const QString &html, const QString &placeholder,
     const std::function<QString(const QString &userId)> &resolveDisplayName)

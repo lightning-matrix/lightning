@@ -688,7 +688,7 @@ ApplicationWindow {
         collect(d.root, QStringLiteral("reactionChip"), chips);
         QCOMPARE(chips.size(), 2);
         const QStringList names{ QStringLiteral("thumbs up"),
-                                 QString(32, QLatin1Char('w')) + QChar(0x2026) };
+                                 QString(64, QLatin1Char('w')) + QChar(0x2026) };
         for (int i = 0; i < 2; ++i) {
             QObject *tip = chips.at(i)->findChild<QObject *>(
                 QStringLiteral("reactionTooltip"));
@@ -700,6 +700,64 @@ ApplicationWindow {
                          ->property("text").toString(), names.at(i));
             tip->setProperty("visible", false);
         }
+    }
+
+    void aLongTextReactionElidesInChipAndShowsFullTextInTooltip()
+    {
+        AppController controller(AppController::MockBackend);
+        const QString fullText =
+            QStringLiteral("<b>ship it</b> ") + QString(49, QLatin1Char('a'));
+        QCOMPARE(fullText.size(), 64);
+        auto reaction = [](const QString &key) {
+            QVariantMap r;
+            r.insert(QStringLiteral("key"), key);
+            r.insert(QStringLiteral("count"), 1);
+            r.insert(QStringLiteral("byMe"), false);
+            return QVariant(r);
+        };
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("reactions"),
+                 QVariantList{ reaction(QStringLiteral("\U0001F44D")),
+                               reaction(fullText) });
+        Delegate d;
+        QVERIFY(buildDelegate(controller, f, d));
+        QList<QQuickItem *> chips;
+        collect(d.root, QStringLiteral("reactionChip"), chips);
+        QCOMPARE(chips.size(), 2);
+
+        QQuickItem *emojiChip = chips.at(0);
+        QQuickItem *textChip = chips.at(1);
+        QTRY_VERIFY(textChip->width() > 0 && emojiChip->height() > 0);
+        QQmlExpression cap(qmlContext(d.root), d.root,
+                           QStringLiteral("AppTheme.scaled(200)"));
+        const qreal maxChipWidth = cap.evaluate().toReal();
+        QVERIFY2(textChip->width() <= maxChipWidth + 1.0,
+                 qPrintable(QStringLiteral("text chip width %1 exceeded cap %2")
+                                .arg(textChip->width()).arg(maxChipWidth)));
+        QVERIFY2(textChip->width() <= d.root->width(),
+                 "text reaction chip stretched past the message row");
+        QVERIFY2(qFuzzyCompare(textChip->height() + 1.0, emojiChip->height() + 1.0),
+                 qPrintable(QStringLiteral("text chip height %1 != emoji chip height %2")
+                                .arg(textChip->height()).arg(emojiChip->height())));
+
+        QQuickItem *textLabel = findItem(textChip, QStringLiteral("reactionText"));
+        QVERIFY(textLabel && textLabel->isVisible());
+        QCOMPARE(textLabel->property("textFormat").toInt(), int(Qt::PlainText));
+        QTRY_VERIFY(textLabel->property("truncated").toBool());
+        QVERIFY(textChip->property("tipNeeded").toBool());
+
+        QObject *tip = textChip->findChild<QObject *>(QStringLiteral("reactionTooltip"));
+        QVERIFY(tip);
+        tip->setProperty("visible", true);
+        QTRY_VERIFY(tip->findChild<QObject *>(QStringLiteral("reactionTipName")));
+        QObject *tipName = tip->findChild<QObject *>(QStringLiteral("reactionTipName"));
+        QCOMPARE(tipName->property("text").toString(), fullText);
+        QCOMPARE(tipName->property("textFormat").toInt(), int(Qt::PlainText));
+        auto *tipContent = tip->property("contentItem").value<QObject *>();
+        QVERIFY(tipContent);
+        auto *tipBody = tipContent->findChild<QQuickItem *>(QStringLiteral("plainToolTipText"));
+        QVERIFY(tipBody && !tipBody->isVisible());
+        tip->setProperty("visible", false);
     }
 
     void aTallEmojiFontDoesNotPushTheReactionDown()

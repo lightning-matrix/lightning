@@ -511,6 +511,38 @@ bool looksLikeAvFileName(const QString &text)
         QRegularExpression::CaseInsensitiveOption);
     return name.match(text).hasMatch();
 }
+
+bool isCaptionEditableMedia(const TimelineEvent &event)
+{
+    if (!event.galleryItems.isEmpty())
+        return false;
+    return event.type == TimelineEvent::Image
+        || event.type == TimelineEvent::Video
+        || event.type == TimelineEvent::Audio
+        || event.type == TimelineEvent::File;
+}
+
+QString stripPlainReplyFallback(const QString &body)
+{
+    if (!(body.startsWith(QLatin1String("> <@"))
+          || body.startsWith(QLatin1String("> * <@"))))
+        return body;
+    qsizetype pos = 0;
+    for (;;) {
+        const qsizetype nl = body.indexOf(QLatin1Char('\n'), pos);
+        if (nl < 0)
+            return body;
+        QStringView line = QStringView(body).sliced(pos, nl - pos);
+        if (line.endsWith(QLatin1Char('\r')))
+            line.chop(1);
+        if (line.isEmpty())
+            return body.mid(nl + 1);
+        if (line == QLatin1String(">") || line.startsWith(QLatin1String("> ")))
+            pos = nl + 1;
+        else
+            return body;
+    }
+}
 }
 
 bool TimelineModel::imageGridEligible(const TimelineEvent &e) const
@@ -3211,7 +3243,8 @@ void TimelineModel::onEventEdited(const QString &roomId, const QString &eventId)
     rebuildThreadReplyIndex();
     const auto idx = index(row);
     Q_EMIT dataChanged(idx, idx, { BodyRole, FormattedBodyRole,
-                                   MessageSegmentsRole, EditedRole });
+                                   MediaFilenameRole, MessageSegmentsRole,
+                                   EditedRole });
     refreshImageGrid();
 }
 
@@ -3965,6 +3998,18 @@ QString TimelineModel::accessibleTextForEvent(const QString &eventId) const
     return text;
 }
 
+QString TimelineModel::forwardHtmlForEvent(const QString &eventId) const
+{
+    const int row = rowForEventId(eventId);
+    if (row < 0)
+        return {};
+    const auto &event = m_events.at(row);
+    if (!isVisualMessage(event) || event.redacted || event.undecryptable
+        || event.formattedBody.isEmpty())
+        return {};
+    return MessageHtml::sanitizeForForward(event.formattedBody);
+}
+
 QVariantMap TimelineModel::forwardSnapshotForEvent(const QString &eventId) const
 {
     const int row = rowForEventId(eventId);
@@ -3993,6 +4038,7 @@ QVariantMap TimelineModel::forwardSnapshotForEvent(const QString &eventId) const
         {QStringLiteral("timestampMs"), event.timestamp.toMSecsSinceEpoch()},
         {QStringLiteral("body"), visibleBodyFor(event)},
         {QStringLiteral("formattedBody"), data(index(row), FormattedBodyRole)},
+        {QStringLiteral("forwardHtml"), forwardHtmlForEvent(eventId)},
         {QStringLiteral("previewBody"), replyPreviewForEvent(eventId)},
         {QStringLiteral("mediaKey"), event.mediaKey},
         {QStringLiteral("mediaSourceAvailable"), event.mediaSourceAvailable},
@@ -4681,10 +4727,69 @@ bool TimelineModel::canEditEvent(const QString &eventId) const
     // Own messages only (canRedactEvent without the moderator grant), and
     // never one we cannot read: its body is the "unable to decrypt"
     // placeholder, and an edit would send that text as the new content.
-    return canRedactEvent(eventId) && event
-        && event->type == TimelineEvent::TextMessage
-        && event->status == TimelineEvent::Sent
-        && !event->undecryptable;
+    if (!canRedactEvent(eventId) || !event
+        || event->status != TimelineEvent::Sent
+        || event->isLocalEcho
+        || event->undecryptable)
+        return false;
+    if (event->type == TimelineEvent::TextMessage)
+        return true;
+    return isCaptionEditableMedia(*event)
+        && m_client && m_client->supportsMediaCaptionEdit();
+}
+
+QVariantMap TimelineModel::editPayloadForEvent(const QString &eventId) const
+{
+    const auto *event = eventForId(eventId);
+    if (!event || event->isVirtual() || event->redacted
+        || event->type == TimelineEvent::StateChange)
+        return {};
+    if (!isCaptionEditableMedia(*event)) {
+        return {
+            { QStringLiteral("isMediaCaption"), false },
+            { QStringLiteral("body"), visibleTextForEvent(eventId) },
+            { QStringLiteral("sanitizedHtml"), sanitizedHtmlForEvent(eventId) },
+            { QStringLiteral("label"), QString() },
+        };
+    }
+
+    const QString name = event->mediaFilename.trimmed();
+    const QString rawBody = stripPlainReplyFallback(event->body);
+    const QString trimmedBody = rawBody.trimmed();
+    const bool hasHtml = !event->formattedBody.isEmpty();
+    bool bodyIsFileName = false;
+    if (name.isEmpty() && !hasHtml) {
+        if (event->type == TimelineEvent::Image)
+            bodyIsFileName = looksLikeImageFileName(trimmedBody);
+        else if (event->type == TimelineEvent::Video
+                 || event->type == TimelineEvent::Audio)
+            bodyIsFileName = looksLikeAvFileName(trimmedBody);
+        else if (event->type == TimelineEvent::File)
+            bodyIsFileName = looksLikeFileName(trimmedBody);
+    }
+    const bool hasCaption = !trimmedBody.isEmpty() && !bodyIsFileName
+        && (name.isEmpty()
+            || trimmedBody.compare(name, Qt::CaseInsensitive) != 0
+            || hasHtml);
+    QString label = !name.isEmpty() ? name
+                                    : (bodyIsFileName ? trimmedBody : QString());
+    if (label.isEmpty()) {
+        if (event->type == TimelineEvent::Image)
+            label = tr("Photo");
+        else if (event->type == TimelineEvent::Video)
+            label = tr("Video");
+        else if (event->type == TimelineEvent::Audio)
+            label = event->mediaIsVoice ? tr("Voice message") : tr("Audio");
+        else
+            label = tr("File");
+    }
+    return {
+        { QStringLiteral("isMediaCaption"), true },
+        { QStringLiteral("body"), hasCaption ? rawBody : QString() },
+        { QStringLiteral("sanitizedHtml"),
+          hasCaption ? sanitizedHtmlForEvent(eventId) : QString() },
+        { QStringLiteral("label"), label },
+    };
 }
 
 QVariantList TimelineModel::readerRows() const

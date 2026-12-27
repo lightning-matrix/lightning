@@ -26,10 +26,16 @@ Rectangle {
     }
 
     Keys.onShortcutOverride: (event) => {
-        if (selectionBar.claimsSubmit(event))
+        if (selectionBar.claimsSubmit(event) || selectionBar.claimsCopy(event))
             event.accepted = true
     }
     Keys.onPressed: (event) => {
+        if (selectionBar.claimsCopy(event)) {
+            event.accepted = true
+            if (!event.isAutoRepeat)
+                selectionBar.copySelected()
+            return
+        }
         if (!selectionBar.claimsSubmit(event))
             return
         event.accepted = true
@@ -1304,8 +1310,14 @@ Rectangle {
         pane: root.pane
         objectName: "senderProfilePopover"
         parent: Overlay.overlay
-        onOpened: timeline.claimTransientInteraction("profile")
-        onClosed: timeline.releaseTransientInteraction("profile")
+        onOpened: {
+            timeline.claimTransientInteraction("profile")
+            contextView.claimTransientInteraction("profile")
+        }
+        onClosed: {
+            timeline.releaseTransientInteraction("profile")
+            contextView.releaseTransientInteraction("profile")
+        }
     }
     InvitePeopleDialog {
         id: roomInviteDialog
@@ -4785,6 +4797,13 @@ Rectangle {
                 property var openSenderProfile: function(member, anchor) {
                     senderProfilePopover.openFor(member, anchor)
                 }
+                property var copySelectedMessages: function(event) {
+                    if (!selectionBar.claimsCopy(event))
+                        return false
+                    if (!event.isAutoRepeat)
+                        selectionBar.copySelected()
+                    return true
+                }
                 property var navigateToEvent: root.jumpFromReply
                 readonly property string navigationHighlightEventId:
                     pane.pagination.highlightedEventId
@@ -5669,6 +5688,10 @@ Rectangle {
                     return false
                 }
                 Keys.onShortcutOverride: (event) => {
+                    if (selectionBar.claimsCopy(event)) {
+                        event.accepted = true
+                        return
+                    }
                     var action = navigationAction(event.key, event.modifiers)
                     // With nothing selected, Ctrl+C is not this view's copy
                     // key: leave it for a window shortcut such as thread.close.
@@ -5682,6 +5705,12 @@ Rectangle {
                         event.accepted = true
                 }
                 Keys.onPressed: (event) => {
+                    if (selectionBar.claimsCopy(event)) {
+                        if (!event.isAutoRepeat)
+                            selectionBar.copySelected()
+                        event.accepted = true
+                        return
+                    }
                     if (messageDragSelection.active && event.matches(StandardKey.Copy)) {
                         messageDragSelection.copy(app.settings.clockTimeFormat)
                         event.accepted = true
@@ -7126,6 +7155,7 @@ Rectangle {
                 }
                 openReactionPicker: timeline.openReactionPicker
                 openSenderProfile: timeline.openSenderProfile
+                copySelectedMessages: timeline.copySelectedMessages
                 openReceiptList: timeline.openReceiptList
                 closeTransientRowSurfaces: timeline.closeTransientRowSurfaces
             }
@@ -7400,6 +7430,101 @@ Rectangle {
                     id: expiryDialogComponent
                     MessageExpiryDialog {}
                 }
+                TextEdit {
+                    id: selectionCopyHelper
+                    visible: false
+                    width: 0
+                    height: 0
+                }
+                function textInputFocused() {
+                    const focused = root.Window.activeFocusItem
+                    if (focused instanceof TextInput || focused instanceof TextEdit)
+                        return !focused.readOnly || focused.selectedText !== ""
+                    return false
+                }
+                function ownsCopyFocus() {
+                    if (textInputFocused())
+                        return false
+                    for (let focused = root.Window.activeFocusItem; focused; focused = focused.parent) {
+                        if (focused === root)
+                            return true
+                    }
+                    return false
+                }
+                function selectedTextForCopy() {
+                    const ids = app.forward.selectedEventIds()
+                    if (ids.length === 0)
+                        return ""
+                    const timeFormat = app.settings.clockTimeFormat
+                    const threadModel = pane.thread && pane.thread.active
+                                        ? pane.thread.model : null
+                    const contextModel = root.focusedContextActive && app.eventContext
+                                         ? app.eventContext.model : null
+                    const candidates = root.threadCoversRoom
+                                       ? [threadModel, pane.timeline, contextModel]
+                                       : [pane.timeline, threadModel, contextModel]
+                    const models = []
+                    for (let m = 0; m < candidates.length; ++m) {
+                        const candidate = candidates[m]
+                        if (candidate && models.indexOf(candidate) < 0)
+                            models.push(candidate)
+                    }
+                    function orderedIn(model, list) {
+                        const hits = []
+                        for (let i = 0; i < list.length; ++i) {
+                            const row = model.rowForEventId(list[i])
+                            if (row >= 0)
+                                hits.push({ row: row, id: list[i] })
+                        }
+                        hits.sort((a, b) => a.row - b.row)
+                        return hits.map(h => h.id)
+                    }
+                    // Prefer one model holding every selected id so a thread root
+                    // and its replies stay in one chronological block.
+                    for (let m = 0; m < models.length; ++m) {
+                        const ordered = orderedIn(models[m], ids)
+                        if (ordered.length === ids.length)
+                            return models[m].plainTextForMessages(ordered, timeFormat)
+                    }
+                    const seen = ({})
+                    const parts = []
+                    for (let m = 0; m < models.length; ++m) {
+                        const rest = ids.filter(id => !seen[id])
+                        if (rest.length === 0)
+                            break
+                        const ordered = orderedIn(models[m], rest)
+                        if (ordered.length === 0)
+                            continue
+                        for (let i = 0; i < ordered.length; ++i)
+                            seen[ordered[i]] = true
+                        const chunk = models[m].plainTextForMessages(ordered, timeFormat)
+                        if (chunk.length > 0)
+                            parts.push(chunk)
+                    }
+                    return parts.join("\n\n")
+                }
+                function copySelected() {
+                    const text = selectedTextForCopy()
+                    if (text.length === 0)
+                        return
+                    selectionCopyHelper.text = text
+                    selectionCopyHelper.selectAll()
+                    selectionCopyHelper.copy()
+                    if (typeof app !== "undefined"
+                            && typeof app.noteClipboardCopy === "function")
+                        app.noteClipboardCopy()
+                    selectionCopyHelper.text = ""
+                }
+                function claimsCopy(event) {
+                    return selectionBar.shown && app.forward.selectedCount > 0
+                        && !app.appLock.locked && app.currentScreen === 1 && app.loggedIn
+                        && !app.accountSwitching && root.isFocusedPane && !root.focusInOverlay
+                        && pane.roomId !== "" && app.forward.sourceRoomId === pane.roomId
+                        && !app.forward.busy
+                        && !forwardSelectionDialog.visible && selectionBar.ownsCopyFocus()
+                        && event.matches(StandardKey.Copy)
+                        && !app.hasOpenPopup(root)
+                }
                 function ownsSubmitFocus() {
                     for (let focused = root.Window.activeFocusItem; focused; focused = focused.parent) {
                         if (focused.inputMethodHints !== undefined && focused.cursorPosition !== undefined)
@@ -7421,6 +7546,23 @@ Rectangle {
                 }
                 function submit() {
                     forwardSelectedButton.clicked()
+                }
+                Shortcut {
+                    sequence: StandardKey.Copy
+                    autoRepeat: false
+                    enabled: selectionBar.shown && app.forward.selectedCount > 0
+                             && !app.appLock.locked && app.currentScreen === 1
+                             && app.loggedIn && !app.accountSwitching
+                             && root.isFocusedPane && !root.focusInOverlay
+                             && pane.roomId !== ""
+                             && app.forward.sourceRoomId === pane.roomId
+                             && !app.forward.busy
+                             && !forwardSelectionDialog.visible
+                             && !selectionBar.textInputFocused()
+                    onActivated: {
+                        if (!app.hasOpenPopup(root))
+                            selectionBar.copySelected()
+                    }
                 }
                 Shortcut {
                     sequence: "Escape"
@@ -7556,6 +7698,7 @@ Rectangle {
             imageViewer.openArtwork(source, title)
         }
         openReceiptList: root.showReceiptList
+        copySelectedMessages: timeline.copySelectedMessages
         saveMedia: function(mediaKey, filename, mime, ask, msgtype) {
             root.startDownload(mediaKey, filename, mime, ask, "thread",
                                msgtype)

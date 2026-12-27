@@ -1005,8 +1005,8 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   list and strip, the Media browser covers its tiles (the first activation
   reveals), forwarding keeps the marker (or refuses), and the thread panel has
   the same toggle. The upload runs off the room's ordered send lane under a
-  size-scaled timeout; only the queueing of the event takes the lane. Gallery
-  items, audio and stickers do not honour the marker yet (`docs/open-items.md`).
+  size-scaled timeout; only the queueing of the event takes the lane. Audio and
+  stickers do not honour the marker yet (`docs/open-items.md`).
   Blur strength: Settings, Privacy, Media. Live validation NOT TESTED beyond the
   swarm round recorded in the branch report.
 - Backward pagination and retry, stable navigation, loaded-timeline search,
@@ -1078,14 +1078,20 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
 
 `qml/ImageGroupLayout.js` places the pictures of both kinds of group:
 consecutive image messages (`imageGridItems`, at most 30 per group) and one
-message with several files (`galleryItems`). Two sit side by side, three share
-one row, four make a square. Five or more show four, the last one dimmed with
-"+N" for the pictures behind it; it expands the group in place, three per row,
-with "Show less" below. Every row spans the full width, and the size comes from
-the metadata alone, so nothing moves when pictures load.
+message with several files (`galleryItems`). Pictures are laid out uncropped in
+justified-height rows (`justifyRows`): each row fills the group's width, all
+pictures in a row share one height, and no picture is enlarged beyond its own
+pixels. Five or more show four collapsed, the last one dimmed with "+N" for the
+pictures behind it; it expands the group in place with "Show less" below. Every
+tile size comes from the event metadata alone (4:3 when missing), so nothing
+moves when pictures load.
 
-- A picture fills its tile cropped, unless it would be enlarged more than 1.25x
-  (it then keeps its own size) or less than a quarter of it would show.
+- Rows stay between 90 and 320 px high (down to 48 px only when every picture in
+  a row is naturally smaller); only very wide or very tall extremes are
+  letterboxed on the tile background. Outer group corners are rounded by
+  `MediaImageProvider` (`|shape:corners:`) without cropping.
+- Gallery rows honour `mediaSpoiler` with `SpoilerCover`, clearing full-size
+  image sources and deferring fetches for tiles after the first until revealed.
 - Hidden pictures have no tile, so nothing is fetched for them.
 - `resizeRow()` in the three message views keeps the group's top edge in place;
   collapsing from further down brings it back on screen.

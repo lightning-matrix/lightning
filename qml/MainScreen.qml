@@ -131,6 +131,9 @@ Item {
     function closeThreadKeyCopies() {
         if (shellRoot.closeThreadSequence !== "Ctrl+C")
             return false
+        if (app.forward && app.forward.selecting && app.forward.selectedCount > 0
+                && app.forward.sourceRoomId === app.currentRoomId)
+            return true
         var focused = Window.activeFocusItem
         if (focused instanceof TextInput || focused instanceof TextEdit)
             return !focused.readOnly || focused.selectedText !== ""

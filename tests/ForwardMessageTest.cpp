@@ -47,7 +47,7 @@ public:
     }
     void emitLoggedOut() { Q_EMIT loggedOut(); }
 
-    struct TextSend { QString roomId; QString body; };
+    struct TextSend { QString roomId; QString body; QVariantMap bodySpec; };
     struct AttachmentSend {
         QString roomId; QByteArray bytes; QString filename; QString mime;
         int width; int height; QString caption;
@@ -60,18 +60,32 @@ public:
 
     void sendTextMessage(const QString &roomId, const QString &body) override
     {
-        textSends.append({ roomId, body });
+        textSends.append({ roomId, body, {} });
     }
-    struct ThreadSend { QString roomId; QString rootId; QString body; };
+    void sendTextMessage(const QString &roomId, const QString &body,
+                         const QStringList &,
+                         const QVariantMap &bodySpec) override
+    {
+        textSends.append({ roomId, body, bodySpec });
+    }
+    struct ThreadSend { QString roomId; QString rootId; QString body; QVariantMap bodySpec; };
     QList<ThreadSend> threadSends;
     void sendThreadReplyTo(const QString &roomId, const QString &rootId,
                            const QString &, const QString &body) override
     {
-        threadSends.append({ roomId, rootId, body });
+        threadSends.append({ roomId, rootId, body, {} });
+    }
+    void sendThreadReplyTo(const QString &roomId, const QString &rootId,
+                           const QString &, const QString &body,
+                           const QStringList &,
+                           const QVariantMap &bodySpec) override
+    {
+        threadSends.append({ roomId, rootId, body, bodySpec });
     }
     struct RoomSend {
         quint64 op; QString roomId; QString body; QString rootId;
         bool threadPath = false;
+        QVariantMap bodySpec;
     };
     QList<RoomSend> roomSends;
     bool refuseRoomSends = false;
@@ -81,21 +95,32 @@ public:
     quint64 sendThreadTextAcked(const QString &roomId, const QString &rootId,
                                 const QString &body) override
     {
+        return sendThreadTextAcked(roomId, rootId, body, {});
+    }
+    quint64 sendThreadTextAcked(const QString &roomId, const QString &rootId,
+                                const QString &body,
+                                const QVariantMap &bodySpec) override
+    {
         if (refuseRoomSends)
             return 0;
         const quint64 op = nextSendOp++;
-        roomSends.append({ op, roomId, body, rootId, true });
-        threadSends.append({ roomId, rootId, body });
+        roomSends.append({ op, roomId, body, rootId, true, bodySpec });
+        threadSends.append({ roomId, rootId, body, bodySpec });
         return op;
     }
     quint64 sendRoomTextAcked(const QString &roomId, const QString &body) override
+    {
+        return sendRoomTextAcked(roomId, body, {});
+    }
+    quint64 sendRoomTextAcked(const QString &roomId, const QString &body,
+                              const QVariantMap &bodySpec) override
     {
         if (refuseRoomSends)
             return 0;
         const quint64 op = nextSendOp++;
         ++queuedRoomSends;
-        roomSends.append({ op, roomId, body, QString() });
-        textSends.append({ roomId, body });
+        roomSends.append({ op, roomId, body, QString(), false, bodySpec });
+        textSends.append({ roomId, body, bodySpec });
         return op;
     }
     void ack(const RoomSend &send, bool ok)
@@ -211,7 +236,9 @@ public:
     void startSync() override {}
     void stopSync() override {}
     ConnectionState connectionState() const override { return Syncing; }
-    QList<RoomInfo> rooms() const override { return {}; }
+    QList<RoomInfo> roomList;
+    QList<RoomInfo> rooms() const override { return roomList; }
+    void emitRoomsChanged() { Q_EMIT roomsChanged(); }
     QList<TimelineEvent> timeline(const QString &) const override { return {}; }
     QString displayNameFor(const QString &, const QString &id) const override { return id; }
     QString avatarMxcFor(const QString &, const QString &) const override { return {}; }
@@ -2072,6 +2099,343 @@ private Q_SLOTS:
         QVERIFY(isRed(shown.pixel(redAt)));
         QVERIFY(!isRed(shown.pixel(displayed.width() - 1 - redAt.x(),
                                    displayed.height() - 1 - redAt.y())));
+    }
+
+    void aQuotedMessageKeepsBlockquoteSeparateFromItsAnswer()
+    {
+        FakeClient client;
+        ForwardController fwd;
+        fwd.setClient(&client);
+
+        QVariantMap quoted = textSnapshot(QStringLiteral("> quoted text\nmy answer"));
+        quoted.insert(QStringLiteral("forwardHtml"), QStringLiteral(
+            "<blockquote><p>quoted text</p></blockquote><p>my answer</p>"));
+        fwd.begin(kRoomA, kEventA, quoted);
+        fwd.forwardTo(kRoomB);
+
+        QCOMPARE(client.roomSends.size(), 1);
+        QCOMPARE(client.roomSends.at(0).body, QStringLiteral("> quoted text\nmy answer"));
+        QCOMPARE(client.roomSends.at(0).bodySpec.value(QStringLiteral("format")).toString(),
+                 QStringLiteral("html"));
+        QCOMPARE(client.roomSends.at(0).bodySpec.value(QStringLiteral("html")).toString(),
+                 QStringLiteral("<blockquote><p>quoted text</p></blockquote><p>my answer</p>"));
+
+        QVariantMap noCaret = selectedText(QStringLiteral("$q"),
+                                           QStringLiteral("quoted text\nmy answer"));
+        noCaret.insert(QStringLiteral("forwardHtml"), QStringLiteral(
+            "<blockquote><p>quoted text</p></blockquote><p>my answer</p>"));
+        fwd.beginSelection(kRoomA, { noCaret });
+        fwd.sendSelection({ QVariantMap{
+            { QStringLiteral("roomId"), kRoomB },
+            { QStringLiteral("threadRootId"), QStringLiteral("$root") } } });
+        QCOMPARE(client.roomSends.size(), 2);
+        QVERIFY(client.roomSends.at(1).threadPath);
+        QCOMPARE(client.roomSends.at(1).bodySpec.value(QStringLiteral("format")).toString(),
+                 QStringLiteral("html"));
+        QCOMPARE(client.roomSends.at(1).bodySpec.value(QStringLiteral("html")).toString(),
+                 QStringLiteral("<blockquote><p>quoted text</p></blockquote><p>my answer</p>"));
+    }
+
+    void aReplyFallbackIsDroppedWhileATypedQuoteStays()
+    {
+        FakeClient client;
+        ForwardController fwd;
+        fwd.setClient(&client);
+
+        QVariantMap replyWithQuote = selectedText(
+            QStringLiteral("$r1"),
+            QStringLiteral("> <@alice:e.org> orig https://secret.example\n\n> writer quote\nmy answer"));
+        replyWithQuote.insert(QStringLiteral("forwardHtml"), QStringLiteral(
+            "<mx-reply><blockquote><a href=\"https://matrix.to/#/!src/$e\">In reply to</a> "
+            "<a href=\"https://matrix.to/#/@alice:e.org\">@alice:e.org</a><br>"
+            "<a href=\"https://secret.example\">orig</a></blockquote></mx-reply>"
+            "<blockquote><p>writer quote</p></blockquote><p>my answer</p>"));
+
+        QVariantMap plainReply = selectedText(
+            QStringLiteral("$r2"),
+            QStringLiteral("> <@alice:e.org> orig\n\njust thanks"));
+        plainReply.insert(QStringLiteral("forwardHtml"), QStringLiteral(
+            "<mx-reply><blockquote>orig</blockquote></mx-reply>just thanks"));
+
+        fwd.beginSelection(kRoomA, { replyWithQuote, plainReply });
+        fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+
+        QCOMPARE(client.roomSends.size(), 2);
+        QCOMPARE(client.roomSends.at(0).body,
+                 QStringLiteral("> writer quote\nmy answer"));
+        QVERIFY(!client.roomSends.at(0).body.contains(QStringLiteral("secret.example")));
+        QCOMPARE(client.roomSends.at(0).bodySpec.value(QStringLiteral("format")).toString(),
+                 QStringLiteral("html"));
+        QCOMPARE(client.roomSends.at(0).bodySpec.value(QStringLiteral("html")).toString(),
+                 QStringLiteral("<blockquote><p>writer quote</p></blockquote><p>my answer</p>"));
+
+        QCOMPARE(client.roomSends.at(1).body, QStringLiteral("just thanks"));
+        QCOMPARE(client.roomSends.at(1).bodySpec.value(QStringLiteral("format")).toString(),
+                 QStringLiteral("plain"));
+        QVERIFY(!client.roomSends.at(1).bodySpec.contains(QStringLiteral("html")));
+    }
+
+    void listsCodeBlocksCustomEmojiAndContextAttributionStayFormatted()
+    {
+        FakeClient client;
+        ForwardController fwd;
+        fwd.setClient(&client);
+
+        QVariantMap rich = selectedText(
+            QStringLiteral("$rich"), QStringLiteral("- a\n- b\nfn main() {}\nhi :blob:"));
+        rich.insert(QStringLiteral("senderName"), QStringLiteral("Ann <admin>"));
+        rich.insert(QStringLiteral("sourceRoomName"), QStringLiteral("Dev & Ops"));
+        rich.insert(QStringLiteral("forwardHtml"), QStringLiteral(
+            "<ul><li>a</li><li>b</li></ul>"
+            "<pre><code class=\"language-rust\">fn main() {}</code></pre>"
+            "<p>hi <img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" title=\"blob\" height=\"32\"></p>"));
+
+        fwd.setForwardMode(QStringLiteral("context"));
+        fwd.beginSelection(kRoomA, { rich });
+        fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+
+        QCOMPARE(client.roomSends.size(), 1);
+        const QString html =
+            client.roomSends.at(0).bodySpec.value(QStringLiteral("html")).toString();
+        QVERIFY2(html.startsWith(QStringLiteral("<p>Forwarded from Ann &lt;admin&gt;")),
+                 qPrintable(html));
+        QVERIFY2(html.contains(QStringLiteral("Dev &amp; Ops</p><ul><li>a</li><li>b</li></ul>")),
+                 qPrintable(html));
+        QVERIFY(html.contains(QStringLiteral("<pre><code class=\"language-rust\">fn main() {}</code></pre>")));
+        QVERIFY(html.contains(QStringLiteral("data-mx-emoticon src=\"mxc://e.org/blob\"")));
+    }
+
+    void bothForwardSnapshotsCarryForwardHtml()
+    {
+        QFile file(QStringLiteral(QML_DIR "/MessageDelegate.qml"));
+        QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString qml = QString::fromUtf8(file.readAll());
+        const int toggle = qml.indexOf(QStringLiteral("app.forward.toggleSelected("));
+        const int begin = qml.indexOf(QStringLiteral("app.forward.begin("));
+        for (const int at : {toggle, begin}) {
+            QVERIFY(at > 0);
+            const int close = qml.indexOf(QStringLiteral("})"), at);
+            QVERIFY(close > at);
+            QVERIFY2(qml.mid(at, close - at)
+                         .contains(QStringLiteral("forwardHtml:")),
+                     "a forward snapshot omits forwardHtml");
+        }
+    }
+
+    void contextModeAddsPermalinkForPublicPlainHtmlAndMedia()
+    {
+        Rig rig;
+        RoomInfo pub;
+        pub.id = kRoomA;
+        pub.name = QStringLiteral("Public");
+        pub.joinRule = QStringLiteral("public");
+        pub.encrypted = false;
+        pub.encryptionKnown = true;
+        pub.viaServers = { QStringLiteral("example.org"),
+                           QStringLiteral("backup.org") };
+        pub.viaServersKnown = true;
+        rig.client.roomList = { pub };
+
+        QVariantMap plain = selectedText(QStringLiteral("$e1"),
+                                         QStringLiteral("hello world"));
+        plain.insert(QStringLiteral("senderName"), QStringLiteral("Alice"));
+        plain.insert(QStringLiteral("sourceRoomName"), QStringLiteral("Public"));
+
+        QVariantMap rich = selectedText(QStringLiteral("$e2"),
+                                        QStringLiteral("hi bold"));
+        rich.insert(QStringLiteral("senderName"), QStringLiteral("Alice"));
+        rich.insert(QStringLiteral("sourceRoomName"), QStringLiteral("Public"));
+        rich.insert(QStringLiteral("forwardHtml"), QStringLiteral("<p><b>hi</b> bold</p>"));
+
+        QVariantMap bareImg = selectedMedia(QStringLiteral("$m1"));
+        bareImg.insert(QStringLiteral("senderName"), QStringLiteral("Alice"));
+        bareImg.insert(QStringLiteral("sourceRoomName"), QStringLiteral("Public"));
+
+        QVariantMap capImg = selectedMedia(QStringLiteral("$m2"));
+        capImg.insert(QStringLiteral("body"), QStringLiteral("nice photo"));
+        capImg.insert(QStringLiteral("senderName"), QStringLiteral("Alice"));
+        capImg.insert(QStringLiteral("sourceRoomName"), QStringLiteral("Public"));
+
+        rig.fwd.setForwardMode(QStringLiteral("context"));
+        rig.fwd.beginSelection(kRoomA, { plain, rich, bareImg, capImg });
+        QVERIFY(rig.fwd.sourceAllowsLink());
+        rig.fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+
+        QCOMPARE(rig.client.roomSends.size(), 2);
+        const QString link1 = QStringLiteral(
+            "https://matrix.to/#/!a:example.org/$e1?via=example.org&via=backup.org");
+        QVERIFY2(rig.client.roomSends.at(0).body.contains(link1),
+                 qPrintable(rig.client.roomSends.at(0).body));
+        QVERIFY(rig.client.roomSends.at(0).body.endsWith(QStringLiteral("\nhello world")));
+        QCOMPARE(rig.client.roomSends.at(0).bodySpec
+                     .value(QStringLiteral("format")).toString(),
+                 QStringLiteral("plain"));
+
+        const QString link2 = QStringLiteral(
+            "https://matrix.to/#/!a:example.org/$e2?via=example.org&via=backup.org");
+        const QString link2Html = QStringLiteral(
+            "https://matrix.to/#/!a:example.org/$e2?via=example.org&amp;via=backup.org");
+        QVERIFY2(rig.client.roomSends.at(1).body.contains(link2),
+                 qPrintable(rig.client.roomSends.at(1).body));
+        const QString html = rig.client.roomSends.at(1).bodySpec
+            .value(QStringLiteral("html")).toString();
+        QVERIFY2(html.contains(QStringLiteral("<a href=\"%1\">%1</a></p><p><b>hi</b> bold</p>")
+                                   .arg(link2Html)),
+                 qPrintable(html));
+
+        QCOMPARE(rig.client.fetches.size(), 1);
+        rig.client.succeed(rig.client.fetches.last().opId, realPngBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 1);
+        const QString linkM1 = QStringLiteral(
+            "https://matrix.to/#/!a:example.org/$m1?via=example.org&via=backup.org");
+        QVERIFY2(rig.client.attachmentSends.at(0).caption.contains(linkM1),
+                 qPrintable(rig.client.attachmentSends.at(0).caption));
+        rig.client.settle(rig.client.attachmentSends.at(0));
+
+        QCOMPARE(rig.client.fetches.size(), 2);
+        rig.client.succeed(rig.client.fetches.last().opId, realPngBytes());
+        QCOMPARE(rig.client.attachmentSends.size(), 2);
+        const QString linkM2 = QStringLiteral(
+            "https://matrix.to/#/!a:example.org/$m2?via=example.org&via=backup.org");
+        QVERIFY2(rig.client.attachmentSends.at(1).caption.contains(linkM2),
+                 qPrintable(rig.client.attachmentSends.at(1).caption));
+        QVERIFY(rig.client.attachmentSends.at(1).caption.endsWith(
+            QStringLiteral("\nnice photo")));
+    }
+
+    void contextModeOmitsPermalinkForOneToOneAndInviteOnlyEncryptedRooms()
+    {
+        auto sendOnce = [](const RoomInfo &room, bool *allowsOut) {
+            FakeClient client;
+            client.roomList = { room };
+            ForwardController fwd;
+            fwd.setClient(&client);
+            QVariantMap snap = selectedText(QStringLiteral("$ev"),
+                                            QStringLiteral("body"));
+            snap.insert(QStringLiteral("senderName"), QStringLiteral("Alice"));
+            snap.insert(QStringLiteral("sourceRoomName"), room.name);
+            fwd.setForwardMode(QStringLiteral("context"));
+            fwd.beginSelection(room.id, { snap });
+            *allowsOut = fwd.sourceAllowsLink();
+            fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+            return client.roomSends.isEmpty() ? QString() : client.roomSends.first().body;
+        };
+
+        auto makeRoom = [](bool isDirect, bool encrypted, bool encKnown,
+                           const QString &joinRule) {
+            RoomInfo r;
+            r.id = kRoomA;
+            r.name = QStringLiteral("Src");
+            r.isDirect = isDirect;
+            if (isDirect) {
+                r.directUserId = QStringLiteral("@bob:example.org");
+                r.directUserIds = { r.directUserId };
+                r.activeMemberCount = 2;
+            } else {
+                r.activeMemberCount = 5;
+            }
+            r.encrypted = encrypted;
+            r.encryptionKnown = encKnown;
+            r.joinRule = joinRule;
+            return r;
+        };
+
+        bool allows = true;
+        // 1:1 chats (unencrypted and encrypted) must never emit a link.
+        QString body = sendOnce(makeRoom(true, false, true, QStringLiteral("invite")), &allows);
+        QVERIFY(!allows);
+        QVERIFY(body.contains(QStringLiteral("Forwarded from Alice")));
+        QVERIFY(!body.contains(QStringLiteral("matrix.to")));
+
+        body = sendOnce(makeRoom(true, true, true, QStringLiteral("invite")), &allows);
+        QVERIFY(!allows);
+        QVERIFY(!body.contains(QStringLiteral("matrix.to")));
+
+        // Invite-only encrypted room and unknown encrypted/joinRule fail closed.
+        body = sendOnce(makeRoom(false, true, true, QStringLiteral("invite")), &allows);
+        QVERIFY(!allows);
+        QVERIFY(!body.contains(QStringLiteral("matrix.to")));
+
+        body = sendOnce(makeRoom(false, true, true, QString()), &allows);
+        QVERIFY(!allows);
+        QVERIFY(!body.contains(QStringLiteral("matrix.to")));
+
+        body = sendOnce(makeRoom(false, false, false, QStringLiteral("invite")), &allows);
+        QVERIFY(!allows);
+        QVERIFY(!body.contains(QStringLiteral("matrix.to")));
+
+        // Public encrypted, restricted encrypted, knock encrypted and unencrypted
+        // invite-only rooms allow the link.
+        for (const RoomInfo &allowed : {
+                 makeRoom(false, true, true, QStringLiteral("public")),
+                 makeRoom(false, true, true, QStringLiteral("restricted")),
+                 makeRoom(false, true, true, QStringLiteral("knock")),
+                 makeRoom(false, false, true, QStringLiteral("invite")),
+             }) {
+            body = sendOnce(allowed, &allows);
+            QVERIFY(allows);
+            QVERIFY2(body.contains(QStringLiteral("https://matrix.to/#/!a:example.org/$ev")),
+                     qPrintable(body));
+        }
+    }
+
+    void contentModeAndSingleForwardNeverAddPermalink()
+    {
+        FakeClient client;
+        RoomInfo pub;
+        pub.id = kRoomA;
+        pub.name = QStringLiteral("Public");
+        pub.joinRule = QStringLiteral("public");
+        client.roomList = { pub };
+
+        ForwardController fwd;
+        fwd.setClient(&client);
+        QVariantMap snap = selectedText(QStringLiteral("$ev1"),
+                                        QStringLiteral("clean copy"));
+        snap.insert(QStringLiteral("senderName"), QStringLiteral("Alice"));
+        snap.insert(QStringLiteral("sourceRoomName"), QStringLiteral("Public"));
+
+        fwd.setForwardMode(QStringLiteral("content"));
+        fwd.beginSelection(kRoomA, { snap });
+        QVERIFY(fwd.sourceAllowsLink());
+        fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+        QCOMPARE(client.roomSends.size(), 1);
+        QCOMPARE(client.roomSends.at(0).body, QStringLiteral("clean copy"));
+        QVERIFY(!client.roomSends.at(0).body.contains(QStringLiteral("matrix.to")));
+
+        fwd.begin(kRoomA, QStringLiteral("$ev1"), snap);
+        fwd.forwardTo(kRoomB);
+        QCOMPARE(client.roomSends.size(), 2);
+        QCOMPARE(client.roomSends.at(1).body, QStringLiteral("clean copy"));
+        QVERIFY(!client.roomSends.at(1).body.contains(QStringLiteral("matrix.to")));
+    }
+
+    void threadSourceRoomIdNeverLeaksCompositeDelimiterIntoPermalink()
+    {
+        FakeClient client;
+        RoomInfo pub;
+        pub.id = kRoomA;
+        pub.name = QStringLiteral("Public");
+        pub.joinRule = QStringLiteral("public");
+        client.roomList = { pub };
+
+        ForwardController fwd;
+        fwd.setClient(&client);
+        QVariantMap snap = selectedText(QStringLiteral("$reply"),
+                                        QStringLiteral("in thread"));
+        snap.insert(QStringLiteral("senderName"), QStringLiteral("Alice"));
+
+        fwd.setForwardMode(QStringLiteral("context"));
+        fwd.beginSelection(MatrixClient::threadTimelineId(kRoomA, QStringLiteral("$root")),
+                           { snap });
+        QVERIFY(fwd.sourceAllowsLink());
+        fwd.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), kRoomB } } });
+        QCOMPARE(client.roomSends.size(), 1);
+        const QString body = client.roomSends.at(0).body;
+        QVERIFY(!body.contains(QChar(0x1f)));
+        QVERIFY2(body.contains(QStringLiteral(
+                     "https://matrix.to/#/!a:example.org/$reply?via=example.org")),
+                 qPrintable(body));
     }
 
 };

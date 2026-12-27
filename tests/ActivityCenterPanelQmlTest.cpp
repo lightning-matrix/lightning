@@ -55,6 +55,14 @@ QtObject {
     property var roomList: QtObject { property bool roomFavouritesSupported: true }
     property string settingsSection: ""
     property var settings: QtObject { property string clockTimeFormat: "hh:mm" }
+    property var personalNames: null
+    property var personalNamesStub: QtObject {
+        property int revision: 1
+        function nameFor(id) { return id === "@bob:x" ? "Zorro Bee" : "" }
+        function roomTitle(roomId, title) {
+            return roomId === "!dm:x" ? "Zorro Bee" : title
+        }
+    }
     property var followUps: null
     property var followUpsStub: QtObject {
         property var items: [
@@ -105,6 +113,12 @@ QtObject {
         function open(id) { lastOpened = id; openCalls += 1 }
         function markAllSeen() {}
         function loadOlderActivity() { olderPageCalls += 1 }
+        function addEntry(id, kind, roomId, roomName, senderId, senderName, preview) {
+            append({ entryId: id, kind: kind, roomId: roomId, roomName: roomName,
+                     senderId: senderId, senderName: senderName, preview: preview,
+                     timestampMs: Date.now(), eventId: "$" + id, threadRootId: "",
+                     seen: false, encrypted: false, reactionKey: "" })
+        }
         Component.onCompleted: {
             var now = Date.now()
             function add(id, kind, key, seen) {
@@ -1294,6 +1308,79 @@ private Q_SLOTS:
                                   Q_ARG(QVariant, QStringLiteral("$wait")));
         QTRY_VERIFY(empty->property("visible").toBool());
         QVERIFY(empty->property("text").toString().startsWith(QStringLiteral("Nothing to do")));
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void anInviteShowsThePublicNameAndIdWhileOtherRowsKeepThePersonalName()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        f.app->setProperty("personalNames", f.app->property("personalNamesStub"));
+        QVERIFY(QMetaObject::invokeMethod(f.activity, "clear"));
+        QVERIFY(QMetaObject::invokeMethod(
+            f.activity, "addEntry",
+            Q_ARG(QVariant, QStringLiteral("inv1")),
+            Q_ARG(QVariant, QStringLiteral("invite")),
+            Q_ARG(QVariant, QStringLiteral("!dm:x")),
+            Q_ARG(QVariant, QStringLiteral("Bob")),
+            Q_ARG(QVariant, QStringLiteral("@bob:x")),
+            Q_ARG(QVariant, QStringLiteral("Bob")),
+            Q_ARG(QVariant, QString())));
+        QVERIFY(QMetaObject::invokeMethod(
+            f.activity, "addEntry",
+            Q_ARG(QVariant, QStringLiteral("inv2")),
+            Q_ARG(QVariant, QStringLiteral("invite")),
+            Q_ARG(QVariant, QStringLiteral("!other:x")),
+            Q_ARG(QVariant, QStringLiteral("New Room")),
+            Q_ARG(QVariant, QStringLiteral("@carol:x")),
+            Q_ARG(QVariant, QStringLiteral("@carol:x")),
+            Q_ARG(QVariant, QString())));
+        QVERIFY(QMetaObject::invokeMethod(
+            f.activity, "addEntry",
+            Q_ARG(QVariant, QStringLiteral("m1")),
+            Q_ARG(QVariant, QStringLiteral("mention")),
+            Q_ARG(QVariant, QStringLiteral("!dm:x")),
+            Q_ARG(QVariant, QStringLiteral("Bob")),
+            Q_ARG(QVariant, QStringLiteral("@bob:x")),
+            Q_ARG(QVariant, QStringLiteral("Bob")),
+            Q_ARG(QVariant, QStringLiteral("ping"))));
+        settle();
+
+        QQuickItem *invRow = nullptr;
+        QQuickItem *idOnlyRow = nullptr;
+        QQuickItem *mentionRow = nullptr;
+        QTRY_VERIFY((invRow = row(f, 0)) && (idOnlyRow = row(f, 1))
+                    && (mentionRow = row(f, 2)));
+
+        auto textOf = [](QQuickItem *r, const QString &name) {
+            QQuickItem *child = findVisualItem(r, name);
+            return child ? child->property("text").toString() : QString();
+        };
+
+        const QString invBody = textOf(invRow, QStringLiteral("activityRowBody"));
+        const QString invRoom = textOf(invRow, QStringLiteral("activityRowRoom"));
+        const QString invA11y = invRow->property("a11yName").toString();
+        QVERIFY2(invBody.contains(QStringLiteral("Bob"))
+                     && invBody.contains(QStringLiteral("@bob:x")),
+                 qPrintable(invBody));
+        QVERIFY2(!invBody.contains(QStringLiteral("Zorro")), qPrintable(invBody));
+        QCOMPARE(invRoom, QStringLiteral("Bob"));
+        QVERIFY2(invA11y.contains(QStringLiteral("@bob:x"))
+                     && !invA11y.contains(QStringLiteral("Zorro")),
+                 qPrintable(invA11y));
+
+        const QString idOnlyBody =
+            textOf(idOnlyRow, QStringLiteral("activityRowBody"));
+        QVERIFY2(idOnlyBody.contains(QStringLiteral("@carol:x")),
+                 qPrintable(idOnlyBody));
+
+        const QString mentionBody =
+            textOf(mentionRow, QStringLiteral("activityRowBody"));
+        const QString mentionRoom =
+            textOf(mentionRow, QStringLiteral("activityRowRoom"));
+        QVERIFY2(mentionBody.contains(QStringLiteral("Zorro Bee")),
+                 qPrintable(mentionBody));
+        QCOMPARE(mentionRoom, QStringLiteral("Zorro Bee"));
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 };

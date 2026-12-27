@@ -2237,3 +2237,436 @@ async fn timeline_matches_derived_fixtures() {
     assert_ne!(body("older edit arrives last"), body("older edit arrives first"));
     assert_ne!(body("equal timestamps"), body("equal timestamps reversed"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let own_id = client.user_id().unwrap().to_owned();
+    let own = own_id.as_str();
+    let enc_file = json!({
+        "v": "v2",
+        "url": "mxc://localhost/enc1",
+        "key": {
+            "alg": "A256CTR",
+            "ext": true,
+            "k": "qcHVMSgYg-71CauWBezXI5qkaRb0LuIy-Wx5kIaHMIA",
+            "key_ops": ["encrypt", "decrypt"],
+            "kty": "oct",
+        },
+        "iv": "X85+XgHN+HEAAAAAAAAAAA",
+        "hashes": { "sha256": "7jHGYSGzBf/mE4W5DGf1vU6Iw7NI0eXyV3NtP9yZw0E" },
+    });
+    let img = json!({
+        "type": "m.room.message",
+        "event_id": "$own_img",
+        "sender": own,
+        "origin_server_ts": 1000,
+        "content": {
+            "msgtype": "m.image",
+            "body": "photo.jpg",
+            "file": &enc_file,
+            "info": {
+                "mimetype": "image/jpeg",
+                "size": 482_113,
+                "w": 1280,
+                "h": 720,
+                "is_animated": false,
+                "xyz.amorgan.blurhash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+            },
+        },
+    });
+    let video = json!({
+        "type": "m.room.message",
+        "event_id": "$own_vid",
+        "sender": own,
+        "origin_server_ts": 1100,
+        "content": {
+            "msgtype": "m.video",
+            "body": "clip.mp4",
+            "url": "mxc://localhost/vid1",
+            "info": {
+                "mimetype": "video/mp4",
+                "size": 900_000,
+                "w": 640,
+                "h": 360,
+                "duration": 4200,
+                "xyz.amorgan.blurhash": "L6PZfSi_.AyE_3t7t7R**0o#DgR4",
+            },
+        },
+    });
+    let audio = json!({
+        "type": "m.room.message",
+        "event_id": "$own_aud",
+        "sender": own,
+        "origin_server_ts": 1200,
+        "content": {
+            "msgtype": "m.audio",
+            "body": "voice.ogg",
+            "url": "mxc://localhost/aud1",
+            "info": { "mimetype": "audio/ogg", "size": 8192, "duration": 2500 },
+            "org.matrix.msc3245.voice": {},
+        },
+    });
+    let file_ev = json!({
+        "type": "m.room.message",
+        "event_id": "$own_file",
+        "sender": own,
+        "origin_server_ts": 1300,
+        "content": {
+            "msgtype": "m.file",
+            "body": "report.pdf",
+            "url": "mxc://localhost/file1",
+            "info": { "mimetype": "application/pdf", "size": 12_345 },
+        },
+    });
+    let spoiler = json!({
+        "type": "m.room.message",
+        "event_id": "$own_spoiler",
+        "sender": own,
+        "origin_server_ts": 1400,
+        "content": {
+            "msgtype": "m.image",
+            "body": "secret.png",
+            "file": &enc_file,
+            "info": {
+                "mimetype": "image/png",
+                "size": 22_222,
+                "w": 400,
+                "h": 300,
+                "xyz.amorgan.blurhash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+            },
+            "page.codeberg.everypizza.msc4193.spoiler": true,
+            "page.codeberg.everypizza.msc4193.spoiler.reason": "twist",
+        },
+    });
+    let other_img = json!({
+        "type": "m.room.message",
+        "event_id": "$other_img",
+        "sender": SENDER,
+        "origin_server_ts": 1500,
+        "content": {
+            "msgtype": "m.image",
+            "body": "theirs.png",
+            "url": "mxc://localhost/other1",
+        },
+    });
+    sync(
+        &client,
+        vec![img, video, audio, file_ev, spoiler.clone(), other_img],
+        "1",
+    )
+    .await;
+
+    let room = client.get_room(room_id!("!edits:localhost")).unwrap();
+    let md_spec = parse_body_spec("").unwrap();
+
+    let added = room
+        .make_edit_event(
+            &EventId::parse("$own_img").unwrap(),
+            caption_edit_content("**sunset**", &md_spec, vec![]),
+        )
+        .await
+        .unwrap();
+    let added_json = serde_json::to_value(&added).unwrap();
+    assert_eq!(added_json["m.relates_to"]["rel_type"], "m.replace");
+    assert_eq!(added_json["m.relates_to"]["event_id"], "$own_img");
+    assert_eq!(added_json["m.mentions"], json!({}));
+    assert_eq!(added_json["m.new_content"]["msgtype"], "m.image");
+    assert_eq!(added_json["m.new_content"]["body"], "**sunset**");
+    assert_eq!(added_json["m.new_content"]["filename"], "photo.jpg");
+    assert_eq!(
+        added_json["m.new_content"]["format"],
+        "org.matrix.custom.html"
+    );
+    assert!(
+        added_json["m.new_content"]["formatted_body"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("<strong>sunset</strong>")
+    );
+    assert_eq!(added_json["m.new_content"]["file"], enc_file);
+    assert_eq!(added_json["m.new_content"]["info"]["size"], 482_113);
+    assert_eq!(
+        added_json["m.new_content"]["info"]["xyz.amorgan.blurhash"],
+        "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
+    );
+    assert_eq!(added_json["m.new_content"]["info"]["is_animated"], false);
+    assert_eq!(added_json["m.new_content"]["m.mentions"], json!({}));
+
+    let removed = room
+        .make_edit_event(
+            &EventId::parse("$own_img").unwrap(),
+            caption_edit_content("", &md_spec, vec![]),
+        )
+        .await
+        .unwrap();
+    let removed_json = serde_json::to_value(&removed).unwrap();
+    assert_eq!(removed_json["m.new_content"]["body"], "photo.jpg");
+    assert!(removed_json["m.new_content"].get("filename").is_none());
+    assert!(removed_json["m.new_content"].get("format").is_none());
+    assert!(removed_json["m.new_content"].get("formatted_body").is_none());
+    assert_eq!(removed_json["m.new_content"]["file"], enc_file);
+    assert_eq!(removed_json["m.new_content"]["info"]["size"], 482_113);
+    assert_eq!(
+        removed_json["m.new_content"]["info"]["xyz.amorgan.blurhash"],
+        "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
+    );
+
+    for (id, kind, name, url, size) in [
+        ("$own_vid", "m.video", "clip.mp4", "mxc://localhost/vid1", 900_000),
+        ("$own_aud", "m.audio", "voice.ogg", "mxc://localhost/aud1", 8192),
+        ("$own_file", "m.file", "report.pdf", "mxc://localhost/file1", 12_345),
+    ] {
+        let edited = room
+            .make_edit_event(
+                &EventId::parse(id).unwrap(),
+                caption_edit_content("caption text", &md_spec, vec![]),
+            )
+            .await
+            .unwrap();
+        let val = serde_json::to_value(&edited).unwrap();
+        assert_eq!(val["m.new_content"]["msgtype"], kind, "{id}");
+        assert_eq!(val["m.new_content"]["body"], "caption text", "{id}");
+        assert_eq!(val["m.new_content"]["filename"], name, "{id}");
+        assert_eq!(val["m.new_content"]["url"], url, "{id}");
+        assert_eq!(val["m.new_content"]["info"]["size"], size, "{id}");
+    }
+
+    let spoiler_added = build_spoiler_caption_edit(
+        &room,
+        &EventId::parse("$own_spoiler").unwrap(),
+        caption_edit_content("spoiler note", &md_spec, vec![]),
+        Some(&spoiler),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(spoiler_added["m.new_content"]["body"], "spoiler note");
+    assert_eq!(spoiler_added["m.new_content"]["filename"], "secret.png");
+    assert_eq!(spoiler_added["m.new_content"]["file"], enc_file);
+    assert_eq!(spoiler_added["m.new_content"]["info"]["size"], 22_222);
+    assert_eq!(
+        spoiler_added["m.new_content"]["info"]["xyz.amorgan.blurhash"],
+        "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
+    );
+    assert_eq!(
+        spoiler_added["m.new_content"]["page.codeberg.everypizza.msc4193.spoiler"],
+        true
+    );
+    assert_eq!(
+        spoiler_added["m.new_content"]["page.codeberg.everypizza.msc4193.spoiler.reason"],
+        "twist"
+    );
+    assert_eq!(
+        spoiler_added["page.codeberg.everypizza.msc4193.spoiler"],
+        true
+    );
+
+    let spoiler_removed = build_spoiler_caption_edit(
+        &room,
+        &EventId::parse("$own_spoiler").unwrap(),
+        caption_edit_content("", &md_spec, vec![]),
+        Some(&spoiler),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(spoiler_removed["m.new_content"]["body"], "secret.png");
+    assert!(spoiler_removed["m.new_content"].get("filename").is_none());
+    assert_eq!(
+        spoiler_removed["m.new_content"]["page.codeberg.everypizza.msc4193.spoiler"],
+        true
+    );
+
+    assert!(
+        room.make_edit_event(
+            &EventId::parse("$other_img").unwrap(),
+            caption_edit_content("forged", &md_spec, vec![]),
+        )
+        .await
+        .is_err(),
+        "editing another user's media must be rejected"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn received_media_caption_edits_update_main_and_thread_timelines() {
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .on_builder(|b| {
+            b.with_threading_support(matrix_sdk::ThreadingSupport::Enabled {
+                with_subscriptions: false,
+            })
+        })
+        .build()
+        .await;
+    let original_image = json!({
+        "type": "m.room.message",
+        "event_id": "$rimg",
+        "sender": SENDER,
+        "origin_server_ts": 1000,
+        "content": {
+            "msgtype": "m.image",
+            "body": "cat.png",
+            "url": "mxc://localhost/cat1",
+            "info": { "mimetype": "image/png", "size": 4096, "w": 200, "h": 150 },
+        },
+    });
+    let thread_video = json!({
+        "type": "m.room.message",
+        "event_id": "$tmedia",
+        "sender": SENDER,
+        "origin_server_ts": 2000,
+        "content": {
+            "msgtype": "m.video",
+            "body": "demo.mp4",
+            "url": "mxc://localhost/demo1",
+            "info": { "mimetype": "video/mp4", "size": 9000 },
+            "m.relates_to": {
+                "rel_type": "m.thread",
+                "event_id": "$mroot",
+                "is_falling_back": true,
+                "m.in_reply_to": { "event_id": "$mroot" },
+            },
+        },
+    });
+    sync(
+        &client,
+        vec![original_image, message("$mroot", "root", 1500), thread_video],
+        "1",
+    )
+    .await;
+
+    let main = build(&client).await;
+    let room = client.get_room(room_id!("!edits:localhost")).unwrap();
+    let thread = TimelineBuilder::new(&room)
+        .event_filter(lightning_event_filter)
+        .with_focus(TimelineFocus::Thread {
+            thread_id: EventId::parse("$mroot").unwrap(),
+        })
+        .build()
+        .await
+        .unwrap();
+
+    let before = wait_body(&main, "$rimg", "cat.png").await;
+    assert_eq!(before["media_filename"], "");
+    assert_eq!(before["edited"], false);
+    assert_eq!(before["media_key"], "$rimg");
+
+    let add_caption = json!({
+        "type": "m.room.message",
+        "event_id": "$rimg_edit1",
+        "sender": SENDER,
+        "origin_server_ts": 3000,
+        "content": {
+            "msgtype": "m.image",
+            "body": "* hello",
+            "filename": "cat.png",
+            "url": "mxc://localhost/cat1",
+            "m.new_content": {
+                "msgtype": "m.image",
+                "body": "hello",
+                "filename": "cat.png",
+                "format": "org.matrix.custom.html",
+                "formatted_body": "<b>hello</b>",
+                "url": "mxc://localhost/cat1",
+                "info": { "mimetype": "image/png", "size": 4096, "w": 200, "h": 150 },
+            },
+            "m.relates_to": { "rel_type": "m.replace", "event_id": "$rimg" },
+        },
+    });
+    sync(&client, vec![add_caption], "2").await;
+    let after_add = wait_body(&main, "$rimg", "hello").await;
+    assert_eq!(after_add["item_id"], before["item_id"]);
+    assert_eq!(after_add["media_filename"], "cat.png");
+    assert_eq!(after_add["formatted_body"], "<b>hello</b>");
+    assert_eq!(after_add["edited"], true);
+    assert_eq!(after_add["media_key"], "$rimg");
+    assert_eq!(after_add["media_size"], 4096);
+
+    let remove_caption = json!({
+        "type": "m.room.message",
+        "event_id": "$rimg_edit2",
+        "sender": SENDER,
+        "origin_server_ts": 4000,
+        "content": {
+            "msgtype": "m.image",
+            "body": "* cat.png",
+            "url": "mxc://localhost/cat1",
+            "m.new_content": {
+                "msgtype": "m.image",
+                "body": "cat.png",
+                "url": "mxc://localhost/cat1",
+                "info": { "mimetype": "image/png", "size": 4096, "w": 200, "h": 150 },
+            },
+            "m.relates_to": { "rel_type": "m.replace", "event_id": "$rimg" },
+        },
+    });
+    let forged = json!({
+        "type": "m.room.message",
+        "event_id": "$rimg_forged",
+        "sender": "@mallory:localhost",
+        "origin_server_ts": 4500,
+        "content": {
+            "msgtype": "m.image",
+            "body": "* forged",
+            "m.new_content": {
+                "msgtype": "m.image",
+                "body": "forged",
+                "filename": "cat.png",
+                "url": "mxc://localhost/cat1",
+            },
+            "m.relates_to": { "rel_type": "m.replace", "event_id": "$rimg" },
+        },
+    });
+    let thread_edit = json!({
+        "type": "m.room.message",
+        "event_id": "$tmedia_edit",
+        "sender": SENDER,
+        "origin_server_ts": 5000,
+        "content": {
+            "msgtype": "m.video",
+            "body": "* thread caption",
+            "filename": "demo.mp4",
+            "url": "mxc://localhost/demo1",
+            "m.new_content": {
+                "msgtype": "m.video",
+                "body": "thread caption",
+                "filename": "demo.mp4",
+                "url": "mxc://localhost/demo1",
+                "info": { "mimetype": "video/mp4", "size": 9000 },
+            },
+            "m.relates_to": { "rel_type": "m.replace", "event_id": "$tmedia" },
+        },
+    });
+    sync(
+        &client,
+        vec![
+            remove_caption,
+            forged,
+            thread_edit,
+            message("$cap_barrier", "barrier", 6000),
+        ],
+        "3",
+    )
+    .await;
+    wait_body(&main, "$cap_barrier", "barrier").await;
+    let after_remove = wait_body(&main, "$rimg", "cat.png").await;
+    assert_eq!(after_remove["media_filename"], "");
+    assert!(after_remove["formatted_body"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
+    assert_eq!(after_remove["edited"], true);
+    assert_eq!(after_remove["media_key"], "$rimg");
+
+    let thread_after = wait_body(&thread, "$tmedia", "thread caption").await;
+    assert_eq!(thread_after["media_filename"], "demo.mp4");
+    assert_eq!(thread_after["edited"], true);
+    assert!(
+        row(&main, "$tmedia").await.is_null(),
+        "thread media reply leaked into main timeline"
+    );
+}

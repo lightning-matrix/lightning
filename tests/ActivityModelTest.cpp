@@ -1194,6 +1194,54 @@ private Q_SLOTS:
         QCOMPARE(h.model.count(), 1);
     }
 
+    void noteReactionPreserves64CharTextAndFullMxcKeys()
+    {
+        Harness h;
+        h.model.ingest(text(QStringLiteral("$mine"), h.client.self,
+                            QStringLiteral("target"), 1000),
+                       QStringLiteral("Lounge"));
+        const QString full64 = QString(64, QLatin1Char('a'));
+        const QString longMxc =
+            QStringLiteral("mxc://matrix.example.org/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789");
+        QVERIFY(h.model.noteReaction(kRoom, QStringLiteral("Lounge"),
+                                     QStringLiteral("$rx64"), QStringLiteral("$mine"),
+                                     QStringLiteral("@bob:mock.local"), QStringLiteral("Bob"),
+                                     full64, 2000));
+        QVERIFY(h.model.noteReaction(kRoom, QStringLiteral("Lounge"),
+                                     QStringLiteral("$rxmxc"), QStringLiteral("$mine"),
+                                     QStringLiteral("@bob:mock.local"), QStringLiteral("Bob"),
+                                     longMxc, 3000));
+        QVERIFY(h.model.noteReaction(kRoom, QStringLiteral("Lounge"),
+                                     QStringLiteral("$rxctrl"), QStringLiteral("$mine"),
+                                     QStringLiteral("@bob:mock.local"), QStringLiteral("Bob"),
+                                     QStringLiteral("hi\n") + QChar(0x0007)
+                                         + QChar(0x202E) + QStringLiteral("ok"),
+                                     4000));
+        QVERIFY(h.model.noteReaction(kRoom, QStringLiteral("Lounge"),
+                                     QStringLiteral("$rxastral"), QStringLiteral("$mine"),
+                                     QStringLiteral("@bob:mock.local"), QStringLiteral("Bob"),
+                                     QStringLiteral("😀").repeated(70), 5000));
+        QVERIFY(h.model.noteReaction(kRoom, QStringLiteral("Lounge"),
+                                     QStringLiteral("$rxmxcb"), QStringLiteral("$mine"),
+                                     QStringLiteral("@bob:mock.local"), QStringLiteral("Bob"),
+                                     QStringLiteral("mxc://example.org/") + QChar(0x202E)
+                                         + QStringLiteral("bad"),
+                                     5500));
+        QVERIFY(!h.model.noteReaction(kRoom, QStringLiteral("Lounge"),
+                                      QStringLiteral("$rxempty"), QStringLiteral("$mine"),
+                                      QStringLiteral("@bob:mock.local"), QStringLiteral("Bob"),
+                                      QString(QChar(0x0007)), 6000));
+
+        QCOMPARE(h.row(0).value(QStringLiteral("reactionKey")).toString(),
+                 QStringLiteral("mxc://example.org/bad"));
+        QCOMPARE(h.row(1).value(QStringLiteral("reactionKey")).toString(),
+                 QStringLiteral("😀").repeated(64));
+        QCOMPARE(h.row(2).value(QStringLiteral("reactionKey")).toString(),
+                 QStringLiteral("hi ok"));
+        QCOMPARE(h.row(3).value(QStringLiteral("reactionKey")).toString(), longMxc);
+        QCOMPARE(h.row(4).value(QStringLiteral("reactionKey")).toString(), full64);
+    }
+
     void reactionRuleHidesAllAndReactionsIncludingBadge()
     {
         Harness h;

@@ -1583,6 +1583,94 @@ private Q_SLOTS:
             sanitize(QStringLiteral("<code>héllo</code>")));
         QVERIFY(uni.contains(QStringLiteral("href=\"copycode:h%C3%A9llo\"")));
     }
+
+    void forwardSanitizerKeepsQuotesListsCodeAndEmojiWhileDroppingReplyFallback()
+    {
+        const QString quoted = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<blockquote><p>quoted line</p></blockquote><p>my answer</p>"));
+        QCOMPARE(quoted, QStringLiteral(
+            "<blockquote><p>quoted line</p></blockquote><p>my answer</p>"));
+
+        const QString replyWithQuote = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply><blockquote><a href=\"https://matrix.to/#/!r:e.org/$e\">"
+            "In reply to</a> <a href=\"https://matrix.to/#/@a:e.org\">@a:e.org</a>"
+            "<br>original</blockquote></mx-reply>\n"
+            "<blockquote><p>typed quote</p></blockquote><p>answer</p>"));
+        QCOMPARE(replyWithQuote, QStringLiteral(
+            "<blockquote><p>typed quote</p></blockquote><p>answer</p>"));
+
+        const QString plainReply = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply><blockquote>orig</blockquote></mx-reply><p>just text</p>"));
+        QVERIFY2(plainReply.isEmpty(), qPrintable(plainReply));
+
+        const QString rich = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<ul><li>one</li><li>two</li></ul>"
+            "<ol start=\"3\"><li>third</li></ol>"
+            "<pre><code class=\"language-rust evil\">fn main() {}</code></pre>"
+            "<p>hi <img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" "
+            "title=\"blob\" width=\"20\" height=\"20\">"
+            "<img src=\"https://tracker.example/p.png\">"
+            "<img data-mx-emoticon src=\"https://tracker.example/e.png\"></p>"));
+        QVERIFY(rich.contains(QStringLiteral("<ul><li>one</li><li>two</li></ul>")));
+        QVERIFY(rich.contains(QStringLiteral("<ol start=\"3\"><li>third</li></ol>")));
+        QVERIFY(rich.contains(QStringLiteral("<pre><code class=\"language-rust\">fn main() {}</code></pre>")));
+        QVERIFY(rich.contains(QStringLiteral(
+            "<img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" title=\"blob\" height=\"32\">")));
+        QVERIFY(!rich.contains(QStringLiteral("tracker.example")));
+
+        const QString links = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<p><a href=\"https://example.org/doc?a=1&amp;b=2\" style=\"color:red\" onclick=\"x()\">doc</a> "
+            "<a href=\"https://matrix.to/#/@bob:e.org\">Bob</a> "
+            "<a href=\"https://matrix.to/#/!room:e.org/$ev\">orig</a> "
+            "<a href=\"javascript:alert(1)\">bad</a>"
+            "<script>evil()</script></p>"));
+        QVERIFY(links.contains(QStringLiteral("<a href=\"https://example.org/doc?a=1&amp;b=2\">doc</a>")));
+        QVERIFY(!links.contains(QStringLiteral("matrix.to")));
+        QVERIFY(links.contains(QStringLiteral("Bob")));
+        QVERIFY(links.contains(QStringLiteral("orig")));
+        QVERIFY(!links.contains(QStringLiteral("javascript:")));
+        QVERIFY(!links.contains(QStringLiteral("onclick")));
+        QVERIFY(!links.contains(QStringLiteral("style=")));
+        QVERIFY(!links.contains(QStringLiteral("script")));
+
+        QVERIFY(MessageHtml::sanitizeForForward(
+                    QStringLiteral("<span data-mx-spoiler>secret</span>")).isEmpty());
+        QVERIFY(MessageHtml::sanitizeForForward(
+                    QStringLiteral("<a href=\"spoiler:toggle\"><span>secret</span></a>")).isEmpty());
+
+        const QString broken = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<blockquote><a href=\"https://example.org/1\">one</blockquote>"
+            "<a href=\"https://example.org/2\">two</a>"));
+        QCOMPARE(broken, QStringLiteral(
+            "<blockquote><a href=\"https://example.org/1\">one</a></blockquote>"
+            "<a href=\"https://example.org/2\">two</a>"));
+
+        const QString selfClosedDrop = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply/><blockquote><p>kept</p></blockquote>"));
+        QCOMPARE(selfClosedDrop, QStringLiteral("<blockquote><p>kept</p></blockquote>"));
+
+        const QString unclosedDrop = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply><style>body{color:red}orig</mx-reply>"
+            "<blockquote><p>kept</p></blockquote>"));
+        QCOMPARE(unclosedDrop, QStringLiteral("<blockquote><p>kept</p></blockquote>"));
+
+        const QString replyToSpoiler = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply><blockquote><span data-mx-spoiler>hidden</span></blockquote></mx-reply>"
+            "<blockquote><p>my quote</p></blockquote><p>answer</p>"));
+        QCOMPARE(replyToSpoiler, QStringLiteral(
+            "<blockquote><p>my quote</p></blockquote><p>answer</p>"));
+
+        const QString table = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<table><thead><tr><th>A</th></tr>"
+            "<tbody><tr><td><b>1<td>2</table>"));
+        QCOMPARE(table, QStringLiteral(
+            "<table><thead><tr><th>A</th></tr></thead>"
+            "<tbody><tr><td><b>1</b></td><td>2</td></tr></tbody></table>"));
+
+        const QString selfClosedQuote = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<blockquote/><p><b>plain</b></p>"));
+        QCOMPARE(selfClosedQuote, QStringLiteral("<p><b>plain</b></p>"));
+    }
 };
 
 QTEST_APPLESS_MAIN(MessageHtmlTest)

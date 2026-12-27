@@ -23,6 +23,17 @@ namespace {
 // lower it.
 constexpr qlonglong kCreatorPowerLevel = qlonglong(1) << 53;
 
+int membershipRank(const QString &membership)
+{
+    if (membership == QLatin1String("joined"))
+        return 0;
+    if (membership == QLatin1String("invited"))
+        return 1;
+    if (membership == QLatin1String("banned"))
+        return 2;
+    return 3;
+}
+
 }
 
 RoomInfoController::RoomInfoController(QObject *parent)
@@ -1773,9 +1784,9 @@ QVariantList RoomInfoController::filterMembers(const QString &needle,
     return visibleMembers(needle, membership, alphabetical);
 }
 
-QVariantList RoomInfoController::visibleMembers(const QString &needle,
-                                                const QString &membership,
-                                                bool alphabetical) const
+QList<int> RoomInfoController::visibleMemberIndices(const QString &needle,
+                                                    const QString &membership,
+                                                    bool alphabetical) const
 {
     const QString lc = needle.trimmed().toLower();
     const QString facet = membership.trimmed();
@@ -1786,6 +1797,17 @@ QVariantList RoomInfoController::visibleMembers(const QString &needle,
         return ready ? cache.at(i)
                      : m_members.at(i).toMap().value(QLatin1String(key)).toString();
     };
+    auto sortKeyOf = [&](int i) -> QString {
+        if (ready)
+            return m_sortKeys.at(i);
+        const QVariantMap row = m_members.at(i).toMap();
+        const QString userId = row.value(QStringLiteral("userId")).toString();
+        const QString displayName =
+            row.value(QStringLiteral("displayName")).toString();
+        const QString own = personalNameOr(m_personalNames, userId, QString());
+        return !own.isEmpty() ? own
+             : displayName.isEmpty() ? userId : displayName;
+    };
     QList<int> kept;
     kept.reserve(n);
     for (int i = 0; i < n; ++i) {
@@ -1795,7 +1817,11 @@ QVariantList RoomInfoController::visibleMembers(const QString &needle,
         if (!lc.isEmpty()) {
             const QString nameKey =
                 ready ? m_nameLower.at(i)
-                      : fieldOf(i, m_nameLower, "displayName").toLower();
+                      : (fieldOf(i, m_nameLower, "displayName")
+                         + QLatin1Char('\n')
+                         + personalNameOr(m_personalNames,
+                                          fieldOf(i, m_userIds, "userId"),
+                                          QString())).toLower();
             const QString userKey =
                 ready ? m_userLower.at(i)
                       : fieldOf(i, m_userLower, "userId").toLower();
@@ -1806,21 +1832,23 @@ QVariantList RoomInfoController::visibleMembers(const QString &needle,
     }
     if (alphabetical) {
         std::sort(kept.begin(), kept.end(), [&](int lhs, int rhs) {
-            const QString an =
-                ready ? m_sortKeys.at(lhs) : fieldOf(lhs, m_sortKeys, "displayName").isEmpty()
-                            ? fieldOf(lhs, m_sortKeys, "userId")
-                            : fieldOf(lhs, m_sortKeys, "displayName");
-            const QString bn =
-                ready ? m_sortKeys.at(rhs) : fieldOf(rhs, m_sortKeys, "displayName").isEmpty()
-                            ? fieldOf(rhs, m_sortKeys, "userId")
-                            : fieldOf(rhs, m_sortKeys, "displayName");
-            const int cmp = an.compare(bn, Qt::CaseInsensitive);
+            const int cmp = sortKeyOf(lhs).compare(sortKeyOf(rhs),
+                                                   Qt::CaseInsensitive);
             if (cmp != 0)
                 return cmp < 0;
             return fieldOf(lhs, m_userIds, "userId")
                    < fieldOf(rhs, m_userIds, "userId");
         });
     }
+    return kept;
+}
+
+QVariantList RoomInfoController::visibleMembers(const QString &needle,
+                                                const QString &membership,
+                                                bool alphabetical) const
+{
+    const QList<int> kept = visibleMemberIndices(needle, membership,
+                                                 alphabetical);
     QVariantList out;
     out.reserve(kept.size());
     for (const int i : kept)
@@ -1832,27 +1860,71 @@ QVariantList RoomInfoController::memberRoleGroups(const QString &needle,
                                                   const QString &membership,
                                                   bool alphabetical) const
 {
-    const QVariantList rows = visibleMembers(needle, membership, alphabetical);
+    const QList<int> kept = visibleMemberIndices(needle, membership,
+                                                 alphabetical);
+    const bool ready = memberIndexesReady();
     QList<qlonglong> order;
-    QHash<qlonglong, QVariantList> buckets;
-    for (const QVariant &value : rows) {
-        const QVariantMap row = value.toMap();
-        const qlonglong level =
-            row.contains(QStringLiteral("powerLevel"))
-                ? row.value(QStringLiteral("powerLevel")).toLongLong()
-                : m_usersDefaultPowerLevel;
+    QHash<qlonglong, QList<int>> buckets;
+    for (const int i : kept) {
+        qlonglong level = m_usersDefaultPowerLevel;
+        if (ready) {
+            level = m_levelByUser.value(m_userIds.at(i), m_usersDefaultPowerLevel);
+        } else {
+            const QVariantMap row = m_members.at(i).toMap();
+            if (row.contains(QStringLiteral("powerLevel")))
+                level = row.value(QStringLiteral("powerLevel")).toLongLong();
+        }
         if (!buckets.contains(level))
             order.append(level);
-        buckets[level].append(row);
+        buckets[level].append(i);
     }
     std::sort(order.begin(), order.end(), std::greater<qlonglong>());
+    auto sortKeyOf = [&](int i) -> QString {
+        if (ready)
+            return m_sortKeys.at(i);
+        const QVariantMap row = m_members.at(i).toMap();
+        const QString userId = row.value(QStringLiteral("userId")).toString();
+        const QString displayName =
+            row.value(QStringLiteral("displayName")).toString();
+        const QString own = personalNameOr(m_personalNames, userId, QString());
+        return !own.isEmpty() ? own
+             : displayName.isEmpty() ? userId : displayName;
+    };
+    auto userIdOf = [&](int i) -> QString {
+        return ready ? m_userIds.at(i)
+                     : m_members.at(i).toMap().value(QStringLiteral("userId")).toString();
+    };
+    auto membershipOf = [&](int i) -> QString {
+        return ready ? m_memberships.at(i)
+                     : m_members.at(i).toMap().value(QStringLiteral("membership")).toString();
+    };
     QVariantList groups;
     groups.reserve(order.size());
     for (const qlonglong level : std::as_const(order)) {
+        QList<int> &indices = buckets[level];
+        if (!alphabetical) {
+            // Mirror the backend's within-role order using shown names so
+            // personal-name edits move rows immediately without reopening.
+            std::sort(indices.begin(), indices.end(), [&](int lhs, int rhs) {
+                const int rankA = membershipRank(membershipOf(lhs));
+                const int rankB = membershipRank(membershipOf(rhs));
+                if (rankA != rankB)
+                    return rankA < rankB;
+                const int cmp = sortKeyOf(lhs).compare(sortKeyOf(rhs),
+                                                       Qt::CaseInsensitive);
+                if (cmp != 0)
+                    return cmp < 0;
+                return userIdOf(lhs) < userIdOf(rhs);
+            });
+        }
+        QVariantList members;
+        members.reserve(indices.size());
+        for (const int i : std::as_const(indices))
+            members.append(m_members.at(i));
         QVariantMap group;
         group.insert(QStringLiteral("level"), level);
         group.insert(QStringLiteral("label"), roleLabelForLevel(level));
-        group.insert(QStringLiteral("members"), buckets.value(level));
+        group.insert(QStringLiteral("members"), members);
         groups.append(group);
     }
     return groups;

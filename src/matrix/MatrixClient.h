@@ -460,6 +460,19 @@ public:
         Q_UNUSED(bodySpec);
         editMessage(roomId, targetEventId, newBody, mentionUserIds);
     }
+    virtual bool supportsMediaCaptionEdit() const { return false; }
+    virtual void editMediaCaption(const QString &roomId,
+                                  const QString &targetEventId,
+                                  const QString &newCaption,
+                                  const QStringList &mentionUserIds = QStringList(),
+                                  const QVariantMap &bodySpec = QVariantMap())
+    {
+        Q_UNUSED(roomId);
+        Q_UNUSED(targetEventId);
+        Q_UNUSED(newCaption);
+        Q_UNUSED(mentionUserIds);
+        Q_UNUSED(bodySpec);
+    }
     virtual void redactEvent(const QString &roomId,
                              const QString &eventId,
                              const QString &reason = QString()) = 0;
@@ -1364,15 +1377,24 @@ public:
     // Both queue like the composer and answer on roomSendFinished, where
     // category "pending" means unconfirmed and possibly sent.
     virtual bool supportsAcknowledgedTextSend() const { return false; }
-    // Plain room message through the room's send queue; 0 when refused.
+    // Room message through the room's send queue; 0 when refused.
     virtual quint64 sendRoomTextAcked(const QString &roomId,
                                       const QString &body)
     { Q_UNUSED(roomId); Q_UNUSED(body); return 0; }
-    // Thread-focused send of a plain thread message; 0 when refused.
+    virtual quint64 sendRoomTextAcked(const QString &roomId,
+                                      const QString &body,
+                                      const QVariantMap &bodySpec)
+    { Q_UNUSED(bodySpec); return sendRoomTextAcked(roomId, body); }
+    // Thread-focused send of a thread message; 0 when refused.
     virtual quint64 sendThreadTextAcked(const QString &roomId,
                                         const QString &threadRootId,
                                         const QString &body)
     { Q_UNUSED(roomId); Q_UNUSED(threadRootId); Q_UNUSED(body); return 0; }
+    virtual quint64 sendThreadTextAcked(const QString &roomId,
+                                        const QString &threadRootId,
+                                        const QString &body,
+                                        const QVariantMap &bodySpec)
+    { Q_UNUSED(bodySpec); return sendThreadTextAcked(roomId, threadRootId, body); }
     virtual quint64 sendRoomMessage(const QString &roomId, const QString &body,
                                     const QVariantMap &bodySpec,
                                     const QStringList &mentionUserIds,

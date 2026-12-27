@@ -428,6 +428,15 @@ public:
     void editMessage(const QString &roomId,
                      const QString &targetEventId,
                      const QString &newBody) override;
+    bool supportsMediaCaptionEdit() const override
+    { return m_mediaCaptionEditSupported; }
+    void setMediaCaptionEditSupportedForTest(bool supported)
+    { m_mediaCaptionEditSupported = supported; }
+    void editMediaCaption(const QString &roomId,
+                          const QString &targetEventId,
+                          const QString &newCaption,
+                          const QStringList &mentionUserIds = QStringList(),
+                          const QVariantMap &bodySpec = QVariantMap()) override;
     void redactEvent(const QString &roomId,
                      const QString &eventId,
                      const QString &reason) override;
@@ -562,6 +571,9 @@ public:
     void setRefuseMediaWhileSignedOutForTest(bool on) { m_refuseMediaSignedOut = on; }
     void setSupportsMediaBridgeForTest(bool on)
     { m_mediaBridgeSupportedForTest = on; }
+    bool supportsStickerPacks() const override { return m_stickerPacksSupportedForTest; }
+    void setSupportsStickerPacksForTest(bool on)
+    { m_stickerPacksSupportedForTest = on; }
     void setMediaBytesForTest(const QString &mediaKey, const QByteArray &bytes,
                               const QString &mime)
     { m_mediaBytesForTest.insert(mediaKey, { bytes, mime }); }
@@ -680,6 +692,7 @@ private:
     int m_restoreCalls = 0;
 
     bool m_mediaBridgeSupportedForTest = false;
+    bool m_stickerPacksSupportedForTest = false;
     bool m_refuseMediaSignedOut = false;
     struct AvatarBytesFixture {
         QByteArray bytes;
@@ -1029,4 +1042,5 @@ public:
     QString m_lastIdentityAction;
     QString m_lastIdentityUserId;
     quint64 m_lastIdentityOpId = 0;
+    bool m_mediaCaptionEditSupported = true;
 };

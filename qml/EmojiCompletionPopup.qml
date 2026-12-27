@@ -203,6 +203,8 @@ Popup {
                     Layout.preferredHeight: 20
                     edge: 40
                     prominent: true
+                    hovered: emojiRow.hovered
+                    onScreen: root.visible
                     mxc: !isUnicode && modelData.url ? modelData.url : ""
                 }
                 Label {

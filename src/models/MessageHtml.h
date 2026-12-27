@@ -26,6 +26,12 @@ QString sanitize(
     const MentionStyle &mentionStyle = {},
     bool revealSpoilers = false);
 
+// Sanitizes raw or formatted Matrix HTML to the composer's outgoing subset for
+// forwarding: drops <mx-reply>, dangerous tags/attrs, spoilers, mention pills
+// and room-id permalinks while keeping blockquotes, lists, code blocks, links
+// and validated mxc:// custom emoji. Returns empty when no formatting remains.
+QString sanitizeForForward(const QString &html);
+
 // Plain text of a formatted body with every spoiler's contents replaced by
 // `placeholder`, for copying a message whose spoilers are still covered.
 QString plainTextConcealingSpoilers(

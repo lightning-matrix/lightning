@@ -211,6 +211,74 @@ pub(crate) fn outgoing_content_without_relation(
         .add_mentions(mentions_from_ids(mention_user_ids))
 }
 
+pub(crate) fn caption_edit_content(
+    new_caption: &str,
+    spec: &SendBodySpec,
+    mention_user_ids: Vec<String>,
+) -> EditedContent {
+    let trimmed = new_caption.trim();
+    // Always attach m.mentions, even empty, so legacy push rules do not re-ping.
+    let mentions = Some(mentions_from_ids(mention_user_ids));
+    if trimmed.is_empty() {
+        return EditedContent::MediaCaption {
+            caption: None,
+            formatted_caption: None,
+            mentions,
+        };
+    }
+    let mut caption_spec = spec.clone();
+    caption_spec.emote = false;
+    let composed = composed_content_without_relation(trimmed, &caption_spec);
+    let (caption, formatted_caption) = match composed.msgtype {
+        MessageType::Text(text) => (Some(text.body), text.formatted),
+        other => (Some(other.body().to_owned()), None),
+    };
+    EditedContent::MediaCaption {
+        caption,
+        formatted_caption,
+        mentions,
+    }
+}
+
+pub(crate) async fn build_spoiler_caption_edit(
+    room: &matrix_sdk::Room,
+    event_id: &EventId,
+    content: EditedContent,
+    original_json: Option<&serde_json::Value>,
+    latest_edit_json: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let edit_event = room
+        .make_edit_event(event_id, content)
+        .await
+        .map_err(|_| "edit_rejected".to_owned())?;
+    let mut edit_json =
+        serde_json::to_value(&edit_event).map_err(|_| "edit_rejected".to_owned())?;
+    crate::spoiler::preserve_spoiler_in_edit(&mut edit_json, original_json, latest_edit_json);
+    Ok(edit_json)
+}
+
+async fn target_event_raw_jsons(
+    timeline: &Timeline,
+    event_id: &EventId,
+) -> (Option<serde_json::Value>, Option<serde_json::Value>) {
+    let parse = |raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>| {
+        raw.deserialize_as::<serde_json::Value>().ok()
+    };
+    if let Some(item) = timeline.item_by_event_id(event_id).await {
+        return (
+            item.original_json().and_then(parse),
+            item.latest_edit_json().and_then(parse),
+        );
+    }
+    let orig = timeline
+        .room()
+        .load_or_fetch_event(event_id, None)
+        .await
+        .ok()
+        .and_then(|ev| ev.raw().deserialize_as::<serde_json::Value>().ok());
+    (orig, None)
+}
+
 pub(crate) const ROOM_MENTION_SENTINEL: &str = "@room";
 
 pub const PAGINATION_BATCH: u16 = 20;
@@ -4437,6 +4505,9 @@ impl TimelineRegistry {
         };
         let event_id = EventId::parse(&target_event_id)
             .map_err(|_| "Invalid reaction target event id.".to_owned())?;
+        if key.is_empty() {
+            return Err("Reaction key cannot be empty.".to_owned());
+        }
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
         let guard_key =
             format!("{lifecycle}\u{1f}{room_id}\u{1f}{target_event_id}\u{1f}{key}");
@@ -4531,6 +4602,102 @@ impl TimelineRegistry {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_media_caption(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        room_id: String,
+        thread_root_id: String,
+        target_event_id: String,
+        new_caption: String,
+        mention_user_ids: Vec<String>,
+        spec: SendBodySpec,
+    ) -> Result<(), String> {
+        let in_thread = !thread_root_id.trim().is_empty();
+        let resolved = if in_thread {
+            self.thread_timeline_for(&room_id, &thread_root_id)
+        } else {
+            self.timeline_for(&room_id)
+        };
+        let Some((timeline, timeline_gen, lifecycle)) = resolved else {
+            return Err(if in_thread {
+                "No live timeline is open for that thread.".to_owned()
+            } else {
+                "No live timeline is open for that room.".to_owned()
+            });
+        };
+        let event_id = EventId::parse(&target_event_id)
+            .map_err(|_| "Invalid edit target event id.".to_owned())?;
+        let context = if in_thread { None } else { self.context_timeline_for(&room_id) };
+        let registry = Arc::clone(self);
+        let events = Arc::clone(&self.events);
+        let room_gen_for_report = self.room_gen.load(Ordering::SeqCst);
+        runtime.spawn(async move {
+            let timeline = timeline_holding(timeline, context, &event_id).await;
+            let content = caption_edit_content(&new_caption, &spec, mention_user_ids);
+            let (original_json, latest_edit_json) =
+                target_event_raw_jsons(&timeline, &event_id).await;
+            let is_spoiler = crate::spoiler::event_spoiler(
+                original_json.as_ref(),
+                latest_edit_json.as_ref(),
+            )
+            .is_some();
+            let ok = if is_spoiler {
+                let room = timeline.room();
+                match build_spoiler_caption_edit(
+                    room,
+                    &event_id,
+                    content,
+                    original_json.as_ref(),
+                    latest_edit_json.as_ref(),
+                )
+                .await
+                {
+                    Ok(edit_json) => match serde_json::value::to_raw_value(&edit_json) {
+                        Ok(raw) => {
+                            unwedge_send_queue(&timeline);
+                            room.send_queue()
+                                .send_raw(
+                                    matrix_sdk::ruma::serde::Raw::<AnyMessageLikeEventContent>::from_json(raw),
+                                    "m.room.message".to_owned(),
+                                )
+                                .await
+                                .is_ok()
+                        }
+                        Err(_) => false,
+                    },
+                    Err(_) => false,
+                }
+            } else {
+                let item_id = TimelineEventItemId::EventId(event_id);
+                unwedge_send_queue(&timeline);
+                timeline.edit(&item_id, content).await.is_ok()
+            };
+            if !ok {
+                let current = if in_thread {
+                    registry.thread_view_current(
+                        &room_id, &thread_root_id, timeline_gen, lifecycle,
+                    )
+                } else {
+                    registry.view_current(&room_id, timeline_gen, lifecycle)
+                };
+                if current {
+                    enqueue(
+                        &events,
+                        json!({
+                            "type": "timeline_send_failed",
+                            "room_id": room_id,
+                            "room_generation": room_gen_for_report,
+                            "lifecycle": lifecycle,
+                            "category": "edit_rejected",
+                        }),
+                    );
+                }
+            }
+        });
+        Ok(())
+    }
+
     fn subscribe_after_thread_send(
         self: &Arc<Self>,
         client: Client,
@@ -4576,6 +4743,7 @@ impl TimelineRegistry {
         room: matrix_sdk::Room,
         room_id: String,
         body: String,
+        spec: SendBodySpec,
         op_id: u64,
     ) {
         let lifecycle = self.lifecycle_gen.load(Ordering::SeqCst);
@@ -4585,7 +4753,7 @@ impl TimelineRegistry {
         self.spawn_ordered(runtime, lane, async move {
             let content = AnyMessageLikeEventContent::RoomMessage(outgoing_content(
                 &body,
-                &SendBodySpec::default(),
+                &spec,
                 Vec::new(),
             ));
             let (updates, handle) = crate::sendrecovery::enqueue_watched(&room, content).await;
@@ -11160,6 +11328,62 @@ fn img_src_is_mxc(tag: &str) -> bool {
     false
 }
 
+fn strip_mx_reply(html: &str) -> String {
+    if !html
+        .as_bytes()
+        .windows(8)
+        .any(|w| w.eq_ignore_ascii_case(b"mx-reply"))
+    {
+        return html.to_owned();
+    }
+    let mut out = String::with_capacity(html.len());
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    let mut depth = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            if let Some(rel_gt) = html[i..].find('>') {
+                if !html[i + 1..i + rel_gt].contains('<') {
+                    let tag = &html[i..i + rel_gt + 1];
+                    let inner = tag[1..tag.len() - 1].trim_start();
+                    let (closing, rest) = match inner.strip_prefix('/') {
+                        Some(r) => (true, r.trim_start()),
+                        None => (false, inner),
+                    };
+                    if rest
+                        .get(..8)
+                        .is_some_and(|n| n.eq_ignore_ascii_case("mx-reply"))
+                        && matches!(
+                            rest.as_bytes().get(8).copied(),
+                            None | Some(b' ') | Some(b'\t') | Some(b'\n')
+                                | Some(b'\r') | Some(b'/') | Some(b'>')
+                        )
+                    {
+                        if closing {
+                            depth = depth.saturating_sub(1);
+                        } else if !inner.trim_end().ends_with('/') {
+                            depth += 1;
+                        }
+                        i += rel_gt + 1;
+                        continue;
+                    }
+                    if depth == 0 {
+                        out.push_str(tag);
+                    }
+                    i += rel_gt + 1;
+                    continue;
+                }
+            }
+        }
+        let step = html[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        if depth == 0 {
+            out.push_str(&html[i..i + step]);
+        }
+        i += step;
+    }
+    out
+}
+
 pub(crate) fn sanitize_outgoing_formatted(msgtype: &mut MessageType) {
     use matrix_sdk::ruma::html::{
         ElementAttributesSchemes, Html, ListBehavior, PropertiesNames,
@@ -11201,7 +11425,8 @@ pub(crate) fn sanitize_outgoing_formatted(msgtype: &mut MessageType) {
             ],
             ListBehavior::Override,
         );
-    let html = Html::parse(&strip_non_mxc_images(&formatted.body));
+    let without_reply = strip_mx_reply(&formatted.body);
+    let html = Html::parse(&strip_non_mxc_images(&without_reply));
     html.sanitize_with(&config);
     formatted.body = html.to_string();
     if formatted.body.trim().is_empty() {
@@ -12491,8 +12716,8 @@ mod tests {
     /// Splits on braces as well as semicolons (a block's tail expression has no
     /// `;`) and requires the unwedge in the immediately preceding statement,
     /// so builder chains split by rustfmt still match and a neighbour's unwedge
-    /// cannot satisfy another send. Mutation-checked per site: this catches 11
-    /// of the 12 `unwedge_send_queue` calls; `retry_send`'s is covered by
+    /// cannot satisfy another send. Mutation-checked per site: this catches 12
+    /// of the 13 `unwedge_send_queue` calls; `retry_send`'s is covered by
     /// `retry_send_re_enables_before_unwedging` (its "send" is
     /// `handle.unwedge()`). `Timeline::redact` is absent because Lightning uses
     /// `Room::redact`, which bypasses the queue. The room and thread
@@ -12550,8 +12775,8 @@ mod tests {
             );
         }
         assert_eq!(
-            sends, 11,
-            "expected 11 queue-backed sends in timeline.rs; found {sends}. \
+            sends, 12,
+            "expected 12 queue-backed sends in timeline.rs; found {sends}. \
              If a send was added or removed, update this number AND confirm \
              every site is still guarded."
         );
@@ -13871,6 +14096,43 @@ mod tests {
             }
             other => panic!("unexpected msgtype: {other:?}"),
         }
+    }
+
+    #[test]
+    fn forwarded_html_drops_mx_reply_and_keeps_quotes_lists_code_and_emoji() {
+        use super::{composed_content, parse_body_spec};
+        use matrix_sdk::ruma::events::room::message::MessageType;
+        let spec = parse_body_spec(
+            r#"{"format":"html","html":"<mx-reply><blockquote><a href=\"https://matrix.to/#/!r/$e\">In reply to</a><br>orig</blockquote></mx-reply><blockquote><p>typed quote</p></blockquote><p>my answer</p><ul><li>one</li></ul><ol start=\"3\"><li>three</li></ol><pre><code class=\"language-rust\">fn main() {}</code></pre><img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" height=\"32\">"}"#,
+        )
+        .unwrap();
+        let content = composed_content("> typed quote\nmy answer", &spec);
+        match content.msgtype {
+            MessageType::Text(text) => {
+                assert_eq!(text.body, "> typed quote\nmy answer");
+                let html = text.formatted.expect("formatted body").body;
+                assert!(!html.contains("mx-reply"), "mx-reply survived: {html}");
+                assert!(!html.contains("orig"), "reply fallback survived: {html}");
+                assert!(
+                    html.contains("<blockquote><p>typed quote</p></blockquote><p>my answer</p>"),
+                    "quote and answer were broken: {html}"
+                );
+                assert!(html.contains("<ul><li>one</li></ul>"), "{html}");
+                assert!(html.contains("<ol start=\"3\"><li>three</li></ol>"), "{html}");
+                assert!(html.contains("<pre><code class=\"language-rust\">fn main() {}</code></pre>"), "{html}");
+                assert!(html.contains("data-mx-emoticon") && html.contains("mxc://e.org/blob"), "{html}");
+            }
+            other => panic!("unexpected msgtype: {other:?}"),
+        }
+
+        let stray_lt = super::strip_mx_reply(
+            "<mx-reply>1 < 2</mx-reply><blockquote><p>kept</p></blockquote>",
+        );
+        assert_eq!(stray_lt, "<blockquote><p>kept</p></blockquote>");
+        let self_closing = super::strip_mx_reply(
+            "<mx-reply/><blockquote><p>kept</p></blockquote>",
+        );
+        assert_eq!(self_closing, "<blockquote><p>kept</p></blockquote>");
     }
 
     #[test]
@@ -17837,7 +18099,7 @@ mod attachment_offline_handoff_tests {
 }
 
 
-/// Plain thread message through the thread-focused send path; answered by
+/// Thread message through the thread-focused send path; answered by
 /// `acked_send_result`.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
@@ -17845,6 +18107,7 @@ pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
     room_id: *const std::ffi::c_char,
     root_event_id: *const std::ffi::c_char,
     body: *const std::ffi::c_char,
+    body_spec: *const std::ffi::c_char,
     op_id: u64,
 ) -> *mut std::ffi::c_char {
     crate::ffi_string(|| {
@@ -17852,6 +18115,12 @@ pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
         let room_id = unsafe { crate::cstr_arg(room_id) }?;
         let root = unsafe { crate::cstr_arg(root_event_id) }?;
         let body = unsafe { crate::cstr_arg(body) }?;
+        let spec_raw = if body_spec.is_null() {
+            String::new()
+        } else {
+            unsafe { crate::cstr_arg(body_spec) }?
+        };
+        let spec = parse_body_spec(&spec_raw)?;
         if op_id == 0 || body.trim().is_empty() {
             return Err("invalid_arguments".to_owned());
         }
@@ -17862,25 +18131,32 @@ pub unsafe extern "C" fn mx_rust_thread_send_text_acked(
             .timelines
             .send_thread_text_op(
                 &bridge.runtime, client, room_id, root, body, None, Vec::new(),
-                SendBodySpec::default(), op_id, 0,
+                spec, op_id, 0,
             )
             .map(|_| String::new())
     })
 }
 
-/// Plain room message through the room's send queue; answered by
+/// Room message through the room's send queue; answered by
 /// `acked_send_result`.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_send_text_acked(
     ptr: *mut std::ffi::c_void,
     room_id: *const std::ffi::c_char,
     body: *const std::ffi::c_char,
+    body_spec: *const std::ffi::c_char,
     op_id: u64,
 ) -> *mut std::ffi::c_char {
     crate::ffi_string(|| {
         let bridge = unsafe { crate::bridge(ptr)? };
         let room_id = unsafe { crate::cstr_arg(room_id) }?;
         let body = unsafe { crate::cstr_arg(body) }?;
+        let spec_raw = if body_spec.is_null() {
+            String::new()
+        } else {
+            unsafe { crate::cstr_arg(body_spec) }?
+        };
+        let spec = parse_body_spec(&spec_raw)?;
         if op_id == 0 || body.trim().is_empty() {
             return Err("invalid_arguments".to_owned());
         }
@@ -17890,7 +18166,7 @@ pub unsafe extern "C" fn mx_rust_send_text_acked(
         let room = crate::rooms::joined_room(&client, &room_id)?;
         bridge
             .timelines
-            .send_room_text_op(&bridge.runtime, room, room_id, body, op_id);
+            .send_room_text_op(&bridge.runtime, room, room_id, body, spec, op_id);
         Ok(String::new())
     })
 }

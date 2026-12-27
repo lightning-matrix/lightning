@@ -1627,7 +1627,8 @@ QString MessageComposer::emptyEditError() const
 
 void MessageComposer::sendInternal(bool allowCommands)
 {
-    if (!m_editingEventId.isEmpty() && m_text.trimmed().isEmpty()) {
+    if (!m_editingEventId.isEmpty() && !m_editingMediaCaption
+        && m_text.trimmed().isEmpty()) {
         setCommandError(emptyEditError());
         return;
     }
@@ -1664,6 +1665,44 @@ void MessageComposer::sendInternal(bool allowCommands)
     if (refuseIfTooLarge(body, QString()))
         return;
     if (!m_editingEventId.isEmpty()) {
+        if (m_editingMediaCaption) {
+            if (body.isEmpty()) {
+                m_client->editMediaCaption(editTargetTimelineId(),
+                                           m_editingEventId, QString(),
+                                           QStringList(), QVariantMap());
+                finishSuccessfulSend();
+                return;
+            }
+            const SlashCommands::Parse parsed = SlashCommands::parse(body);
+            if (parsed.kind == SlashCommands::Parse::Known
+                && parsed.name == QLatin1String("spoiler")) {
+                SlashCommands::Actions actions;
+                actions.send = [this](const QString &b, const QStringList &ids,
+                                      const QVariantMap &spec) {
+                    QString editBody = b;
+                    QVariantMap editSpec = spec;
+                    applyOutgoingEmojiWith(editBody, editSpec, selectedEmoticonMap());
+                    m_client->editMediaCaption(editTargetTimelineId(),
+                                               m_editingEventId, editBody, ids,
+                                               editSpec);
+                };
+                const SlashCommands::Outcome outcome =
+                    SlashCommands::execute(parsed, mentionIds, actions);
+                if (!outcome.error.isEmpty()) {
+                    setCommandError(outcome.error);
+                    return;
+                }
+                finishSuccessfulSend();
+                return;
+            }
+            QString editBody = body;
+            QVariantMap editSpec;
+            applyOutgoingEmojiWith(editBody, editSpec, selectedEmoticonMap());
+            m_client->editMediaCaption(editTargetTimelineId(), m_editingEventId,
+                                       editBody, mentionIds, editSpec);
+            finishSuccessfulSend();
+            return;
+        }
         if (body.isEmpty()) {
             setCommandError(emptyEditError());
             return;
@@ -1727,6 +1766,16 @@ void MessageComposer::sendPrepared(const QString &body, const QString &html,
     if (!m_client || m_roomId.isEmpty())
         return;
     if (body.trimmed().isEmpty()) {
+        if (!m_editingEventId.isEmpty() && m_editingMediaCaption) {
+            if (m_editSeedText.trimmed().isEmpty()) {
+                finishSuccessfulSend();
+                return;
+            }
+            m_client->editMediaCaption(editTargetTimelineId(), m_editingEventId,
+                                       QString(), QStringList(), QVariantMap());
+            finishSuccessfulSend();
+            return;
+        }
         if (!m_editingEventId.isEmpty())
             setCommandError(emptyEditError());
         return;
@@ -1743,8 +1792,12 @@ void MessageComposer::sendPrepared(const QString &body, const QString &html,
         : QVariantMap{ { QStringLiteral("format"), QStringLiteral("html") },
                        { QStringLiteral("html"), html } };
     if (!m_editingEventId.isEmpty()) {
-        m_client->editMessage(editTargetTimelineId(), m_editingEventId, body,
-                              mentionUserIds, spec);
+        if (m_editingMediaCaption)
+            m_client->editMediaCaption(editTargetTimelineId(), m_editingEventId,
+                                       body, mentionUserIds, spec);
+        else
+            m_client->editMessage(editTargetTimelineId(), m_editingEventId, body,
+                                  mentionUserIds, spec);
     } else {
         if (m_undoSendSeconds > 0 && !hasAttachments()
             && !m_pastes.awaitsSend(draftKey())) {
@@ -2745,6 +2798,7 @@ void MessageComposer::beginReply(const QString &eventId,
     m_editSeedHtml.clear();
     m_editPreview.clear();
     m_editingTimelineId.clear();
+    m_editingMediaCaption = false;
     Q_EMIT editStateChanged();
     m_replyingToEventId = eventId;
     m_replyingToSender  = sender;
@@ -2762,7 +2816,9 @@ void MessageComposer::beginReply(const QString &eventId,
 void MessageComposer::beginEdit(const QString &eventId,
                                  const QString &currentBody,
                                  const QString &sanitizedHtml,
-                                 const QString &timelineId)
+                                 const QString &timelineId,
+                                 bool isMediaCaption,
+                                 const QString &captionLabel)
 {
     QString spoilerInner;
     const RichComposition::SpoilerShape spoiler = RichComposition::spoilerShapeOf(sanitizedHtml, &spoilerInner);
@@ -2788,6 +2844,7 @@ void MessageComposer::beginEdit(const QString &eventId,
     m_threadPreview.clear();
     Q_EMIT threadStateChanged();
     m_editingEventId = eventId;
+    m_editingMediaCaption = isMediaCaption;
     const QScopedValueRollback<bool> seeding(m_seedingEdit, true);
     // The formatted body is the message; the plain body may be a fallback
     // ("[Spoiler]", another client's summary) that would replace it.
@@ -2815,6 +2872,8 @@ void MessageComposer::beginEdit(const QString &eventId,
     m_editPreview = sanitizedHtml.isEmpty()
         ? plainSeed
         : RichComposition::plainTextOfSanitizedHtml(sanitizedHtml);
+    if (m_editingMediaCaption && m_editPreview.trimmed().isEmpty())
+        m_editPreview = captionLabel;
     if (!wasEditing)
         parkEmoticonRefs();
     m_emoticonRefs = emoticonRefsFromHtml(m_text, seedHtml);
@@ -2838,6 +2897,7 @@ void MessageComposer::beginThreadReply(const QString &rootEventId,
     m_editSeedHtml.clear();
     m_editPreview.clear();
     m_editingTimelineId.clear();
+    m_editingMediaCaption = false;
     Q_EMIT editStateChanged();
     m_replyingToEventId.clear();
     m_replyingToSender.clear();
@@ -2866,6 +2926,7 @@ void MessageComposer::cancelReplyOrEdit()
     m_editSeedHtml.clear();
     m_editPreview.clear();
     m_editingTimelineId.clear();
+    m_editingMediaCaption = false;
     m_threadRootId.clear();
     m_threadPreview.clear();
     if (wasEditing) {
@@ -2887,7 +2948,8 @@ void MessageComposer::cancelReplyOrEdit()
 
 void MessageComposer::reactTo(const QString &targetEventId, const QString &key)
 {
-    if (!m_client || m_roomId.isEmpty()) return;
+    if (!m_client || m_roomId.isEmpty() || targetEventId.isEmpty() || key.isEmpty())
+        return;
     m_client->toggleReaction(m_roomId, targetEventId, key);
 }
 
@@ -2965,7 +3027,9 @@ void MessageComposer::updateCanSend()
         && m_editingEventId.isEmpty();
     const bool next = m_client
                       && !m_roomId.isEmpty()
-                      && (!m_text.trimmed().isEmpty() || hasQueuedAttachment);
+                      && (!m_text.trimmed().isEmpty()
+                          || hasQueuedAttachment
+                          || canRemoveCaption());
     if (next == m_canSend)
         return;
     m_canSend = next;

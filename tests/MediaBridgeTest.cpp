@@ -5059,6 +5059,51 @@ true),
                                        QSize()).size(), QSize(400, 200));
     }
 
+    void aCornersShapeRoundsOnlyTheNamedCornersWithoutCropping()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        MediaImageProvider provider(&bridge);
+
+        QImage wide(400, 200, QImage::Format_RGB32);
+        wide.fill(Qt::red);
+        for (int y = 0; y < 200; ++y)
+            for (int x = 100; x < 300; ++x)
+                wide.setPixelColor(x, y, Qt::green);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(wide.save(&buffer, "PNG"));
+        buffer.close();
+
+        QSignalSpy cached(&bridge, &MediaBridge::mediaCached);
+        bridge.mediaSource(QStringLiteral("$corners"), QStringLiteral("full"));
+        QVERIFY(!client.fetches.isEmpty());
+        client.succeed(client.fetches.first().opId, png);
+        QCOMPARE(cached.count(), 1);
+        const QString id = cached.first().at(0).toString();
+
+        QSize reported;
+        for (int corner = 1; corner <= 8; corner *= 2) {
+            const QImage out = provider.requestImage(
+                id + QStringLiteral("|shape:corners:%1:100").arg(corner), &reported,
+                QSize(800, 400));
+            QCOMPARE(out.size(), QSize(400, 200));
+            QCOMPARE(out.pixelColor(0, 100).rgba(), QColor(Qt::red).rgba());
+            QCOMPARE(out.pixelColor(399, 100).rgba(), QColor(Qt::red).rgba());
+            QCOMPARE(out.pixelColor(200, 100).rgba(), QColor(Qt::green).rgba());
+            QCOMPARE(out.pixelColor(0, 0).alpha() == 0, corner == 1);
+            QCOMPARE(out.pixelColor(399, 0).alpha() == 0, corner == 2);
+            QCOMPARE(out.pixelColor(399, 199).alpha() == 0, corner == 4);
+            QCOMPARE(out.pixelColor(0, 199).alpha() == 0, corner == 8);
+        }
+        QCOMPARE(provider.requestImage(id + QStringLiteral("|shape:corners:16:100"),
+                                       &reported, QSize()).size(), QSize(400, 200));
+        QCOMPARE(provider.requestImage(id + QStringLiteral("|shape:corners:1:999"),
+                                       &reported, QSize()).size(), QSize(400, 200));
+    }
+
     void theAnimationSniffCountsFramesAndReadsTheCanvas()
     {
         namespace sniff = lightning::animsniff;
@@ -5408,6 +5453,65 @@ true),
             QVERIFY(!bridge.claimMotionSlot(&hover, false));
         }
         bridge.releaseMotionSlot(&hoverA);
+    }
+
+    void keyedMotionSlotsAreSharedAcrossOwners()
+    {
+        MediaBridge bridge;
+        QSignalSpy freed(&bridge, &MediaBridge::motionSlotFreed);
+        const QString shared = QStringLiteral("mxc://example.org/partyblob");
+
+        QList<QObject *> chips;
+        for (int i = 0; i < 10; ++i) {
+            auto *chip = new QObject(&bridge);
+            chips.append(chip);
+            QVERIFY(bridge.claimMotionSlot(chip, false, shared));
+        }
+        QCOMPARE(bridge.motionSlotsInUseForTest(), 1);
+
+        QList<QObject *> others;
+        for (int i = 1; i < MediaBridge::kMaxMotionSlots; ++i) {
+            auto *o = new QObject(&bridge);
+            others.append(o);
+            QVERIFY(bridge.claimMotionSlot(
+                o, false, QStringLiteral("mxc://example.org/e%1").arg(i)));
+        }
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+
+        QObject extraSame;
+        QVERIFY(bridge.claimMotionSlot(&extraSame, false, shared));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+
+        // Hovering an already-passive owner keeps its passive slot rather than
+        // freeing it to another passive waiter and losing animation on un-hover.
+        QObject *solo = others.first();
+        const QString soloKey = QStringLiteral("mxc://example.org/e1");
+        QVERIFY(bridge.claimMotionSlot(solo, true, soloKey));
+        QCoreApplication::processEvents();
+        QCOMPARE(freed.count(), 0);
+        QVERIFY(bridge.claimMotionSlot(solo, false, soloKey));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+
+        QObject extraNew, hoverNew;
+        const QString extraKey = QStringLiteral("mxc://example.org/extra");
+        QVERIFY(!bridge.claimMotionSlot(&extraNew, false, extraKey));
+        QVERIFY(bridge.claimMotionSlot(&hoverNew, true, extraKey));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots + 1);
+        QVERIFY(!bridge.claimMotionSlot(&extraNew, false, extraKey));
+        QVERIFY(!bridge.claimMotionSlot(&hoverNew, false, extraKey));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+        QTRY_COMPARE(freed.count(), 1);
+        freed.clear();
+
+        for (int i = 0; i < chips.size(); ++i)
+            bridge.releaseMotionSlot(chips.at(i));
+        QCoreApplication::processEvents();
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+        QCOMPARE(freed.count(), 0);
+
+        bridge.releaseMotionSlot(&extraSame);
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots - 1);
+        QTRY_COMPARE(freed.count(), 1);
     }
 
     void anOversizeOrEmptyCanvasAnimationNeverPlays()

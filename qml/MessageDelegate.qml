@@ -472,6 +472,9 @@ Item {
             senderName: model.senderDisplayName || "",
             body: model.body || "",
             formattedBody: model.formattedBody || "",
+            forwardHtml: typeof root.timelineModel.forwardHtmlForEvent === "function"
+                ? root.timelineModel.forwardHtmlForEvent(root.eventIdForActions())
+                : "",
             previewBody: root.timelineModel.replyPreviewForEvent(
                 root.eventIdForActions()),
             mediaKey: model.mediaKey || "",
@@ -1537,6 +1540,18 @@ Item {
             ? app.localAiPaneIdForModel(root.timelineModel) : ""
     function beginEditOf(eventId) {
         var target = root.inThreadPanel ? pane.thread : pane.composer
+        var p = typeof root.timelineModel.editPayloadForEvent === "function"
+            ? root.timelineModel.editPayloadForEvent(eventId) : null
+        if (p && p.isMediaCaption !== undefined) {
+            target.beginEdit(
+                eventId,
+                p.body || "",
+                p.sanitizedHtml || "",
+                root.timelineModel.roomId,
+                p.isMediaCaption === true,
+                p.label || "")
+            return
+        }
         target.beginEdit(
             eventId,
             root.timelineModel.visibleTextForEvent(eventId),
@@ -1667,6 +1682,16 @@ Item {
         if (view.runKeyAction(event.key === Qt.Key_Home
                               ? "timeline.jumpToStart" : "timeline.jumpToEnd"))
             event.accepted = true
+    }
+    // A read-only TextEdit swallows StandardKey.Copy even with no selection,
+    // so forward it directly when Select messages owns Ctrl+C.
+    function forwardSelectionCopyKey(event) {
+        if (root.timelineView && root.timelineView.copySelectedMessages
+                && root.timelineView.copySelectedMessages(event)) {
+            event.accepted = true
+            return true
+        }
+        return false
     }
     function clearFocusedTextSelection() {
         const focused = root.Window.activeFocusItem
@@ -1866,7 +1891,8 @@ Item {
         var name = (model.mediaFilename || "").trim()
         return body.length > 0
                && (name.length === 0
-                   || body.toLowerCase() !== name.toLowerCase())
+                   || body.toLowerCase() !== name.toLowerCase()
+                   || (model.formattedBody || "").length > 0)
     }
     readonly property bool isEmoteRow:
         model.eventType === 1 && model.redacted !== true
@@ -2734,7 +2760,7 @@ Item {
                                 color: AppTheme.textSelection
                             }
                             ToolTip.text: whoIsThis || model.sender
-                            ToolTip.visible: nameHover.hovered
+                            ToolTip.visible: nameHover.hovered && !root.transientOwnerBlocks
                             ToolTip.delay: 400
                             HoverHandler {
                                 id: nameHover
@@ -2743,7 +2769,10 @@ Item {
                             TapHandler {
                                 enabled: root.rowActionsEnabled
                                 acceptedButtons: Qt.LeftButton
-                                onTapped: root.openSenderProfileForRow(parent)
+                                onTapped: {
+                                    nameLabel.ToolTip.hide()
+                                    root.openSenderProfileForRow(parent)
+                                }
                             }
                         }
                         Loader {
@@ -3234,8 +3263,10 @@ Item {
                                     if (typeof app !== "undefined"
                                             && typeof app.noteClipboardCopy === "function")
                                         app.noteClipboardCopy()
+                                    event.accepted = true
+                                } else {
+                                    event.accepted = root.forwardSelectionCopyKey(event)
                                 }
-                                event.accepted = true
                             }
 
                             ParagraphDirection {
@@ -3395,8 +3426,10 @@ Item {
                                                     if (typeof app !== "undefined"
                                                             && typeof app.noteClipboardCopy === "function")
                                                         app.noteClipboardCopy()
+                                                    event.accepted = true
+                                                } else {
+                                                    event.accepted = root.forwardSelectionCopyKey(event)
                                                 }
-                                                event.accepted = true
                                             }
                                             ParagraphDirection {
                                                 document: segmentText.textDocument
@@ -3432,6 +3465,7 @@ Item {
                                             language:
                                                 segmentRow.modelData.language
                                                 || ""
+                                            selectionCopy: root.forwardSelectionCopyKey
                                         }
                                     }
                                 }
@@ -4133,7 +4167,9 @@ Item {
                         visible: root.timelineModel
                                  && root.timelineModel.canEditEvent(
                                         root.eventIdForActions())
-                        Accessible.name: qsTr("Edit message")
+                        Accessible.name: root.mediaRowBody
+                                         ? qsTr("Edit caption")
+                                         : qsTr("Edit message")
                         ToolTip {
                             visible: threadEditButton.hovered
                             delay: 500
@@ -4260,10 +4296,19 @@ Item {
                             border.width: 2
                             border.color: AppTheme.focusRing
                         }
-                        implicitWidth: reactionRow.implicitWidth + 14
+                        implicitWidth: Math.min(reactionChip.maxChipWidth,
+                                                reactionRow.implicitWidth + 14)
                         implicitHeight:
                             Math.max(AppTheme.scaled(AppTheme.reactionChipHeight),
                                      reactionRow.implicitHeight + 4)
+                        readonly property real maxChipWidth:
+                            reactionsFlow.width > 0
+                            ? Math.min(AppTheme.scaled(200), reactionsFlow.width)
+                            : AppTheme.scaled(200)
+                        readonly property real maxKeyWidth:
+                            Math.max(AppTheme.scaled(24),
+                                     maxChipWidth - 14 - reactionRow.spacing
+                                     - reactionCountLabel.implicitWidth)
                         HoverHandler { id: reactionHover }
 
                         readonly property var reactorNames:
@@ -4298,17 +4343,20 @@ Item {
                         }
                         function boundedKey(value) {
                             var chars = Array.from(String(value || "")
-                                                   .substring(0, 66))
-                            return chars.length > 32
-                                   ? chars.slice(0, 32).join("") + "…"
+                                                   .substring(0, 130))
+                            return chars.length > 64
+                                   ? chars.slice(0, 64).join("") + "…"
                                    : chars.join("")
                         }
+                        readonly property bool tipNeeded:
+                            reactionChip.reactorSummary.length > 0
+                            || (reactionChip.isTextReaction && reactionTextLabel.truncated)
                         PlainToolTip {
                             id: reactionTip
                             objectName: "reactionTooltip"
                             text: reactionChip.reactorSummary
                             visible: reactionHover.hovered
-                                     && reactionChip.reactorSummary.length > 0
+                                     && reactionChip.tipNeeded
                             delay: 300
                             width: Math.min(implicitWidth, AppTheme.scaled(320))
                             contentItem: ColumnLayout {
@@ -4322,6 +4370,7 @@ Item {
                                 Text {
                                     objectName: "plainToolTipText"
                                     Layout.fillWidth: true
+                                    visible: reactionTip.text.length > 0
                                     text: reactionTip.text
                                     textFormat: Text.PlainText
                                     font: reactionTip.font
@@ -4368,6 +4417,8 @@ Item {
                                         mxc: modelData.key
                                         edge: 96
                                         prominent: true
+                                        hovered: true
+                                        onScreen: root.rowOnScreen
                                         retained: root.mediaPixmapRetained
                                         stillCache: root.mediaPixmapCacheAllowed
                                     }
@@ -4377,8 +4428,7 @@ Item {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     // A key that names no emoji is shown itself.
-                                    text: parent.emojiName
-                                          || reactionChip.boundedKey(modelData.key)
+                                    text: parent.emojiName || reactionChip.displayKey
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                     font.pixelSize: AppTheme.textMeta
@@ -4391,19 +4441,45 @@ Item {
                             typeof modelData.key === "string"
                             && modelData.key.startsWith("mxc://")
                             && modelData.key.length > 6
+                        readonly property string displayKey: {
+                            var s = String(modelData.key || "")
+                            if (s.length > 512)
+                                s = s.substring(0, 512)
+                            s = s.replace(/[\r\n\t\u2028\u2029]/g, " ")
+                                 .replace(/[\x00-\x1f\x7f-\x9f\u202A-\u202E\u2066-\u2069]/g, "")
+                            return reactionChip.boundedKey(s)
+                        }
+                        readonly property bool isTextReaction:
+                            !reactionChip.customEmojiReaction
+                            && app.emojiCatalog.emojiOnlySequenceCount(modelData.key) !== 1
                         readonly property string customEmojiName: {
                             if (!reactionChip.customEmojiReaction)
                                 return ""
                             var rev = app.stickers.revision
-                            var code = app.stickers.shortcodeForUrl(modelData.key)
+                            var code = typeof app.stickers.reactionLabelForUrl === "function"
+                                       ? app.stickers.reactionLabelForUrl(modelData.key)
+                                       : app.stickers.shortcodeForUrl(modelData.key)
                             return code.length > 0 ? code : qsTr("custom emoji")
                         }
+                        // Measured apart from reactionTextLabel so eliding never feeds back into chip width.
+                        TextMetrics {
+                            id: reactionTextMetrics
+                            font: reactionTextLabel.font
+                            text: reactionChip.isTextReaction ? reactionChip.displayKey : ""
+                        }
+                        readonly property real textReactionWidth:
+                            reactionChip.isTextReaction
+                            ? Math.min(Math.ceil(Math.max(reactionTextMetrics.advanceWidth,
+                                                          reactionTextMetrics.boundingRect.width)) + 2,
+                                       reactionChip.maxKeyWidth)
+                            : 0
                         RowLayout {
                             id: reactionRow
                             anchors.centerIn: parent
                             spacing: 4
                             Item {
                                 visible: !reactionChip.customEmojiReaction
+                                         && !reactionChip.isTextReaction
                                 Layout.alignment: Qt.AlignVCenter
                                 implicitWidth: reactionEmojiLabel.implicitWidth
                                 implicitHeight:
@@ -4417,14 +4493,37 @@ Item {
                                     y: Math.round(parent.height / 2
                                                   + 0.36 * font.pixelSize
                                                   - baselineOffset)
-                                    text: reactionChip.customEmojiReaction
-                                          ? "" : modelData.key
+                                    text: (!reactionChip.customEmojiReaction
+                                           && !reactionChip.isTextReaction)
+                                          ? modelData.key : ""
                                     // A reaction key is any string the reactor chose.
                                     textFormat: Text.PlainText
                                     font.family: app.emojiFontFamily || ""
                                     font.pixelSize:
                                         AppTheme.scaled(AppTheme.reactionEmojiSize)
                                 }
+                            }
+                            Label {
+                                id: reactionTextLabel
+                                objectName: "reactionText"
+                                visible: reactionChip.isTextReaction
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.preferredWidth: reactionChip.textReactionWidth
+                                Layout.maximumWidth: reactionChip.maxKeyWidth
+                                Layout.preferredHeight:
+                                    AppTheme.scaled(AppTheme.reactionEmojiBox)
+                                text: reactionChip.isTextReaction
+                                      ? reactionChip.displayKey : ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                verticalAlignment: Text.AlignVCenter
+                                color: modelData.byMe
+                                       ? AppTheme.reactionSelectedInk
+                                       : AppTheme.reactionInk
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.textMeta
+                                font.weight: AppTheme.weightMedium
                             }
                             CustomEmojiImage {
                                 id: customEmojiImage
@@ -4437,10 +4536,12 @@ Item {
                                     AppTheme.scaled(AppTheme.reactionEmojiBox)
                                 mxc: reactionChip.customEmojiReaction ? modelData.key : ""
                                 retained: root.mediaPixmapRetained
-                                onScreen: root.rowOnScreen
+                                onScreen: root.rowOnScreen && reactionsLoader.opacity > 0
+                                hovered: reactionHover.hovered
                                 stillCache: root.mediaPixmapCacheAllowed
                             }
                             Label {
+                                id: reactionCountLabel
                                 Layout.alignment: Qt.AlignVCenter
                                 Layout.preferredHeight: AppTheme.scaled(16)
                                 text: modelData.count
@@ -4463,10 +4564,17 @@ Item {
                         Accessible.role: Accessible.Button
                         readonly property string accessibleKey:
                             reactionChip.customEmojiReaction
-                                ? reactionChip.customEmojiName : modelData.key
-                        Accessible.name: modelData.byMe
-                            ? qsTr("Reaction %1, %2, selected").arg(reactionChip.accessibleKey).arg(modelData.count)
-                            : qsTr("Reaction %1, %2").arg(reactionChip.accessibleKey).arg(modelData.count)
+                                ? reactionChip.customEmojiName : reactionChip.displayKey
+                        Accessible.name: {
+                            var tpl = modelData.byMe
+                                ? qsTr("Reaction %1, %2, selected")
+                                : qsTr("Reaction %1, %2")
+                            var vals = [reactionChip.accessibleKey, modelData.count]
+                            return tpl.replace(/%([1-9])/g, function(m, d) {
+                                var i = parseInt(d, 10) - 1
+                                return i < vals.length ? String(vals[i]) : m
+                            })
+                        }
                         Accessible.description: reactionChip.reactorSummary
                         Accessible.onPressAction: {
                             if (!root.readOnlyView)
@@ -5321,6 +5429,9 @@ Item {
                 senderDisplayName: model.senderDisplayName || "",
                 body: model.body || "",
                 formattedBody: model.formattedBody || "",
+                forwardHtml: typeof root.timelineModel.forwardHtmlForEvent === "function"
+                    ? root.timelineModel.forwardHtmlForEvent(root.menuEventId)
+                    : "",
                 previewBody: root.timelineModel.replyPreviewForEvent(
                     root.menuEventId),
                 mediaKey: model.mediaKey || "",
@@ -7451,6 +7562,26 @@ Item {
     }
 
     Component {
+        id: groupHiddenCoverComponent
+        MediaHiddenPlaceholder {
+            hidden: true
+            onRevealRequested: if (parent) parent.revealHidden()
+        }
+    }
+
+    Component {
+        id: groupSpoilerCoverComponent
+        SpoilerCover {
+            covered: true
+            radius: parent ? parent.coverRadius : AppTheme.radiusMd
+            source: parent ? parent.spoilerSource : ""
+            reason: parent ? parent.spoilerReason : ""
+            interactive: root.rowActionsEnabled
+            onRevealRequested: if (parent) parent.revealSpoiler()
+        }
+    }
+
+    Component {
         id: imageGridComponent
         Item {
             id: imageGrid
@@ -7503,7 +7634,8 @@ Item {
                 sourceComponent: ImageGroupToggle {
                     group: imageGrid
                     rtl: root.rtl
-                    interactive: root.rowActionsEnabled
+                    visible: !root.spoilerHidden
+                    interactive: root.rowActionsEnabled && !root.spoilerHidden
                     highlighted: !imageGrid.expanded
                         && imageGrid.groupIds.slice(ImageGroup.collapsedCount - 1)
                                              .some(imageGrid.marked)
@@ -7554,7 +7686,8 @@ Item {
                     border.color: activeFocus ? AppTheme.focusRing
                                   : highlighted ? AppTheme.accent : AppTheme.border
                     border.width: activeFocus || highlighted ? 2 : 1
-                    activeFocusOnTab: root.rowActionsEnabled && !hiddenNow && !isMore
+                    activeFocusOnTab: root.rowActionsEnabled && !hiddenNow
+                                      && !spoilerNow && !isMore
                     Keys.onPressed: (event) => {
                         const activates = event.key === Qt.Key_Return
                             || event.key === Qt.Key_Enter
@@ -7579,6 +7712,14 @@ Item {
                     readonly property string key: picture.mediaKey || ""
                     readonly property string visibilityKey:
                         key.length > 0 ? key : eventId
+                    readonly property string tileSpoilerKey:
+                        eventId.length > 0 ? eventId : key
+                    readonly property bool spoilerNow: {
+                        var _revision = SpoilerState.revision
+                        return (picture.spoiler === true
+                                && !SpoilerState.isRevealed(tileSpoilerKey))
+                               || root.spoilerHidden
+                    }
                     readonly property bool highlighted: imageGrid.marked(eventId)
                     property bool hiddenNow: false
                     function refreshHidden() {
@@ -7658,6 +7799,13 @@ Item {
                     function activate() {
                         if (!root.rowActionsEnabled)
                             return
+                        if (gridTile.spoilerNow) {
+                            if (gridTile.picture.spoiler === true)
+                                SpoilerState.reveal(gridTile.tileSpoilerKey)
+                            if (root.spoilerHidden)
+                                root.revealSpoiler()
+                            return
+                        }
                         if (gridTile.isMore) {
                             root.toggleImageGroup(imageGrid)
                             return
@@ -7701,6 +7849,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 1
                         active: root.rowOnScreen && gridTile.wanted && gridTile.usesBridge
+                                && !gridTile.spoilerNow
                                 && !gridTile.failed && tileImage.status !== Image.Ready
                                 && tileImage.status !== Image.Error
                         readonly property int corners: gridTile.corners
@@ -7713,15 +7862,16 @@ Item {
                         height: gridTile.drawn.height
                         x: Math.round((gridTile.width - width) / 2)
                         y: Math.round((gridTile.height - height) / 2)
-                        visible: !gridTile.hiddenNow
-                        fillMode: Image.PreserveAspectCrop
+                        visible: !gridTile.hiddenNow && !gridTile.spoilerNow
+                        fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: root.mediaPixmapCacheAllowed
                         // Rounding other corners asks for the same picture again.
                         retainWhileLoading: true
-                        sourceSize.width: ImageGroup.decodeWidth(
-                            gridTile.picture, gridTile.width, gridTile.height)
-                        source: root.mediaPixmapRetained
+                        sourceSize.width: ImageGroup.decodeEdge(gridTile.width)
+                        sourceSize.height: ImageGroup.decodeEdge(gridTile.height)
+                        source: root.mediaPixmapRetained && !gridTile.hiddenNow
+                                && !gridTile.spoilerNow
                                 ? ImageGroup.shaped(gridTile.source, gridTile.drawn,
                                                     gridTile.corners,
                                                     AppTheme.radiusMd - 1) : ""
@@ -7735,7 +7885,8 @@ Item {
                     }
                     Icon {
                         anchors.centerIn: parent
-                        visible: !gridTile.hiddenNow && !gridTile.isMore
+                        visible: !gridTile.hiddenNow && !gridTile.spoilerNow
+                                 && !gridTile.isMore
                                  && (gridTile.failed || !tileImage.holdsPicture)
                         name: gridTile.failed ? "refresh" : "image"
                         size: 28
@@ -7776,12 +7927,27 @@ Item {
                     }
                     Loader {
                         anchors.fill: parent
-                        active: gridTile.hiddenNow && !gridTile.isMore
-                        sourceComponent: MediaHiddenPlaceholder {
-                            hidden: true
-                            onRevealRequested: app.mediaVisibility.setHidden(
-                                                   gridTile.visibilityKey, false)
+                        active: (gridTile.hiddenNow && !gridTile.isMore)
+                                || (gridTile.spoilerNow
+                                    && (!gridTile.isMore || root.spoilerHidden))
+                        readonly property real coverRadius:
+                            gridTile.corners !== 0 ? AppTheme.radiusMd : 0
+                        readonly property string spoilerSource:
+                            root.mediaPixmapRetained ? gridTile.source : ""
+                        readonly property string spoilerReason:
+                            gridTile.picture.spoilerReason
+                            || model.mediaSpoilerReason || ""
+                        function revealHidden() {
+                            app.mediaVisibility.setHidden(gridTile.visibilityKey, false)
                         }
+                        function revealSpoiler() {
+                            if (gridTile.picture.spoiler === true)
+                                SpoilerState.reveal(gridTile.tileSpoilerKey)
+                            if (root.spoilerHidden)
+                                root.revealSpoiler()
+                        }
+                        sourceComponent: gridTile.hiddenNow
+                            ? groupHiddenCoverComponent : groupSpoilerCoverComponent
                     }
                     HoverHandler {
                         id: tileHover
@@ -7898,11 +8064,35 @@ Item {
             implicitHeight: fileColumn.y + (fileItems.length > 0
                                             ? fileColumn.implicitHeight : 0)
 
+            Keys.onPressed: (event) => {
+                if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter
+                        && event.key !== Qt.Key_Space)
+                    return
+                for (var i = 0; i < galleryFirstTiles.count; ++i) {
+                    var tile = galleryFirstTiles.itemAt(i)
+                    if (tile && tile.activeFocus) {
+                        event.accepted = true
+                        tile.activate()
+                        return
+                    }
+                }
+                for (var j = 0; j < galleryMoreTiles.count; ++j) {
+                    var extra = galleryMoreTiles.itemAt(j)
+                    if (extra && extra.activeFocus) {
+                        event.accepted = true
+                        extra.activate()
+                        return
+                    }
+                }
+            }
+
             Repeater {
+                id: galleryFirstTiles
                 model: ImageGroup.range(0, galleryBox.firstCount)
                 delegate: galleryTileComponent
             }
             Repeater {
+                id: galleryMoreTiles
                 model: ImageGroup.range(galleryBox.firstCount, galleryBox.shownCount)
                 delegate: galleryTileComponent
             }
@@ -7913,7 +8103,9 @@ Item {
                 sourceComponent: ImageGroupToggle {
                     group: galleryBox
                     rtl: root.rtl
+                    visible: !root.mediaHidden && !root.spoilerHidden
                     interactive: root.rowActionsEnabled && !root.mediaHidden
+                                 && !root.spoilerHidden
                     onToggled: root.toggleImageGroup(galleryBox)
                 }
             }
@@ -7951,8 +8143,10 @@ Item {
                     bottomRightRadius: corners & 4 ? AppTheme.radiusMd : 0
                     bottomLeftRadius: corners & 8 ? AppTheme.radiusMd : 0
                     color: AppTheme.embedSurface
-                    border.color: AppTheme.border
-                    border.width: 1
+                    border.color: activeFocus ? AppTheme.focusRing : AppTheme.border
+                    border.width: activeFocus ? 2 : 1
+                    activeFocusOnTab: root.rowActionsEnabled && !hiddenNow
+                                      && !root.spoilerHidden && !isMore
                     readonly property string key: picture.mediaKey || ""
                     readonly property bool isVideo: picture.kind === "video"
                     readonly property bool drawable:
@@ -7969,24 +8163,56 @@ Item {
                     readonly property bool wanted:
                         drawable && app.mediaBridge.supported
                         && root.mediaInBand && !hiddenNow
+                        && (!root.spoilerHidden || position === 0)
                     property int resolveTick: 0
                     property bool failed: false
+                    onKeyChanged: failed = false
                     readonly property string bridgeSource: {
                         var _tick = resolveTick
                         return wanted
                             ? app.mediaBridge.mediaSource(key, fetchKind)
                             : ""
                     }
+                    function activate() {
+                        if (root.mediaHidden || root.spoilerHidden
+                                || !root.rowActionsEnabled)
+                            return
+                        if (galleryTile.isMore) {
+                            root.toggleImageGroup(galleryBox)
+                            return
+                        }
+                        if (galleryTile.failed) {
+                            app.mediaBridge.retry(galleryTile.fetchKind
+                                                  + ":" + galleryTile.key)
+                            galleryTile.failed = false
+                            galleryTile.resolveTick++
+                            return
+                        }
+                        if (!galleryTile.isVideo) {
+                            if (root.timelineView && root.timelineView.openImage)
+                                root.timelineView.openImage(galleryTile.key, "")
+                        } else if (root.timelineView
+                                   && root.timelineView.saveMedia) {
+                            root.timelineView.saveMedia(
+                                galleryTile.key,
+                                galleryTile.picture.filename || "",
+                                galleryTile.picture.mimetype || "",
+                                false,
+                                galleryTile.picture.kind || "")
+                        }
+                    }
                     Accessible.role: Accessible.Button
                     Accessible.ignored: isMore
                     Accessible.name: (picture.filename || "").length > 0
                                      ? picture.filename
                                      : (isVideo ? qsTr("Video") : qsTr("Image"))
+                    Accessible.onPressAction: galleryTile.activate()
 
                     Loader {
                         anchors.fill: parent
                         anchors.margins: 1
                         active: root.rowOnScreen && galleryTile.wanted && galleryTile.drawable
+                                && !root.mediaHidden && !root.spoilerHidden
                                 && !galleryTile.failed && galleryImage.status !== Image.Ready
                                 && galleryImage.status !== Image.Error
                         readonly property int corners: galleryTile.corners
@@ -7994,18 +8220,20 @@ Item {
                     }
                     Image {
                         id: galleryImage
+                        objectName: "messageGalleryTileImage"
                         width: galleryTile.drawn.width
                         height: galleryTile.drawn.height
                         x: Math.round((galleryTile.width - width) / 2)
                         y: Math.round((galleryTile.height - height) / 2)
-                        visible: !root.mediaHidden
-                        fillMode: Image.PreserveAspectCrop
+                        visible: !root.mediaHidden && !root.spoilerHidden
+                        fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: root.mediaPixmapCacheAllowed
                         retainWhileLoading: true
-                        sourceSize.width: ImageGroup.decodeWidth(
-                            galleryTile.picture, galleryTile.width, galleryTile.height)
-                        source: root.mediaPixmapRetained
+                        sourceSize.width: ImageGroup.decodeEdge(galleryTile.width)
+                        sourceSize.height: ImageGroup.decodeEdge(galleryTile.height)
+                        source: root.mediaPixmapRetained && !root.mediaHidden
+                                && !root.spoilerHidden
                                 ? ImageGroup.shaped(galleryTile.bridgeSource,
                                                     galleryTile.drawn,
                                                     galleryTile.corners,
@@ -8013,7 +8241,8 @@ Item {
                     }
                     Icon {
                         anchors.centerIn: parent
-                        visible: !root.mediaHidden && !galleryTile.isMore
+                        visible: !root.mediaHidden && !root.spoilerHidden
+                                 && !galleryTile.isMore
                                  && (galleryTile.isVideo
                                      || galleryTile.failed
                                      || !galleryTile.drawable)
@@ -8048,7 +8277,8 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: !root.mediaHidden && root.rowActionsEnabled
+                        enabled: !root.mediaHidden && !root.spoilerHidden
+                                 && root.rowActionsEnabled
                         visible: enabled
                         cursorShape: Qt.PointingHandCursor
                         property point pressPos
@@ -8069,29 +8299,7 @@ Item {
                         onClicked: (mouse) => {
                             if (dragged)
                                 return
-                            if (galleryTile.isMore) {
-                                root.toggleImageGroup(galleryBox)
-                                return
-                            }
-                            if (galleryTile.failed) {
-                                app.mediaBridge.retry(galleryTile.fetchKind
-                                                      + ":" + galleryTile.key)
-                                galleryTile.failed = false
-                                galleryTile.resolveTick++
-                                return
-                            }
-                            if (!galleryTile.isVideo) {
-                                if (root.timelineView && root.timelineView.openImage)
-                                    root.timelineView.openImage(galleryTile.key, "")
-                            } else if (root.timelineView
-                                       && root.timelineView.saveMedia) {
-                                root.timelineView.saveMedia(
-                                    galleryTile.key,
-                                    galleryTile.picture.filename || "",
-                                    galleryTile.picture.mimetype || "",
-                                    false,
-                                    galleryTile.picture.kind || "")
-                            }
+                            galleryTile.activate()
                         }
                     }
                 }
@@ -8099,6 +8307,7 @@ Item {
 
             Column {
                 id: fileColumn
+                enabled: !root.mediaHidden && !root.spoilerHidden
                 y: galleryBox.pictures.length === 0 ? 0
                    : galleryBox.picturesHeight
                      + (galleryBox.fileItems.length > 0 ? ImageGroup.gap : 0)
@@ -8172,11 +8381,21 @@ Item {
 
             Loader {
                 anchors.fill: parent
-                active: root.mediaHidden
-                sourceComponent: MediaHiddenPlaceholder {
-                    hidden: root.mediaHidden
-                    onRevealRequested: root.setMediaHidden(false)
-                }
+                z: 2
+                active: root.mediaHidden || root.spoilerHidden
+                readonly property real coverRadius: AppTheme.radiusMd
+                readonly property var firstTile: galleryFirstTiles.count > 0
+                                                 ? galleryFirstTiles.itemAt(0)
+                                                 : null
+                readonly property string spoilerSource:
+                    root.spoilerHidden && root.mediaPixmapRetained && firstTile
+                    ? (firstTile.bridgeSource || "") : ""
+                readonly property string spoilerReason:
+                    model.mediaSpoilerReason || ""
+                function revealHidden() { root.setMediaHidden(false) }
+                function revealSpoiler() { root.revealSpoiler() }
+                sourceComponent: root.mediaHidden
+                    ? groupHiddenCoverComponent : groupSpoilerCoverComponent
             }
         }
     }

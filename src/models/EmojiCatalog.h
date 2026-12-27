@@ -59,10 +59,13 @@ public:
     Q_INVOKABLE QString nameFor(const QString &emoji) const;
     Q_INVOKABLE int catalogueCount() const { return m_entries.size(); }
 
+    static constexpr int kMaxTextReactionChars = 64;
+
     Q_INVOKABLE QVariantList completionsForPrefix(const QString &prefix,
                                                   int limit) const;
     Q_INVOKABLE QString emojiForShortcode(const QString &code) const;
     Q_INVOKABLE int emojiOnlySequenceCount(const QString &text) const;
+    Q_INVOKABLE static QString sanitizeTextReaction(const QString &raw);
 
 Q_SIGNALS:
     void searchTextChanged();

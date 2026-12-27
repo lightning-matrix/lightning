@@ -4204,6 +4204,41 @@ void RustSdkMatrixClient::editMessage(const QString &roomId,
     }
 }
 
+void RustSdkMatrixClient::editMediaCaption(const QString &roomId,
+                                           const QString &targetEventId,
+                                           const QString &newCaption,
+                                           const QStringList &mentionUserIds,
+                                           const QVariantMap &bodySpec)
+{
+    if (refuseIfStoreMaintenance())
+        return;
+    if (!timelineActiveFor(roomId)) {
+        refuseUntilTimelineReady("editMediaCaption");
+        return;
+    }
+    const bool inThread = isThreadTimelineId(roomId);
+    const QString realRoom = inThread ? threadTimelineRoomId(roomId) : roomId;
+    const QString threadRoot = inThread ? threadTimelineRootId(roomId) : QString();
+    const QByteArray rootBytes = threadRoot.toUtf8();
+    const QByteArray roomBytes = realRoom.toUtf8();
+    const QByteArray targetBytes = targetEventId.toUtf8();
+    const QByteArray captionBytes = newCaption.toUtf8();
+    const QByteArray mentionBytes =
+        mentionUserIds.join(QLatin1Char('\n')).toUtf8();
+    const QByteArray specBytes =
+        bodySpec.isEmpty() ? QByteArray() : bodySpecJson(bodySpec);
+    const QString result = takeRustString(mx_rust_timeline_edit_media_caption(
+        m_rustHandle, roomBytes.constData(), rootBytes.constData(),
+        targetBytes.constData(), captionBytes.constData(),
+        mentionUserIds.isEmpty() ? nullptr : mentionBytes.constData(),
+        specBytes.isEmpty() ? nullptr : specBytes.constData()));
+    if (!result.isEmpty()) {
+        Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
+                                 ? result.mid(7)
+                                 : result);
+    }
+}
+
 void RustSdkMatrixClient::redactEventVia(bool others, const QString &roomId,
                                       const QString &eventId,
                                       const QString &reason)
@@ -12452,20 +12487,37 @@ quint64 RustSdkMatrixClient::sendRoomMessage(const QString &roomId,
 quint64 RustSdkMatrixClient::sendRoomTextAcked(const QString &roomId,
                                                const QString &body)
 {
+    return sendRoomTextAcked(roomId, body, QVariantMap{});
+}
+
+quint64 RustSdkMatrixClient::sendRoomTextAcked(const QString &roomId,
+                                               const QString &body,
+                                               const QVariantMap &bodySpec)
+{
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
         || body.trimmed().isEmpty())
         return 0;
     const quint64 op = nextOpId();
     const QByteArray roomBytes = roomId.toUtf8();
     const QByteArray bodyBytes = body.toUtf8();
+    const QByteArray specBytes = bodySpecJson(bodySpec);
     const QString result = takeRustString(mx_rust_send_text_acked(
-        m_rustHandle, roomBytes.constData(), bodyBytes.constData(), op));
+        m_rustHandle, roomBytes.constData(), bodyBytes.constData(),
+        specBytes.isEmpty() ? nullptr : specBytes.constData(), op));
     return result.isEmpty() ? op : 0;
 }
 
 quint64 RustSdkMatrixClient::sendThreadTextAcked(const QString &roomId,
                                                  const QString &threadRootId,
                                                  const QString &body)
+{
+    return sendThreadTextAcked(roomId, threadRootId, body, QVariantMap{});
+}
+
+quint64 RustSdkMatrixClient::sendThreadTextAcked(const QString &roomId,
+                                                 const QString &threadRootId,
+                                                 const QString &body,
+                                                 const QVariantMap &bodySpec)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()
         || threadRootId.isEmpty() || body.trimmed().isEmpty())
@@ -12474,9 +12526,11 @@ quint64 RustSdkMatrixClient::sendThreadTextAcked(const QString &roomId,
     const QByteArray roomBytes = roomId.toUtf8();
     const QByteArray rootBytes = threadRootId.toUtf8();
     const QByteArray bodyBytes = body.toUtf8();
+    const QByteArray specBytes = bodySpecJson(bodySpec);
     const QString result = takeRustString(mx_rust_thread_send_text_acked(
         m_rustHandle, roomBytes.constData(), rootBytes.constData(),
-        bodyBytes.constData(), op));
+        bodyBytes.constData(),
+        specBytes.isEmpty() ? nullptr : specBytes.constData(), op));
     return result.isEmpty() ? op : 0;
 }
 

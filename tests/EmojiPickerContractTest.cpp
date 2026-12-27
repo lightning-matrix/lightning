@@ -47,13 +47,19 @@ private Q_SLOTS:
                                          QStringLiteral("Connections {"));
         QVERIFY(animated.contains(QStringLiteral("cache: false")));
         QVERIFY(animated.contains(QStringLiteral("sourceSize.width:")));
-        const QString strip = between(palette, QStringLiteral("id: customEmojiStrip"),
-                                      QStringLiteral("MenuSectionLabel {"));
+        const QString customGrid = between(palette, QStringLiteral("id: customEmojiGrid"),
+                                           QStringLiteral("id: stickerPackStrip"));
         QVERIFY(palette.contains(QStringLiteral("picker.visible && !picker.compact")));
-        QVERIFY(strip.contains(QStringLiteral("ListView.Horizontal")));
-        QVERIFY(strip.contains(QStringLiteral("CustomEmojiImage {")));
-        QVERIFY(strip.contains(QStringLiteral("edge: 28")));
-        QVERIFY(!strip.contains(QStringLiteral("stillCache:")));
+        QVERIFY(customGrid.contains(QStringLiteral("CustomEmojiImage {")));
+        QVERIFY(customGrid.contains(QStringLiteral("edge: 28")));
+        QVERIFY(!customGrid.contains(QStringLiteral("stillCache:")));
+        QVERIFY(!customGrid.contains(QStringLiteral("Repeater {")));
+        const QString stickerGrid = between(palette, QStringLiteral("id: stickerReactionGrid"),
+                                            QStringLiteral("id: footerBar"));
+        QVERIFY(stickerGrid.contains(QStringLiteral("CustomEmojiImage {")));
+        QVERIFY(stickerGrid.contains(QStringLiteral("edge: 64")));
+        QVERIFY(!stickerGrid.contains(QStringLiteral("stillCache:")));
+        QVERIFY(!stickerGrid.contains(QStringLiteral("Repeater {")));
         const QString cell = read(QStringLiteral(QML_DIR "/CustomEmojiImage.qml"));
         QVERIFY(cell.contains(QStringLiteral("property bool stillCache: false")));
         QVERIFY(cell.contains(QStringLiteral("cache: emoji.stillCache")));
@@ -551,6 +557,25 @@ private Q_SLOTS:
                                       QStringLiteral("id: quickHover"));
         QVERIFY(quick.contains(QStringLiteral("text: quickCell.modelData")));
         QVERIFY(!quick.contains(QStringLiteral("Label {")));
+    }
+
+    void textReactionEntryAndPackTabsContract()
+    {
+        const QString src = pickerSource();
+        QVERIFY(src.contains(QStringLiteral("objectName: \"textReactionButton\"")));
+        QVERIFY(src.contains(QStringLiteral("sanitizeTextReaction")));
+        const QString btn = between(src, QStringLiteral("id: textReactionButton"),
+                                    QStringLiteral("id: pickerTabs"));
+        QVERIFY(btn.contains(QStringLiteral("textFormat: Text.PlainText")));
+        QVERIFY(btn.contains(QStringLiteral("elide: Text.ElideRight")));
+        QVERIFY(btn.contains(QStringLiteral("Accessible.name:")));
+        QVERIFY(src.contains(QStringLiteral("objectName: \"emojiPickerTabs\"")));
+        QVERIFY(src.contains(QStringLiteral("objectName: \"customEmojiGrid\"")));
+        QVERIFY(src.contains(QStringLiteral("objectName: \"stickerReactionGrid\"")));
+        QVERIFY(src.contains(QStringLiteral("reactionStickersOffered:")));
+        QVERIFY(src.contains(QStringLiteral("reactionMode && customEmojiOffered")));
+        const QString callBar = read(QStringLiteral(QML_DIR "/CallHeaderBar.qml"));
+        QVERIFY(callBar.contains(QStringLiteral("allowTextReaction: false")));
     }
 };
 QTEST_MAIN(EmojiPickerContractTest)

@@ -99,7 +99,17 @@ public:
         MockMatrixClient::editMessage(roomId, targetEventId, newBody,
                                       mentionUserIds);
     }
+    void editMediaCaption(const QString &roomId, const QString &targetEventId,
+                          const QString &newCaption,
+                          const QStringList &mentionUserIds,
+                          const QVariantMap &bodySpec) override
+    {
+        captionEdits.append({ roomId, targetEventId, newCaption, bodySpec });
+        MockMatrixClient::editMediaCaption(roomId, targetEventId, newCaption,
+                                           mentionUserIds, bodySpec);
+    }
     QList<Edit> edits;
+    QList<Edit> captionEdits;
 };
 
 /// A mock whose thread timeline arrives on the next event-loop turn, as the
@@ -1334,6 +1344,88 @@ private Q_SLOTS:
         QCOMPARE(emoticons.value(QStringLiteral(":blob:")).toMap()
                      .value(QStringLiteral("url")).toString(),
                  QStringLiteral("mxc://x/blob"));
+    }
+
+    void editingAThreadMediaCaptionAddsUpdatesAndRemoves()
+    {
+        EditRecordingClient client;
+        QVERIFY(login(client));
+        const QString root = firstThreadRootId(client, kGeneral);
+        const QString composite = MatrixClient::threadTimelineId(kGeneral, root);
+        DraftStore drafts;
+        drafts.setClient(&client);
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.setDraftStore(&drafts);
+        controller.openThread(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.setText(QStringLiteral("draft reply"));
+
+        // Captionless media: empty submit cancels without sending and keeps draft.
+        controller.beginEdit(QStringLiteral("$img"), QString(), QString(),
+                             composite, true, QStringLiteral("clip.mp4"));
+        QVERIFY(controller.inEdit());
+        QVERIFY(controller.inCaptionEdit());
+        QVERIFY(!controller.canRemoveCaption());
+        QCOMPARE(controller.editPreview(), QStringLiteral("clip.mp4"));
+        controller.sendText(QString());
+        QVERIFY(client.captionEdits.isEmpty());
+        QVERIFY(!controller.inEdit());
+        QCOMPARE(controller.text(), QStringLiteral("draft reply"));
+
+        // Adding a caption routes to editMediaCaption on the thread timeline id.
+        controller.beginEdit(QStringLiteral("$img"), QString(), QString(),
+                             composite, true, QStringLiteral("clip.mp4"));
+        controller.setText(QStringLiteral("check this"));
+        controller.sendText(QStringLiteral("check this"));
+        QCOMPARE(client.captionEdits.size(), 1);
+        QVERIFY(client.edits.isEmpty());
+        QCOMPARE(client.captionEdits.last().roomId, composite);
+        QCOMPARE(client.captionEdits.last().target, QStringLiteral("$img"));
+        QCOMPARE(client.captionEdits.last().body, QStringLiteral("check this"));
+        QVERIFY(!controller.inEdit());
+        QVERIFY(!controller.inCaptionEdit());
+
+        // Removing an existing caption in plain mode.
+        controller.beginEdit(QStringLiteral("$img"),
+                             QStringLiteral("check this"), QString(),
+                             composite, true, QStringLiteral("clip.mp4"));
+        QVERIFY(controller.canRemoveCaption());
+        controller.setText(QString());
+        controller.sendText(QString());
+        QCOMPARE(client.captionEdits.size(), 2);
+        QCOMPARE(client.captionEdits.last().body, QString());
+        QVERIFY(controller.commandError().isEmpty());
+        QVERIFY(!controller.inEdit());
+
+        // Removing an existing caption in rich mode (sendPrepared).
+        controller.beginEdit(QStringLiteral("$img"),
+                             QStringLiteral("check this"),
+                             QStringLiteral("<p><b>check</b> this</p>"),
+                             composite, true, QStringLiteral("clip.mp4"));
+        controller.setText(QString());
+        controller.sendPrepared(QString(), QString(), {});
+        QCOMPARE(client.captionEdits.size(), 3);
+        QCOMPARE(client.captionEdits.last().body, QString());
+        QVERIFY(!controller.inEdit());
+
+        // Formatted caption edit via sendPrepared.
+        controller.beginEdit(QStringLiteral("$img"), QStringLiteral("old"),
+                             QString(), composite, true,
+                             QStringLiteral("clip.mp4"));
+        controller.setText(QStringLiteral("**bold**"));
+        controller.sendPrepared(QStringLiteral("bold"),
+                                QStringLiteral("<p><strong>bold</strong></p>"),
+                                {});
+        QCOMPARE(client.captionEdits.size(), 4);
+        QCOMPARE(client.captionEdits.last().body, QStringLiteral("bold"));
+        QCOMPARE(client.captionEdits.last().spec
+                     .value(QStringLiteral("format")).toString(),
+                 QStringLiteral("html"));
+        QCOMPARE(client.captionEdits.last().spec
+                     .value(QStringLiteral("html")).toString(),
+                 QStringLiteral("<p><strong>bold</strong></p>"));
     }
 
     void encryptedThreadLoadsWithUndecryptableReply()

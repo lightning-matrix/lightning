@@ -10,6 +10,7 @@
 
 class MatrixClient;
 class MediaBridge;
+struct RoomInfo;
 
 // Forwards a message by sending its content as a new, unrelated event; Matrix
 // has no forward primitive.
@@ -18,8 +19,8 @@ class MediaBridge;
 //   be entitled to the source mxc, and an encrypted source's `file` block
 //   carries keys that must not reach another room. The normal attachment path
 //   re-encrypts for the target.
-// - Text carries the plain body only; formatted_body can hold pills and
-//   permalinks into the source room.
+// - Text carries the plain body and sanitized composer-subset formatted_body
+//   (mx-reply fallback, mention pills and room-id permalinks stripped).
 // - The source's relation (reply, m.thread) is never carried over.
 // - forwarded() fires only once the send is dispatched. Failures before
 //   dispatch set `error`; a send refused afterwards is reported through
@@ -60,6 +61,7 @@ class ForwardController : public QObject
     // forwarded at all, so it can be shown before sending.
     Q_PROPERTY(QVariantList blockedMessages READ blockedMessages NOTIFY changed)
     Q_PROPERTY(QString forwardMode READ forwardMode NOTIFY changed)
+    Q_PROPERTY(bool sourceAllowsLink READ sourceAllowsLink NOTIFY changed)
     Q_PROPERTY(bool selecting READ selecting NOTIFY changed)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
 
@@ -118,6 +120,8 @@ public:
     QVariantList failures() const { return m_failures; }
     QVariantList blockedMessages() const;
     QString forwardMode() const { return m_mode; }
+    bool sourceAllowsLink() const;
+    static bool sourceRoomAllowsLink(const RoomInfo &room);
     bool selecting() const { return m_selecting; }
     int selectedCount() const { return int(m_selectionSnapshots.size()); }
 
@@ -149,7 +153,21 @@ private:
     static QString buildPreview(const QVariantMap &snapshot);
     static QString mediaFileName(const QVariantMap &snapshot);
     static QString mediaCaption(const QVariantMap &snapshot);
-    static QString bodyWithLinks(const QVariantMap &snapshot);
+    struct ContextAttribution {
+        QString line;
+        QString permalink;
+        bool isEmpty() const { return line.isEmpty() && permalink.isEmpty(); }
+        QString plainPrefix() const;
+        QString htmlHeader() const;
+    };
+    struct TextPayload {
+        QString body;
+        QVariantMap bodySpec;
+    };
+    static QString bodyWithLinks(QString body, const QString &html);
+    static TextPayload prepareTextPayload(
+        const QVariantMap &snapshot,
+        const ContextAttribution &attribution = {});
     static bool captionHasSpoiler(const QVariantMap &snapshot);
     static QString refusalFor(const QVariantMap &snapshot);
 
@@ -192,7 +210,7 @@ private:
         QString eventId;
         QString targetRoomId;
         QString threadRootId;
-        QString attribution;
+        ContextAttribution attribution;
         int index = 0;
         qint64 bytes = 0;
     };
@@ -214,7 +232,9 @@ private:
                     bool retryable, bool unseen);
     void noteUnconfirmed(int pairs);
     void settleInFlightAsUnconfirmed();
-    QString contextPrefixFor(const QVariantMap &snapshot) const;
+    RoomInfo sourceRoomInfo() const;
+    QString sourcePermalinkFor(const QString &eventId) const;
+    ContextAttribution contextAttributionFor(const QVariantMap &snapshot) const;
 
     bool m_selectionActive = false;
     bool m_selecting = false;

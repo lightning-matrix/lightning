@@ -2073,10 +2073,22 @@ Item {
             var eventId = pane.timeline.eventIdAt(row)
             if (eventId === "" || !pane.timeline.canEditEvent(eventId))
                 continue
-            pane.composer.beginEdit(
-                eventId,
-                pane.timeline.visibleTextForEvent(eventId),
-                pane.timeline.sanitizedHtmlForEvent(eventId))
+            var p = typeof pane.timeline.editPayloadForEvent === "function"
+                ? pane.timeline.editPayloadForEvent(eventId) : null
+            if (p && p.isMediaCaption !== undefined) {
+                pane.composer.beginEdit(
+                    eventId,
+                    p.body || "",
+                    p.sanitizedHtml || "",
+                    "",
+                    p.isMediaCaption === true,
+                    p.label || "")
+            } else {
+                pane.composer.beginEdit(
+                    eventId,
+                    pane.timeline.visibleTextForEvent(eventId),
+                    pane.timeline.sanitizedHtmlForEvent(eventId))
+            }
             root.focusEditor()
             return true
         }
@@ -2763,7 +2775,9 @@ Item {
                         && (pane.composer.replyingToEventId || "").length > 0
                     readonly property string titleText: {
                         if (pane.composer.isEditing)
-                            return qsTr("Editing message")
+                            return pane.composer.editingMediaCaption
+                                   ? qsTr("Editing caption")
+                                   : qsTr("Editing message")
                         if (pane.composer.inThread)
                             return qsTr("Replying in thread")
                         var target = pane.composer.replyingToEventId || ""
@@ -3578,8 +3592,14 @@ Item {
                         placeholderText: {
                             if (pane.roomId === "")
                                 return qsTr("Select a room to start typing")
-                            if (pane.composer.isEditing)
+                            if (pane.composer.isEditing) {
+                                if (pane.composer.editingMediaCaption) {
+                                    return pane.composer.canRemoveCaption
+                                           ? qsTr("Edit caption (leave empty to remove)…")
+                                           : qsTr("Add a caption…")
+                                }
                                 return qsTr("Edit message…")
+                            }
                             if ((pane.composer.threadTargetRootId || "").length > 0)
                                 return qsTr("Reply in thread…")
                             var _rev = root.roomListRevision
@@ -4221,12 +4241,26 @@ Item {
                         fill: true
                         fillColor: AppTheme.sendButton
                         fillInk: AppTheme.sendButtonInk
+                        readonly property bool removingCaption:
+                            pane.composer.canRemoveCaption
+                            && (root.richMode ? root.richBlank
+                                              : pane.composer.text.trim().length === 0)
                         iconName: pane.composer.isEditing ? "check" : "send"
                         iconSize: 20
                         enabled: pane.composer.canSend
-                        Accessible.name: pane.composer.isEditing
-                                         ? qsTr("Save edit") : qsTr("Send message")
-                        ToolTip.text: pane.composer.isEditing ? qsTr("Save") : qsTr("Send")
+                        Accessible.name: !pane.composer.isEditing
+                                         ? qsTr("Send message")
+                                         : !pane.composer.editingMediaCaption
+                                           ? qsTr("Save edit")
+                                           : removingCaption
+                                             ? qsTr("Remove caption")
+                                             : qsTr("Save caption")
+                        ToolTip.text: !pane.composer.isEditing
+                                      ? qsTr("Send")
+                                      : (pane.composer.editingMediaCaption
+                                         && removingCaption)
+                                        ? qsTr("Remove caption")
+                                        : qsTr("Save")
                         ToolTip.visible: hovered && !sendOptionsMenu.visible
                         ToolTip.delay: 500
                         onClicked: {

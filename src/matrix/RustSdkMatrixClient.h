@@ -291,6 +291,12 @@ public:
                      const QString &newBody,
                      const QStringList &mentionUserIds,
                      const QVariantMap &bodySpec) override;
+    bool supportsMediaCaptionEdit() const override { return true; }
+    void editMediaCaption(const QString &roomId,
+                          const QString &targetEventId,
+                          const QString &newCaption,
+                          const QStringList &mentionUserIds = QStringList(),
+                          const QVariantMap &bodySpec = QVariantMap()) override;
     void redactEvent(const QString &roomId,
                      const QString &eventId,
                      const QString &reason = QString()) override;
@@ -615,9 +621,16 @@ public:
     bool supportsAcknowledgedTextSend() const override { return true; }
     quint64 sendRoomTextAcked(const QString &roomId,
                               const QString &body) override;
+    quint64 sendRoomTextAcked(const QString &roomId,
+                              const QString &body,
+                              const QVariantMap &bodySpec) override;
     quint64 sendThreadTextAcked(const QString &roomId,
                                 const QString &threadRootId,
                                 const QString &body) override;
+    quint64 sendThreadTextAcked(const QString &roomId,
+                                const QString &threadRootId,
+                                const QString &body,
+                                const QVariantMap &bodySpec) override;
     quint64 sendRoomMessage(const QString &roomId, const QString &body,
                             const QVariantMap &bodySpec,
                             const QStringList &mentionUserIds,

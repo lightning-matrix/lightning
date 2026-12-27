@@ -1473,6 +1473,36 @@ void MockMatrixClient::editMessage(const QString &roomId,
     }
 }
 
+void MockMatrixClient::editMediaCaption(const QString &roomId,
+                                        const QString &targetEventId,
+                                        const QString &newCaption,
+                                        const QStringList &mentionUserIds,
+                                        const QVariantMap &bodySpec)
+{
+    m_lastSentBody = newCaption;
+    m_lastMentionIds = mentionUserIds;
+    auto *ev = findEvent(roomId, targetEventId);
+    if (!ev) {
+        Q_EMIT errorOccurred(tr("Cannot edit: original message not found."));
+        return;
+    }
+    const QString filename =
+        !ev->mediaFilename.isEmpty() ? ev->mediaFilename : ev->body;
+    const QString trimmed = newCaption.trimmed();
+    if (trimmed.isEmpty()) {
+        ev->body = filename;
+        ev->mediaFilename.clear();
+        ev->formattedBody.clear();
+    } else {
+        ev->mediaFilename = filename;
+        ev->body = trimmed;
+        ev->formattedBody =
+            bodySpec.value(QStringLiteral("html")).toString();
+    }
+    ev->edited = true;
+    Q_EMIT eventEdited(roomId, targetEventId);
+}
+
 quint64 MockMatrixClient::requestScheduledOwnRedaction(const QString &roomId,
                                                         const QString &eventId)
 {
@@ -1590,6 +1620,7 @@ void MockMatrixClient::toggleReaction(const QString &roomId,
                                        const QString &targetEventId,
                                        const QString &key)
 {
+    if (key.isEmpty()) return;
     auto *ev = findEvent(roomId, targetEventId);
     if (!ev) return;
     bool matched = false;
@@ -1600,10 +1631,14 @@ void MockMatrixClient::toggleReaction(const QString &roomId,
                 r.count = qMax(0, r.count - 1);
                 r.byMe  = false;
                 r.myEventId.clear();
+                if (!m_userId.isEmpty())
+                    r.senders.removeAll(m_userId);
             } else {
                 r.count += 1;
                 r.byMe   = true;
                 r.myEventId = QStringLiteral("$mock-rx-%1").arg(nextTxnId());
+                if (!m_userId.isEmpty() && !r.senders.contains(m_userId))
+                    r.senders.prepend(m_userId);
             }
             break;
         }
@@ -1614,6 +1649,8 @@ void MockMatrixClient::toggleReaction(const QString &roomId,
         r.count = 1;
         r.byMe = true;
         r.myEventId = QStringLiteral("$mock-rx-%1").arg(nextTxnId());
+        if (!m_userId.isEmpty())
+            r.senders.append(m_userId);
         ev->reactions.append(r);
     }
     QList<Reaction> filtered;

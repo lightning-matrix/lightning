@@ -22,6 +22,7 @@ Rectangle {
     // with Text.PlainText so it can never become markup again.
     property string code: ""
     property string language: ""
+    property var selectionCopy: null
 
     readonly property string safeLanguage:
         /^[A-Za-z0-9+#._-]{1,24}$/.test(root.language) ? root.language : ""
@@ -154,6 +155,10 @@ Rectangle {
     Keys.onPressed: (event) => {
         var step = AppTheme.scaled(48)
         if (event.matches(StandardKey.Copy)) {
+            if (codeArea.selectedText.length === 0
+                    && root.selectionCopy && root.selectionCopy(event)) {
+                event.accepted = true; return
+            }
             root.copySelection(); event.accepted = true; return
         }
         switch (event.key) {
@@ -297,6 +302,11 @@ Rectangle {
                 Keys.onPressed: (event) => {
                     if (!event.matches(StandardKey.Copy))
                         return
+                    if (codeArea.selectedText.length === 0
+                            && root.selectionCopy && root.selectionCopy(event)) {
+                        event.accepted = true
+                        return
+                    }
                     root.copySelection()
                     event.accepted = true
                 }

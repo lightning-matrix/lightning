@@ -63,6 +63,8 @@ class ThreadController : public QObject
     Q_PROPERTY(QString replyToSender READ replyToSender NOTIFY replyStateChanged)
     Q_PROPERTY(QString replyToPreview READ replyToPreview NOTIFY replyStateChanged)
     Q_PROPERTY(bool inEdit READ inEdit NOTIFY editStateChanged)
+    Q_PROPERTY(bool inCaptionEdit READ inCaptionEdit NOTIFY editStateChanged)
+    Q_PROPERTY(bool canRemoveCaption READ canRemoveCaption NOTIFY editStateChanged)
     Q_PROPERTY(QString editPreview READ editPreview NOTIFY editStateChanged)
     Q_PROPERTY(bool followSupported READ followSupported NOTIFY followStateChanged)
     Q_PROPERTY(bool followed READ followed NOTIFY followStateChanged)
@@ -134,6 +136,14 @@ public:
     QString replyToSender() const { return m_replyToSender; }
     QString replyToPreview() const { return m_replyToPreview; }
     bool inEdit() const { return !m_editEventId.isEmpty(); }
+    bool inCaptionEdit() const
+    {
+        return !m_editEventId.isEmpty() && m_editMediaCaption;
+    }
+    bool canRemoveCaption() const
+    {
+        return inCaptionEdit() && !m_editSeedText.trimmed().isEmpty();
+    }
     QString editPreview() const { return m_editPreview; }
     bool followSupported() const { return m_followSupported; }
     bool followed() const { return m_followed; }
@@ -182,7 +192,9 @@ public:
     Q_INVOKABLE void cancelReply();
     Q_INVOKABLE void beginEdit(const QString &eventId, const QString &body,
                                const QString &sanitizedHtml,
-                               const QString &timelineId);
+                               const QString &timelineId,
+                               bool isMediaCaption = false,
+                               const QString &captionLabel = QString());
     Q_INVOKABLE void cancelEdit();
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
     Q_INVOKABLE void addAttachments(const QVariantList &fileUrls);
@@ -349,6 +361,7 @@ private:
     QString m_editSeedText;
     QVariantMap m_editEmoticons;
     QString m_editPreview;
+    bool m_editMediaCaption = false;
     QString m_text;
     QList<mention::MentionRef> m_mentionRefs;
     void clearComposerText();

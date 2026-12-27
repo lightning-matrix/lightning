@@ -48,6 +48,9 @@ Rectangle {
     clip: true
 
     property var roomData: ({})
+    readonly property string shownRoomName:
+        ShownNames.roomTitle(root.roomData.id || app.roomInfo.roomId || "",
+                             root.roomData.name || "")
     // Hosted by TimelinePane; opens the shared identity-review dialog.
     property var identityReview: null
     signal closeRequested()
@@ -519,7 +522,7 @@ Rectangle {
                         Avatar {
                             objectName: "roomInfoAvatar"
                             size: 56
-                            name: root.roomData.name || ""
+                            name: root.shownRoomName
                             mxc: root.roomData.avatarUrl || ""
                             colorKey: root.roomData.identityColorKey || ""
                             circle: root.roomData.isDirect === true
@@ -546,7 +549,7 @@ Rectangle {
                                 id: roomInfoName
                                 objectName: "roomInfoName"
                                 Layout.fillWidth: true
-                                text: root.roomData.name || qsTr("(unnamed room)")
+                                text: root.shownRoomName || qsTr("(unnamed room)")
                                 textFormat: Text.PlainText
                                 color: AppTheme.textPrimary
                                 font.pixelSize: AppTheme.textTitle
@@ -925,6 +928,7 @@ Rectangle {
                         spacing: AppTheme.spacing8
                         AppTextField {
                             id: editName
+                            objectName: "roomEditNameField"
                             storm: true
                             Layout.minimumWidth: 60
                             Layout.fillWidth: true
@@ -2254,13 +2258,14 @@ Rectangle {
                     if (memberSection.showingInvites)
                         return []
                     if (memberSection.byDate) {
-                        const tick = memberSection.joinOrderTick
-                        return app.roomInfo.joinOrderRows(root.memberFilter)
+                        return memberSection.joinOrderTick >= 0
+                               ? app.roomInfo.joinOrderRows(root.memberFilter) : []
                     }
-                    var _t = memberSection.rosterTick
-                    return app.roomInfo.memberRoleRows(root.memberFilter,
-                                                       memberSection.membership,
-                                                       memberSection.alphabetical)
+                    return memberSection.rosterTick >= 0
+                           ? app.roomInfo.memberRoleRows(root.memberFilter,
+                                                         memberSection.membership,
+                                                         memberSection.alphabetical)
+                           : []
                 }
                 ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                 SmoothWheelArea {}
@@ -2298,6 +2303,7 @@ Rectangle {
                         id: memberRowComponent
                         ItemDelegate {
                             id: memberRow
+                            objectName: "memberRosterRow"
                             width: memberList.width
                             height: Math.max(34, AppTheme.textTitle + 16)
                                     + (memberSection.byDate ? AppTheme.textMeta + 2 : 0)
@@ -2405,10 +2411,6 @@ Rectangle {
                                         Layout.fillWidth: true
                                         text: memberRow.shownName.length > 0
                                               ? memberRow.shownName : member.userId
-                                        ToolTip.text: memberRow.whoIsThis
-                                        ToolTip.visible: memberRow.hovered
-                                                         && memberRow.whoIsThis.length > 0
-                                        ToolTip.delay: 400
                                         textFormat: Text.PlainText
                                         color: memberSection.byDate ? AppTheme.textPrimary
                                                                    : AppTheme.userColor(member.userId || "")
@@ -2445,8 +2447,10 @@ Rectangle {
                             PlainToolTip {
                                 objectName: "memberUserIdTip"
                                 visible: parent.hovered && !memberProfile.opened
+                                         && !memberMenu.opened
                                 delay: 600
-                                text: member.userId + (joinDate ? "\n" + joinDate : "")
+                                text: (memberRow.whoIsThis || member.userId)
+                                      + (joinDate ? "\n" + joinDate : "")
                                       + (joinDateNote ? "\n" + joinDateNote : "")
                                 x: parent.width - width - AppTheme.spacing12
                                 y: (parent.height - height) / 2

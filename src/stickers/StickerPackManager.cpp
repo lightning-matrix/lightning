@@ -1118,6 +1118,42 @@ bool StickerPackManager::canSave(const QString &url) const
     return true;
 }
 
+bool StickerPackManager::hasReactionEmoticons() const
+{
+    for (const stickers::Pack &pack : m_packs->packs()) {
+        if (!pack.hidden && pack.emoticonCount() > 0)
+            return true;
+    }
+    for (const QString &name : { QStringLiteral("favourites"), QStringLiteral("recents") }) {
+        for (const QVariant &v : readLocalList(name)) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("url")).toString().startsWith(QLatin1String("mxc://"))
+                && m.value(QStringLiteral("isEmoticon"), true).toBool()) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool StickerPackManager::hasReactionStickers() const
+{
+    for (const stickers::Pack &pack : m_packs->packs()) {
+        if (!pack.hidden && pack.stickerCount() > 0)
+            return true;
+    }
+    for (const QString &name : { QStringLiteral("favourites"), QStringLiteral("recents") }) {
+        for (const QVariant &v : readLocalList(name)) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("url")).toString().startsWith(QLatin1String("mxc://"))
+                && m.value(QStringLiteral("isSticker")).toBool()) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 QVariantList StickerPackManager::reactionEmoticons() const
 {
     // The emoji picker's custom strip re-reads this on every state change;
@@ -1131,7 +1167,10 @@ QVariantList StickerPackManager::reactionEmoticons() const
     QSet<QString> seen;
     const auto take = [&](const QVariantList &list) {
         for (const QVariant &v : list) {
-            const QString url = v.toMap().value(QStringLiteral("url")).toString();
+            const QVariantMap m = v.toMap();
+            if (!m.value(QStringLiteral("isEmoticon"), true).toBool())
+                continue;
+            const QString url = m.value(QStringLiteral("url")).toString();
             if (url.isEmpty() || seen.contains(url))
                 continue;
             seen.insert(url);
@@ -1155,6 +1194,59 @@ QVariantList StickerPackManager::packEmoticons(const QString &packId) const
     if (packId.isEmpty())
         return {};
     return collectEmoticons(QString(), 0, false, packId);
+}
+
+QVariantList StickerPackManager::reactionStickers() const
+{
+    if (m_reactionStickerRowsRevision == m_revision)
+        return m_reactionStickerRows;
+    QVariantList rows;
+    QSet<QString> seen;
+    const auto take = [&](const QVariantList &list) {
+        for (const QVariant &v : list) {
+            const QVariantMap m = v.toMap();
+            if (!m.value(QStringLiteral("isSticker")).toBool())
+                continue;
+            const QString url = m.value(QStringLiteral("url")).toString();
+            if (url.isEmpty() || seen.contains(url))
+                continue;
+            seen.insert(url);
+            rows.append(v);
+        }
+    };
+    take(favourites());
+    take(customRecents());
+    take(collectStickers());
+    m_reactionStickerRows = rows;
+    m_reactionStickerRowsRevision = m_revision;
+    return rows;
+}
+
+QVariantList StickerPackManager::packStickers(const QString &packId) const
+{
+    if (packId.isEmpty())
+        return {};
+    return collectStickers(packId);
+}
+
+QVariantList StickerPackManager::collectStickers(const QString &packId) const
+{
+    QVariantList rows;
+    for (const stickers::Pack &pack : m_packs->packs()) {
+        if (!packId.isEmpty() && pack.id != packId)
+            continue;
+        if (pack.hidden)
+            continue;
+        for (const stickers::PackImage &image : pack.images) {
+            if (!image.isSticker)
+                continue;
+            QVariantMap row = image.toVariantMap();
+            row.insert(QStringLiteral("packName"), pack.displayName);
+            row.insert(QStringLiteral("packId"), pack.id);
+            rows.append(row);
+        }
+    }
+    return rows;
 }
 
 QVariantList StickerPackManager::findEmoticons(const QString &prefix,
@@ -1216,6 +1308,22 @@ QString StickerPackManager::shortcodeForUrl(const QString &url) const
         for (const stickers::PackImage &image : pack.images) {
             if (image.isEmoticon && image.url == url)
                 return image.shortcode;
+        }
+    }
+    return {};
+}
+
+QString StickerPackManager::reactionLabelForUrl(const QString &url) const
+{
+    if (url.isEmpty())
+        return {};
+    const QString code = shortcodeForUrl(url);
+    if (!code.isEmpty())
+        return code;
+    for (const stickers::Pack &pack : m_packs->packs()) {
+        for (const stickers::PackImage &image : pack.images) {
+            if (image.isSticker && image.url == url)
+                return image.body.isEmpty() ? image.shortcode : image.body;
         }
     }
     return {};
@@ -1341,6 +1449,10 @@ void StickerPackManager::onLoggedOut()
     m_snapshotRoomId.clear();
     m_snapshotRoomCanManage = false;
     m_savedUrls.clear();
+    m_reactionRows.clear();
+    m_reactionRowsRevision = -1;
+    m_reactionStickerRows.clear();
+    m_reactionStickerRowsRevision = -1;
     m_packs->clear();
     m_images->clear();
     m_editorImages->clear();

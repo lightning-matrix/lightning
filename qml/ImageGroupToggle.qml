@@ -30,6 +30,8 @@ Rectangle {
     width: cell ? cell.width : content.implicitWidth + AppTheme.spacing8 * 2
     height: cell ? cell.height : implicitHeight
     radius: expanded ? AppTheme.radiusSm : 0
+    topLeftRadius: corners & 1 ? AppTheme.radiusMd : radius
+    topRightRadius: corners & 2 ? AppTheme.radiusMd : radius
     bottomRightRadius: corners & 4 ? AppTheme.radiusMd : radius
     bottomLeftRadius: corners & 8 ? AppTheme.radiusMd : radius
     color: expanded ? (hover.hovered ? AppTheme.cardElevated : AppTheme.embedSurface)

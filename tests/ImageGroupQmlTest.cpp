@@ -1,12 +1,16 @@
 #include <QtTest/QtTest>
 
+#include <QBuffer>
 #include <QFile>
+#include <QImage>
 #include <QJSEngine>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlPropertyMap>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -16,10 +20,12 @@
 
 #include "app/AppController.h"
 #include "app/ForwardController.h"
+#include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "media/MediaBridge.h"
 #include "media/MediaImageProvider.h"
+#include "media/MediaVisibilityStore.h"
 #include "models/PaginationController.h"
 #include "models/RoomListModel.h"
 #include "models/TimelineModel.h"
@@ -88,8 +94,8 @@ private:
         for (const char *off : { "isVirtual", "isStateActivity", "isOwn", "redacted", "edited",
                                  "isEncrypted", "isDecrypted", "undecryptable", "isFile",
                                  "isVideo", "isAudio", "isSticker", "mediaIsVoice",
-                                 "mediaThumbAvailable", "isThreadRoot", "mentionsMe",
-                                 "mentionsRoom", "isLocalEcho" })
+                                 "mediaThumbAvailable", "mediaSpoiler", "isThreadRoot",
+                                 "mentionsMe", "mentionsRoom", "isLocalEcho" })
             f.insert(QString::fromLatin1(off), false);
         f.insert(QStringLiteral("stateGroupEntries"), QVariantList{});
         f.insert(QStringLiteral("reactions"), QVariantList{});
@@ -176,7 +182,8 @@ private:
         return row;
     }
 
-    bool createDelegate(AppController &controller, const QVariantMap &fixture, Delegate &out)
+    bool createDelegate(AppController &controller, const QVariantMap &fixture, Delegate &out,
+                        QObject *modelObject = nullptr)
     {
         out.engine = std::make_unique<QQmlApplicationEngine>();
         out.engine->addImageProvider(QStringLiteral("lightning-media"),
@@ -187,7 +194,11 @@ private:
                         out.warnings << e.toString();
                 });
         out.engine->rootContext()->setContextProperty(QStringLiteral("app"), &controller);
-        out.engine->rootContext()->setContextProperty(QStringLiteral("model"), fixture);
+        if (modelObject)
+            out.engine->rootContext()->setContextProperty(QStringLiteral("model"), modelObject);
+        else
+            out.engine->rootContext()->setContextProperty(QStringLiteral("model"), fixture);
+        out.engine->rootContext()->setContextProperty(QStringLiteral("index"), 0);
         QQmlComponent component(out.engine.get());
         component.setData(R"QML(
 import QtQuick
@@ -197,6 +208,7 @@ Item {
     property string transientInteractionOwner: ""
     property string hoveredActionsKey: ""
     property string pinnedActionsKey: ""
+    property bool threadContext: false
     function openImage(mediaKey, httpUrl) { ++openCalls; lastOpened = mediaKey }
     function stateGroupExpanded(groupId) { return false }
 }
@@ -460,8 +472,16 @@ private Q_SLOTS:
                         const qreal width = grid.property(QStringLiteral("width")).toNumber();
                         QVERIFY2(width <= cap, qPrintable(where));
                         QCOMPARE(corners, 15);
-                        QVERIFY2(shown < 2 || (rects.at(1).left() > rects.at(0).left()) != rtl,
-                                 qPrintable(where));
+                        bool anySharedRow = false;
+                        for (int i = 1; i < shown; ++i) {
+                            if (rects.at(i).top() == rects.at(i - 1).top()) {
+                                anySharedRow = true;
+                                QVERIFY2((rects.at(i).left() > rects.at(i - 1).left()) != rtl,
+                                         qPrintable(where));
+                            }
+                        }
+                        if (shown >= 2 && cap >= 260)
+                            QVERIFY2(anySharedRow, qPrintable(where));
                         const QString hole = holeIn(rects, width, gap);
                         QVERIFY2(hole.isEmpty(), qPrintable(where + QStringLiteral(": ") + hole));
                         ++checked;
@@ -470,6 +490,157 @@ private Q_SLOTS:
             }
         }
         QCOMPARE(checked, 32 * 7 * 4);
+    }
+
+    void justifiedRowsPreserveProportionsAndBounds()
+    {
+        QFile file(QStringLiteral(QML_DIR "/ImageGroupLayout.js"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString source = QString::fromUtf8(file.readAll());
+        source.remove(QStringLiteral(".pragma library"));
+        QJSEngine js;
+        const QJSValue loaded = js.evaluate(source);
+        QVERIFY2(!loaded.isError(), qPrintable(loaded.toString()));
+        const qreal gap = js.evaluate(QStringLiteral("gap")).toNumber();
+
+        const QStringList normal = {
+            QStringLiteral("{ width: 1600, height: 1200 }"),
+            QStringLiteral("{ width: 1200, height: 1600 }"),
+            QStringLiteral("{ width: 1600, height: 900 }"),
+            QStringLiteral("{ width: 900, height: 1600 }"),
+            QStringLiteral("{ width: 1000, height: 1000 }"),
+            QStringLiteral("{ width: 1500, height: 1000 }"),
+        };
+        const QList<qreal> normalAspects = {
+            1600.0 / 1200.0, 1200.0 / 1600.0, 1600.0 / 900.0,
+            900.0 / 1600.0, 1.0, 1500.0 / 1000.0,
+        };
+        for (int n = 2; n <= 10; ++n) {
+            QStringList list;
+            for (int i = 0; i < n; ++i)
+                list << normal.at(i % normal.size());
+            const QString expr = QStringLiteral("justifyRows([%1], 540, false)")
+                                     .arg(list.join(QLatin1String(", ")));
+            const QJSValue grid = js.evaluate(expr);
+            QVERIFY2(!grid.isError(), qPrintable(grid.toString()));
+            const QJSValue tiles = grid.property(QStringLiteral("tiles"));
+            QCOMPARE(tiles.property(QStringLiteral("length")).toInt(), n);
+            const qreal width = grid.property(QStringLiteral("width")).toNumber();
+            QVERIFY(width > 0 && width <= 540);
+            QList<QRectF> rects;
+            for (int i = 0; i < n; ++i) {
+                const QJSValue t = tiles.property(quint32(i));
+                const QRectF r(t.property(QStringLiteral("x")).toNumber(),
+                               t.property(QStringLiteral("y")).toNumber(),
+                               t.property(QStringLiteral("width")).toNumber(),
+                               t.property(QStringLiteral("height")).toNumber());
+                rects << r;
+                QVERIFY2(r.height() >= 90 && r.height() <= 320,
+                         qPrintable(QStringLiteral("n=%1 tile %2 h=%3").arg(n).arg(i).arg(r.height())));
+                const qreal want = normalAspects.at(i % normalAspects.size());
+                const qreal got = r.width() / r.height();
+                QVERIFY2(qAbs(got - want) / want < 0.05,
+                         qPrintable(QStringLiteral("n=%1 tile %2 aspect %3 vs %4")
+                                        .arg(n).arg(i).arg(got).arg(want)));
+                const QJSValue fitted = js.evaluate(
+                    QStringLiteral("fit(%1, %2, %3)")
+                        .arg(normal.at(i % normal.size()))
+                        .arg(r.width() - 2).arg(r.height() - 2));
+                QVERIFY(fitted.property(QStringLiteral("fills")).toBool());
+            }
+            QCOMPARE(holeIn(rects, width, gap), QString());
+        }
+
+        // Unknown dimensions fall back to a 4:3 place.
+        const QJSValue unknown = js.evaluate(
+            QStringLiteral("justifyRows([{}, { width: 0, height: 0 }], 540, false)"));
+        const QJSValue unk0 =
+            unknown.property(QStringLiteral("tiles")).property(quint32(0));
+        QVERIFY(qAbs(unk0.property(QStringLiteral("width")).toNumber()
+                     / unk0.property(QStringLiteral("height")).toNumber() - 4.0 / 3.0) < 0.05);
+
+        // Small pictures are never enlarged beyond their own pixels.
+        const QJSValue small = js.evaluate(
+            QStringLiteral("justifyRows([{ width: 200, height: 150 },"
+                           " { width: 200, height: 150 }], 540, false)"));
+        QCOMPARE(small.property(QStringLiteral("width")).toNumber(), 404.0);
+        QCOMPARE(small.property(QStringLiteral("height")).toNumber(), 150.0);
+
+        // Extreme wide and extreme tall pictures stay in [90, 320] and only they letterbox.
+        const QJSValue pano = js.evaluate(
+            QStringLiteral("justifyRows([{ width: 4000, height: 400 },"
+                           " { width: 1600, height: 1200 }], 540, false)"));
+        const QJSValue p0 =
+            pano.property(QStringLiteral("tiles")).property(quint32(0));
+        const QJSValue p1 =
+            pano.property(QStringLiteral("tiles")).property(quint32(1));
+        QCOMPARE(p0.property(QStringLiteral("height")).toNumber(), 90.0);
+        QCOMPARE(p1.property(QStringLiteral("height")).toNumber(), 320.0);
+        QVERIFY(!js.evaluate(QStringLiteral("fit({ width: 4000, height: 400 }, %1, %2).fills")
+                                 .arg(p0.property(QStringLiteral("width")).toNumber() - 2)
+                                 .arg(p0.property(QStringLiteral("height")).toNumber() - 2))
+                     .toBool());
+        QVERIFY(js.evaluate(QStringLiteral("fit({ width: 1600, height: 1200 }, %1, %2).fills")
+                                .arg(p1.property(QStringLiteral("width")).toNumber() - 2)
+                                .arg(p1.property(QStringLiteral("height")).toNumber() - 2))
+                    .toBool());
+
+        const QJSValue sky = js.evaluate(
+            QStringLiteral("justifyRows([{ width: 1080, height: 9000 },"
+                           " { width: 1600, height: 1200 }], 540, false)"));
+        const QJSValue s0 =
+            sky.property(QStringLiteral("tiles")).property(quint32(0));
+        const QJSValue s1 =
+            sky.property(QStringLiteral("tiles")).property(quint32(1));
+        const qreal sh = s0.property(QStringLiteral("height")).toNumber();
+        QVERIFY(sh >= 90.0 && sh <= 320.0);
+        QCOMPARE(s1.property(QStringLiteral("height")).toNumber(), sh);
+        QVERIFY(!js.evaluate(QStringLiteral("fit({ width: 1080, height: 9000 }, %1, %2).fills")
+                                 .arg(s0.property(QStringLiteral("width")).toNumber() - 2)
+                                 .arg(sh - 2))
+                     .toBool());
+        QVERIFY(js.evaluate(QStringLiteral("fit({ width: 1600, height: 1200 }, %1, %2).fills")
+                                .arg(s1.property(QStringLiteral("width")).toNumber() - 2)
+                                .arg(sh - 2))
+                    .toBool());
+
+        // A small picture in one row must not letterbox normal photos when another row sets width.
+        const QJSValue mixed = js.evaluate(QStringLiteral(
+            "justifyRows(["
+            "{ width: 1000, height: 1000 }, { width: 1200, height: 1600 },"
+            "{ width: 1600, height: 900 }, { width: 600, height: 1200 },"
+            "{ width: 600, height: 1200 }, { width: 120, height: 250 },"
+            "{ width: 100, height: 100 }], 540, false)"));
+        QVERIFY(mixed.property(QStringLiteral("width")).toNumber() < 540.0);
+        const QJSValue mt3 =
+            mixed.property(QStringLiteral("tiles")).property(quint32(3));
+        QVERIFY(js.evaluate(QStringLiteral("fit({ width: 600, height: 1200 }, %1, %2).fills")
+                                .arg(mt3.property(QStringLiteral("width")).toNumber() - 2)
+                                .arg(mt3.property(QStringLiteral("height")).toNumber() - 2))
+                    .toBool());
+        const QJSValue mt6 =
+            mixed.property(QStringLiteral("tiles")).property(quint32(6));
+        const QJSValue smallDrawn = js.evaluate(
+            QStringLiteral("fit({ width: 100, height: 100 }, %1, %2)")
+                .arg(mt6.property(QStringLiteral("width")).toNumber() - 2)
+                .arg(mt6.property(QStringLiteral("height")).toNumber() - 2));
+        QVERIFY(smallDrawn.property(QStringLiteral("width")).toNumber() <= 100.0);
+        QVERIFY(smallDrawn.property(QStringLiteral("height")).toNumber() <= 100.0);
+
+        // A null limit means no limit rather than zero.
+        const QJSValue nullLimit = js.evaluate(QStringLiteral(
+            "justifyRows([{ width: 1600, height: 1200 },"
+            " { width: 1600, height: 1200 }], 540, false, null)"));
+        QCOMPARE(nullLimit.property(QStringLiteral("tiles"))
+                     .property(QStringLiteral("length")).toInt(), 2);
+
+        // Corner shaping asks the provider to round corners without cropping.
+        const QString shapedUrl = js.evaluate(
+            QStringLiteral("shaped('image://lightning-media/full:$a',"
+                           " { width: 200, height: 150, fills: true }, 1, 7)"))
+            .toString();
+        QVERIFY(shapedUrl.contains(QStringLiteral("|shape:corners:1:")));
+        QVERIFY(!shapedUrl.contains(QStringLiteral("|shape:tile:")));
     }
 
     void twoToSixPicturesTakeTheirPlaces_data()
@@ -483,30 +654,42 @@ private Q_SLOTS:
     {
         QFETCH(bool, gallery);
         AppController controller(AppController::MockBackend);
-        // Column and row of each tile, and the pictures the last one stands for.
-        struct Expected { QList<QPoint> places; QString more; };
+        struct Expected { QList<int> rows; QString more; };
         const QList<Expected> expected = {
-            { { { 0, 0 }, { 1, 0 } }, QString() },
-            { { { 0, 0 }, { 1, 0 }, { 2, 0 } }, QString() },
-            { { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }, QString() },
-            { { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }, QStringLiteral("+1") },
-            { { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }, QStringLiteral("+2") },
+            { { 0, 0 }, QString() },
+            { { 0, 0, 0 }, QString() },
+            { { 0, 0, 1, 1 }, QString() },
+            { { 0, 0, 1, 1 }, QStringLiteral("+1") },
+            { { 0, 0, 1, 1 }, QStringLiteral("+2") },
         };
+        const QString imgName = gallery ? QStringLiteral("messageGalleryTileImage")
+                                        : QStringLiteral("imageGridTileImage");
         for (int i = 0; i < expected.size(); ++i) {
             Delegate d;
             QVERIFY(createDelegate(controller, groupFixture(controller, pictures(i + 2), gallery),
                                    d));
             QTRY_VERIFY(findGroup(d.root, gallery));
             const auto tiles = tilesOf(d.root, gallery);
-            QCOMPARE(tiles.size(), expected.at(i).places.size());
-            const qreal step = tiles.first()->width() + 4;
-            QVERIFY(step > 100);
+            QCOMPARE(tiles.size(), expected.at(i).rows.size());
             QList<QRectF> rects;
             for (int t = 0; t < tiles.size(); ++t) {
-                const QPoint at = expected.at(i).places.at(t);
-                QCOMPARE(rectOf(tiles.at(t)), QRectF(at.x() * step, at.y() * step,
-                                                     step - 4, step - 4));
-                rects << rectOf(tiles.at(t));
+                const QRectF r = rectOf(tiles.at(t));
+                QVERIFY(r.height() >= 90.0 && r.height() <= 320.0);
+                QVERIFY(qAbs(r.width() / r.height() - 4.0 / 3.0) < 0.05);
+                if (t > 0) {
+                    if (expected.at(i).rows.at(t) == expected.at(i).rows.at(t - 1)) {
+                        QCOMPARE(r.top(), rects.at(t - 1).top());
+                        QCOMPARE(r.height(), rects.at(t - 1).height());
+                        QVERIFY(r.left() > rects.at(t - 1).right());
+                    } else {
+                        QVERIFY(r.top() > rects.at(t - 1).bottom());
+                    }
+                }
+                QList<QQuickItem *> images;
+                collect(tiles.at(t), imgName, images);
+                QCOMPARE(images.size(), 1);
+                QCOMPARE(images.first()->property("fillMode").toInt(), 1);
+                rects << r;
             }
             QQuickItem *group = findGroup(d.root, gallery);
             QCOMPARE(holeIn(rects, group->implicitWidth(), 4), QString());
@@ -641,18 +824,290 @@ private Q_SLOTS:
         Delegate d;
         QVERIFY(createDelegate(controller, groupFixture(controller, items, false), d));
         QTRY_VERIFY(findGroup(d.root, false));
+        const auto tiles = tilesOf(d.root);
+        QCOMPARE(tiles.size(), 3);
+        QCOMPARE(tiles.at(0)->y(), tiles.at(1)->y());
+        QCOMPARE(tiles.at(0)->y(), tiles.at(2)->y());
+        QCOMPARE(tiles.at(0)->height(), tiles.at(1)->height());
+        QCOMPARE(tiles.at(0)->height(), tiles.at(2)->height());
+        QVERIFY(tiles.at(0)->height() >= 90.0 && tiles.at(0)->height() <= 320.0);
         QList<QSizeF> drawn;
-        for (QQuickItem *tile : tilesOf(d.root)) {
+        for (QQuickItem *tile : tiles) {
             QList<QQuickItem *> images;
             collect(tile, QStringLiteral("imageGridTileImage"), images);
             QCOMPARE(images.size(), 1);
+            QCOMPARE(images.first()->property("fillMode").toInt(), 1);
             drawn << images.first()->size();
         }
-        const QSizeF inner = tilesOf(d.root).first()->size() - QSizeF(2, 2);
+        const QSizeF inner1 = tiles.at(1)->size() - QSizeF(2, 2);
+        const QSizeF inner2 = tiles.at(2)->size() - QSizeF(2, 2);
         QCOMPARE(drawn.at(0), QSizeF(130, 60));
-        QCOMPARE(drawn.at(1), inner);
-        QCOMPARE(drawn.at(2).height(), inner.height());
-        QVERIFY(drawn.at(2).width() < inner.width() / 2);
+        QVERIFY(qAbs(drawn.at(1).width() - inner1.width()) <= 4.0);
+        QVERIFY(qAbs(drawn.at(1).height() - inner1.height()) <= 2.0);
+        QVERIFY(qAbs(drawn.at(1).width() / drawn.at(1).height() - 16.0 / 9.0) < 0.05);
+        QCOMPARE(drawn.at(2).height(), inner2.height());
+        QVERIFY(drawn.at(2).width() < inner2.width() / 2);
+    }
+
+    void uncroppedGroupWorksInEveryLayoutThreadPanelAndNarrowWindow()
+    {
+        AppController controller(AppController::MockBackend);
+        const int savedBubbleScope = controller.settings()->bubbleScope();
+        const auto restore = qScopeGuard([&controller, savedBubbleScope] {
+            controller.settings()->setMessageLayout(0);
+            controller.settings()->setBubbleScope(savedBubbleScope);
+        });
+        controller.settings()->setBubbleScope(SettingsManager::kBubbleScopeAll);
+        const QVariantList items = {
+            picture(QStringLiteral("$m0"), 1600, 900),
+            picture(QStringLiteral("$m1"), 900, 1600),
+            picture(QStringLiteral("$m2"), 1600, 1200),
+            picture(QStringLiteral("$m3"), 0, 0),
+        };
+        struct Case { int layout; bool thread; qreal width; };
+        const QList<Case> cases = {
+            { 0, false, 760 },
+            { 1, false, 760 },
+            { 2, false, 760 },
+            { 3, false, 760 },
+            { 0, false, 280 },
+            { 1, false, 280 },
+            { 0, true, 340 },
+        };
+        for (const Case &c : cases) {
+            controller.settings()->setMessageLayout(c.layout);
+            Delegate d;
+            QVERIFY(createDelegate(controller, groupFixture(controller, items, false), d));
+            if (c.thread) {
+                d.view->setProperty("threadContext", true);
+                QCoreApplication::processEvents();
+                QVERIFY(d.root->property("inThreadPanel").toBool());
+            }
+            d.root->setWidth(c.width);
+            QCoreApplication::processEvents();
+            QCOMPARE(d.root->property("bubbleMode").toBool(), c.layout == 1 && !c.thread);
+            QQuickItem *grid = findGroup(d.root, false);
+            QVERIFY(grid);
+            const qreal cap = d.root->property("contentInnerCap").toReal();
+            QVERIFY(grid->implicitWidth() <= cap + 0.5);
+            const auto tiles = tilesOf(d.root, false);
+            QCOMPARE(tiles.size(), 4);
+            QList<QRectF> rects;
+            for (QQuickItem *tile : tiles) {
+                rects << rectOf(tile);
+                QVERIFY(tile->height() >= 90.0 && tile->height() <= 320.0);
+                QList<QQuickItem *> images;
+                collect(tile, QStringLiteral("imageGridTileImage"), images);
+                QCOMPARE(images.size(), 1);
+                QCOMPARE(images.first()->property("fillMode").toInt(), 1);
+            }
+            QCOMPARE(holeIn(rects, grid->implicitWidth(), 4), QString());
+            QVERIFY(tiles.at(0)->width() > tiles.at(0)->height());
+            QVERIFY(tiles.at(1)->height() > tiles.at(1)->width());
+            QVERIFY(qAbs(tiles.at(3)->width() / tiles.at(3)->height() - 4.0 / 3.0) < 0.05);
+            QCOMPARE(d.warnings, QStringList{});
+        }
+    }
+
+    void groupWorksWithCaptionsSpoilersHiddenMediaAndUploadState()
+    {
+        AppController controller(AppController::MockBackend);
+
+        // Caption and upload state on a justified gallery.
+        {
+            const QVariantList items = {
+                picture(QStringLiteral("$u0"), 1600, 900),
+                picture(QStringLiteral("$u1"), 900, 1600),
+                picture(QStringLiteral("$u2"), 0, 0),
+            };
+            QVariantMap f = groupFixture(controller, items, true);
+            f.insert(QStringLiteral("body"), QStringLiteral("Trip photos"));
+            f.insert(QStringLiteral("isOwn"), true);
+            f.insert(QStringLiteral("status"), 1);
+            f.insert(QStringLiteral("uploadProgress"), 0.45);
+            Delegate d;
+            QVERIFY(createDelegate(controller, f, d));
+            QTRY_VERIFY(findGroup(d.root, true));
+            const auto tiles = tilesOf(d.root, true);
+            QCOMPARE(tiles.size(), 3);
+            QVERIFY(tiles.at(0)->width() > tiles.at(0)->height());
+            QVERIFY(tiles.at(1)->height() > tiles.at(1)->width());
+            QVERIFY(qAbs(tiles.at(2)->width() / tiles.at(2)->height() - 4.0 / 3.0) < 0.05);
+            auto *body = d.root->findChild<QQuickItem *>(QStringLiteral("messageBody"));
+            QVERIFY(body && body->isVisible());
+            QVERIFY(body->property("text").toString().contains(QStringLiteral("Trip photos")));
+            auto *bar = d.root->findChild<QQuickItem *>(QStringLiteral("uploadProgressBar"));
+            QVERIFY(bar && bar->isVisible());
+            QVERIFY(!bar->property("indeterminate").toBool());
+            QVERIFY(qAbs(bar->property("value").toReal() - 0.45) < 0.01);
+            QCOMPARE(d.warnings, QStringList{});
+        }
+
+        // Spoiler cover on a gallery hides full images and reveals with stable geometry.
+        {
+            auto *mock = controller.findChild<MockMatrixClient *>();
+            QVERIFY(mock);
+            mock->setSupportsMediaBridgeForTest(true);
+            const auto restoreBridge = qScopeGuard([mock] {
+                mock->setSupportsMediaBridgeForTest(false);
+            });
+            const auto misses = [&controller] {
+                return controller.mediaBridge()->healthSnapshot()
+                    .value(QStringLiteral("cacheMisses")).toLongLong();
+            };
+            const qint64 before = misses();
+            QVariantMap pdf;
+            pdf.insert(QStringLiteral("mediaKey"), QStringLiteral("$gs-pdf"));
+            pdf.insert(QStringLiteral("kind"), QStringLiteral("file"));
+            pdf.insert(QStringLiteral("filename"), QStringLiteral("notes.pdf"));
+            pdf.insert(QStringLiteral("mimetype"), QStringLiteral("application/pdf"));
+            pdf.insert(QStringLiteral("size"), 2048);
+            pdf.insert(QStringLiteral("width"), 0);
+            pdf.insert(QStringLiteral("height"), 0);
+            pdf.insert(QStringLiteral("thumbAvailable"), false);
+            const QVariantList items = {
+                picture(QStringLiteral("$gs0"), 1600, 900),
+                picture(QStringLiteral("$gs1"), 900, 1600),
+                picture(QStringLiteral("$gs2"), 1600, 1200),
+                pdf,
+            };
+            QVariantMap f = groupFixture(controller, items, true);
+            f.insert(QStringLiteral("eventId"), QStringLiteral("$gal-spoiler"));
+            f.insert(QStringLiteral("mediaSpoiler"), true);
+            f.insert(QStringLiteral("mediaSpoilerReason"), QStringLiteral("finale"));
+            Delegate d;
+            QVERIFY(createDelegate(controller, f, d));
+            QQuickItem *group = nullptr;
+            QTRY_VERIFY((group = findGroup(d.root, true)) != nullptr);
+            auto *cover = group->findChild<QQuickItem *>(QStringLiteral("spoilerCover"));
+            QVERIFY(cover && cover->isVisible());
+            QVERIFY(d.root->property("spoilerHidden").toBool());
+            auto *fileRow = group->findChild<QQuickItem *>(QStringLiteral("messageGalleryFile"));
+            QVERIFY(fileRow && !fileRow->isEnabled());
+            QTRY_COMPARE(misses() - before, qint64(1));
+            QList<QQuickItem *> images;
+            collect(group, QStringLiteral("messageGalleryTileImage"), images);
+            QCOMPARE(images.size(), 3);
+            for (QQuickItem *img : std::as_const(images)) {
+                QVERIFY(!img->isVisible());
+                QVERIFY(img->property("source").toUrl().isEmpty());
+            }
+            const QSizeF coveredSize(group->implicitWidth(), group->implicitHeight());
+            d.window->requestActivate();
+            cover->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(cover->hasActiveFocus());
+            QTest::keyClick(d.window.get(), Qt::Key_Return);
+            QTRY_VERIFY(!group->findChild<QQuickItem *>(QStringLiteral("spoilerCover")));
+            QVERIFY(!d.root->property("spoilerHidden").toBool());
+            QVERIFY(fileRow->isEnabled());
+            QTRY_COMPARE(misses() - before, qint64(3));
+            for (QQuickItem *img : std::as_const(images)) {
+                QVERIFY(img->isVisible());
+                QCOMPARE(img->property("fillMode").toInt(), 1);
+            }
+            QCOMPARE(QSizeF(group->implicitWidth(), group->implicitHeight()), coveredSize);
+            const auto revealedTiles = tilesOf(d.root, true);
+            QCOMPARE(revealedTiles.size(), 3);
+            QVERIFY(revealedTiles.at(0)->activeFocusOnTab());
+            revealedTiles.at(0)->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(revealedTiles.at(0)->hasActiveFocus());
+            QTest::keyClick(d.window.get(), Qt::Key_Return);
+            QTRY_COMPARE(d.view->property("openCalls").toInt(), 1);
+            QCOMPARE(d.view->property("lastOpened").toString(), QStringLiteral("$gs0"));
+            QCOMPARE(d.warnings, QStringList{});
+        }
+
+        // Hidden media on a justified image grid keeps exact tile geometry and clears source.
+        {
+            const QString pngPath = m_configHome.filePath(QStringLiteral("hidden-tile.png"));
+            QImage pixels(16, 16, QImage::Format_ARGB32_Premultiplied);
+            pixels.fill(Qt::blue);
+            QVERIFY(pixels.save(pngPath));
+            const QUrl pngUrl = QUrl::fromLocalFile(pngPath);
+            QVariantMap p0 = picture(QStringLiteral("$hm0"), 1600, 900);
+            QVariantMap p1 = picture(QStringLiteral("$hm1"), 900, 1600);
+            p0.insert(QStringLiteral("mediaUrl"), pngUrl);
+            p1.insert(QStringLiteral("mediaUrl"), pngUrl);
+            Delegate d;
+            QVERIFY(createDelegate(controller, groupFixture(controller, { p0, p1 }, false), d));
+            QTRY_VERIFY(findGroup(d.root, false));
+            const auto tiles = tilesOf(d.root, false);
+            QCOMPARE(tiles.size(), 2);
+            QList<QQuickItem *> imgs1;
+            collect(tiles.at(1), QStringLiteral("imageGridTileImage"), imgs1);
+            QCOMPARE(imgs1.size(), 1);
+            QTRY_VERIFY(!imgs1.first()->property("source").toUrl().isEmpty());
+            const QRectF tile1Rect = rectOf(tiles.at(1));
+
+            controller.mediaVisibility()->hide(QStringLiteral("$hm1"));
+            QTRY_VERIFY(tiles.at(1)->property("hiddenNow").toBool());
+            QTRY_VERIFY(tiles.at(1)->findChild<QQuickItem *>(
+                            QStringLiteral("mediaHiddenPlaceholder")) != nullptr);
+            QTRY_VERIFY(imgs1.first()->property("source").toUrl().isEmpty());
+            QVERIFY(!imgs1.first()->isVisible());
+            QCOMPARE(rectOf(tiles.at(1)), tile1Rect);
+
+            controller.mediaVisibility()->show(QStringLiteral("$hm1"));
+            QTRY_VERIFY(!tiles.at(1)->property("hiddenNow").toBool());
+            QTRY_VERIFY(!imgs1.first()->property("source").toUrl().isEmpty());
+            QVERIFY(imgs1.first()->isVisible());
+            QCOMPARE(rectOf(tiles.at(1)), tile1Rect);
+            QCOMPARE(d.warnings, QStringList{});
+        }
+    }
+
+    void reusedGallerySpoilerDoesNotLeakPreviousSource()
+    {
+        AppController controller(AppController::MockBackend);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restoreBridge = qScopeGuard([mock] {
+            mock->setSupportsMediaBridgeForTest(false);
+        });
+
+        QImage pixels(8, 8, QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::green);
+        QByteArray png;
+        QBuffer buf(&png);
+        QVERIFY(buf.open(QIODevice::WriteOnly));
+        QVERIFY(pixels.save(&buf, "PNG"));
+        buf.close();
+        mock->setMediaBytesForTest(QStringLiteral("$reuse-a0"), png,
+                                   QStringLiteral("image/png"));
+
+        QVariantMap f = groupFixture(controller, {
+            picture(QStringLiteral("$reuse-a0"), 1600, 900),
+            picture(QStringLiteral("$reuse-a1"), 900, 1600),
+            picture(QStringLiteral("$reuse-a2"), 1600, 1200),
+        }, true);
+        f.insert(QStringLiteral("eventId"), QStringLiteral("$reuse-a"));
+        f.insert(QStringLiteral("mediaSpoiler"), true);
+
+        QQmlPropertyMap model;
+        for (auto it = f.cbegin(); it != f.cend(); ++it)
+            model.insert(it.key(), it.value());
+
+        Delegate d;
+        QVERIFY(createDelegate(controller, f, d, &model));
+        QQuickItem *group = nullptr;
+        QTRY_VERIFY((group = findGroup(d.root, true)) != nullptr);
+        auto *cover = group->findChild<QQuickItem *>(QStringLiteral("spoilerCover"));
+        QVERIFY(cover);
+        QTRY_VERIFY(cover->property("source").toString().contains(
+                        QStringLiteral("reuse-a0")));
+
+        model.insert(QStringLiteral("eventId"), QStringLiteral("$reuse-b"));
+        model.insert(QStringLiteral("galleryItems"), QVariantList{
+            picture(QStringLiteral("$reuse-b0"), 1600, 900),
+            picture(QStringLiteral("$reuse-b1"), 900, 1600),
+        });
+        QTRY_COMPARE(tilesOf(d.root, true).size(), 2);
+        cover = group->findChild<QQuickItem *>(QStringLiteral("spoilerCover"));
+        QVERIFY(cover);
+        QTRY_VERIFY2(cover->property("source").toString().isEmpty(),
+                     qPrintable(cover->property("source").toString()));
+        QCOMPARE(d.warnings, QStringList{});
     }
 
     void expandingAndCollapsingKeepTheReadersPlace()

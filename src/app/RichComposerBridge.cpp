@@ -71,6 +71,8 @@ void RichComposerBridge::sendDocumentToThread(QQuickTextDocument *document)
     if (plain.isEmpty() && composed.html.isEmpty()) {
         if (m_thread->hasAttachments())
             m_thread->sendText(QString());
+        else if (m_thread->inEdit())
+            m_thread->sendPrepared(QString(), QString(), {});
         return;
     }
     if (plain.startsWith(QLatin1Char('/'))

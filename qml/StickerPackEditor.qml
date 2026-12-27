@@ -569,34 +569,20 @@ AppDialog {
                 height: 44
                 hoverEnabled: false
                 background: null
+                HoverHandler { id: packRowHover }
 
                 contentItem: RowLayout {
                     spacing: AppTheme.spacing8
 
-                    Image {
+                    CustomEmojiImage {
                         id: packRowImage
                         Layout.preferredWidth: 28
                         Layout.preferredHeight: 28
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        sourceSize.width: 56
-                        // Re-asked when the bytes land (see
-                        // EmojiCompletionPopup): mxcImageSource returns empty
-                        // on a miss.
-                        property int resolveTick: 0
-                        source: {
-                            var _tick = resolveTick
-                            return app.mediaBridge.supported && imageRow.url
-                                ? app.mediaBridge.mxcImageSource(imageRow.url, 56)
-                                : ""
-                        }
-                        Connections {
-                            target: app.mediaBridge
-                            function onMediaCached(cacheKey) {
-                                if (cacheKey.endsWith(":" + imageRow.url))
-                                    packRowImage.resolveTick++
-                            }
-                        }
+                        edge: 56
+                        prominent: true
+                        onScreen: root.visible
+                        hovered: packRowHover.hovered
+                        mxc: imageRow.url || ""
                     }
 
                     Label {

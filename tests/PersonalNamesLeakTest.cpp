@@ -2,6 +2,7 @@
 
 #include "app/ForwardController.h"
 #include "app/ReportEvidence.h"
+#include "app/RoomInfoController.h"
 #include "models/MentionSuggestionModel.h"
 #include "models/MentionTokenizer.h"
 #include "models/QuickSwitcherModel.h"
@@ -322,12 +323,80 @@ private Q_SLOTS:
         switcher.setPersonalNames(lookup);
         switcher.setClient(client.get());
         switcher.setQuery(QStringLiteral("zorro"));
-        QCOMPARE(switcher.rowCount(), 1);
+        QCOMPARE(switcher.rowCount(), 2);
         QCOMPARE(switcher.resultAt(0).value(QStringLiteral("roomId")).toString(), kDm);
         QCOMPARE(switcher.resultAt(0).value(QStringLiteral("name")).toString(),
                  QStringLiteral("Bob"));
+        QCOMPARE(switcher.resultAt(0).value(QStringLiteral("shownName")).toString(),
+                 QStringLiteral("Zorro Bee"));
+        QCOMPARE(switcher.resultAt(0).value(QStringLiteral("subtitle")).toString(), kBob);
+        QCOMPARE(switcher.resultAt(1).value(QStringLiteral("roomId")).toString(), kTeam);
+        QCOMPARE(switcher.resultAt(1).value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Bob"));
+        QCOMPARE(switcher.resultAt(1).value(QStringLiteral("shownName")).toString(),
+                 QStringLiteral("Bob"));
+        QCOMPARE(switcher.resultAt(1).value(QStringLiteral("subtitle")).toString(),
+                 QStringLiteral("Zorro Bee \u00b7 ") + kBob);
+        switcher.setQuery(QStringLiteral("zorro bee"));
+        QCOMPARE(switcher.rowCount(), 2);
+        QCOMPARE(switcher.resultAt(0).value(QStringLiteral("roomId")).toString(), kDm);
+        QCOMPARE(switcher.resultAt(1).value(QStringLiteral("roomId")).toString(), kTeam);
         switcher.setQuery(QStringLiteral("bob"));
         QCOMPARE(switcher.rowCount(), 2);
+    }
+
+    void aRenamedDirectChatIsFoundByPersonalNameInQuickSwitcher()
+    {
+        RoomInfo named;
+        named.id = QStringLiteral("!plans:example.org");
+        named.name = QStringLiteral("Weekend Plans");
+        named.isDirect = true;
+        named.directUserId = kBob;
+        named.directUserIds = { kBob };
+        RoomInfo invite;
+        invite.id = QStringLiteral("!inv:example.org");
+        invite.name = QStringLiteral("Secret Chat");
+        invite.membership = RoomInfo::Invited;
+        invite.isDirect = true;
+        invite.directUserId = kBob;
+        invite.directUserIds = { kBob };
+        RoomInfo groupDm;
+        groupDm.id = QStringLiteral("!trio:example.org");
+        groupDm.name = QStringLiteral("Trio");
+        groupDm.isDirect = true;
+        groupDm.directUserId = kBob;
+        groupDm.directUserIds = { kBob, kCarol };
+        client->roomRows = { named, invite, groupDm };
+
+        QuickSwitcherModel switcher;
+        switcher.setPersonalNames(lookup);
+        switcher.setClient(client.get());
+
+        switcher.setQuery(QStringLiteral("zorro"));
+        QCOMPARE(switcher.rowCount(), 1);
+        const QVariantMap hit = switcher.resultAt(0);
+        QCOMPARE(hit.value(QStringLiteral("roomId")).toString(), named.id);
+        QCOMPARE(hit.value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Weekend Plans"));
+        QCOMPARE(hit.value(QStringLiteral("shownName")).toString(),
+                 QStringLiteral("Weekend Plans"));
+        QCOMPARE(hit.value(QStringLiteral("subtitle")).toString(),
+                 QStringLiteral("Zorro Bee \u00b7 ") + kBob);
+
+        switcher.setQuery(QStringLiteral("zorro weekend"));
+        QCOMPARE(switcher.rowCount(), 1);
+        QCOMPARE(switcher.resultAt(0).value(QStringLiteral("roomId")).toString(),
+                 named.id);
+
+        switcher.setQuery(QStringLiteral("secret"));
+        QCOMPARE(switcher.rowCount(), 1);
+        QVERIFY(!switcher.resultAt(0).value(QStringLiteral("subtitle")).toString()
+                     .contains(kSecret));
+
+        switcher.setQuery(QStringLiteral("trio"));
+        QCOMPARE(switcher.rowCount(), 1);
+        QCOMPARE(switcher.resultAt(0).value(QStringLiteral("subtitle")).toString(),
+                 kBob);
     }
 
     void typingAPersonalNameAsksNoServer()
@@ -381,6 +450,70 @@ private Q_SLOTS:
         QVERIFY(roles.contains(TimelineModel::ShownSenderNameRole));
         QVERIFY(roles.contains(TimelineModel::ShownReplyToSenderRole));
         QVERIFY(roles.contains(TimelineModel::ShownThreadLatestSenderRole));
+    }
+
+    void givingOrRemovingANameReordersTheMemberListAtOnce()
+    {
+        const QString kGuiTester = QStringLiteral("@guitester1:example.org");
+        RoomInfoController roomInfo;
+        roomInfo.setClient(client.get());
+        roomInfo.setPersonalNames(lookup);
+        connect(names.get(), &PersonalNames::changed, &roomInfo,
+                &RoomInfoController::personalNamesChanged);
+
+        roomInfo.setRoomId(kDm);
+        const auto member = [](const QString &id, const QString &name) {
+            return QVariantMap{
+                { QStringLiteral("userId"), id },
+                { QStringLiteral("displayName"), name },
+                { QStringLiteral("membership"), QStringLiteral("joined") },
+                { QStringLiteral("powerLevel"), qlonglong(0) },
+            };
+        };
+        Q_EMIT client->roomMembersReceived(
+            client->membersOp, kDm,
+            { { QStringLiteral("ok"), true },
+              { QStringLiteral("members"),
+                QVariantList{ member(kBob, QStringLiteral("Bob")),
+                              member(kGuiTester, QStringLiteral("guitester1")) } } });
+
+        auto ids = [&roomInfo](bool alphabetical) {
+            QStringList out;
+            const QVariantList rows =
+                roomInfo.memberRoleRows(QString(), QStringLiteral("joined"), alphabetical);
+            for (const QVariant &v : rows) {
+                const QVariantMap row = v.toMap();
+                if (row.value(QStringLiteral("kind")).toString()
+                    == QLatin1String("member")) {
+                    out.append(row.value(QStringLiteral("userId")).toString());
+                    QVERIFY(!row.value(QStringLiteral("displayName")).toString()
+                                 .contains(kSecret));
+                }
+            }
+            return out;
+        };
+
+        // Bob is already named "Zorro Bee" in init(), so guitester1 comes first.
+        QCOMPARE(ids(false), (QStringList{ kGuiTester, kBob }));
+        QCOMPARE(ids(true), (QStringList{ kGuiTester, kBob }));
+
+        QSignalSpy replaced(&roomInfo, &RoomInfoController::memberRowsReplaced);
+        names->refresh();
+        client->answer(PersonalNames::eventType(), true,
+                       { { QStringLiteral("version"), 1 },
+                         { QStringLiteral("names"), QVariantMap{} } });
+        QCOMPARE(replaced.size(), 1);
+        QCOMPARE(ids(false), (QStringList{ kBob, kGuiTester }));
+        QCOMPARE(ids(true), (QStringList{ kBob, kGuiTester }));
+
+        names->refresh();
+        client->answer(PersonalNames::eventType(), true,
+                       { { QStringLiteral("version"), 1 },
+                         { QStringLiteral("names"),
+                           QVariantMap{ { kBob, QStringLiteral("Zorro Bob") } } } });
+        QCOMPARE(replaced.size(), 2);
+        QCOMPARE(ids(false), (QStringList{ kGuiTester, kBob }));
+        QCOMPARE(ids(true), (QStringList{ kGuiTester, kBob }));
     }
 
     void aChangeRefreshesOnlyTheShownRoles()

@@ -264,6 +264,69 @@ pub(crate) fn event_spoiler(
     }
 }
 
+// Re-applies MSC4193 spoiler keys dropped by typed `make_edit_event`.
+pub(crate) fn preserve_spoiler_in_edit(
+    edit_json: &mut Value,
+    original: Option<&Value>,
+    latest_edit: Option<&Value>,
+) -> bool {
+    let mut fields = Map::new();
+    let collect = |content: &Value, out: &mut Map<String, Value>| {
+        let Some(obj) = content.as_object() else { return };
+        if obj.get(UNSTABLE_SPOILER).and_then(Value::as_bool) == Some(true) {
+            out.insert(UNSTABLE_SPOILER.to_owned(), Value::Bool(true));
+            if let Some(reason) = obj.get(UNSTABLE_SPOILER_REASON).and_then(Value::as_str) {
+                if !reason.is_empty() {
+                    out.insert(
+                        UNSTABLE_SPOILER_REASON.to_owned(),
+                        Value::String(reason.to_owned()),
+                    );
+                }
+            }
+        }
+        if let Some(stable) = obj
+            .get(STABLE_SPOILER)
+            .filter(|v| v.is_object() || v.as_bool() == Some(true))
+        {
+            let keep_existing_reason = out
+                .get(STABLE_SPOILER)
+                .and_then(|v| v.get("reason"))
+                .and_then(Value::as_str)
+                .is_some_and(|r| !r.is_empty())
+                && stable
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .is_none_or(str::is_empty);
+            if !keep_existing_reason {
+                out.insert(STABLE_SPOILER.to_owned(), stable.clone());
+            }
+        }
+    };
+    if let Some(content) = original.and_then(|e| e.get("content")) {
+        collect(content, &mut fields);
+    }
+    if let Some(content) = latest_edit
+        .and_then(|e| e.get("content"))
+        .and_then(|c| c.get("m.new_content"))
+    {
+        collect(content, &mut fields);
+    }
+    if fields.is_empty() {
+        return false;
+    }
+    if let Some(top) = edit_json.as_object_mut() {
+        for (key, value) in &fields {
+            top.insert(key.clone(), value.clone());
+        }
+        if let Some(new_content) = top.get_mut("m.new_content").and_then(Value::as_object_mut) {
+            for (key, value) in &fields {
+                new_content.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    true
+}
+
 fn mime_essence(mime: &str) -> String {
     mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
 }
@@ -664,6 +727,48 @@ mod tests {
             Some(String::new())
         );
         assert_eq!(event_spoiler(None, None), None);
+    }
+
+    #[test]
+    fn preserve_spoiler_in_edit_restores_unstable_and_stable_markers() {
+        let original = json!({
+            "content": {
+                "msgtype": "m.image",
+                UNSTABLE_SPOILER: true,
+                UNSTABLE_SPOILER_REASON: "plot",
+            }
+        });
+        let mut edit = json!({
+            "msgtype": "m.image",
+            "body": "* new",
+            "m.new_content": { "msgtype": "m.image", "body": "new", "filename": "cat.png" },
+            "m.relates_to": { "rel_type": "m.replace", "event_id": "$orig" },
+        });
+        assert!(preserve_spoiler_in_edit(&mut edit, Some(&original), None));
+        assert_eq!(edit[UNSTABLE_SPOILER], true);
+        assert_eq!(edit[UNSTABLE_SPOILER_REASON], "plot");
+        assert_eq!(edit["m.new_content"][UNSTABLE_SPOILER], true);
+        assert_eq!(edit["m.new_content"][UNSTABLE_SPOILER_REASON], "plot");
+
+        let stable_orig = json!({
+            "content": { "msgtype": "m.image", STABLE_SPOILER: { "reason": "twist" } }
+        });
+        let mut stable_edit = json!({
+            "msgtype": "m.image",
+            "m.new_content": { "msgtype": "m.image", "body": "cat.png" },
+        });
+        assert!(preserve_spoiler_in_edit(&mut stable_edit, Some(&stable_orig), None));
+        assert_eq!(stable_edit[STABLE_SPOILER], json!({ "reason": "twist" }));
+        assert_eq!(
+            stable_edit["m.new_content"][STABLE_SPOILER],
+            json!({ "reason": "twist" })
+        );
+
+        let plain_orig = json!({ "content": { "msgtype": "m.image", "body": "cat.png" } });
+        let mut plain_edit = json!({ "m.new_content": { "msgtype": "m.image", "body": "x" } });
+        assert!(!preserve_spoiler_in_edit(&mut plain_edit, Some(&plain_orig), None));
+        assert!(plain_edit.get(UNSTABLE_SPOILER).is_none());
+        assert!(plain_edit["m.new_content"].get(UNSTABLE_SPOILER).is_none());
     }
 
     #[test]
