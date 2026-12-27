@@ -2536,18 +2536,28 @@ start; it goes with the account and is not exported or synced.
   by default. Toggling it reopens the open room's timeline and thread panel.
 - On, `lightning_event_filter` also admits every unredacted message-like event
   the SDK filter drops. Those that become items (unknown or unsupported types,
-  legacy 1:1 call signalling, in-room verification steps, stable poll
-  responses) show as plain-text "Unsupported event (type)" entries in the
+  legacy 1:1 call signalling, in-room verification steps) show as plain-text "Unsupported event (type)" entries in the
   room-activity group, italic, never their content. They stay visible when
   room activity is hidden.
-- Still hidden: MatrixRTC membership (a call room carries thousands);
-  redacted reactions; reactions whose content fails to parse (the SDK adds
-  those items past the filter, so the model omits them). State events already
-  show as room activity under their own toggles.
-- Reactions, edits and redactions are folded by the SDK and never get rows of
-  their own.
+- Room activity that its own toggles hide (memberships, profile changes, other
+  state) is shown too while the setting is on.
+- **Reactions, edits and removals** are folded by the SDK and never become
+  timeline items, whatever the filter says. `rust/src/hiddenlines.rs` reads them
+  from the loaded events (newest 2,000, at most 400 lines) and names the older
+  events each one follows; `TimelineModel` puts them under the first of those
+  that has a row: one quiet line each below a message (`HiddenEventsRole`,
+  the newest 30), or an entry of the activity group. They are NOT rows, so they
+  cannot count as unread, notify, move the read marker or take a receipt. The
+  list is read again 0.7 s after a loaded row changes. A line never carries
+  message text. An edit by somebody other than the author is not one; an event
+  whose target cannot be found is left out, except a removal.
+- Still hidden: MatrixRTC membership (a call room carries thousands); redacted
+  reactions (their removal is listed); poll votes; reactions whose content fails
+  to parse (the SDK adds those items past the filter, so the model omits them).
 - §8 holds: hidden events inside threads are not shown anywhere, in either
-  thread style (the SDK cannot place an unknown type in a thread).
+  thread style (the SDK cannot place an unknown type in a thread), and neither
+  are reactions to, edits of or removals of a thread reply. A removed event no
+  longer says that it was in a thread, so that one line may still appear.
 - The mock and HTTP backends ignore the setting.
 
 ### Removed messages

@@ -195,6 +195,7 @@ mod roomaction;
 mod roomexport;
 mod rtc;
 mod handoff;
+mod hiddenlines;
 mod sticky;
 mod aboutinfo;
 mod eventcachecap;
@@ -14309,6 +14310,19 @@ pub unsafe extern "C" fn mx_rust_set_room_pinned(
         let event_id = unsafe { cstr_arg(event_id) }?;
         pinned::set_pinned(bridge, room_id, event_id, pin != 0, op_id)
             .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_room_hidden_events(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        hiddenlines::hidden_events(bridge, room_id, op_id).map(|_| String::new())
     })
 }
 

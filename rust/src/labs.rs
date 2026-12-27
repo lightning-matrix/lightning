@@ -732,6 +732,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("room_knock_result", UiOnly),
         ("room_leave_result", UiOnly),
         ("room_list_append", UiOnly),
+        ("room_hidden_events", UiOnly),
         ("room_list_clear", UiOnly),
         ("room_list_error", UiOnly),
         ("room_list_insert", UiOnly),

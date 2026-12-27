@@ -189,6 +189,13 @@ public:
     {
         return mediaCaptionEditSupported;
     }
+    int hiddenAsks = 0;
+    quint64 hiddenOp = 0;
+    quint64 requestHiddenEvents(const QString &) override
+    {
+        ++hiddenAsks;
+        return hiddenOp = quint64(500 + hiddenAsks);
+    }
     QStringList redacted;
     void redactEvent(const QString &, const QString &eventId,
                      const QString &) override
@@ -256,6 +263,8 @@ private Q_SLOTS:
     void aQuoteOfASpoilerShowsNoThumbnail();
     void hiddenActivityKeepsSecurityChangesAndTheirDateVisible();
     void pollRelationRowsAreNotVisibleStateEntries();
+    void hiddenEventsStandUnderTheRowBeforeThem();
+    void hiddenEventsAreAskedForOnlyWhenShown();
     void realCountExcludesVirtualRows();
     void aGalleryRowListsEveryItemForTheDelegateAndTheViewer();
     void sharedPlaybackResolvesAudioVideoAndPlayableFiles();
@@ -3302,6 +3311,105 @@ void TimelineModelDiffTest::pollRelationRowsAreNotVisibleStateEntries()
     QCOMPARE(entries.size(), 1);
     QCOMPARE(entries.first().toMap().value(QStringLiteral("eventId")).toString(),
              QStringLiteral("$hangup"));
+}
+
+void TimelineModelDiffTest::hiddenEventsStandUnderTheRowBeforeThem()
+{
+    m_client->displayNames.insert(QStringLiteral("@bob:example.org"), QStringLiteral("Bob"));
+    auto first = makeEvent(QStringLiteral("$first"), QStringLiteral("one"));
+    auto join = makeEvent(QStringLiteral("$join"), QStringLiteral("Bob joined"));
+    join.type = TimelineEvent::StateChange;
+    join.stateKind = QStringLiteral("membership");
+    auto reply = makeEvent(QStringLiteral("$threaded"), QStringLiteral("in a thread"));
+    reply.threadRootId = QStringLiteral("$first");
+    auto gone = makeEvent(QStringLiteral("$gone"), QString());
+    gone.redacted = true;
+    m_client->mirror = { first, join, reply, gone };
+    Q_EMIT m_client->timelineReset(kRoom);
+    m_model->setShowRoomActivity(false);
+    QVERIFY(!m_model->activityKindVisible(join.stateKind));
+    m_model->setShowHiddenEvents(true);
+    QVERIFY(m_model->activityKindVisible(join.stateKind));
+    QTRY_COMPARE(m_client->hiddenAsks, 1);
+
+    const auto line = [](const QString &id, const QString &kind, const QStringList &after,
+                         const QString &key = {}, const QString &target = {}) {
+        return QVariantMap{
+            { QStringLiteral("eventId"), id },
+            { QStringLiteral("kind"), kind },
+            { QStringLiteral("sender"), QStringLiteral("@bob:example.org") },
+            { QStringLiteral("timestampMs"), qlonglong(1700000000000LL) },
+            { QStringLiteral("key"), key },
+            { QStringLiteral("targetType"), target },
+            { QStringLiteral("after"), after },
+        };
+    };
+    const QVariantList events{
+        line(QStringLiteral("$r"), QStringLiteral("reaction"),
+             { QStringLiteral("$notLoaded"), QStringLiteral("$first") }, QStringLiteral("+1")),
+        line(QStringLiteral("$c"), QStringLiteral("reaction"),
+             { QStringLiteral("$threaded"), QStringLiteral("$first") },
+             QStringLiteral("mxc://example.org/cat")),
+        line(QStringLiteral("$e"), QStringLiteral("edit"), { QStringLiteral("$join") }),
+        line(QStringLiteral("$x"), QStringLiteral("removal"), { QStringLiteral("$gone") }, {},
+             QStringLiteral("m.room.message")),
+        line(QStringLiteral("$lost"), QStringLiteral("edit"), { QStringLiteral("$notLoaded") }),
+    };
+    const auto shown = [this](const QString &eventId, int role) {
+        QStringList out;
+        const QVariantList entries =
+            m_model->data(m_model->index(m_model->rowForEventId(eventId)), role).toList();
+        for (const QVariant &entry : entries)
+            out.append(entry.toMap().value(QStringLiteral("description")).toString());
+        return out;
+    };
+    Q_EMIT m_client->hiddenEventsReceived(1, kRoom, true, events);
+    QVERIFY(shown(first.eventId, TimelineModel::HiddenEventsRole).isEmpty());
+
+    QSignalSpy rows(m_model, &QAbstractItemModel::rowsInserted);
+    Q_EMIT m_client->hiddenEventsReceived(m_client->hiddenOp, kRoom, true, events);
+    QCOMPARE(shown(first.eventId, TimelineModel::HiddenEventsRole),
+             (QStringList{ QStringLiteral("Bob reacted with +1"),
+                           QStringLiteral("Bob reacted with a custom emoji") }));
+    QCOMPARE(shown(gone.eventId, TimelineModel::HiddenEventsRole),
+             QStringList{ QStringLiteral("Bob removed a message") });
+    // Between activity rows a line joins their group.
+    const QStringList group = shown(join.eventId, TimelineModel::StateGroupEntriesRole);
+    QCOMPARE(group.size(), 2);
+    QCOMPARE(group.last(), QStringLiteral("Bob edited a message"));
+    // They are never events of their own: nothing can count or announce them.
+    QCOMPARE(rows.count(), 0);
+    QCOMPARE(m_model->eventCount(), 4);
+
+    m_model->setShowHiddenEvents(false);
+    QVERIFY(shown(first.eventId, TimelineModel::HiddenEventsRole).isEmpty());
+    QVERIFY(shown(join.eventId, TimelineModel::StateGroupEntriesRole).isEmpty());
+}
+
+void TimelineModelDiffTest::hiddenEventsAreAskedForOnlyWhenShown()
+{
+    m_client->mirror = { makeEvent(QStringLiteral("$a"), QStringLiteral("a")) };
+    Q_EMIT m_client->timelineReset(kRoom);
+    Q_EMIT m_client->eventChangedAt(kRoom, 0, m_client->mirror.first());
+    QTest::qWait(900);
+    QCOMPARE(m_client->hiddenAsks, 0);
+
+    m_model->setShowHiddenEvents(true);
+    QTRY_COMPARE(m_client->hiddenAsks, 1);
+    // A change while one read runs is read once more after it.
+    Q_EMIT m_client->eventChangedAt(kRoom, 0, m_client->mirror.first());
+    Q_EMIT m_client->eventChangedAt(QStringLiteral("!other:example.org"), 0,
+                                    m_client->mirror.first());
+    QTest::qWait(900);
+    QCOMPARE(m_client->hiddenAsks, 1);
+    Q_EMIT m_client->hiddenEventsReceived(m_client->hiddenOp, kRoom, true, {});
+    QTRY_COMPARE(m_client->hiddenAsks, 2);
+    // The answer for a room that was left is dropped.
+    const quint64 op = m_client->hiddenOp;
+    m_model->setRoomId(QStringLiteral("!elsewhere:example.org"));
+    Q_EMIT m_client->hiddenEventsReceived(op, kRoom, false, {});
+    QTRY_COMPARE(m_client->hiddenAsks, 3);
+    m_model->setShowHiddenEvents(false);
 }
 
 void TimelineModelDiffTest::voiceReplyPreviewsKeepCopyTextAsTheFileName()

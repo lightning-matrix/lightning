@@ -773,6 +773,13 @@ char *mx_rust_timeline_reload_at_live(void *client, const char *room_id);
 char *mx_rust_timeline_set_threads_in_live(void *client, int on);
 /* Process-wide "Show hidden events" for timelines built after the call. */
 void mx_rust_timeline_set_show_hidden_events(int on);
+/* The reactions, edits and removals among the room's loaded events, which never
+ * become timeline items. Result: room_hidden_events { op_id, room_id, ok, events:
+ * [{ event_id, kind: "reaction" | "edit" | "removal", sender, ts, key,
+ * target_type, after: [ids of the nearest older events] }] }, oldest first. */
+char *mx_rust_room_hidden_events(void *client,
+                                 const char *room_id,
+                                 unsigned long long op_id);
 /* on != 0: the automatic read receipt is unthreaded. C++ sets it only while
  * the inline thread style shows the room with every thread reply visible. */
 char *mx_rust_set_unthreaded_receipts(void *client, int on);

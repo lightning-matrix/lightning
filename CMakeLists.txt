@@ -1682,6 +1682,7 @@ set(APP_QML_FILES
     qml/SearchIndexEmptyState.qml
     qml/InviteWithdrawList.qml
     qml/JoinRequestList.qml
+    qml/HiddenEventLines.qml
     qml/IdentityWarningChip.qml
     qml/SearchMemberSection.qml
     qml/MediaListThumbnail.qml

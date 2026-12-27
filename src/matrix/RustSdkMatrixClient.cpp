@@ -7618,6 +7618,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "space_child_suggested_result", matrix::operations::Family::Rooms, "space_child_suggested" },
         { "room_members", matrix::operations::Family::Rooms, "room_members" },
         { "room_roster", matrix::operations::Family::Rooms, "room_roster" },
+        { "room_hidden_events", matrix::operations::Family::Rooms, "room_hidden_events" },
         { "invite_withdraw_result", matrix::operations::Family::Rooms, "invite_withdraw" },
         { "room_member_check", matrix::operations::Family::Rooms, "room_member_check" },
         { "room_own_permissions", matrix::operations::Family::Rooms, "room_own_permissions" },
@@ -7975,6 +7976,8 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
             Q_EMIT roomMembersReceived(opId, settled.context.roomId, snapshot);
         } else if (kind == QLatin1String("room_roster"))
             finishRoster(opId, settled.context.roomId, nullptr);
+        else if (kind == QLatin1String("room_hidden_events"))
+            Q_EMIT hiddenEventsReceived(opId, settled.context.roomId, false, {});
         else if (kind == QLatin1String("invite_withdraw"))
             Q_EMIT inviteWithdrawFinished(opId, settled.context.roomId,
                                           QVariantMap{ { QStringLiteral("unknown"), true } });
@@ -13755,6 +13758,27 @@ quint64 RustSdkMatrixClient::setEventPinned(const QString &roomId,
     return result.isEmpty() ? opId : 0;
 }
 
+quint64 RustSdkMatrixClient::requestHiddenEvents(const QString &roomId)
+{
+    if (!m_rustHandle || roomId.isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("room_hidden_events"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
+    const QByteArray room = roomId.toUtf8();
+    const QString result = takeRustString(
+        mx_rust_room_hidden_events(m_rustHandle, room.constData(), opId));
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
+}
+
 quint64 RustSdkMatrixClient::requestRoomPolls(const QString &roomId,
                                               int windowDays)
 {
@@ -19112,6 +19136,37 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT mutualRoomsReceived(
             opId(), event.value(QStringLiteral("user_id")).toString(), rooms,
             event.value(QStringLiteral("complete")).toBool(false));
+        return true;
+    }
+
+    if (type == QLatin1String("room_hidden_events")) {
+        QVariantList events;
+        const QJsonArray rows = event.value(QStringLiteral("events")).toArray();
+        for (const QJsonValue &value : rows) {
+            const QJsonObject row = value.toObject();
+            QStringList after;
+            const QJsonArray ids = row.value(QStringLiteral("after")).toArray();
+            for (const QJsonValue &id : ids)
+                after.append(id.toString());
+            events.append(QVariantMap{
+                { QStringLiteral("eventId"),
+                  row.value(QStringLiteral("event_id")).toString() },
+                { QStringLiteral("kind"),
+                  row.value(QStringLiteral("kind")).toString() },
+                { QStringLiteral("sender"),
+                  row.value(QStringLiteral("sender")).toString() },
+                { QStringLiteral("timestampMs"),
+                  row.value(QStringLiteral("ts")).toInteger() },
+                { QStringLiteral("key"),
+                  row.value(QStringLiteral("key")).toString() },
+                { QStringLiteral("targetType"),
+                  row.value(QStringLiteral("target_type")).toString() },
+                { QStringLiteral("after"), after },
+            });
+        }
+        Q_EMIT hiddenEventsReceived(
+            opId(), event.value(QStringLiteral("room_id")).toString(),
+            event.value(QStringLiteral("ok")).toBool(), events);
         return true;
     }
 

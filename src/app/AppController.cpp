@@ -4116,6 +4116,12 @@ true, ringSeconds, acceptOffered,
         primaryPane()->timeline()->setShowMembershipEvents(members);
         primaryPane()->timeline()->setShowProfileChangeEvents(profiles);
         primaryPane()->timeline()->setShowRedactions(redactions);
+        primaryPane()->timeline()->setShowHiddenEvents(m_settings->showHiddenEvents());
+        const QList<ConversationPane *> shownPanes = m_panes->panes();
+        for (ConversationPane *pane : shownPanes) {
+            if (pane)
+                pane->timeline()->setShowHiddenEvents(m_settings->showHiddenEvents());
+        }
         if (m_eventContext) {
             m_eventContext->model()->setShowRoomActivity(shown);
             m_eventContext->model()->setShowMembershipEvents(members);
@@ -5704,6 +5710,7 @@ void AppController::wireExtraPane(ConversationPane *pane)
     timeline->setShowProfileChangeEvents(m_settings->showProfileChangeEvents());
     timeline->setShowRedactions(m_settings->showRedactions()
                                || m_settings->showHiddenEvents());
+    timeline->setShowHiddenEvents(m_settings->showHiddenEvents());
     const int groupWindow = m_settings->layoutPreset()
         == SettingsManager::kLayoutPresetNhekoCompact
         ? 60 * 60 : TimelineModel::kDefaultSenderGroupWindowSeconds;

@@ -346,7 +346,7 @@ Item {
           control: "showProfileChangeEvents",
           anchor: "showProfileChangeEventsCheck" },
         { title: qsTr("Show hidden events"),
-          keywords: QT_TR_NOOP("hidden events unsupported unknown debug developer state"),
+          keywords: QT_TR_NOOP("hidden events reactions edits removals unsupported unknown debug developer state"),
           section: "chat", breadcrumb: qsTr("Chat · Timeline"),
           control: "showHiddenEvents",
           anchor: "showHiddenEventsCheck" },
@@ -5216,7 +5216,7 @@ Item {
                                     checked: app.settings.showHiddenEvents
                                     onToggled: app.settings.showHiddenEvents = checked
                                     Accessible.description: qsTr(
-                                        "Also list events the timeline normally hides, such as unsupported event types")
+                                        "Also list reactions, edits, removals and other events the timeline normally hides")
                                 }
                                 SettingsSwitch {
                                     objectName: "showRedactionsCheck"
