@@ -2,6 +2,7 @@
 
 #include <QBuffer>
 #include <QImage>
+#include <QMutex>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -37,10 +38,52 @@ QByteArray png(int width, int height)
     image.save(&buffer, "PNG");
     return bytes;
 }
+
+// Qt reports a layout that never settles as "polish() loop" and "called polish()
+// inside updatePolish()", or as a "recursive rearrange".
+class LayoutWarnings
+{
+public:
+    LayoutWarnings()
+    {
+        {
+            QMutexLocker lock(&s_mutex);
+            s_lines.clear();
+        }
+        s_previous = qInstallMessageHandler(&LayoutWarnings::record);
+    }
+    ~LayoutWarnings() { qInstallMessageHandler(s_previous); }
+    Q_DISABLE_COPY_MOVE(LayoutWarnings)
+
+    QStringList lines() const
+    {
+        QMutexLocker lock(&s_mutex);
+        return s_lines;
+    }
+
+private:
+    static void record(QtMsgType type, const QMessageLogContext &context,
+                       const QString &text)
+    {
+        if (text.contains(QLatin1String("polish()"))
+            || text.contains(QLatin1String("recursive rearrange"))) {
+            QMutexLocker lock(&s_mutex);
+            if (s_lines.size() < 4)
+                s_lines << text;
+        }
+        if (s_previous)
+            s_previous(type, context, text);
+    }
+
+    inline static QMutex s_mutex;
+    inline static QStringList s_lines;
+    inline static QtMessageHandler s_previous = nullptr;
+};
 }
 
 // Real rows in a real pane: what a row paints stays inside it, and no two rows
-// meet, while their pictures load, after that, and when they cannot load.
+// meet, while their pictures load, after that, and when they cannot load. A chat
+// of long, quoted, listed and right-to-left messages settles in every width.
 class RowGeometryQmlTest : public QObject
 {
     Q_OBJECT
@@ -119,7 +162,87 @@ class RowGeometryQmlTest : public QObject
         return events;
     }
 
+    TimelineEvent own(const QString &id, const QString &body)
+    {
+        TimelineEvent e = text(id, body);
+        e.sender = QStringLiteral("@alice:mock.local");
+        e.senderDisplayName = QStringLiteral("Alice");
+        return e;
+    }
+
+    static TimelineEvent replying(TimelineEvent e, const TimelineEvent &target)
+    {
+        e.replyToEventId = target.eventId;
+        e.replyToSender = target.senderDisplayName;
+        e.replyToSenderId = target.sender;
+        e.replyToPreview = target.body;
+        return e;
+    }
+
+    static TimelineEvent formatted(TimelineEvent e, const QString &html)
+    {
+        e.formattedBody = html;
+        return e;
+    }
+
+    // Short own messages that were replied to: the "Replies" chip under them is
+    // wider than their bubble.
+    QList<TimelineEvent> directChat()
+    {
+        m_second = 0;
+        const QString latin = QStringLiteral(
+            "A fairly long message that has to wrap over a couple of lines, so that the "
+            "bubble reaches its cap and the text takes its height from its width.");
+        const QString persian = QStringLiteral(
+            "سلام دوست من، امیدوارم حالت خوب باشد. این یک پیام طولانی به زبان فارسی است "
+            "که باید در چند خط شکسته شود تا اندازه حباب پیام دیده شود.");
+        const QString list = QStringLiteral(
+            "<p>Before the next release:</p><ul>"
+            "<li>a first item that is long enough to wrap in a narrow window, and more</li>"
+            "<li><strong>second</strong> item with <code>code</code></li>"
+            "<li>third<ul><li>nested, and also long enough to need a second line</li>"
+            "<li>nested two</li></ul></li><li>%1</li></ul><p>That is all.</p>").arg(persian);
+
+        const TimelineEvent k = own(QStringLiteral("$k"), QStringLiteral("k"));
+        TimelineEvent ok = own(QStringLiteral("$ok"), QStringLiteral("ok"));
+        Reaction thumb;
+        thumb.key = QStringLiteral("👍");
+        thumb.count = 1;
+        ok.reactions << thumb;
+        ok.readBy << ReadReceipt{ QStringLiteral("@bob:mock.local"), 1 };
+        ok.readByTotal = 1;
+        const TimelineEvent hello = own(QStringLiteral("$salam"), QStringLiteral("سلام"));
+        const TimelineEvent wide = own(QStringLiteral("$wide"), latin);
+        const TimelineEvent question = text(QStringLiteral("$question"), QStringLiteral("?"));
+
+        QList<TimelineEvent> events;
+        events << text(QStringLiteral("$d0"), latin) << k
+               << replying(text(QStringLiteral("$d1"), persian), k)
+               << formatted(own(QStringLiteral("$list"), QStringLiteral("list")), list) << ok
+               << replying(text(QStringLiteral("$d2"), latin), ok)
+               << formatted(text(QStringLiteral("$quote"), latin),
+                            QStringLiteral("<blockquote>%1</blockquote><p>%2</p>")
+                                .arg(persian, latin))
+               << question << hello
+               << replying(formatted(text(QStringLiteral("$d3"), QStringLiteral("list")), list),
+                           hello)
+               << replying(own(QStringLiteral("$d4"), persian), question)
+               << formatted(own(QStringLiteral("$code"), QStringLiteral("code")),
+                            QStringLiteral("<p>%1</p><pre><code>int main() { return "
+                                           "a_long_name(first_argument, second_argument, "
+                                           "third_argument); }</code></pre>").arg(persian))
+               << wide << replying(text(QStringLiteral("$d5"), QStringLiteral("k")), wide)
+               << own(QStringLiteral("$d6"), persian);
+        return events;
+    }
+
     bool boot(AppController &controller, Pane &pane, qreal width)
+    {
+        return boot(controller, pane, width, conversation());
+    }
+
+    bool boot(AppController &controller, Pane &pane, qreal width,
+              const QList<TimelineEvent> &events)
     {
         QSignalSpy loggedIn(controller.auth(), &AuthManager::loginSucceeded);
         controller.auth()->login(QStringLiteral("https://mock.local"), QStringLiteral("alice"),
@@ -142,7 +265,6 @@ class RowGeometryQmlTest : public QObject
                                         QStringLiteral("image/png"));
 
         controller.setCurrentRoomId(kRoom);
-        const QList<TimelineEvent> events = conversation();
         pane.mock->resetTimelineForTest(kRoom, events, 0);
 
         pane.engine.addImageProvider(QStringLiteral("lightning-media"),
@@ -262,6 +384,33 @@ class RowGeometryQmlTest : public QObject
         return found;
     }
 
+    static QRectF boxIn(QQuickItem *row, const char *name)
+    {
+        QQuickItem *item = row ? row->findChild<QQuickItem *>(QLatin1String(name)) : nullptr;
+        return item && item->isVisible()
+            ? item->mapRectToItem(row, QRectF(0, 0, item->width(), item->height()))
+            : QRectF();
+    }
+
+    // Nothing in a row makes it wider than the row, and the chip of an own message
+    // ends where its bubble does or before it.
+    static QStringList sideways(const Pane &pane)
+    {
+        QStringList found;
+        const auto all = rows(pane);
+        for (QQuickItem *row : all) {
+            for (const char *name : { "messagePresentationRow", "messageContentColumn",
+                                      "messageRepliesChip" }) {
+                const QRectF box = boxIn(row, name);
+                if (!box.isNull() && (box.left() < -1 || box.right() > row->width() + 1))
+                    found << QStringLiteral("%1 spans %2..%3 across a %4 px row")
+                                 .arg(QLatin1String(name)).arg(box.left()).arg(box.right())
+                                 .arg(row->width());
+            }
+        }
+        return found;
+    }
+
     static QObject *trace(const Pane &pane)
     {
         return pane.root->findChild<QObject *>(QStringLiteral("timelineRowGeometryTrace"));
@@ -333,6 +482,57 @@ private Q_SLOTS:
         }
         const QStringList found = problems(pane);
         QVERIFY2(found.isEmpty(), qPrintable(found.join(QLatin1Char('\n'))));
+    }
+
+    void aDirectChatSettles_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<int>("width");
+        for (const int width : { 360, 480, 720, 1100 }) {
+            QTest::addRow("classic-%d", width) << 0 << width;
+            QTest::addRow("bubbles-%d", width) << 1 << width;
+        }
+    }
+
+    void aDirectChatSettles()
+    {
+        QFETCH(int, layout);
+        QFETCH(int, width);
+        const LayoutWarnings warnings;
+        AppController controller(AppController::MockBackend);
+        controller.settings()->setBubbleScope(SettingsManager::kBubbleScopeAll);
+        controller.settings()->setMessageLayout(layout);
+        Pane pane;
+        const bool booted = boot(controller, pane, width, directChat());
+        QCOMPARE(warnings.lines(), QStringList());
+        QVERIFY(booted);
+
+        for (int i = 0; i < 9; ++i) {
+            pane.root->setWidth(width - (i % 4) * 7.5);
+            frame(pane);
+            const QStringList found = warnings.lines() + problems(pane) + sideways(pane);
+            QVERIFY2(found.isEmpty(),
+                     qPrintable(QStringLiteral("frame %1: %2").arg(i)
+                                    .arg(found.join(QLatin1Char('\n')))));
+        }
+        pane.root->setWidth(width);
+        frame(pane);
+
+        for (const char *id : { "$k", "$ok", "$salam", "$wide" }) {
+            QQuickItem *row = rowFor(pane, QString::fromLatin1(id));
+            QVERIFY2(row, id);
+            const QRectF chip = boxIn(row, "messageRepliesChip");
+            const QRectF bubble = boxIn(row, "messageContentColumn");
+            QVERIFY2(chip.width() > 0, id);
+            if (layout != 1)
+                continue;
+            QCOMPARE(bubble.width() < chip.width(), qstrcmp(id, "$wide") != 0);
+            QVERIFY2(chip.right() <= bubble.right() + 1, id);
+            // A bubble with room for the chip keeps it at its leading edge.
+            if (bubble.width() >= chip.width())
+                QVERIFY2(qAbs(chip.left() - bubble.left()) <= 1, id);
+        }
+        QCOMPARE(warnings.lines(), QStringList());
     }
 
     void aPictureThatLoadsShimmers()
