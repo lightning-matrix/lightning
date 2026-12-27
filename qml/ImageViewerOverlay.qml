@@ -558,6 +558,9 @@ Popup {
             animatedSource = app.mediaBridge.animatedSource(current.mediaKey)
         placeholderSource = app.mediaBridge.mediaSource(current.mediaKey, "thumb")
         bridgeSource = app.mediaBridge.mediaSource(current.mediaKey, "full")
+        // A known failure is not signalled a second time.
+        if (bridgeSource === "" && app.mediaBridge.failureCategory(bridgeCacheKey) !== "")
+            bridgeFailed = true
     }
 
     function showAt(index) {
@@ -703,6 +706,10 @@ Popup {
             // invalid_gif only refuses the animation probe; the static bytes are cached.
             if (cacheKey === viewer.bridgeCacheKey && category !== "invalid_gif")
                 viewer.bridgeFailed = true
+        }
+        function onMediaRetryable(cacheKey) {
+            if (cacheKey === viewer.bridgeCacheKey && viewer.bridgeSource === "")
+                viewer.loadCurrent()
         }
         function onSaveFinished(ok, message, mediaKey) {
             if (viewer.opened && viewer.current !== null
@@ -1184,7 +1191,10 @@ Popup {
                     Layout.alignment: Qt.AlignHCenter
                     kind: "primary"
                     text: qsTr("Retry")
-                    onClicked: viewer.loadCurrent()
+                    onClicked: {
+                        app.mediaBridge.retry(viewer.bridgeCacheKey)
+                        viewer.loadCurrent()
+                    }
                 }
             }
 

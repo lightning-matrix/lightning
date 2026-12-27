@@ -14,6 +14,24 @@ Rectangle {
     readonly property bool emptyTab: !!app.roomTabs
                                      && app.roomTabs.newTabPending === true
 
+    // An unread change rebuilds every tab: only one still in use may take the keyboard back.
+    readonly property Item activeItem: root.Window.activeFocusItem
+    onActiveItemChanged: {
+        if (activeItem && !root.keyboardIsHereOrFree(activeItem))
+            focusedTabIndex = -1
+    }
+    function keyboardIsHereOrFree(item) {
+        for (let it = item; it; it = it.parent) {
+            if (it === root)
+                return true
+        }
+        for (let up = root.parent; up; up = up.parent) {
+            if (up === item)
+                return true
+        }
+        return !item
+    }
+
     property var tabWidths: []
 
     function noteTabWidth(index, width) {
@@ -135,8 +153,8 @@ Rectangle {
                 root.noteTabWidth(index, width)
                 if (index === root.focusedTabIndex)
                     Qt.callLater(() => {
-                        const focused = root.Window.activeFocusItem
-                        if (!(focused instanceof TextInput || focused instanceof TextEdit)
+                        if (tabItem && tabItem.index === root.focusedTabIndex
+                                && root.keyboardIsHereOrFree(root.Window.activeFocusItem)
                                 && !app.appLock.locked && !app.hasOpenPopup(root))
                             tabItem.forceActiveFocus(Qt.OtherFocusReason)
                     })

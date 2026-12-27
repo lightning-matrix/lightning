@@ -92,6 +92,7 @@ void connectSummaryResults(lightning::ai::AiController *ai,
 #include "notifications/NotificationManager.h"
 #include "notifications/NotificationContextBuilder.h"
 #include "notifications/QuietHours.h"
+#include "app/FocusTrace.h"
 #include "app/SwitchTrace.h"
 #include "accounts/RustBridgeApi.h"
 #include "accounts/SessionScheduler.h"
@@ -2144,6 +2145,23 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_mediaBridge->setLinkMediaResolver([this](const QString &mediaKey) {
         return m_linkPreviews ? m_linkPreviews->resolveLinkMedia(mediaKey)
                               : QVariantMap{};
+    });
+    m_mediaBridge->setEventTimeResolver([this](const QString &eventId) -> qint64 {
+        if (!m_panes)
+            return 0;
+        for (const ConversationPane *pane : m_panes->panes()) {
+            if (!pane)
+                continue;
+            for (const TimelineModel *model : { pane->timeline(), pane->thread()->model() }) {
+                const int row = model->rowForEventId(eventId);
+                if (row < 0)
+                    continue;
+                const QDateTime sent = model->data(model->index(row),
+                                                   TimelineModel::TimestampRole).toDateTime();
+                return sent.isValid() ? sent.toMSecsSinceEpoch() : 0;
+            }
+        }
+        return 0;
     });
     m_gifTransport = std::make_unique<MatrixGifTransport>(this);
     m_gif          = std::make_unique<GifSearchController>(this);
@@ -10263,6 +10281,8 @@ void AppController::registerMainWindow(QObject *window)
     if (m_panes)
         m_panes->setRenderWindow(quick);
     quick->installEventFilter(this);
+    if (lightning::focustrace::enabled())
+        lightning::focustrace::attach(quick);
     connect(quick, &QWindow::activeChanged, this,
             &AppController::refreshMainWindowState);
     connect(quick, &QWindow::visibilityChanged, this,

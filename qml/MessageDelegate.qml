@@ -7993,7 +7993,15 @@ Item {
                     readonly property bool wanted:
                         root.mediaInBand && !hiddenNow
                     property int resolveTick: 0
-                    property bool failed: false
+                    property bool fetchFailed: false
+                    // A rebuilt tile gets no second failure signal for a known failure.
+                    readonly property bool failed: {
+                        var _tick = resolveTick
+                        return fetchFailed
+                            || (wanted && usesBridge
+                                && app.mediaBridge.failureCategory(
+                                       fetchKind + ":" + key) !== "")
+                    }
                     readonly property string source: {
                         var _tick = resolveTick
                         if (!wanted)
@@ -8012,17 +8020,17 @@ Item {
                         enabled: gridTile.usesBridge && gridTile.wanted
                         function onMediaCached(cacheKey) {
                             if (cacheKey === gridTile.fetchKind + ":" + gridTile.key) {
-                                gridTile.failed = false
+                                gridTile.fetchFailed = false
                                 gridTile.resolveTick++
                             }
                         }
                         function onMediaFetchFailed(cacheKey, category) {
                             if (cacheKey === gridTile.fetchKind + ":" + gridTile.key)
-                                gridTile.failed = true
+                                gridTile.fetchFailed = true
                         }
                         function onMediaRetryable(cacheKey) {
                             if (cacheKey === gridTile.fetchKind + ":" + gridTile.key) {
-                                gridTile.failed = false
+                                gridTile.fetchFailed = false
                                 gridTile.resolveTick++
                             }
                         }
@@ -8033,7 +8041,7 @@ Item {
                     property int reloads: 0
                     onKeyChanged: {
                         reloads = 0
-                        failed = false
+                        fetchFailed = false
                     }
                     function reloadEvictedBytes() {
                         if (!usesBridge || !wanted || reloads >= 5
@@ -8063,7 +8071,7 @@ Item {
                             return
                         if (gridTile.failed && gridTile.usesBridge) {
                             app.mediaBridge.retry(gridTile.fetchKind + ":" + gridTile.key)
-                            gridTile.failed = false
+                            gridTile.fetchFailed = false
                             gridTile.resolveTick++
                             return
                         }
@@ -8414,8 +8422,29 @@ Item {
                         && root.mediaInBand && !hiddenNow
                         && (!root.spoilerHidden || position === 0)
                     property int resolveTick: 0
-                    property bool failed: false
-                    onKeyChanged: failed = false
+                    property bool fetchFailed: false
+                    // A rebuilt tile gets no second failure signal for a known failure.
+                    readonly property bool failed: {
+                        var _tick = resolveTick
+                        return fetchFailed
+                            || (wanted
+                                && app.mediaBridge.failureCategory(
+                                       fetchKind + ":" + key) !== "")
+                    }
+                    property int reloads: 0
+                    onKeyChanged: {
+                        reloads = 0
+                        fetchFailed = false
+                    }
+                    function reloadEvictedBytes() {
+                        if (!wanted || reloads >= 5
+                                || galleryImage.status !== Image.Error
+                                || app.mediaBridge.cachedSource(
+                                       fetchKind + ":" + key).length > 0)
+                            return
+                        ++reloads
+                        resolveTick++
+                    }
                     readonly property string bridgeSource: {
                         var _tick = resolveTick
                         return wanted
@@ -8433,7 +8462,7 @@ Item {
                         if (galleryTile.failed) {
                             app.mediaBridge.retry(galleryTile.fetchKind
                                                   + ":" + galleryTile.key)
-                            galleryTile.failed = false
+                            galleryTile.fetchFailed = false
                             galleryTile.resolveTick++
                             return
                         }
@@ -8487,6 +8516,8 @@ Item {
                                                     galleryTile.drawn,
                                                     galleryTile.corners,
                                                     AppTheme.radiusMd - 1) : ""
+                        onStatusChanged: if (status === Image.Error)
+                                             Qt.callLater(galleryTile.reloadEvictedBytes)
                     }
                     Icon {
                         anchors.centerIn: parent
@@ -8507,19 +8538,19 @@ Item {
                         function onMediaCached(cacheKey) {
                             if (cacheKey === galleryTile.fetchKind + ":"
                                     + galleryTile.key) {
-                                galleryTile.failed = false
+                                galleryTile.fetchFailed = false
                                 galleryTile.resolveTick++
                             }
                         }
                         function onMediaFetchFailed(cacheKey, category) {
                             if (cacheKey === galleryTile.fetchKind + ":"
                                     + galleryTile.key)
-                                galleryTile.failed = true
+                                galleryTile.fetchFailed = true
                         }
                         function onMediaRetryable(cacheKey) {
                             if (cacheKey === galleryTile.fetchKind + ":"
                                     + galleryTile.key) {
-                                galleryTile.failed = false
+                                galleryTile.fetchFailed = false
                                 galleryTile.resolveTick++
                             }
                         }
@@ -8738,6 +8769,7 @@ Item {
                                                     + (model.mediaKey || "")
             readonly property string bridgeCacheKey:
                 (model.mediaThumbAvailable ? "thumb:" : "full:") + (model.mediaKey || "")
+            readonly property string animatedCacheKey: "full:" + (model.mediaKey || "")
             property string bridgeSource: ""
             property bool bridgeFailed: false
             property int retrySeconds: 0
@@ -8747,18 +8779,34 @@ Item {
                 if (!usesBridge || !model.mediaKey) return
                 if (root.mediaHidden) return
                 if (!root.mediaInBand) return
-                if (isGif && MotionPolicy.allowed && !pendingMedia) {
-                    animatedSource = app.mediaBridge.animatedSource(model.mediaKey)
-                    if (MotionPolicy.autoplay)
-                        return
-                }
                 if (bridgeFailed)
                     app.mediaBridge.retry(bridgeCacheKey)
+                bridgeFailed = false
+                retrySeconds = 0
+                if (isGif && MotionPolicy.allowed && !pendingMedia) {
+                    animatedSource = app.mediaBridge.animatedSource(model.mediaKey)
+                    if (MotionPolicy.autoplay && (animatedSource.length > 0 || movingFilePending()))
+                        return
+                }
+                loadStill()
+            }
+            // Neither refused nor here as a file that does not move.
+            function movingFilePending() {
+                return app.mediaBridge.failureCategory(animatedCacheKey) === ""
+                    && app.mediaBridge.cachedSource(animatedCacheKey) === ""
+            }
+            function loadStill() {
                 bridgeFailed = false
                 retrySeconds = 0
                 bridgeSource = app.mediaBridge.mediaSource(
                     model.mediaKey,
                     model.mediaThumbAvailable ? "thumb" : "full")
+                // A rebuilt row gets no second failure signal for a known failure.
+                if (bridgeSource.length === 0
+                        && app.mediaBridge.failureCategory(bridgeCacheKey) !== "") {
+                    retrySeconds = app.mediaBridge.failureRetrySeconds(bridgeCacheKey)
+                    bridgeFailed = true
+                }
             }
             // A new row's media roles arrive one at a time, in any order.
             property bool built: false
@@ -8839,6 +8887,10 @@ Item {
                 function onMediaRetryable(cacheKey) {
                     if (cacheKey === imageBox.bridgeCacheKey)
                         imageBox.refreshBridgeSource()
+                    else if (cacheKey === imageBox.animatedCacheKey && imageBox.isGif
+                             && MotionPolicy.allowed && !imageBox.pendingMedia
+                             && root.mediaInBand && !root.mediaHidden)
+                        imageBox.animatedSource = app.mediaBridge.animatedSource(model.mediaKey)
                 }
                 function onMediaCached(cacheKey) {
                     if (cacheKey === imageBox.bridgeCacheKey) {
@@ -8868,6 +8920,14 @@ Item {
                         imageBox.retrySeconds = category === "server_unreachable"
                             ? app.mediaBridge.failureRetrySeconds(cacheKey) : 0
                         imageBox.bridgeFailed = true
+                    } else if (imageBox.isGif && category !== "removed"
+                               && cacheKey === imageBox.animatedCacheKey
+                               && cacheKey !== imageBox.bridgeCacheKey
+                               && imageBox.bridgeSource.length === 0
+                               && !imageBox.bridgeFailed
+                               && root.mediaInBand && !root.mediaHidden) {
+                        // Autoplay asked only for the moving file.
+                        imageBox.loadStill()
                     }
                 }
             }
@@ -9259,6 +9319,9 @@ Item {
                 bridgeSource = app.mediaBridge.mediaSource(
                     model.mediaKey,
                     model.mediaThumbAvailable ? "thumb" : "full")
+                if (bridgeSource.length === 0
+                        && app.mediaBridge.failureCategory(bridgeCacheKey) !== "")
+                    bridgeFailed = true
                 refreshAnimatedSource()
             }
             function refreshAnimatedSource() {
@@ -9276,10 +9339,22 @@ Item {
             }
             onUsesBridgeChanged: refreshMissingSource()
             onBridgeCacheKeyChanged: refreshMissingSource()
+            property int reloads: 0
+            function reloadEvictedBytes() {
+                if (!usesBridge || !root.mediaPixmapRetained || reloads >= 5
+                        || bridgeSource.length === 0
+                        || stickerImg.status !== Image.Error
+                        || app.mediaBridge.cachedSource(bridgeCacheKey).length > 0)
+                    return
+                ++reloads
+                bridgeSource = ""
+                refreshBridgeSource()
+            }
             onMediaIdentityChanged: {
                 animatedSource = ""
                 bridgeSource = ""
                 bridgeFailed = false
+                reloads = 0
                 refreshBridgeSource()
             }
             Component.onCompleted: {
@@ -9290,6 +9365,10 @@ Item {
                 target: root
                 function onMediaHiddenChanged() {
                     if (!root.mediaHidden)
+                        stickerBox.refreshBridgeSource()
+                }
+                function onMediaInBandChanged() {
+                    if (root.mediaInBand && stickerBox.bridgeSource.length === 0)
                         stickerBox.refreshBridgeSource()
                 }
             }
@@ -9308,7 +9387,7 @@ Item {
                         stickerBox.bridgeFailed = true
                 }
                 function onMediaRetryable(cacheKey) {
-                    if (cacheKey === stickerBox.bridgeCacheKey)
+                    if (cacheKey === stickerBox.bridgeCacheKey && root.mediaInBand)
                         stickerBox.refreshBridgeSource()
                 }
                 function onAnimatedMediaReady(cacheKey) {
@@ -9342,6 +9421,8 @@ Item {
                 sourceSize.width: 360
                 asynchronous: true
                 cache: root.mediaPixmapCacheAllowed
+                onStatusChanged: if (status === Image.Error)
+                                     Qt.callLater(stickerBox.reloadEvictedBytes)
             }
             AnimatedImage {
                 id: stickerAnim
@@ -9507,6 +9588,9 @@ Item {
                 } else {
                     bridgeSource = ""
                 }
+                if (bridgeSource.length === 0 && model.mediaThumbAvailable === true
+                        && app.mediaBridge.failureCategory(bridgeCacheKey) !== "")
+                    bridgeFailed = true
                 if (root.speculativeMediaAllowed && playbackAvailable
                     && prefetchSize > 0)
                     app.mediaBridge.prefetchPlayable(model.mediaKey,
@@ -9579,8 +9663,12 @@ Item {
                         videoBox.bridgeFailed = true
                 }
                 function onMediaRetryable(cacheKey) {
-                    if (cacheKey === videoBox.bridgeCacheKey)
+                    if (cacheKey !== videoBox.bridgeCacheKey)
+                        return
+                    if (root.mediaInBand)
                         videoBox.refreshBridgeSource()
+                    else
+                        videoBox.bridgeFailed = false
                 }
                 function onPlayableMediaReady(cacheKey) {
                     if (videoBox.coverOnScreen && cacheKey === "full:" + (model.mediaKey || "")
