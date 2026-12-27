@@ -21,7 +21,7 @@ struct Decoded {
     bool cut = false;
     // A line longer than kMaxLineLength goes on in the next one.
     bool wrapped = false;
-    // Some bytes were not UTF-8.
+    // Some bytes or display controls were replaced.
     bool invalid = false;
 };
 
@@ -96,7 +96,7 @@ private:
     void load();
     void drop();
     void onReady(quint64 opId, const QByteArray &bytes);
-    void onFailed(quint64 opId);
+    void onFailed(quint64 opId, const QString &category);
 
     QPointer<MatrixClient> m_client;
     Phase m_phase = Phase::Closed;

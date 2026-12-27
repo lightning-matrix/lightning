@@ -978,7 +978,7 @@ Rectangle {
         // holds the match by stable id, waits for a layout pass covering the
         // new row set, places it a third of the way down like every other
         // jump, and sets follow-latest from where it lands.
-        timeline.beginNavigationLanding(sourceRow, 0, true)
+        timeline.beginNavigationLanding(sourceRow, 0, true, eventId, true)
     }
     Shortcut {
         sequences: {
@@ -1288,6 +1288,7 @@ Rectangle {
         objectName: "sharedReactionPicker"
         mode: "reaction"
         property string targetEventId: ""
+        property string targetRoomId: ""
         onOpened: {
             timeline.emojiPickerOpen = true
             timeline.claimTransientInteraction("picker")
@@ -1297,11 +1298,12 @@ Rectangle {
             timeline.releaseTransientInteraction("tone")
             timeline.releaseTransientInteraction("picker")
             targetEventId = ""
+            targetRoomId = ""
         }
         onToneOpened: timeline.claimTransientInteraction("tone")
         onToneClosed: timeline.releaseTransientInteraction("tone", "picker")
         onEmojiChosen: (emoji) => {
-            if (targetEventId !== "")
+            if (targetEventId !== "" && targetRoomId === pane.roomId && !app.accountSwitching)
                 pane.composer.reactTo(targetEventId, emoji)
         }
     }
@@ -4382,11 +4384,11 @@ Rectangle {
                     setPositionY(wheelMinY(), "follow-latest")
                 }
                 readonly property real navigationInsetFraction: 0.33
-                function positionViewAtNavigationTarget(row) {
+                function positionViewAtNavigationTarget(row, offsetInRow) {
                     var item = itemAtViewRow(row)
                     if (!item)
                         return false
-                    var target = anchorPositionForItem(item) - height
+                    var target = anchorPositionForItem(item) - (offsetInRow || 0) - height
                                  + topMargin + height * navigationInsetFraction
                     var lo = wheelMinY()
                     var hi = wheelMaxY()
@@ -4438,6 +4440,7 @@ Rectangle {
                 property string navigationPendingId: ""
                 property real navigationPendingOffset: 0
                 property bool navigationPendingHighlight: false
+                property bool navigationPendingSearch: false
                 property int navigationPendingAttempts: 0
                 property int navigationTotalAttempts: 0
                 property string navigationLastShape: ""
@@ -4495,7 +4498,7 @@ Rectangle {
                     timeline.noteReaderTookControl()
                 }
                 function beginNavigationLanding(row, pixelOffset, highlight,
-                                                knownStableId) {
+                                                knownStableId, searching) {
                     navigationPendingId = knownStableId
                                           ? knownStableId
                                           : (pane.timeline
@@ -4504,6 +4507,7 @@ Rectangle {
                     navigationPendingRow = row
                     navigationPendingOffset = pixelOffset
                     navigationPendingHighlight = highlight
+                    navigationPendingSearch = searching === true
                     navigationPendingAttempts = 0
                     navigationTotalAttempts = 0
                     navigationLastShape = ""
@@ -4512,6 +4516,11 @@ Rectangle {
                 function tryLandNavigationTarget() {
                     if (navigationPendingRow < 0)
                         return false
+                    if (navigationPendingSearch && (!pane.timeline.searchActive
+                            || pane.timeline.searchCurrentEventId !== navigationPendingId)) {
+                        abandonNavigationLanding()
+                        return false
+                    }
                     let row = navigationPendingId !== ""
                                 && pane.timeline
                                 ? pane.timeline.rowForStableId(
@@ -4519,8 +4528,9 @@ Rectangle {
                                 : navigationPendingRow
                     let viewRow = row >= 0 ? viewRowForSourceRow(row) : -1
                     let item = viewRow >= 0 ? itemAtViewRow(viewRow) : null
-                    // A grid member has no row of its own; land on the grid.
-                    if (item && item.imageGridFollower === true) {
+                    const targetEventId = row >= 0 ? pane.timeline.eventIdAt(row) : ""
+                    const targetIsGridMember = item && item.imageGridFollower === true
+                    if (targetIsGridMember) {
                         row = pane.timeline.imageGridLeaderRow(row)
                         viewRow = viewRowForSourceRow(row)
                         item = viewRow >= 0 ? itemAtViewRow(viewRow) : null
@@ -4560,8 +4570,9 @@ Rectangle {
                                      + " ticks=" + navigationTotalAttempts)
                         return false
                     }
+                    const searching = navigationPendingSearch
                     if (navigationPendingHighlight && item.openFoldForJump)
-                        item.openFoldForJump()
+                        item.openFoldForJump(searching)
                     rowColumn.forceLayout()
                     const pixelOffset = navigationPendingOffset
                     const highlight = navigationPendingHighlight
@@ -4569,7 +4580,10 @@ Rectangle {
                     navigationPendingId = ""
                     cancelWheelMotion()
                     if (highlight) {
-                        positionViewAtNavigationTarget(viewRow)
+                        const hit = targetIsGridMember ? item.pictureTopOf(targetEventId)
+                                  : searching && item.foldable && !item.folded
+                                    ? item.foldSearchY() : 0
+                        positionViewAtNavigationTarget(viewRow, hit)
                     } else if (isNaN(pixelOffset)) {
                         positionViewAtViewRow(viewRow, true)
                     } else {
@@ -4578,9 +4592,9 @@ Rectangle {
                     }
                     const landedId = pane.timeline.eventIdAt(row)
                     if (highlight && root.replySelectionTarget !== ""
-                            && root.replySelectionTarget === landedId) {
+                            && root.replySelectionTarget === targetEventId) {
                         root.replySelectionTarget = ""
-                        const selected = navigableEventAt(viewRow)
+                        const selected = targetIsGridMember ? "" : navigableEventAt(viewRow)
                         if (selected !== "" && root.isFocusedPane) {
                             forceActiveFocus()
                             root.rangeAnchorEventId = ""
@@ -4813,6 +4827,7 @@ Rectangle {
                     if (!eventId || eventId.length === 0)
                         return
                     sharedReactionPicker.targetEventId = eventId
+                    sharedReactionPicker.targetRoomId = pane.roomId
                     sharedReactionPicker.anchorPoint = point
                     sharedReactionPicker.openExpanded = expanded === true
                     sharedReactionPicker.open()
@@ -7598,7 +7613,7 @@ Rectangle {
                              && app.forward.sourceRoomId === pane.roomId
                              && !app.forward.busy
                              && !forwardSelectionDialog.visible
-                             && !selectionBar.textInputFocused()
+                             && selectionBar.ownsCopyFocus()
                     onActivated: {
                         if (!app.hasOpenPopup(root))
                             selectionBar.copySelected()

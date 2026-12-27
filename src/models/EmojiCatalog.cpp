@@ -300,6 +300,8 @@ QString EmojiCatalog::sanitizeTextReaction(const QString &raw)
     if (begin >= end)
         return {};
     const QString trimmed = raw.mid(begin, end - begin);
+    if (trimmed.startsWith(QLatin1String("mxc://")))
+        return {};
     for (qsizetype i = 0; i < trimmed.size(); ) {
         const QChar c = trimmed.at(i);
         if (c.isHighSurrogate()) {
@@ -314,6 +316,7 @@ QString EmojiCatalog::sanitizeTextReaction(const QString &raw)
         const char16_t u = c.unicode();
         if (cat == QChar::Other_Control || cat == QChar::Separator_Line
             || cat == QChar::Separator_Paragraph
+            || u == 0x061C || u == 0x200E || u == 0x200F
             || (u >= 0x202A && u <= 0x202E)
             || (u >= 0x2066 && u <= 0x2069)) {
             return {};
@@ -339,7 +342,7 @@ QString EmojiCatalog::sanitizeTextReaction(const QString &raw)
         finder.setPosition(int(cut));
         if (!finder.isAtBoundary()) {
             const qsizetype prev = finder.toPreviousBoundary();
-            if (prev > 0)
+            if (prev >= 0)
                 cut = prev;
         }
     }

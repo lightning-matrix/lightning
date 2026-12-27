@@ -46,19 +46,24 @@ function escaped(row, item, path, found) {
 function problems(view, rows) {
     var out = []
     var list = placed(view, rows)
+    var furthest = null
     for (var i = 0; i < list.length; ++i) {
         var at = list[i]
-        var shape = at.item.geometryShape ? " " + at.item.geometryShape() : ""
-        if (i > 0 && at.top < list[i - 1].bottom - 1)
-            out.push("overlap rows=" + list[i - 1].row + "," + at.row + " by="
-                     + Math.round(list[i - 1].bottom - at.top) + shape)
+        var overlaps = furthest && at.top < furthest.bottom - 1
         var found = { by: 0, path: "" }
         var content = at.item.geometryContent ? at.item.geometryContent() : null
         if (content)
             escaped(at.item, content, "", found)
+        var shape = (overlaps || found.by > 0) && at.item.geometryShape
+            ? " " + at.item.geometryShape() : ""
+        if (overlaps)
+            out.push("overlap rows=" + furthest.row + "," + at.row + " by="
+                     + Math.round(furthest.bottom - at.top) + shape)
         if (found.by > 0)
             out.push("outside row=" + at.row + " by=" + Math.round(found.by)
                      + " part=" + found.path + shape)
+        if (!furthest || at.bottom > furthest.bottom)
+            furthest = at
     }
     return out
 }

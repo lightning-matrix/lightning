@@ -23,6 +23,7 @@ Rectangle {
     property string code: ""
     property string language: ""
     property var selectionCopy: null
+    signal selectionChanged()
 
     readonly property string safeLanguage:
         /^[A-Za-z0-9+#._-]{1,24}$/.test(root.language) ? root.language : ""
@@ -99,7 +100,16 @@ Rectangle {
     property bool copied: false
 
     function ensureCaretVisible() {
-        var r = codeArea.cursorRectangle
+        revealRectangle(codeArea.cursorRectangle)
+    }
+
+    function revealSearchPosition(position) {
+        var r = codeArea.positionToRectangle(position)
+        revealRectangle(r)
+        return codeArea.mapToItem(root, r.x, r.y).y
+    }
+
+    function revealRectangle(r) {
         var viewH = codeFlick.height - codeFlick.bottomMargin
         if (r.y < codeFlick.contentY)
             codeFlick.contentY = Math.max(0, r.y)
@@ -283,6 +293,7 @@ Rectangle {
             TextEdit {
                 id: codeArea
                 objectName: "codeBlockText"
+                readonly property Item codeBlock: root
                 text: root.code
                 textFormat: Text.PlainText
                 readOnly: true
@@ -312,6 +323,7 @@ Rectangle {
                 }
 
                 onCursorPositionChanged: Qt.callLater(root.ensureCaretVisible)
+                onSelectedTextChanged: root.selectionChanged()
 
                 PointHandler {
                     id: dragPoint

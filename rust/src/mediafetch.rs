@@ -386,6 +386,18 @@ pub(crate) fn user_download(
     })
 }
 
+pub(crate) async fn text_file_preview(
+    client: &Client,
+    request: &MediaRequestParameters,
+    store_path: &std::path::Path,
+    cap: u64,
+) -> matrix_sdk::Result<Vec<u8>> {
+    let mut limits = Limits::for_user();
+    limits.cap = cap;
+    limits.overall = Duration::from_secs(90);
+    fetch_streamed(client, request, false, store_path, limits, &Progress::default()).await
+}
+
 async fn fetch_streamed(
     client: &Client,
     request: &MediaRequestParameters,

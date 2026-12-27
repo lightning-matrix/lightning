@@ -16,42 +16,29 @@ Item {
     property color fadeColor: "transparent"
     property real fadeWidth: 0
     property real fadeGap: 0
-    // Asks each count only as something new happens, so folding a message
-    // again stays folded.
-    property bool jumpedTo: false
+    property string messageKey: ""
     property int selectionTick: 0
     property bool selecting: false
-    property var hidesTarget: function() { return true }
     property var hidesSelection: function() { return false }
     signal toggled()
     signal openRequested()
 
-    property bool jumpPending: false
     property bool selectionPending: false
-    onJumpedToChanged: jumpPending = jumpedTo
+    onMessageKeyChanged: selectionPending = false
     onSelectionTickChanged: selectionPending = true
-    onFoldedChanged: if (!folded) jumpPending = selectionPending = false
-    Component.onCompleted: jumpPending = jumpedTo
-    readonly property bool openWanted: folded
-        && (jumpPending || (selectionPending && !selecting))
+    onFoldedChanged: if (!folded) selectionPending = false
     Timer {
         interval: 0
-        running: toggle.openWanted
+        running: toggle.folded && toggle.selectionPending && !toggle.selecting
         onTriggered: {
-            const wanted = (toggle.jumpPending && toggle.hidesTarget())
-                         || (toggle.selectionPending && !toggle.selecting
-                             && toggle.hidesSelection())
-            toggle.jumpPending = false
-            if (!toggle.selecting)
-                toggle.selectionPending = false
-            if (wanted)
+            toggle.selectionPending = false
+            if (toggle.hidesSelection())
                 toggle.openRequested()
         }
     }
     function activate() {
         if (!interactive)
             return
-        jumpPending = false
         selectionPending = false
         toggled()
     }

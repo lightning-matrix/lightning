@@ -1431,6 +1431,12 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     refreshStoreProtectionState();
     m_roomExport = std::make_unique<RoomExportController>(this);
     m_textFile = std::make_unique<TextFileController>(this);
+    connect(this, &AppController::accountSwitchingChanged, m_textFile.get(), [this] {
+        if (m_accountSwitching)
+            m_textFile->close();
+    });
+    connect(m_accounts.get(), &AccountManager::activeUserIdChanged,
+            m_textFile.get(), &TextFileController::close);
     connect(m_appLock.get(), &AppLockController::lockedChanged, m_textFile.get(),
             [this] {
         if (m_appLock->locked())

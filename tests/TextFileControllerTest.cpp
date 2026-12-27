@@ -107,6 +107,11 @@ private Q_SLOTS:
         QVERIFY(!broken.text.contains(QChar(0x1b)));
         QVERIFY(broken.text.endsWith(QChar(QChar::ReplacementCharacter)));
 
+        const QString spoofed = QStringLiteral("abc\u202Etxt\u2069 אבג\uFDD0");
+        const auto controls = textfile::decode(spoofed.toUtf8());
+        QVERIFY(controls.invalid);
+        QCOMPARE(controls.text, QStringLiteral("abc\uFFFDtxt\uFFFD אבג\uFFFD"));
+
         QCOMPARE(textfile::decode({}).lines, 0);
     }
 
@@ -169,6 +174,12 @@ private Q_SLOTS:
         m_mock->setMediaBytesForTest(QStringLiteral("$missing"), "here now", kMime);
         file()->retry();
         QTRY_COMPARE(file()->text(), QStringLiteral("here now"));
+
+        m_mock->setMediaBytesForTest(QStringLiteral("$empty"), QByteArray(), kMime);
+        file()->open(QStringLiteral("$empty"), QStringLiteral("empty.txt"));
+        QTRY_VERIFY(!file()->loading());
+        QVERIFY(file()->active() && !file()->failed());
+        QCOMPARE(file()->lineCount(), 0);
     }
 
     void signingOutForgetsTheFile()
@@ -187,8 +198,8 @@ private Q_SLOTS:
             "<b>bold</b> <a href=\"https://example.org\">link</a>\nneedle one\nNeedle two\n";
         m_mock->setMediaBytesForTest(QStringLiteral("$file"), hostile, kMime);
 
-        QQmlEngine engine;
         QStringList warnings;
+        QQmlEngine engine;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&warnings](const QList<QQmlError> &errors) {
                     for (const QQmlError &error : errors)
@@ -199,6 +210,8 @@ private Q_SLOTS:
         component.setData("import QtQuick\nimport MatrixClient\n"
                           "TextFileViewer { visible: true; width: 420; height: 320 }",
                           QUrl());
+        QTRY_VERIFY(component.status() != QQmlComponent::Loading);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(object.get());

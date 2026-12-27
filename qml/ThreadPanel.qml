@@ -1883,6 +1883,8 @@ Rectangle {
                 // that ends above the screen keeps its bottom edge instead.
                 function resizeRow(item, change, opening) {
                     pane.threadScroll.cancel()
+                    threadSelectionHold.cancel()
+                    var recapture = anchorStableId !== ""
                     var gone = opening === true && item.y + item.height <= contentY
                     var below = gone ? item.y + item.height - contentY
                               : opening ? item.y - contentY
@@ -1893,6 +1895,8 @@ Rectangle {
                     contentY = Math.max(wheelMinY(), Math.min(wheelMaxY(),
                         (gone ? item.y + item.height : item.y) - below))
                     followLatest = atBottomEdge()
+                    if (recapture)
+                        captureAnchor()
                     panel.saveThreadScrollPosition()
                 }
                 property var openImage: panel.openImage
@@ -1903,6 +1907,7 @@ Rectangle {
                     if (!eventId || eventId.length === 0)
                         return
                     threadReactionPicker.targetEventId = eventId
+                    threadReactionPicker.targetTimelineId = pane.thread.model.roomId
                     threadReactionPicker.anchorPoint = point
                     threadReactionPicker.openExpanded = expanded === true
                     threadReactionPicker.open()
@@ -1933,7 +1938,16 @@ Rectangle {
                     followLatest = false
                     pane.threadScroll.cancel()
                     anchorStableId = ""
-                    positionViewAtIndex(row, ListView.Center)
+                    if (!itemAtIndex(row))
+                        positionViewAtIndex(row, ListView.Center)
+                    var item = itemAtIndex(row)
+                    if (item && item.foldable) {
+                        item.openFoldForJump(false)
+                        forceLayout()
+                        positionViewAtIndex(row, ListView.Beginning)
+                    } else {
+                        positionViewAtIndex(row, ListView.Center)
+                    }
                     followLatest = atBottomEdge()
                     panel.saveThreadScrollPosition()
                 }
@@ -5234,6 +5248,7 @@ Rectangle {
         objectName: "threadReactionPicker"
         mode: "reaction"
         property string targetEventId: ""
+        property string targetTimelineId: ""
         onOpened: {
             replyList.emojiPickerOpen = true
             replyList.claimTransientInteraction("picker")
@@ -5243,6 +5258,7 @@ Rectangle {
             replyList.releaseTransientInteraction("tone", "")
             replyList.releaseTransientInteraction("picker", "")
             targetEventId = ""
+            targetTimelineId = ""
         }
         onToneOpened: replyList.claimTransientInteraction("tone")
         onToneClosed: replyList.releaseTransientInteraction("tone", "picker")
@@ -5250,7 +5266,8 @@ Rectangle {
             // Through the thread model, never pane.composer: the room timeline
             // hides threaded events, so the reaction would be a no-op there.
             // The model passes its composite id, decomposed before the FFI.
-            if (targetEventId !== "")
+            if (targetEventId !== "" && targetTimelineId === pane.thread.model.roomId
+                    && !app.accountSwitching)
                 pane.thread.model.toggleReaction(targetEventId, emoji)
         }
     }

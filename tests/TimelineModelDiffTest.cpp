@@ -4798,7 +4798,11 @@ void TimelineModelDiffTest::aQuoteIsABlockquoteWithALinkedAttribution()
     auto spoiler = makeEvent(QStringLiteral("$q4"), QStringLiteral("a secret b"));
     spoiler.formattedBody =
         QStringLiteral("a <span data-mx-spoiler=\"why\">secret</span> b");
-    m_client->mirror = { text, captioned, bare, spoiler };
+    auto spoilerCaption = makeEvent(QStringLiteral("$q5"), spoiler.body);
+    spoilerCaption.formattedBody = spoiler.formattedBody;
+    spoilerCaption.type = TimelineEvent::Image;
+    spoilerCaption.mediaFilename = QStringLiteral("photo.png");
+    m_client->mirror = { text, captioned, bare, spoiler, spoilerCaption };
     Q_EMIT m_client->timelineReset(kRoom);
 
     QVERIFY(m_model->canQuoteEvent(text.eventId));
@@ -4820,6 +4824,9 @@ void TimelineModelDiffTest::aQuoteIsABlockquoteWithALinkedAttribution()
     const QString covered = m_model->quoteTextForEvent(spoiler.eventId);
     QVERIFY2(!covered.contains(QStringLiteral("secret")), qPrintable(covered));
     QVERIFY2(covered.contains(QStringLiteral("\u2588")), qPrintable(covered));
+    const QString coveredCaption = m_model->quoteTextForEvent(spoilerCaption.eventId);
+    QVERIFY(coveredCaption.contains(QStringLiteral("\u2588")));
+    QVERIFY(!coveredCaption.contains(QStringLiteral("secret")));
     m_model->toggleSpoilers(spoiler.eventId);
     const QString revealed = m_model->quoteTextForEvent(spoiler.eventId);
     QVERIFY2(revealed.contains(QStringLiteral("> a secret b")),
@@ -5259,6 +5266,15 @@ void TimelineModelDiffTest::editPayloadForEventSeparatesCaptionsFromFilenames()
     auto replyCap = makeImage(QStringLiteral("$repcap"), me, 5);
     replyCap.body = QStringLiteral("> <@bob:example.org> hi\n\nlook here");
     replyCap.mediaFilename = QStringLiteral("pic.png");
+    replyCap.replyToEventId = txt.eventId;
+
+    auto quotedCap = makeImage(QStringLiteral("$quotedcap"), me, 6);
+    quotedCap.body = replyCap.body;
+    quotedCap.mediaFilename = replyCap.mediaFilename;
+
+    auto caseCap = makeImage(QStringLiteral("$casecap"), me, 7);
+    caseCap.body = QStringLiteral("CAT.PNG");
+    caseCap.mediaFilename = QStringLiteral("cat.png");
 
     auto bareFile = makeMedia(QStringLiteral("$bfile"), TimelineEvent::File,
                               QStringLiteral("application/pdf"));
@@ -5273,7 +5289,7 @@ void TimelineModelDiffTest::editPayloadForEventSeparatesCaptionsFromFilenames()
     namelessCap.mediaFilename.clear();
 
     m_client->mirror = { txt, bareImg, namedImg, captioned, formattedSame,
-                         replyCap, bareFile, namelessCap };
+                         replyCap, quotedCap, caseCap, bareFile, namelessCap };
     m_client->mediaCaptionEditSupported = true;
     Q_EMIT m_client->loginSucceeded(me);
     Q_EMIT m_client->timelineReset(kRoom);
@@ -5309,6 +5325,12 @@ void TimelineModelDiffTest::editPayloadForEventSeparatesCaptionsFromFilenames()
     const QVariantMap pRepCap = m_model->editPayloadForEvent(replyCap.eventId);
     QCOMPARE(pRepCap.value(QStringLiteral("isMediaCaption")).toBool(), true);
     QCOMPARE(pRepCap.value(QStringLiteral("body")).toString(), QStringLiteral("look here"));
+    QCOMPARE(m_model->editPayloadForEvent(quotedCap.eventId).value(QStringLiteral("body")).toString(),
+             quotedCap.body);
+    QCOMPARE(m_model->editPayloadForEvent(caseCap.eventId).value(QStringLiteral("body")).toString(),
+             caseCap.body);
+    QCOMPARE(m_model->copyTextForEvent(caseCap.eventId), caseCap.body);
+    QCOMPARE(m_model->copyTextForEvent(bareImg.eventId), QString());
 
     const QVariantMap pFile = m_model->editPayloadForEvent(bareFile.eventId);
     QCOMPARE(pFile.value(QStringLiteral("isMediaCaption")).toBool(), true);
