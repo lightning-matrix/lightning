@@ -1565,6 +1565,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     });
     m_inviteWithdraw =
         std::make_unique<InviteWithdrawController>(m_roomInfo.get(), this);
+    m_joinRequests = std::make_unique<JoinRequestsController>(this);
     m_roomClosure = std::make_unique<RoomClosureController>(this);
     m_roomClosure->setScopeResolver([this](const QString &spaceId) {
         return m_spaces ? m_spaces->moderationScopeRoomIds(spaceId)
@@ -4020,6 +4021,7 @@ true, ringSeconds, acceptOffered,
 #endif
     m_spaceModeration->setClient(m_client.get());
     m_inviteWithdraw->setClient(m_client.get());
+    m_joinRequests->setClient(m_client.get());
     m_roomClosure->setClient(m_client.get());
     m_mediaBridge->setClient(m_client.get());
     primaryPane()->pagination()->setAnchorStore(m_primaryAnchorStore.get());
@@ -4120,6 +4122,12 @@ true, ringSeconds, acceptOffered,
         primaryPane()->timeline()->setShowMembershipEvents(members);
         primaryPane()->timeline()->setShowProfileChangeEvents(profiles);
         primaryPane()->timeline()->setShowRedactions(redactions);
+        primaryPane()->timeline()->setShowHiddenEvents(m_settings->showHiddenEvents());
+        const QList<ConversationPane *> shownPanes = m_panes->panes();
+        for (ConversationPane *pane : shownPanes) {
+            if (pane)
+                pane->timeline()->setShowHiddenEvents(m_settings->showHiddenEvents());
+        }
         if (m_eventContext) {
             m_eventContext->model()->setShowRoomActivity(shown);
             m_eventContext->model()->setShowMembershipEvents(members);
@@ -5708,6 +5716,7 @@ void AppController::wireExtraPane(ConversationPane *pane)
     timeline->setShowProfileChangeEvents(m_settings->showProfileChangeEvents());
     timeline->setShowRedactions(m_settings->showRedactions()
                                || m_settings->showHiddenEvents());
+    timeline->setShowHiddenEvents(m_settings->showHiddenEvents());
     const int groupWindow = m_settings->layoutPreset()
         == SettingsManager::kLayoutPresetNhekoCompact
         ? 60 * 60 : TimelineModel::kDefaultSenderGroupWindowSeconds;
@@ -12601,6 +12610,8 @@ void AppController::onLoginSucceeded()
             m_pushRules->resetForAccountChange();
         if (m_inviteWithdraw)
             m_inviteWithdraw->resetForAccountChange();
+        if (m_joinRequests)
+            m_joinRequests->resetForAccountChange();
         if (m_roomClosure)
             m_roomClosure->resetForAccountChange();
         if (m_spaceModeration)

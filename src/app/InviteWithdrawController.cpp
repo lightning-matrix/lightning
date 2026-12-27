@@ -3,6 +3,8 @@
 #include "app/RoomInfoController.h"
 #include "matrix/MatrixClient.h"
 
+#include <QDateTime>
+
 #include <utility>
 
 InviteWithdrawController::InviteWithdrawController(RoomInfoController *roomInfo,
@@ -187,6 +189,34 @@ void InviteWithdrawController::selectAll(const QString &needle, bool selected)
     }
     if (m_selected.size() == before)
         return;
+    ++m_selectionRevision;
+    Q_EMIT selectionChanged();
+}
+
+QStringList InviteWithdrawController::olderThan(const QString &needle, int days) const
+{
+    const double before = double(QDateTime::currentMSecsSinceEpoch())
+        - double(days) * 24 * 60 * 60 * 1000;
+    QStringList out;
+    const QVariantList shown = rows(needle);
+    for (const QVariant &value : shown) {
+        const QVariantMap row = value.toMap();
+        const QString userId = row.value(QStringLiteral("userId")).toString();
+        const double at = row.value(QStringLiteral("invitedAtMs")).toDouble();
+        if (at > 0 && at <= before && m_withdrawable.contains(userId))
+            out.append(userId);
+    }
+    return out;
+}
+
+void InviteWithdrawController::selectOlder(const QString &needle, int days)
+{
+    if (running())
+        return;
+    m_selected.clear();
+    const QStringList users = olderThan(needle, days);
+    for (const QString &userId : users)
+        m_selected.insert(userId, m_withdrawable.value(userId));
     ++m_selectionRevision;
     Q_EMIT selectionChanged();
 }

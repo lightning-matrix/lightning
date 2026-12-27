@@ -2,6 +2,7 @@
 
 #include "accounts/LiveSessionTicket.h"
 #include "matrix/CallSignal.h"
+#include "matrix/MemberRoster.h"
 #include "matrix/RtcSession.h"
 #include "matrix/RoomInfo.h"
 #include "matrix/TimelineEvent.h"
@@ -373,6 +374,11 @@ public:
     virtual void setUnthreadedReadReceipts(bool on) { Q_UNUSED(on); }
     // Admits event types the timeline otherwise hides; applies to timelines built afterwards.
     virtual void setShowHiddenEvents(bool on) { Q_UNUSED(on); }
+    // The reactions, edits and removals among the room's loaded events, which
+    // are no rows of their own. Answered by hiddenEventsReceived; 0 when
+    // unsupported.
+    virtual quint64 requestHiddenEvents(const QString &roomId)
+    { Q_UNUSED(roomId); return 0; }
     // Manual decryption retry for a room's unable-to-decrypt events against key
     // material that has arrived since. No-op without a crypto machine. Never
     // resets any store.
@@ -973,10 +979,11 @@ public:
     { Q_UNUSED(roomId); Q_UNUSED(userIds); return 0; }
     virtual quint64 requestRoomMembers(const QString &roomId)
     { Q_UNUSED(roomId); return 0; }
-    /// The joined members by when they joined, at most 500, answered by
-    /// roomMembersByJoinReceived. 0 when unsupported.
-    virtual quint64 requestRoomMembersByJoin(const QString &roomId, bool newest)
-    { Q_UNUSED(roomId); Q_UNUSED(newest); return 0; }
+    /// Every joined, invited and banned member as this device knows them,
+    /// answered by roomRosterReceived. Two askers may get the same op id and
+    /// the same copy. 0 when unsupported.
+    virtual quint64 requestRoomRoster(const QString &roomId)
+    { Q_UNUSED(roomId); return 0; }
     /// Withdraws invites one after another, each only while the server still
     /// has the person as invited. Answered by inviteWithdrawFinished.
     virtual quint64 withdrawInvites(const QString &roomId,
@@ -1006,6 +1013,11 @@ public:
     virtual quint64 withdrawInvite(const QString &roomId, const QString &userId,
                                     const QString &reason, const QString &eventId)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); Q_UNUSED(eventId); return 0; }
+    /// Refuses the request to join that `eventId` made, only while it is still
+    /// open. Answered by moderationFinished as a "kick".
+    virtual quint64 refuseJoinRequest(const QString &roomId, const QString &userId,
+                                      const QString &eventId)
+    { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(eventId); return 0; }
     virtual quint64 banUser(const QString &roomId, const QString &userId,
                             const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
@@ -2189,8 +2201,9 @@ Q_SIGNALS:
     void memberJoinDateReceived(quint64 opId, const QString &roomId,
                                 const QString &userId, qint64 joinedAtMs,
                                 bool exact);
-    void roomMembersByJoinReceived(quint64 opId, const QString &roomId,
-                                   const QVariantMap &result);
+    // `roster` is null when the read failed.
+    void roomRosterReceived(quint64 opId, const QString &roomId,
+                            const matrix::MemberRosterPtr &roster);
     void inviteWithdrawProgress(quint64 opId, const QString &roomId, int done,
                                 int total);
     // `result` holds withdrawn, skipped, failed, uncertain and untried (user
@@ -2478,6 +2491,10 @@ Q_SIGNALS:
                            const QString &eventId, bool pin, bool ok,
                            bool changed, const QString &category);
     void pinnedEventsChanged(const QString &roomId);
+    // Oldest first: eventId, kind ("reaction", "edit", "removal"), sender,
+    // timestampMs, key, targetType and `after`, the nearest older event ids.
+    void hiddenEventsReceived(quint64 opId, const QString &roomId, bool ok,
+                              const QVariantList &events);
     void roomPollsReceived(quint64 opId, const QString &roomId,
                            const QVariantMap &snapshot);
     void roomPollsChanged(const QString &roomId);

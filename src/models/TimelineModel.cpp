@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 #include <QColor>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSet>
@@ -21,6 +22,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -209,6 +211,10 @@ bool replyIndexEligible(const TimelineEvent &e, const QString &timelineId)
 TimelineModel::TimelineModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+    m_hiddenEventsTimer.setSingleShot(true);
+    m_hiddenEventsTimer.setInterval(700);
+    connect(&m_hiddenEventsTimer, &QTimer::timeout,
+            this, &TimelineModel::requestHiddenEvents);
     connect(this, &TimelineModel::countChanged,
             this, &TimelineModel::refreshLatestCallEvent);
     connect(this, &TimelineModel::countChanged,
@@ -752,12 +758,27 @@ void TimelineModel::setClient(MatrixClient *client)
     m_ignoredAskOp = 0;
     m_ignoredFloorOp = 0;
     m_ignoredStaleOp = 0;
+    clearHiddenEvents();
     ++m_viewGeneration;
     m_sharedSeekability.clear();
     m_selfUserId = m_client ? m_client->currentUserId() : QString{};
     if (m_client) {
         connect(m_client, &MatrixClient::eventAppended,
                 this, &TimelineModel::onEventAppended);
+        // A reaction, an edit or a removal changes a loaded row.
+        const auto hiddenEventsStale = [this](const QString &roomId) {
+            if (roomId == m_roomId)
+                scheduleHiddenEvents();
+        };
+        connect(m_client, &MatrixClient::eventAppended, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventReplaced, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventsPrepended, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventInsertedAt, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventsInsertedAt, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventChangedAt, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventRemovedAt, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::hiddenEventsReceived,
+                this, &TimelineModel::onHiddenEventsReceived);
         connect(m_client, &MatrixClient::editHistoryReceived, this,
                 [this](const QString &roomId, const QString &eventId, bool ok,
                        bool partial, const QVariantList &revisions) {
@@ -952,6 +973,7 @@ void TimelineModel::setRoomId(const QString &roomId)
         return;
     m_roomId = roomId;
     m_realRoomId = MatrixClient::threadTimelineRoomId(roomId);
+    clearHiddenEvents();
     Q_EMIT roomIdChanged();
     endSearch();
     m_spoilersRevealed.clear();
@@ -1487,6 +1509,12 @@ int TimelineModel::stateGroupCount() const
 QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
 {
     QVariantList entries;
+    const auto appendHidden = [&](const TimelineEvent &e) {
+        const QVariantList hidden = m_hiddenEvents.value(e.eventId);
+        for (const QVariant &entry : hidden)
+            entries.append(entry);
+        return !hidden.isEmpty();
+    };
     // The last row a repeated custom state event may merge into, and the
     // event it was built from rather than the counted sentence it now shows.
     int collapseAt = -1;
@@ -1531,6 +1559,8 @@ QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
                             matrix::preview::stateRowTextCounted(
                                 e, senderDisplayName(e), count));
                 entries.replace(collapseAt, last);
+                if (appendHidden(e))
+                    collapseAt = -1;
                 ++i;
                 continue;
             }
@@ -1553,6 +1583,8 @@ QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
             collapseKind = collapsible ? e.stateKind : QString();
             collapseSender = collapsible ? e.sender : QString();
             collapseDescription = collapsible ? description : QString();
+            if (appendHidden(e))
+                collapseAt = -1;
             ++i;
             continue;
         }
@@ -2001,7 +2033,7 @@ bool TimelineModel::dividerIntroducesVisibleContent(int dividerRow) const
 
 bool TimelineModel::activityKindVisible(const QString &stateKind) const
 {
-    if (stateKind.isEmpty())
+    if (stateKind.isEmpty() || m_showHiddenEvents)
         return true;
     if (stateKind == QLatin1String("m.room.power_levels")
         || stateKind == QLatin1String("m.room.encryption")
@@ -2044,6 +2076,148 @@ void TimelineModel::setShowProfileChangeEvents(bool show)
     m_showProfileChangeEvents = show;
     Q_EMIT showProfileChangeEventsChanged();
     refreshActivityPresentation();
+}
+
+void TimelineModel::setShowHiddenEvents(bool show)
+{
+    if (m_showHiddenEvents == show)
+        return;
+    m_showHiddenEvents = show;
+    clearHiddenEvents();
+    refreshActivityPresentation();
+    if (rowCount() > 0)
+        Q_EMIT dataChanged(index(0), index(rowCount() - 1), { HiddenEventsRole });
+    scheduleHiddenEvents();
+}
+
+// Thread timelines and event contexts have none: they belong to the main view.
+bool TimelineModel::hostsHiddenEvents() const
+{
+    return m_showHiddenEvents && m_client && !m_roomId.isEmpty()
+        && m_roomId == m_realRoomId;
+}
+
+void TimelineModel::clearHiddenEvents()
+{
+    m_hiddenEvents.clear();
+    m_hiddenEventsTimer.stop();
+    m_hiddenEventsOp = 0;
+    m_hiddenEventsOwed = false;
+}
+
+void TimelineModel::scheduleHiddenEvents()
+{
+    if (hostsHiddenEvents() && !m_hiddenEventsTimer.isActive())
+        m_hiddenEventsTimer.start();
+}
+
+void TimelineModel::requestHiddenEvents()
+{
+    if (!hostsHiddenEvents())
+        return;
+    if (m_hiddenEventsOp != 0) {
+        m_hiddenEventsOwed = true;
+        return;
+    }
+    m_hiddenEventsOp = m_client->requestHiddenEvents(m_roomId);
+}
+
+QString TimelineModel::hiddenEventsHost(const QString &eventId) const
+{
+    int row = rowForEventId(eventId);
+    if (row < 0 || row >= m_events.size())
+        return {};
+    const auto &e = m_events.at(row);
+    if (e.isVirtual() || isOmittedRedaction(e) || isCallEventRow(e)
+        || !e.threadRootId.isEmpty())
+        return {};
+    if (e.type == TimelineEvent::StateChange)
+        return isVisibleStateEntry(e) ? e.eventId : QString{};
+    // Rows folded into another one draw nothing themselves.
+    row = e.redacted ? deletedGroupLeaderRow(row) : imageGridLeaderRow(row);
+    return row >= 0 && row < m_events.size() ? m_events.at(row).eventId : QString{};
+}
+
+QVariantMap TimelineModel::hiddenEventEntry(const QVariantMap &event) const
+{
+    const QString eventId = event.value(QStringLiteral("eventId")).toString();
+    const QString sender = event.value(QStringLiteral("sender")).toString();
+    const QString kind = event.value(QStringLiteral("kind")).toString();
+    const QString key = event.value(QStringLiteral("key")).toString();
+    const QString target = event.value(QStringLiteral("targetType")).toString();
+    const QString name = readerDisplayName(m_realRoomId, sender);
+    QString text;
+    if (kind == QLatin1String("reaction")) {
+        text = key.isEmpty() || key.startsWith(QLatin1String("mxc://"))
+            ? tr("%1 reacted with a custom emoji").arg(name)
+            : tr("%1 reacted with %2").arg(name, key);
+    } else if (kind == QLatin1String("edit")) {
+        text = tr("%1 edited a message").arg(name);
+    } else if (target == QLatin1String("m.reaction")) {
+        text = tr("%1 removed a reaction").arg(name);
+    } else if (target == QLatin1String("m.room.message")
+               || target == QLatin1String("m.room.encrypted")
+               || target == QLatin1String("m.sticker")) {
+        text = tr("%1 removed a message").arg(name);
+    } else {
+        text = tr("%1 removed an event").arg(name);
+    }
+    return {
+        { QStringLiteral("stableEventId"), eventId },
+        { QStringLiteral("eventId"), eventId },
+        { QStringLiteral("eventKind"), QStringLiteral("hidden_event") },
+        { QStringLiteral("actorUserId"), sender },
+        { QStringLiteral("actorDisplayName"), name },
+        { QStringLiteral("description"), text },
+        { QStringLiteral("timestamp"),
+          QDateTime::fromMSecsSinceEpoch(
+              event.value(QStringLiteral("timestampMs")).toLongLong()) },
+        { QStringLiteral("count"), 1 },
+    };
+}
+
+void TimelineModel::onHiddenEventsReceived(quint64 opId, const QString &roomId,
+                                           bool ok, const QVariantList &events)
+{
+    if (opId == 0 || opId != m_hiddenEventsOp || roomId != m_roomId)
+        return;
+    m_hiddenEventsOp = 0;
+    if (std::exchange(m_hiddenEventsOwed, false))
+        scheduleHiddenEvents();
+    if (!ok)
+        return;
+    QHash<QString, QVariantList> next;
+    for (const QVariant &value : events) {
+        const QVariantMap event = value.toMap();
+        if (m_ignoredUsers.contains(event.value(QStringLiteral("sender")).toString()))
+            continue;
+        const QStringList after = event.value(QStringLiteral("after")).toStringList();
+        for (const QString &id : after) {
+            const QString host = hiddenEventsHost(id);
+            if (host.isEmpty())
+                continue;
+            next[host].append(hiddenEventEntry(event));
+            break;
+        }
+    }
+    QSet<QString> changed;
+    for (auto it = next.cbegin(); it != next.cend(); ++it) {
+        if (m_hiddenEvents.value(it.key()) != it.value())
+            changed.insert(it.key());
+    }
+    for (auto it = m_hiddenEvents.cbegin(); it != m_hiddenEvents.cend(); ++it) {
+        if (!next.contains(it.key()))
+            changed.insert(it.key());
+    }
+    m_hiddenEvents = next;
+    for (const QString &id : std::as_const(changed)) {
+        const int row = rowForEventId(id);
+        if (row < 0)
+            continue;
+        const int leader = stateGroupLeaderRow(row);
+        const QModelIndex at = index(leader >= 0 ? leader : row);
+        Q_EMIT dataChanged(at, at, { HiddenEventsRole, StateGroupEntriesRole });
+    }
 }
 
 void TimelineModel::setShowRedactions(bool show)
@@ -2637,6 +2811,9 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return raw < grid.size() ? grid.at(raw).index : -1;
     }
     case ImageGridItemsRole: return imageGridItemsFrom(raw);
+    case HiddenEventsRole:
+        return e.type == TimelineEvent::StateChange
+            ? QVariantList{} : m_hiddenEvents.value(e.eventId);
     case StateKindRole: return e.stateKind;
     case StateGroupIdRole: {
         const int leader = stateGroupLeaderRow(raw);
@@ -2793,6 +2970,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { SentReceiptRole,          "sentReceipt" },
         { ImageGridIndexRole,       "imageGridIndex" },
         { ImageGridItemsRole,       "imageGridItems" },
+        { HiddenEventsRole,         "hiddenEvents" },
         { RepliesCountRole,         "repliesCount" },
         { TimestampIncludesDateRole, "timestampIncludesDate" },
         { IgnoredCallRole,           "ignoredCall" },
@@ -3612,6 +3790,7 @@ void TimelineModel::onLoggedOut()
     m_senderNameIndex.clear();
     m_cancelRequested.clear();
     m_tooLateToCancel.clear();
+    clearHiddenEvents();
     m_ignoredUsers.clear();
     m_ignoredAskOp = 0;
     m_ignoredFloorOp = 0;
@@ -5026,6 +5205,7 @@ void TimelineModel::reload()
     resetEvents((m_client && !m_roomId.isEmpty())
                     ? m_client->timeline(m_roomId)
                     : QList<TimelineEvent>{});
+    scheduleHiddenEvents();
 }
 
 void TimelineModel::noteSenderProfile(const TimelineEvent &event)

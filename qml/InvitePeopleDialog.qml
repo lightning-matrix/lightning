@@ -72,12 +72,9 @@ AppDialog {
     function membershipOf(userId) {
         if (!app.roomInfo || app.roomInfo.roomId !== root.roomId)
             return ""
+        // Read so that a binding follows the member list; it holds 500 at most.
         var members = app.roomInfo.members
-        for (var i = 0; i < members.length; ++i) {
-            if (members[i].userId === userId)
-                return members[i].membership
-        }
-        return ""
+        return app.roomInfo.memberFor(userId).membership || ""
     }
 
     function selectedIndexOf(userId) {

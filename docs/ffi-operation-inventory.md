@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **429** (380 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
-- Kinds: accepted 179, send 69, auth 37, sub 36, sync 61, control 32, job 15.
+- Exported declarations: **431** (382 string/buffer-returning `char*`/`unsigned char*`, 49 handle/status/void/number returns).
+- Kinds: accepted 180, send 70, auth 37, sub 36, sync 61, control 32, job 15.
 - Asynchronous rows without a usable correlation key: **137** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **57**
   (32 legacy-contract, 25 fire-and-forget).
@@ -285,6 +285,7 @@ mx_rust_thread_mark_read	accepted	markThreadRead	op_id	checked (error string)	th
 mx_rust_thread_subscription_query	accepted	queryThreadSubscription	room_id only (no op id; additive entry point required)	IGNORED (legacy contract: thread_subscription_state)	thread_subscription_state	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_thread_set_subscribed	accepted	setThreadSubscribed	room_id only (no op id; additive entry point required)	IGNORED (legacy contract: thread_subscription_result)	thread_subscription_result, thread_subscription_state	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_timeline_edit	send	editMessage	SDK transaction/timeline identity (no bridge op id)	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
+mx_rust_timeline_edit_media_caption	send	editMediaCaption	SDK transaction/timeline identity (no bridge op id)	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_toggle_reaction	send	toggleReaction	SDK transaction/timeline identity (no bridge op id)	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_redact	send	redactEventVia	SDK transaction/timeline identity (no bridge op id)	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_timeline_redact_other	send	redactEventVia	SDK transaction/timeline identity (no bridge op id)	checked (error string)	SDK timeline_diff; timeline_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
@@ -371,7 +372,7 @@ mx_rust_create_dm	accepted	createDirectChat	op_id	checked (error string)	dm_crea
 mx_rust_create_room	accepted	createRoom	op_id	checked (error string)	room_create_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_invite_users	accepted	inviteUsers	op_id	checked (error string)	room_invite_result, room_invite_done	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_room_members	accepted	requestRoomMembers	op_id	checked (error string)	room_members	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_room_members_by_join	accepted	requestRoomMembersByJoin	op_id	checked (error string)	room_members_by_join	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_room_roster	accepted	requestRoomRoster	op_id	checked (error string)	room_roster	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_withdraw_invites	job	withdrawInvites	op_id	checked (error string)	invite_withdraw_progress, invite_withdraw_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_withdraw_invites_stop	control	stopWithdrawingInvites	op_id	checked (error string)	invite_withdraw_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Stops a run by its op_id; that run still sends its result.
 mx_rust_room_member_check	accepted	requestRoomMemberCheck	op_id	checked (error string)	room_member_check	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
@@ -450,6 +451,7 @@ mx_rust_event_at_timestamp	accepted	eventAtTimestamp	op_id	checked (error string
 mx_rust_set_room_canonical_alias	accepted	setRoomCanonicalAlias	op_id	checked (error string)	room_edit_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_room_pinned	accepted	requestPinnedMessages	op_id	checked (error string)	room_pinned	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_set_room_pinned	accepted	setEventPinned	op_id	checked (error string)	room_pin_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_room_hidden_events	accepted	requestHiddenEvents	op_id	checked (error string)	room_hidden_events	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_room_polls	accepted	requestRoomPolls	op_id	checked (error string)	room_polls	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_resolve_room_target	accepted	resolveRoomTarget	op_id	checked (error string)	room_target_resolved	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_search_public_rooms	accepted	searchPublicRooms	op_id	checked (error string)	public_rooms_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
@@ -758,6 +760,7 @@ mx_rust_thread_list_paginate	sub	room_id	subscription
 mx_rust_thread_subscription_query	accepted	room_id only (no op id; additive entry point required)	blocking-follow-up
 mx_rust_thread_set_subscribed	accepted	room_id only (no op id; additive entry point required)	blocking-follow-up
 mx_rust_timeline_edit	send	SDK transaction/timeline identity (no bridge op id)	sdk-send
+mx_rust_timeline_edit_media_caption	send	SDK transaction/timeline identity (no bridge op id)	sdk-send
 mx_rust_timeline_toggle_reaction	send	SDK transaction/timeline identity (no bridge op id)	sdk-send
 mx_rust_timeline_redact	send	SDK transaction/timeline identity (no bridge op id)	sdk-send
 mx_rust_timeline_redact_other	send	SDK transaction/timeline identity (no bridge op id)	sdk-send

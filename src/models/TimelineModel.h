@@ -13,6 +13,7 @@
 #include <QPair>
 #include <QSet>
 #include <QStringList>
+#include <QTimer>
 #include <QPointer>
 #include <QVariantList>
 #include <QVariantMap>
@@ -193,6 +194,9 @@ public:
         ShownSenderNameRole,
         ShownReplyToSenderRole,
         ShownThreadLatestSenderRole,
+        // The reactions, edits and removals after this message, one entry each
+        // like StateGroupEntriesRole's; filled only with hidden events shown.
+        HiddenEventsRole,
     };
 
     explicit TimelineModel(QObject *parent = nullptr);
@@ -236,6 +240,9 @@ public:
     void setShowProfileChangeEvents(bool show);
     bool showRedactions() const { return m_showRedactions; }
     void setShowRedactions(bool show);
+    // Also shows the room activity that the switches above hide.
+    bool showHiddenEvents() const { return m_showHiddenEvents; }
+    void setShowHiddenEvents(bool show);
     bool threadRepliesInline() const { return m_threadRepliesInline; }
     void setThreadRepliesInline(bool on);
     QString threadFilterRootId() const { return m_threadFilterRootId; }
@@ -555,6 +562,14 @@ private:
     int deletedGroupLeaderRow(int row) const;
     int deletedGroupLengthFrom(int leaderRow) const;
     QVariantList stateGroupEntriesFrom(int leaderRow) const;
+    bool hostsHiddenEvents() const;
+    void scheduleHiddenEvents();
+    void requestHiddenEvents();
+    void clearHiddenEvents();
+    void onHiddenEventsReceived(quint64 opId, const QString &roomId, bool ok,
+                                const QVariantList &events);
+    QString hiddenEventsHost(const QString &eventId) const;
+    QVariantMap hiddenEventEntry(const QVariantMap &event) const;
 
     struct ImageGridSlot {
         int leaderRow = -1;
@@ -681,6 +696,12 @@ private:
     bool m_showMembershipEvents = true;
     bool m_showProfileChangeEvents = true;
     bool m_showRedactions = true;
+    bool m_showHiddenEvents = false;
+    // By the event whose row or activity entry they stand under.
+    QHash<QString, QVariantList> m_hiddenEvents;
+    QTimer m_hiddenEventsTimer;
+    quint64 m_hiddenEventsOp = 0;
+    bool m_hiddenEventsOwed = false;
     bool m_threadRepliesInline = false;
     QString m_threadFilterRootId;
     bool m_hideThreadReplies = false;

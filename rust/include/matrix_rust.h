@@ -773,6 +773,13 @@ char *mx_rust_timeline_reload_at_live(void *client, const char *room_id);
 char *mx_rust_timeline_set_threads_in_live(void *client, int on);
 /* Process-wide "Show hidden events" for timelines built after the call. */
 void mx_rust_timeline_set_show_hidden_events(int on);
+/* The reactions, edits and removals among the room's loaded events, which never
+ * become timeline items. Result: room_hidden_events { op_id, room_id, ok, events:
+ * [{ event_id, kind: "reaction" | "edit" | "removal", sender, ts, key,
+ * target_type, after: [ids of the nearest older events] }] }, oldest first. */
+char *mx_rust_room_hidden_events(void *client,
+                                 const char *room_id,
+                                 unsigned long long op_id);
 /* on != 0: the automatic read receipt is unthreaded. C++ sets it only while
  * the inline thread style shows the room with every thread reply visible. */
 char *mx_rust_set_unthreaded_receipts(void *client, int on);
@@ -1857,15 +1864,15 @@ char *mx_rust_invite_users(void *client,
 char *mx_rust_room_members(void *client,
                            const char *room_id,
                            unsigned long long op_id);
-/* The joined members by when they joined, from the local store, at most 500.
- * Result: room_members_by_join { op_id, room_id, ok, newest, total, members:
- * [room_members row + joined_at_ms, joined_exact], complete };
- * joined_exact false means the join was at that time or earlier, complete
- * false that the member list was never fully loaded. */
-char *mx_rust_room_members_by_join(void *client,
-                                   const char *room_id,
-                                   int newest,
-                                   unsigned long long op_id);
+/* Every joined, invited and banned member, from the local store. Result:
+ * room_roster { op_id, room_id, ok, count, complete }; on success the rows are
+ * parked for mx_rust_media_take(op_id), one JSON array per line: [user id, name,
+ * picture, membership, power level, join time or null, join time exact,
+ * ambiguous name, invite event id]. An inexact time means "then or earlier";
+ * complete false that the member list was never fully loaded. */
+char *mx_rust_room_roster(void *client,
+                          const char *room_id,
+                          unsigned long long op_id);
 /* Withdraws the JSON array of { user_id, event_id } invites in order,
  * each only if the server still has the person as invited. Results:
  * invite_withdraw_progress { op_id, room_id, done, total },
@@ -1907,7 +1914,8 @@ char *mx_rust_remove_room_avatar(void *client,
 char *mx_rust_leave_room(void *client,
                          const char *room_id,
                          unsigned long long op_id);
-/* Moderation: kick (0), ban (1), unban (2), or kick only if invited (3).
+/* Moderation: kick (0), ban (1), unban (2), kick only if still invited by that
+ * event (3), or only if that request to join is still open (4).
  * The reason may be empty. Result:
  * room_moderation_result { op_id, room_id, user_id, op, ok, category }. */
 char *mx_rust_moderate_user(void *client,

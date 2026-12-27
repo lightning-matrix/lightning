@@ -2544,18 +2544,28 @@ start; it goes with the account and is not exported or synced.
   by default. Toggling it reopens the open room's timeline and thread panel.
 - On, `lightning_event_filter` also admits every unredacted message-like event
   the SDK filter drops. Those that become items (unknown or unsupported types,
-  legacy 1:1 call signalling, in-room verification steps, stable poll
-  responses) show as plain-text "Unsupported event (type)" entries in the
+  legacy 1:1 call signalling, in-room verification steps) show as plain-text "Unsupported event (type)" entries in the
   room-activity group, italic, never their content. They stay visible when
   room activity is hidden.
-- Still hidden: MatrixRTC membership (a call room carries thousands);
-  redacted reactions; reactions whose content fails to parse (the SDK adds
-  those items past the filter, so the model omits them). State events already
-  show as room activity under their own toggles.
-- Reactions, edits and redactions are folded by the SDK and never get rows of
-  their own.
+- Room activity that its own toggles hide (memberships, profile changes, other
+  state) is shown too while the setting is on.
+- **Reactions, edits and removals** are folded by the SDK and never become
+  timeline items, whatever the filter says. `rust/src/hiddenlines.rs` reads them
+  from the loaded events (newest 2,000, at most 400 lines) and names the older
+  events each one follows; `TimelineModel` puts them under the first of those
+  that has a row: one quiet line each below a message (`HiddenEventsRole`,
+  the newest 30), or an entry of the activity group. They are NOT rows, so they
+  cannot count as unread, notify, move the read marker or take a receipt. The
+  list is read again 0.7 s after a loaded row changes. A line never carries
+  message text. An edit by somebody other than the author is not one; an event
+  whose target cannot be found is left out, except a removal.
+- Still hidden: MatrixRTC membership (a call room carries thousands); redacted
+  reactions (their removal is listed); poll votes; reactions whose content fails
+  to parse (the SDK adds those items past the filter, so the model omits them).
 - §8 holds: hidden events inside threads are not shown anywhere, in either
-  thread style (the SDK cannot place an unknown type in a thread).
+  thread style (the SDK cannot place an unknown type in a thread), and neither
+  are reactions to, edits of or removals of a thread reply. A removed event no
+  longer says that it was in a thread, so that one line may still appear.
 - The mock and HTTP backends ignore the setting.
 
 ### Removed messages
@@ -4376,8 +4386,9 @@ server name before deleting a server. Lightning offers the two honest pieces.
   `org.lightning_matrix.moderation_cases`: room id, user id, status, time,
   newest 500 kept. Reports sent with "Report" go to the homeserver's admins
   and do not reach this queue.
-- **People** (Room information). Moderators can select from the newest 2,000
-  pending invites and confirm a single withdrawal run. An invite is a person
+- **People** (Room information). Moderators can select pending invites, "older
+  than 30 days" in one press, and confirm a single withdrawal run. Of more than
+  2,000 the newest and the oldest 1,000 are listed. An invite is a person
   AND its event id: a replaced invite leaves the selection, is not retried and
   is skipped by the server check. Before every kick, also after a rate limit or
   a token renewal, the server's full member event must still be that invite;
@@ -4389,11 +4400,33 @@ server name before deleting a server. Lightning offers the two honest pieces.
   sign-out (from the moment it is asked for) or account switch stops both the
   run and the single action; the request in flight finishes and no other
   starts. A lost answer is "not sure" and people never reached are "not tried";
-  neither is called failed. Join-date order reads each stored member event
-  once, shows and searches the first 500, and says so when the member list was
-  never fully loaded. A date is exact only when the event names the membership
-  it replaced and that was not `join`; otherwise it is an upper bound, here
-  and on the profile card. Future and missing dates sort last both ways.
+  neither is called failed.
+- **Requests to join** (knocks). A viewer who may invite or remove people gets
+  them from the member snapshot (`knocks`, newest 200, with the reason) of any
+  room whose members are read; the open room's are. They are never counted or
+  listed as members. The count stands on the room information button and the
+  People tab. Accept is an ordinary invite. Refuse is a kick that first asks
+  the server whether that very request is still open, so somebody who was let
+  in meanwhile is not removed; nobody of the viewer's own level can be refused.
+  A request seen only in the timeline makes the member list be read again. A
+  lost answer is "not confirmed", never failed.
+- **The member list** (Room information › People, and the people picker in
+  search) shows, searches and sorts EVERY member. `room_members` stays capped
+  at 500 rows (`MEMBER_SNAPSHOT_CAP`); a snapshot that left anybody out says
+  `cut`, and then `mx_rust_room_roster` parks all joined, invited and banned
+  members as lines that a worker thread parses. It is read once somebody needs
+  it: the People tab or a picker is open, the viewer can moderate, or a mention
+  is being typed. The result is one immutable `matrix::MemberRoster`;
+  the panel, the pickers and every composer's mention search share that pointer
+  and keep row numbers or a few results, never a second copy. It is read again
+  at most every 5 seconds (30 for mentions) while members change. Above 5,000
+  members searching and sorting run on a worker. "Showing N of M members"
+  stands only while, or because, the full list is not there. When the member
+  list was never fully loaded from the server the panel says it is incomplete.
+  A join date is exact only when the event names the membership it replaced and
+  that was not `join`; otherwise it is an upper bound, here and on the profile
+  card. Future and missing dates sort last both ways. Space settings still
+  lists the first 500.
   "N changed identities" counts every warning in the room, whatever the filter
   or the row limits hide, and opens the review.
 

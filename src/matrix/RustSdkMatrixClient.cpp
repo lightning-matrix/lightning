@@ -607,6 +607,7 @@ void RustSdkMatrixClient::clearLocalState()
     m_rooms.clear();
     m_ignoredUsers.clear();
     m_memberListRecency.clear();
+    m_rosterSlots.clear();
     m_roomOrder.clear();
     resetRoomListDrainState();
     m_lastReceiptSent.clear();
@@ -2005,6 +2006,7 @@ void RustSdkMatrixClient::login(const QString &homeserver,
     m_ownIdentityKeyMismatchLogged = false;
     m_rooms.clear();
     m_memberListRecency.clear();
+    m_rosterSlots.clear();
     m_roomOrder.clear();
     resetRoomListDrainState();
     m_timelines.clear();
@@ -3015,6 +3017,7 @@ void RustSdkMatrixClient::adoptBrowserSession(
     m_ownIdentityKeyMismatchLogged = false;
     m_rooms.clear();
     m_memberListRecency.clear();
+    m_rosterSlots.clear();
     m_roomOrder.clear();
     resetRoomListDrainState();
     m_timelines.clear();
@@ -3351,6 +3354,7 @@ bool RustSdkMatrixClient::restoreSession()
     m_ownIdentityKeyMismatchLogged = false;
     m_rooms.clear();
     m_memberListRecency.clear();
+    m_rosterSlots.clear();
     m_roomOrder.clear();
     resetRoomListDrainState();
     m_timelines.clear();
@@ -3427,6 +3431,7 @@ bool RustSdkMatrixClient::restoreSessionFromFile(const QString &homeserver,
     m_ownIdentityKeyMismatchLogged = false;
     m_rooms.clear();
     m_memberListRecency.clear();
+    m_rosterSlots.clear();
     m_roomOrder.clear();
     resetRoomListDrainState();
     m_timelines.clear();
@@ -7613,7 +7618,8 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "space_child_order_result", matrix::operations::Family::Rooms, "space_child_order" },
         { "space_child_suggested_result", matrix::operations::Family::Rooms, "space_child_suggested" },
         { "room_members", matrix::operations::Family::Rooms, "room_members" },
-        { "room_members_by_join", matrix::operations::Family::Rooms, "room_members_by_join" },
+        { "room_roster", matrix::operations::Family::Rooms, "room_roster" },
+        { "room_hidden_events", matrix::operations::Family::Rooms, "room_hidden_events" },
         { "invite_withdraw_result", matrix::operations::Family::Rooms, "invite_withdraw" },
         { "room_member_check", matrix::operations::Family::Rooms, "room_member_check" },
         { "room_own_permissions", matrix::operations::Family::Rooms, "room_own_permissions" },
@@ -7768,6 +7774,11 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         qCInfo(lcRust) << "rejected operation terminal"
                        << "type=" << type
                        << "verdict=" << static_cast<int>(settled.verdict);
+        if (type == QLatin1String("room_roster") && m_rustHandle) {
+            size_t len = 0;
+            if (auto *raw = mx_rust_media_take(m_rustHandle, quint64(opId), &len))
+                mx_rust_media_free(raw, len);
+        }
     } else if (wired->family == matrix::operations::Family::Identity) {
         settleMaintenanceOp(quint64(opId));
         const quint64 callerOpId = settled.context.callerOpId;
@@ -7964,9 +7975,10 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
             snapshot.insert(QStringLiteral("ok"), false);
             snapshot.insert(QStringLiteral("category"), error);
             Q_EMIT roomMembersReceived(opId, settled.context.roomId, snapshot);
-        } else if (kind == QLatin1String("room_members_by_join"))
-            Q_EMIT roomMembersByJoinReceived(opId, settled.context.roomId,
-                                             QVariantMap{ { QStringLiteral("ok"), false } });
+        } else if (kind == QLatin1String("room_roster"))
+            finishRoster(opId, settled.context.roomId, nullptr);
+        else if (kind == QLatin1String("room_hidden_events"))
+            Q_EMIT hiddenEventsReceived(opId, settled.context.roomId, false, {});
         else if (kind == QLatin1String("invite_withdraw"))
             Q_EMIT inviteWithdrawFinished(opId, settled.context.roomId,
                                           QVariantMap{ { QStringLiteral("unknown"), true } });
@@ -8956,6 +8968,9 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
 
     if (type == QLatin1String("room_members_changed")) {
         const QString roomId = event.value(QStringLiteral("room_id")).toString();
+        const auto roster = m_rosterSlots.find(roomId);
+        if (roster != m_rosterSlots.end())
+            roster->stale = true;
         if (m_rooms.contains(roomId))
             Q_EMIT roomMemberEventSeen(roomId);
         return;
@@ -11920,27 +11935,84 @@ quint64 RustSdkMatrixClient::requestRoomMembers(const QString &roomId)
     return opId;
 }
 
-quint64 RustSdkMatrixClient::requestRoomMembersByJoin(const QString &roomId,
-                                                      bool newest)
+quint64 RustSdkMatrixClient::requestRoomRoster(const QString &roomId)
 {
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
+    m_rosterSlots.removeIf([](const auto &slot) {
+        return slot->op == 0 && slot->held.expired();
+    });
+    const RosterSlot known = m_rosterSlots.value(roomId);
+    if (known.op != 0)
+        return known.op;
     const quint64 opId = nextOpId();
+    const matrix::MemberRosterPtr held = known.held.lock();
+    if (held && held->complete && !known.stale) {
+        QTimer::singleShot(0, this, [this, opId, roomId, held,
+                                     generation = m_lifecycle.activeGeneration()] {
+            if (m_lifecycle.acceptsActive(generation))
+                Q_EMIT roomRosterReceived(opId, roomId, held);
+        });
+        return opId;
+    }
     if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
                            matrix::operations::Family::Rooms,
-                           { QStringLiteral("room_members_by_join"), roomId })
+                           { QStringLiteral("room_roster"), roomId })
         != matrix::operations::Admission::Accepted)
         return 0;
     const QByteArray room = roomId.toUtf8();
-    const QString result = takeRustString(mx_rust_room_members_by_join(
-        m_rustHandle, room.constData(), newest ? 1 : 0, opId));
+    const QString result = takeRustString(
+        mx_rust_room_roster(m_rustHandle, room.constData(), opId));
     if (!result.isEmpty()) {
         m_operations.refuse(opId);
-        qCWarning(lcRust) << "join order rejected";
+        qCWarning(lcRust) << "member list rejected";
         return 0;
     }
     m_operations.accept(opId);
+    RosterSlot &slot = m_rosterSlots[roomId];
+    slot.op = opId;
+    slot.stale = false;
     return opId;
+}
+
+void RustSdkMatrixClient::parseRoster(quint64 opId, const QString &roomId,
+                                      bool complete, quint64 generation)
+{
+    size_t len = 0;
+    unsigned char *raw = m_rustHandle
+        ? mx_rust_media_take(m_rustHandle, opId, &len) : nullptr;
+    if (!raw) {
+        finishRoster(opId, roomId, nullptr);
+        return;
+    }
+    const QByteArray rows(reinterpret_cast<const char *>(raw),
+                          static_cast<qsizetype>(len));
+    mx_rust_media_free(raw, len);
+    QPointer<RustSdkMatrixClient> self(this);
+    QThreadPool::globalInstance()->start([self, opId, roomId, complete, generation,
+                                          rows, own = currentUserId()] {
+        const matrix::MemberRosterPtr roster =
+            matrix::rosterFromLines(rows, own, complete);
+        QCoreApplication *app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, opId, roomId, generation, roster] {
+            if (self && self->m_lifecycle.acceptsActive(generation))
+                self->finishRoster(opId, roomId, roster);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void RustSdkMatrixClient::finishRoster(quint64 opId, const QString &roomId,
+                                       const matrix::MemberRosterPtr &roster)
+{
+    const auto slot = m_rosterSlots.find(roomId);
+    if (slot != m_rosterSlots.end() && slot->op == opId) {
+        slot->op = 0;
+        if (roster)
+            slot->held = roster;
+    }
+    Q_EMIT roomRosterReceived(opId, roomId, roster);
 }
 
 quint64 RustSdkMatrixClient::withdrawInvites(const QString &roomId,
@@ -12112,6 +12184,13 @@ quint64 RustSdkMatrixClient::withdrawInvite(const QString &roomId,
                                            const QString &reason, const QString &eventId)
 {
     return moderateUser(roomId, userId, reason, 3, eventId);
+}
+
+quint64 RustSdkMatrixClient::refuseJoinRequest(const QString &roomId,
+                                               const QString &userId,
+                                               const QString &eventId)
+{
+    return moderateUser(roomId, userId, QString(), 4, eventId);
 }
 
 quint64 RustSdkMatrixClient::banUser(const QString &roomId,
@@ -13678,6 +13757,27 @@ quint64 RustSdkMatrixClient::setEventPinned(const QString &roomId,
         pin ? static_cast<unsigned char>(1) : static_cast<unsigned char>(0),
         opId));
     return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::requestHiddenEvents(const QString &roomId)
+{
+    if (!m_rustHandle || roomId.isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("room_hidden_events"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
+    const QByteArray room = roomId.toUtf8();
+    const QString result = takeRustString(
+        mx_rust_room_hidden_events(m_rustHandle, room.constData(), opId));
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::requestRoomPolls(const QString &roomId,
@@ -17708,6 +17808,10 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                         event.value(QStringLiteral("partial")).toBool());
         snapshot.insert(QStringLiteral("current"),
                         event.value(QStringLiteral("current")).toBool());
+        snapshot.insert(QStringLiteral("cut"),
+                        event.value(QStringLiteral("cut")).toBool());
+        snapshot.insert(QStringLiteral("complete"),
+                        event.value(QStringLiteral("complete")).toBool(true));
         QVariantList members;
         const QJsonArray rows = event.value(QStringLiteral("members")).toArray();
         for (const QJsonValue &value : rows) {
@@ -17734,6 +17838,10 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                          row.value(QStringLiteral("ambiguous")).toBool());
             entry.insert(QStringLiteral("isOwn"),
                          row.value(QStringLiteral("is_own")).toBool());
+            entry.insert(QStringLiteral("joinedAtMs"),
+                         row.value(QStringLiteral("joined_at_ms")).toDouble());
+            entry.insert(QStringLiteral("joinedExact"),
+                         row.value(QStringLiteral("joined_exact")).toBool());
             members.append(entry);
         }
         snapshot.insert(QStringLiteral("members"), members);
@@ -17764,6 +17872,32 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                 });
             }
             snapshot.insert(QStringLiteral("invites"), invites);
+        }
+        if (const QJsonValue v = event.value(QStringLiteral("knocks")); v.isArray()) {
+            QVariantList knocks;
+            const QJsonArray open = v.toArray();
+            for (const QJsonValue &value : open) {
+                const QJsonObject row = value.toObject();
+                knocks.append(QVariantMap{
+                    { QStringLiteral("userId"),
+                      row.value(QStringLiteral("user_id")).toString() },
+                    { QStringLiteral("displayName"),
+                      row.value(QStringLiteral("display_name")).toString() },
+                    { QStringLiteral("avatarUrl"),
+                      row.value(QStringLiteral("avatar_url")).toString() },
+                    { QStringLiteral("powerLevel"),
+                      row.value(QStringLiteral("power_level")).toInteger() },
+                    { QStringLiteral("reason"),
+                      row.value(QStringLiteral("reason")).toString() },
+                    { QStringLiteral("requestedAtMs"),
+                      row.value(QStringLiteral("requested_at_ms")).toDouble() },
+                    { QStringLiteral("eventId"),
+                      row.value(QStringLiteral("event_id")).toString() },
+                });
+            }
+            snapshot.insert(QStringLiteral("knocks"), knocks);
+            snapshot.insert(QStringLiteral("knockCount"),
+                            event.value(QStringLiteral("knock_count")).toInt());
         }
         const QString membersRoomId =
             event.value(QStringLiteral("room_id")).toString();
@@ -19006,41 +19140,45 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
 
-    if (type == QLatin1String("room_members_by_join")) {
-        QVariantList members;
-        for (const QJsonValue &value : event.value(QStringLiteral("members")).toArray()) {
+    if (type == QLatin1String("room_hidden_events")) {
+        QVariantList events;
+        const QJsonArray rows = event.value(QStringLiteral("events")).toArray();
+        for (const QJsonValue &value : rows) {
             const QJsonObject row = value.toObject();
-            members.append(QVariantMap{
-                { QStringLiteral("userId"),
-                  row.value(QStringLiteral("user_id")).toString() },
-                { QStringLiteral("displayName"),
-                  row.value(QStringLiteral("display_name")).toString().trimmed() },
-                { QStringLiteral("avatarUrl"),
-                  row.value(QStringLiteral("avatar_url")).toString() },
-                { QStringLiteral("membership"),
-                  row.value(QStringLiteral("membership")).toString() },
-                { QStringLiteral("powerLevel"),
-                  row.value(QStringLiteral("power_level")).toInteger() },
-                { QStringLiteral("ambiguous"),
-                  row.value(QStringLiteral("ambiguous")).toBool() },
-                { QStringLiteral("isOwn"),
-                  row.value(QStringLiteral("is_own")).toBool() },
-                { QStringLiteral("joinedAtMs"),
-                  row.value(QStringLiteral("joined_at_ms")).toDouble() },
-                { QStringLiteral("joinedExact"),
-                  row.value(QStringLiteral("joined_exact")).toBool() },
+            QStringList after;
+            const QJsonArray ids = row.value(QStringLiteral("after")).toArray();
+            for (const QJsonValue &id : ids)
+                after.append(id.toString());
+            events.append(QVariantMap{
+                { QStringLiteral("eventId"),
+                  row.value(QStringLiteral("event_id")).toString() },
+                { QStringLiteral("kind"),
+                  row.value(QStringLiteral("kind")).toString() },
+                { QStringLiteral("sender"),
+                  row.value(QStringLiteral("sender")).toString() },
+                { QStringLiteral("timestampMs"),
+                  row.value(QStringLiteral("ts")).toInteger() },
+                { QStringLiteral("key"),
+                  row.value(QStringLiteral("key")).toString() },
+                { QStringLiteral("targetType"),
+                  row.value(QStringLiteral("target_type")).toString() },
+                { QStringLiteral("after"), after },
             });
         }
-        Q_EMIT roomMembersByJoinReceived(
+        Q_EMIT hiddenEventsReceived(
             opId(), event.value(QStringLiteral("room_id")).toString(),
-            { { QStringLiteral("ok"), event.value(QStringLiteral("ok")).toBool() },
-              { QStringLiteral("complete"),
-                event.value(QStringLiteral("complete")).toBool() },
-              { QStringLiteral("newest"),
-                event.value(QStringLiteral("newest")).toBool() },
-              { QStringLiteral("total"),
-                event.value(QStringLiteral("total")).toInt() },
-              { QStringLiteral("members"), members } });
+            event.value(QStringLiteral("ok")).toBool(), events);
+        return true;
+    }
+
+    if (type == QLatin1String("room_roster")) {
+        const QString roomId = event.value(QStringLiteral("room_id")).toString();
+        if (event.value(QStringLiteral("ok")).toBool())
+            parseRoster(opId(), roomId,
+                        event.value(QStringLiteral("complete")).toBool(),
+                        eventGeneration);
+        else
+            finishRoster(opId(), roomId, nullptr);
         return true;
     }
 

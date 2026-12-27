@@ -11,7 +11,9 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include "matrix/MemberRoster.h"
 #include "matrix/PendingOps.h"
+#include "models/MemberListModel.h"
 #include "profile/PersonalNameLookup.h"
 
 #include <functional>
@@ -30,18 +32,20 @@ class RoomInfoController : public QObject
     Q_PROPERTY(int joinedCount READ joinedCount NOTIFY membersChanged)
     Q_PROPERTY(int invitedCount READ invitedCount NOTIFY membersChanged)
     Q_PROPERTY(bool truncated READ truncated NOTIFY membersChanged)
-    // "" for the usual roster, else "newest" or "oldest": the joined members
-    // by when they joined, in joinOrderRows().
-    Q_PROPERTY(QString joinOrder READ joinOrder WRITE setJoinOrder
-                   NOTIFY joinOrderChanged)
-    Q_PROPERTY(bool joinOrderLoading READ joinOrderLoading
-                   NOTIFY joinOrderChanged)
-    Q_PROPERTY(bool joinOrderFailed READ joinOrderFailed
-                   NOTIFY joinOrderChanged)
-    Q_PROPERTY(int joinOrderShown READ joinOrderShown NOTIFY joinOrderChanged)
-    Q_PROPERTY(int joinOrderTotal READ joinOrderTotal NOTIFY joinOrderChanged)
-    // False while the order covers only the members this device happens to know.
-    Q_PROPERTY(bool joinOrderComplete READ joinOrderComplete NOTIFY joinOrderChanged)
+    // The searchable member list, over every member once a large room's full
+    // list is loaded. `members` above holds at most the first 500.
+    Q_PROPERTY(MemberListModel *memberList READ memberList CONSTANT)
+    // Joined members without role headers, for picking people.
+    Q_PROPERTY(MemberListModel *memberPicker READ memberPicker CONSTANT)
+    // Set while a member list is on screen: a large room's full list loads then.
+    Q_PROPERTY(bool rosterNeeded READ rosterNeeded WRITE setRosterNeeded
+                   NOTIFY rosterNeededChanged)
+    // True while only the first members of a large room are known here.
+    Q_PROPERTY(bool rosterPartial READ rosterPartial NOTIFY membersChanged)
+    Q_PROPERTY(bool rosterLoading READ rosterLoading NOTIFY membersChanged)
+    Q_PROPERTY(int rosterShown READ rosterShown NOTIFY membersChanged)
+    // False while the member list was never fully loaded from the server.
+    Q_PROPERTY(bool rosterComplete READ rosterComplete NOTIFY membersChanged)
     Q_PROPERTY(bool canInvite READ canInvite NOTIFY membersChanged)
     Q_PROPERTY(bool canEditName READ canEditName NOTIFY membersChanged)
     Q_PROPERTY(bool canEditTopic READ canEditTopic NOTIFY membersChanged)
@@ -135,14 +139,17 @@ public:
     int joinedCount() const { return m_joinedCount; }
     int invitedCount() const { return m_invitedCount; }
     bool truncated() const { return m_truncated; }
-    QString joinOrder() const { return m_joinOrder; }
-    void setJoinOrder(const QString &order);
-    bool joinOrderLoading() const { return m_joinOrderOp != 0; }
-    bool joinOrderFailed() const { return m_joinOrderFailed; }
-    int joinOrderShown() const { return int(m_joinOrderRows.size()); }
-    int joinOrderTotal() const { return m_joinOrderTotal; }
-    bool joinOrderComplete() const { return m_joinOrderComplete && m_rosterRead; }
-    Q_INVOKABLE QVariantList joinOrderRows(const QString &needle) const;
+    MemberListModel *memberList() const { return m_memberList; }
+    MemberListModel *memberPicker() const { return m_memberPicker; }
+    bool rosterNeeded() const { return m_rosterNeeded; }
+    void setRosterNeeded(bool needed);
+    bool rosterPartial() const { return m_rosterCut && !m_fullRoster; }
+    bool rosterLoading() const
+    { return rosterPartial() && !m_rosterFailed && wantsFullRoster(); }
+    int rosterShown() const
+    { return m_fullRoster ? int(m_fullRoster->members.size()) : int(m_members.size()); }
+    bool rosterComplete() const
+    { return m_rosterRead && m_rosterSynced && (!m_fullRoster || m_fullRoster->complete); }
 
     // Everyone invited, beyond the roster's cap too. Filled only for a viewer
     // who may kick.
@@ -301,7 +308,7 @@ Q_SIGNALS:
     void memberJoinDateChanged();
     void mutualSummariesChanged();
     void roomIdChanged();
-    void joinOrderChanged();
+    void rosterNeededChanged();
     void membersChanged();
     // When the member rows or their derived levels change, unlike
     // membersChanged which also fires for loading-only transitions.
@@ -372,10 +379,12 @@ private:
     void storeMutualSummary(const QString &userId, const QVariantList &rooms,
                             bool complete);
     void clearMutualSummaries();
-    void requestJoinOrder();
-    void clearJoinOrder();
-    void onJoinOrderReceived(quint64 opId, const QString &roomId,
-                             const QVariantMap &result);
+    bool wantsFullRoster() const;
+    void requestFullRoster();
+    void onRosterReceived(quint64 opId, const QString &roomId,
+                          const matrix::MemberRosterPtr &roster);
+    void publishRoster();
+    QVariantMap knownRow(const QString &userId) const;
     void clearSnapshot();
     void clearPermissions();
     void moderate(const QString &userId, const QString &reason,
@@ -433,13 +442,20 @@ private:
     bool m_membersRefetchOwed = false;
     bool m_rosterHeld = false;
     QVariantList m_invites;
-    QString m_joinOrder;
-    QVariantList m_joinOrderRows;
-    int m_joinOrderTotal = 0;
-    quint64 m_joinOrderOp = 0;
-    bool m_joinOrderOwed = false;
-    bool m_joinOrderFailed = false;
-    bool m_joinOrderComplete = false;
+    MemberListModel *m_memberList = nullptr;
+    MemberListModel *m_memberPicker = nullptr;
+    // Set only in a room whose snapshot left members out.
+    matrix::MemberRosterPtr m_fullRoster;
+    bool m_rosterCut = false;
+    bool m_rosterNeeded = false;
+    bool m_rosterFailed = false;
+    bool m_rosterSynced = true;
+    // A snapshot arrived since the full list was last asked for.
+    bool m_rosterOwed = false;
+    quint64 m_rosterOp = 0;
+    qlonglong m_publishedDefault = 0;
+    QElapsedTimer m_rosterAge;
+    QTimer m_rosterTimer;
     bool m_rosterRead = false;
     qlonglong m_ownPowerLevel = 0;
     bool m_canChangePowerLevels = false;

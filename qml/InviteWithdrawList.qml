@@ -30,6 +30,12 @@ ColumnLayout {
     }
     readonly property bool hasSelectableRows: rows.some(row => row.canWithdraw)
     readonly property bool running: controller.running
+    readonly property int oldInviteDays: 30
+    readonly property int oldInvites: {
+        const revision = controller.revision
+        const clock = clockRevision
+        return visible ? controller.olderCount(filter, oldInviteDays) : 0
+    }
     property int clockRevision: 0
     spacing: AppTheme.spacing4
 
@@ -127,6 +133,20 @@ ColumnLayout {
         }
     }
 
+    AppButton {
+        objectName: "inviteWithdrawSelectOld"
+        visible: root.oldInvites > 0 && !root.running
+        Layout.leftMargin: AppTheme.spacing12
+        Layout.rightMargin: AppTheme.spacing12
+        Layout.maximumWidth: root.width - AppTheme.spacing12 * 2
+        size: "sm"
+        storm: true
+        text: qsTr("Select older than %1 days (%2)")
+              .arg(root.oldInviteDays).arg(root.oldInvites)
+        Accessible.name: text
+        onClicked: root.controller.selectOlder(root.filter, root.oldInviteDays)
+    }
+
     RowLayout {
         Layout.fillWidth: true
         Layout.leftMargin: AppTheme.spacing12
@@ -211,7 +231,7 @@ ColumnLayout {
         Layout.leftMargin: AppTheme.spacing12
         Layout.rightMargin: AppTheme.spacing12
         visible: root.invitedCount > 2000
-        text: qsTr("Showing the newest %1 invites.").arg(2000)
+        text: qsTr("Showing the newest and the oldest %1 invites.").arg(1000)
     }
 
     SettingsHint {

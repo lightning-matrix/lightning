@@ -4741,6 +4741,19 @@ Item {
             }
         }
 
+        Loader {
+            id: hiddenEventsLoader
+            readonly property var entries: model.hiddenEvents || []
+            active: entries.length > 0
+            visible: active
+            Layout.fillWidth: true
+            // The read receipts stand in this corner.
+            readonly property real receiptRoom: receiptStripLoader.rowWidth > 0
+                ? receiptStripLoader.rowWidth + AppTheme.spacingXS : 0
+            Layout.leftMargin: root.rtl ? receiptRoom : root.avatarGutterWidth
+            Layout.rightMargin: root.rtl ? root.avatarGutterWidth : receiptRoom
+            sourceComponent: HiddenEventLines { entries: hiddenEventsLoader.entries }
+        }
     }
 
     Loader {

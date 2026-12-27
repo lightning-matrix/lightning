@@ -136,6 +136,8 @@ constexpr const char *kComponents[] = {
     "CallCaptions",
     "SettingsScreen",
     "RoomInfoPanel",
+    "JoinRequestList",
+    "HiddenEventLines",
     "GifPicker",
     "StickerPicker",
     "PackChipStrip",

@@ -26,13 +26,19 @@ Rectangle {
             tabsWrap = false
         }
     }
+    readonly property int joinRequestCount: {
+        const revision = app.joinRequests.revision
+        return app.joinRequests.countFor(app.roomInfo.roomId)
+    }
     readonly property var tabModel: {
         const tabs = [{ label: qsTr("Overview"), value: "overview" }]
         if (root.pinnedAvailable)
             tabs.push({ label: qsTr("Pinned"), value: "pinned" })
         if (root.pollsAvailable)
             tabs.push({ label: qsTr("Polls"), value: "polls" })
-        tabs.push({ label: qsTr("People"), value: "people" })
+        tabs.push({ label: root.joinRequestCount > 0
+                           ? qsTr("People (%1)").arg(root.joinRequestCount) : qsTr("People"),
+                    value: "people" })
         tabs.push({ label: qsTr("Media"), value: "media" })
         if (root.widgetsAvailable)
             tabs.push({ label: qsTr("Widgets"), value: "widgets" })
@@ -45,6 +51,7 @@ Rectangle {
         flatFill: false
     }
     visible: width > 0
+    onVisibleChanged: if (!visible) app.roomInfo.rosterNeeded = false
     clip: true
 
     property var roomData: ({})
@@ -129,8 +136,7 @@ Rectangle {
         topicExpanded = false
         overviewFlick.contentY = 0
         memberSection.membership = "joined"
-        memberSection.alphabetical = false
-        app.roomInfo.joinOrder = ""
+        memberSection.order = "role"
         refreshRoomData()
         app.requestRoomNotificationMode(roomId)
         if (app.roomClosure)
@@ -199,32 +205,32 @@ Rectangle {
         AppMenuItem {
             objectName: "memberSortByRole"
             radio: true
-            radioSelected: !memberSection.byDate && !memberSection.alphabetical
+            radioSelected: memberSection.order === "role"
             text: qsTr("By role")
-            onTriggered: memberSection.setOrder(false, "")
+            onTriggered: memberSection.order = "role"
         }
         AppMenuItem {
             objectName: "memberSortAlphabetical"
             radio: true
-            radioSelected: !memberSection.byDate && memberSection.alphabetical
+            radioSelected: memberSection.order === "name"
             text: qsTr("A to Z")
-            onTriggered: memberSection.setOrder(true, "")
+            onTriggered: memberSection.order = "name"
         }
         AppMenuItem {
             objectName: "memberSortNewest"
             offered: memberSection.membership === "joined"
             radio: true
-            radioSelected: app.roomInfo.joinOrder === "newest"
+            radioSelected: memberSection.order === "newest"
             text: qsTr("Newest first")
-            onTriggered: memberSection.setOrder(false, "newest")
+            onTriggered: memberSection.order = "newest"
         }
         AppMenuItem {
             objectName: "memberSortOldest"
             offered: memberSection.membership === "joined"
             radio: true
-            radioSelected: app.roomInfo.joinOrder === "oldest"
+            radioSelected: memberSection.order === "oldest"
             text: qsTr("Oldest first")
-            onTriggered: memberSection.setOrder(false, "oldest")
+            onTriggered: memberSection.order = "oldest"
         }
     }
 
@@ -2065,31 +2071,49 @@ Rectangle {
             Layout.fillHeight: true
             spacing: AppTheme.spacing4
 
-            property int rosterTick: 0
-            property int joinOrderTick: 0
-            Connections {
-                target: app.roomInfo
-                function onMemberRowsReplaced() { memberSection.rosterTick++ }
-                function onJoinOrderChanged() { memberSection.joinOrderTick++ }
-            }
-
             property string membership: "joined"
-            property bool alphabetical: false
-            readonly property bool byDate: !!app.roomInfo.joinOrder
+            property string order: "role"
+            readonly property bool byDate: order === "newest" || order === "oldest"
             readonly property bool showingInvites: membership === "invited"
                 && (app.inviteWithdraw.hasRows || app.inviteWithdraw.running
                     || !!app.inviteWithdraw.outcome)
+            readonly property bool showingRequests: membership === "knocked"
             readonly property bool loading: app.roomInfo.loading
-                || (byDate && app.roomInfo.joinOrderLoading)
+                || app.roomInfo.rosterLoading
 
             onMembershipChanged: {
-                if (membership !== "joined")
-                    app.roomInfo.joinOrder = ""
+                if (membership !== "joined" && byDate)
+                    order = "role"
             }
 
-            function setOrder(byName, joinOrder) {
-                alphabetical = byName
-                app.roomInfo.joinOrder = joinOrder
+            // Another pane's hidden panel shares these models and must not write.
+            Binding {
+                target: app.roomInfo.memberList
+                property: "needle"
+                value: root.memberFilter
+                when: root.visible
+                restoreMode: Binding.RestoreNone
+            }
+            Binding {
+                target: app.roomInfo.memberList
+                property: "membership"
+                value: memberSection.membership
+                when: root.visible && !memberSection.showingRequests
+                restoreMode: Binding.RestoreNone
+            }
+            Binding {
+                target: app.roomInfo.memberList
+                property: "order"
+                value: memberSection.order
+                when: root.visible
+                restoreMode: Binding.RestoreNone
+            }
+            Binding {
+                target: app.roomInfo
+                property: "rosterNeeded"
+                value: root.section === "people"
+                when: root.visible
+                restoreMode: Binding.RestoreNone
             }
 
             RowLayout {
@@ -2122,6 +2146,8 @@ Rectangle {
                                     ? qsTr("Showing invited members — click for banned")
                                     : memberSection.membership === "banned"
                                       ? qsTr("Showing banned members — click for everyone")
+                                    : memberSection.showingRequests
+                                      ? qsTr("Showing requests to join — click for joined")
                                       : qsTr("Showing everyone — click for joined")
                     ToolTip.visible: hovered
                     ToolTip.delay: 400
@@ -2138,8 +2164,8 @@ Rectangle {
                     objectName: "roomMemberSortButton"
                     size: "sm"
                     iconName: "unfold_more"
-                    visible: !memberSection.showingInvites
-                    active: memberSection.alphabetical || memberSection.byDate
+                    visible: !memberSection.showingInvites && !memberSection.showingRequests
+                    active: memberSection.order !== "role"
                     Accessible.name: qsTr("Sort members")
                     ToolTip.text: qsTr("Sort members")
                     ToolTip.visible: hovered
@@ -2156,6 +2182,20 @@ Rectangle {
                     ToolTip.delay: 400
                     onClicked: inviteDialog.openFor(app.roomInfo.roomId)
                 }
+            }
+
+            AppButton {
+                objectName: "roomJoinRequests"
+                visible: root.joinRequestCount > 0 && !memberSection.showingRequests
+                Layout.leftMargin: AppTheme.spacing12
+                Layout.rightMargin: AppTheme.spacing12
+                Layout.maximumWidth: memberSection.width - AppTheme.spacing12 * 2
+                size: "sm"
+                storm: true
+                iconName: "person_add"
+                text: qsTr("%n request(s) to join", "", root.joinRequestCount)
+                Accessible.name: text
+                onClicked: memberSection.membership = "knocked"
             }
 
             // Counts everyone, whatever the filter, the order and the row limit hide.
@@ -2189,8 +2229,8 @@ Rectangle {
                 }
             }
             Loader {
-                active: memberSection.byDate && app.roomInfo.joinOrderShown > 0
-                        && !memberSection.loading && !app.roomInfo.joinOrderComplete
+                active: app.roomInfo.rosterShown > 0 && !memberSection.loading
+                        && !memberSection.showingRequests && !app.roomInfo.rosterComplete
                 visible: active
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
@@ -2201,36 +2241,31 @@ Rectangle {
                 }
             }
             Loader {
-                active: !memberSection.showingInvites && (memberSection.byDate
-                        ? app.roomInfo.joinOrderComplete
-                          && app.roomInfo.joinOrderShown < app.roomInfo.joinOrderTotal
-                        : app.roomInfo.truncated)
+                active: !memberSection.showingInvites && !memberSection.showingRequests
+                        && app.roomInfo.rosterPartial
                 visible: active
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 Layout.fillWidth: true
                 sourceComponent: SettingsHint {
-                    text: qsTr("Showing the first %1 members of %2.")
-                          .arg(memberSection.byDate ? app.roomInfo.joinOrderShown
-                                                   : app.roomInfo.members.length)
-                          .arg(memberSection.byDate ? app.roomInfo.joinOrderTotal
-                                                   : app.roomInfo.joinedCount + app.roomInfo.invitedCount)
+                    objectName: "memberListPartial"
+                    text: qsTr("Showing %1 of %2 members.")
+                          .arg(app.roomInfo.rosterShown)
+                          .arg(app.roomInfo.joinedCount + app.roomInfo.invitedCount)
                 }
             }
 
             Loader {
                 objectName: "memberEmptyState"
                 active: app.roomInfo.roomId !== "" && !memberSection.loading
-                        && !memberSection.showingInvites
-                        && memberList.count === 0
+                        && !memberSection.showingInvites && !memberSection.showingRequests
+                        && memberList.count === 0 && !app.roomInfo.memberList.searching
                 visible: active
                 Layout.leftMargin: AppTheme.spacing12
                 Layout.rightMargin: AppTheme.spacing12
                 Layout.fillWidth: true
                 sourceComponent: Label {
-                    text: memberSection.byDate && app.roomInfo.joinOrderFailed
-                          ? qsTr("Could not load join dates.")
-                          : root.memberFilter.trim().length > 0
+                    text: root.memberFilter.trim().length > 0
                           ? qsTr("No members match this name.")
                           : memberSection.membership === "invited"
                             ? qsTr("No invited members.")
@@ -2247,35 +2282,24 @@ Rectangle {
             ListView {
                 id: memberList
                 objectName: "memberRoleList"
-                visible: !memberSection.showingInvites
+                visible: !memberSection.showingInvites && !memberSection.showingRequests
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 spacing: 3
                 reuseItems: true
-                model: {
-                    // Not `visible`: the list stays filled behind other tabs.
-                    if (memberSection.showingInvites)
-                        return []
-                    if (memberSection.byDate) {
-                        return memberSection.joinOrderTick >= 0
-                               ? app.roomInfo.joinOrderRows(root.memberFilter) : []
-                    }
-                    return memberSection.rosterTick >= 0
-                           ? app.roomInfo.memberRoleRows(root.memberFilter,
-                                                         memberSection.membership,
-                                                         memberSection.alphabetical)
-                           : []
-                }
+                // Not `visible`: the list stays filled behind other tabs.
+                model: memberSection.showingInvites ? null : app.roomInfo.memberList
                 ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                 SmoothWheelArea {}
 
                 delegate: Loader {
                     id: memberLoader
                     width: memberList.width
-                    required property var modelData
+                    required property string kind
+                    required property var entry
                     required property int index
-                    sourceComponent: modelData.kind === "header"
+                    sourceComponent: kind === "header"
                                      ? roleHeaderComponent : memberRowComponent
 
                     Component {
@@ -2293,8 +2317,8 @@ Rectangle {
                                 anchors.bottomMargin: 2
                                 font.pixelSize: AppTheme.textSubtitle
                                 text: qsTr("%1 — %2")
-                                          .arg(memberLoader.modelData.label)
-                                          .arg(memberLoader.modelData.count)
+                                          .arg(memberLoader.entry.label)
+                                          .arg(memberLoader.entry.count)
                             }
                         }
                     }
@@ -2310,7 +2334,7 @@ Rectangle {
                             padding: 0
                             hoverEnabled: true
                             focusPolicy: Qt.StrongFocus
-                            readonly property var member: memberLoader.modelData
+                            readonly property var member: memberLoader.entry
                             readonly property string joinDate: {
                                 if (!memberSection.byDate)
                                     return ""
@@ -2458,6 +2482,15 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            JoinRequestList {
+                visible: memberSection.showingRequests
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                roomId: app.roomInfo.roomId
+                filter: root.memberFilter
+                onProfileRequested: (person, anchor) => memberProfile.openFor(person, anchor)
             }
 
             InviteWithdrawList {

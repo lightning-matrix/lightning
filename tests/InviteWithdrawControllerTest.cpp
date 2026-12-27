@@ -2,10 +2,12 @@
 #include "app/RoomInfoController.h"
 #include "matrix/MatrixClient.h"
 
+#include <QDateTime>
 #include <QEvent>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
+#include <memory>
 #include <thread>
 
 namespace {
@@ -23,8 +25,7 @@ public:
     QList<Run> runs;
     QList<quint64> stops;
     bool refuse = false;
-    struct Order { quint64 op; bool newest; };
-    QList<Order> orders;
+    QList<quint64> rosters;
 
     void login(const QString &, const QString &, const QString &) override {}
     void logout() override { Q_EMIT loggedOut(); }
@@ -74,9 +75,9 @@ public:
         return nextOp++;
     }
     void stopWithdrawingInvites(quint64 op) override { stops.append(op); }
-    quint64 requestRoomMembersByJoin(const QString &, bool newest) override
+    quint64 requestRoomRoster(const QString &) override
     {
-        orders.append({ nextOp, newest });
+        rosters.append(nextOp);
         return nextOp++;
     }
 };
@@ -110,6 +111,34 @@ QVariantMap snapshot(const QVariantList &invites, bool canKick = true)
              { QStringLiteral("ownMembership"), QStringLiteral("joined") },
              { QStringLiteral("invitedCount"), int(invites.size()) },
              { QStringLiteral("invites"), invites } };
+}
+
+matrix::MemberRosterPtr everyone(const QStringList &names)
+{
+    auto roster = std::make_shared<matrix::MemberRoster>();
+    for (const QString &name : names) {
+        matrix::RosterMember member;
+        member.userId = QStringLiteral("@%1:example.org").arg(name);
+        member.displayName = name;
+        member.state = matrix::RosterMember::Joined;
+        member.powerKnown = true;
+        roster->members.append(member);
+    }
+    matrix::sortRoster(roster->members);
+    return roster;
+}
+
+// A snapshot that left members out.
+QVariantMap cutSnapshot(const QVariantList &invites, bool canKick = true)
+{
+    QVariantMap out = snapshot(invites, canKick);
+    out.insert(QStringLiteral("cut"), true);
+    out.insert(QStringLiteral("joinedCount"), 50000);
+    out.insert(QStringLiteral("members"), QVariantList{ QVariantMap{
+        { QStringLiteral("userId"), id("near") },
+        { QStringLiteral("membership"), QStringLiteral("joined") },
+        { QStringLiteral("powerLevel"), 0 } } });
+    return out;
 }
 
 QVariantMap answer(const QStringList &withdrawn, const QStringList &skipped = {},
@@ -192,6 +221,31 @@ private Q_SLOTS:
         f.withdraw.selectAll(QStringLiteral("berta"), false);
         QVERIFY(f.withdraw.isSelected(id("bert")));
         QVERIFY(!f.withdraw.isSelected(id("berta")));
+    }
+
+    void oldInvitesAreSelectedInOneGo()
+    {
+        const auto aged = [](const char *name, double days, qlonglong level = 0) {
+            QVariantMap row = invite(name, level);
+            row.insert(QStringLiteral("invitedAtMs"),
+                       days < 0 ? 0.0
+                                : double(QDateTime::currentMSecsSinceEpoch())
+                                      - days * 24 * 60 * 60 * 1000);
+            return row;
+        };
+        Fixture f;
+        f.roster(snapshot({ aged("fresh", 1), aged("almost", 29.9), aged("old", 30.1),
+                            aged("ancient", 400), aged("undated", -1), aged("peer", 90, 50) }));
+        QCOMPARE(f.withdraw.olderCount({}, 30), 2);
+        QCOMPARE(f.withdraw.olderCount(QStringLiteral("anc"), 30), 1);
+        f.withdraw.toggle(id("fresh"));
+        f.withdraw.selectOlder({}, 30);
+        QCOMPARE(f.withdraw.selectedCount(), 2);
+        QVERIFY(f.withdraw.isSelected(id("old")) && f.withdraw.isSelected(id("ancient")));
+        f.withdraw.withdrawSelected();
+        QCOMPARE(f.client.runs.constLast().users, (QStringList{ id("old"), id("ancient") }));
+        f.withdraw.selectOlder({}, 1);
+        QCOMPARE(f.withdraw.selectedCount(), 2);
     }
 
     void somebodyNoLongerInvitedLeavesTheSelection()
@@ -344,19 +398,16 @@ private Q_SLOTS:
     {
         Fixture f;
         FakeClient next;
-        f.roster(snapshot({ invite("a") }));
+        f.roster(cutSnapshot({ invite("a") }));
         f.withdraw.selectAll({}, true);
         f.withdraw.withdrawSelected();
-        f.info.setJoinOrder(QStringLiteral("newest"));
         const quint64 op = f.client.runs.constLast().op;
-        const quint64 order = f.client.orders.constLast().op;
+        const quint64 list = f.client.rosters.constLast();
         std::thread([&] {
             Q_EMIT f.client.inviteWithdrawProgress(op, kRoom, 1, 1);
             Q_EMIT f.client.inviteWithdrawFinished(op, kRoom, answer({ id("a") }));
             Q_EMIT f.client.roomMembersReceived(1, kRoom, snapshot({ invite("old") }));
-            Q_EMIT f.client.roomMembersByJoinReceived(
-                order, kRoom, { { QStringLiteral("ok"), true },
-                                { QStringLiteral("members"), QVariantList{ invite("old") } } });
+            Q_EMIT f.client.roomRosterReceived(list, kRoom, everyone({ QStringLiteral("old") }));
             Q_EMIT f.client.loggedOut();
         }).join();
 
@@ -369,18 +420,18 @@ private Q_SLOTS:
         QVERIFY(f.info.loading());
         QVERIFY(f.info.invites().isEmpty());
 
-        Q_EMIT next.roomMembersReceived(next.memberOp, kRoom, snapshot({ invite("a") }));
+        Q_EMIT next.roomMembersReceived(next.memberOp, kRoom, cutSnapshot({ invite("a") }));
         f.withdraw.selectAll({}, true);
         f.withdraw.withdrawSelected();
         QCOMPARE(next.runs.constLast().op, op);
-        f.info.setJoinOrder(QStringLiteral("newest"));
-        QCOMPARE(next.orders.constLast().op, order);
+        QCOMPARE(next.rosters.constLast(), list);
         QCoreApplication::sendPostedEvents(&f.withdraw, QEvent::MetaCall);
         QCoreApplication::sendPostedEvents(&f.info, QEvent::MetaCall);
         QVERIFY(f.withdraw.running());
         QCOMPARE(f.withdraw.done(), 0);
         QVERIFY(next.stops.isEmpty());
-        QVERIFY(f.info.joinOrderLoading());
+        QVERIFY(f.info.rosterLoading());
+        QCOMPARE(f.info.rosterShown(), 1);
         QCOMPARE(f.info.roomId(), kRoom);
         f.withdraw.setClient(nullptr);
         f.info.setClient(nullptr);
@@ -495,100 +546,98 @@ private Q_SLOTS:
         QCOMPARE(f.withdraw.outcome(), QStringLiteral("unknown"));
     }
 
-    void theJoinOrderIsAskedForAndKeptFresh()
+    void aLargeRoomLoadsEveryoneOnce()
     {
         Fixture f;
-        f.info.setJoinOrder(QStringLiteral("newest"));
-        QVERIFY(f.client.orders.isEmpty());
-        f.roster(snapshot({}));
-        QCOMPARE(f.client.orders.size(), 1);
-        QVERIFY(f.client.orders.constLast().newest);
-        QVERIFY(f.info.joinOrderLoading());
+        f.roster(cutSnapshot({}));
+        QCOMPARE(f.client.rosters.size(), 1);
+        QVERIFY(f.info.rosterPartial() && f.info.rosterLoading());
+        QCOMPARE(f.info.rosterShown(), 1);
+        QVERIFY(!f.info.canModerate(id("far"), QStringLiteral("kick")));
 
-        const auto rows = [](const QStringList &users) {
-            QVariantList out;
-            for (const QString &user : users) {
-                out.append(QVariantMap{ { QStringLiteral("userId"), user },
-                                        { QStringLiteral("displayName"), user.mid(1, 1) },
-                                        { QStringLiteral("powerLevel"), 100 } });
-            }
-            return QVariantMap{ { QStringLiteral("ok"), true },
-                                { QStringLiteral("complete"), true },
-                                { QStringLiteral("total"), 10000 },
-                                { QStringLiteral("members"), out } };
-        };
-        // A roster that lands while the order is being read asks once more.
-        f.info.refreshMembers();
-        f.roster(snapshot({}));
-        QCOMPARE(f.client.orders.size(), 1);
-        Q_EMIT f.client.roomMembersByJoinReceived(f.client.orders.constLast().op, kRoom,
-                                                  rows({ id("b"), id("a") }));
-        QCOMPARE(f.client.orders.size(), 2);
-        QCOMPARE(userIds(f.info.joinOrderRows({})), QStringList({ id("b"), id("a") }));
-        QCOMPARE(userIds(f.info.joinOrderRows(QStringLiteral("@A"))),
-                 QStringList({ id("a") }));
-        QCOMPARE(f.info.joinOrderTotal(), 10000);
-        QVERIFY(f.info.joinOrderComplete());
-        QCOMPARE(f.info.powerLevelFor(id("b")), qlonglong(100));
+        QSignalSpy replaced(&f.info, &RoomInfoController::memberRowsReplaced);
+        const auto all = everyone({ QStringLiteral("far"), QStringLiteral("near") });
+        Q_EMIT f.client.roomRosterReceived(f.client.rosters.constLast(), kRoom, all);
+        QCOMPARE(replaced.count(), 1);
+        QVERIFY(!f.info.rosterPartial() && !f.info.rosterLoading());
+        QCOMPARE(f.info.rosterShown(), 2);
+        QCOMPARE(f.info.memberList()->count(), 3);
+        QCOMPARE(f.info.memberFor(id("far")).value(QStringLiteral("membership")).toString(),
+                 QStringLiteral("joined"));
+        QVERIFY(f.info.canModerate(id("far"), QStringLiteral("kick")));
         QCOMPARE(f.info.memberFor(id("nobody")).value(QStringLiteral("membership")),
                  QVariant());
-        const QVariantMap first = f.info.joinOrderRows({}).constFirst().toMap();
-        QCOMPARE(first.value(QStringLiteral("kind")).toString(), QStringLiteral("member"));
-        QVERIFY(!first.value(QStringLiteral("roleLabel")).toString().isEmpty());
 
-        const quint64 stale = f.client.orders.constLast().op;
-        f.info.setJoinOrder(QStringLiteral("oldest"));
-        QVERIFY(!f.client.orders.constLast().newest);
-        Q_EMIT f.client.roomMembersByJoinReceived(stale, kRoom, rows({ id("z") }));
-        QVERIFY(f.info.joinOrderRows({}).isEmpty());
-        Q_EMIT f.client.roomMembersByJoinReceived(
-            f.client.orders.constLast().op, kRoom, { { QStringLiteral("ok"), false } });
-        QVERIFY(f.info.joinOrderFailed() && !f.info.joinOrderLoading());
-    }
+        // Changes in a busy room do not read the whole list every time.
+        f.info.refreshMembers();
+        f.roster(cutSnapshot({}));
+        QCOMPARE(f.client.rosters.size(), 1);
+        QCOMPARE(f.info.rosterShown(), 2);
 
-    void anOrderOverAFailedRosterIsNotCalledComplete()
-    {
-        Fixture f;
-        f.info.setJoinOrder(QStringLiteral("newest"));
-        f.roster({ { QStringLiteral("ok"), false } });
-        QCOMPARE(f.client.orders.size(), 1);
-        const QVariantMap rows{ { QStringLiteral("ok"), true },
-                                { QStringLiteral("complete"), true },
-                                { QStringLiteral("total"), 1 },
-                                { QStringLiteral("members"), QVariantList{ invite("a") } } };
-        Q_EMIT f.client.roomMembersByJoinReceived(f.client.orders.constLast().op, kRoom, rows);
-        QCOMPARE(f.info.joinOrderShown(), 1);
-        QVERIFY(!f.info.joinOrderComplete());
+        // A newer copy that another view asked for is taken over.
+        Q_EMIT f.client.roomRosterReceived(9999, kRoom, everyone({ QStringLiteral("near") }));
+        QCOMPARE(f.info.rosterShown(), 1);
+        Q_EMIT f.client.roomRosterReceived(9999, kOther, all);
+        QCOMPARE(f.info.rosterShown(), 1);
 
+        // The room no longer needs a second list once it is small again.
         f.info.refreshMembers();
         f.roster(snapshot({}));
-        QVariantMap partly = rows;
-        partly.insert(QStringLiteral("complete"), false);
-        Q_EMIT f.client.roomMembersByJoinReceived(f.client.orders.constLast().op, kRoom, partly);
-        QVERIFY(!f.info.joinOrderComplete());
-        f.info.refreshMembers();
-        f.roster(snapshot({}));
-        Q_EMIT f.client.roomMembersByJoinReceived(f.client.orders.constLast().op, kRoom, rows);
-        QVERIFY(f.info.joinOrderComplete());
+        QVERIFY(!f.info.rosterPartial());
+        QCOMPARE(f.info.rosterShown(), 0);
     }
 
-    void theJoinOrderEndsWithTheRoom()
+    void theFullListWaitsForSomebodyWhoNeedsIt()
     {
         Fixture f;
-        f.roster(snapshot({}));
-        f.info.setJoinOrder(QStringLiteral("oldest"));
-        const quint64 op = f.client.orders.constLast().op;
+        f.roster(cutSnapshot({}, false));
+        QVERIFY(f.client.rosters.isEmpty());
+        QVERIFY(f.info.rosterPartial() && !f.info.rosterLoading());
+        f.info.memberPicker()->setActive(true);
+        QCOMPARE(f.client.rosters.size(), 1);
+        f.info.setRosterNeeded(true);
+        QCOMPARE(f.client.rosters.size(), 1);
+
+        // A failed read keeps the first members and says there are more.
+        Q_EMIT f.client.roomRosterReceived(f.client.rosters.constLast(), kRoom, nullptr);
+        QVERIFY(f.info.rosterPartial() && !f.info.rosterLoading());
+        QCOMPARE(f.info.rosterShown(), 1);
+
+        f.info.refreshMembers();
+        f.roster(cutSnapshot({}, false));
+        QCOMPARE(f.client.rosters.size(), 2);
+        QVERIFY(f.info.rosterLoading());
+    }
+
+    void aFullListOfAnotherRoomIsDropped()
+    {
+        Fixture f;
+        f.roster(cutSnapshot({}));
+        const quint64 op = f.client.rosters.constLast();
         f.info.setRoomId(kOther);
-        QCOMPARE(f.info.joinOrder(), QString());
-        Q_EMIT f.client.roomMembersByJoinReceived(
-            op, kRoom, { { QStringLiteral("ok"), true },
-                         { QStringLiteral("members"), QVariantList{ invite("a") } } });
-        QVERIFY(f.info.joinOrderRows({}).isEmpty());
+        QCOMPARE(f.info.memberList()->count(), 0);
+        f.roster(cutSnapshot({}));
+        Q_EMIT f.client.roomRosterReceived(op, kRoom, everyone({ QStringLiteral("old") }));
+        QVERIFY(f.info.rosterPartial());
+        QVERIFY(f.info.memberFor(id("old")).isEmpty());
+        f.client.logout();
+        QCOMPARE(f.info.rosterShown(), 0);
+        QCOMPARE(f.info.memberList()->count(), 0);
+    }
+
+    void aListOverAnUnfinishedLoadIsNotCalledComplete()
+    {
+        Fixture f;
+        QVariantMap partly = snapshot({});
+        partly.insert(QStringLiteral("complete"), false);
+        f.roster(partly);
+        QVERIFY(!f.info.rosterComplete());
+        f.info.refreshMembers();
         f.roster(snapshot({}));
-        QCOMPARE(f.client.orders.size(), 1);
-        f.info.setJoinOrder(QStringLiteral("sideways"));
-        QCOMPARE(f.info.joinOrder(), QString());
-        QCOMPARE(f.client.orders.size(), 1);
+        QVERIFY(f.info.rosterComplete());
+        f.info.refreshMembers();
+        f.roster({ { QStringLiteral("ok"), false } });
+        QVERIFY(!f.info.rosterComplete());
     }
 };
 

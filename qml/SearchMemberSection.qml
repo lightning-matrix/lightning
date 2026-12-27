@@ -12,7 +12,7 @@ ColumnLayout {
     property var selectedValues: []
     property bool expanded: false
     property string needle: ""
-    property var members: []
+    property var members: null
 
     signal toggleExpanded()
     signal needleChangedByUser(string value)
@@ -59,19 +59,19 @@ ColumnLayout {
         ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
         delegate: ItemDelegate {
             id: memberRow
-            required property var modelData
+            required property var entry
             width: memberList.width
             height: memberList.rowHeight
             topPadding: 0
             bottomPadding: 0
             hoverEnabled: true
             readonly property string shownName: ShownNames.shown(
-                modelData.userId || "", modelData.displayName || "")
-            onClicked: root.userToggled(modelData.userId || "")
+                entry.userId || "", entry.displayName || "")
+            onClicked: root.userToggled(entry.userId || "")
             Accessible.name: shownName.length > 0
                              ? qsTr("%1, %2").arg(shownName)
-                                                .arg(modelData.userId)
-                             : modelData.userId
+                                                .arg(entry.userId)
+                             : entry.userId
             background: Rectangle {
                 radius: AppTheme.radiusSm
                 color: memberRow.hovered ? AppTheme.hover : "transparent"
@@ -80,10 +80,10 @@ ColumnLayout {
                 spacing: AppTheme.spacing8
                 Avatar {
                     size: 28
-                    mxc: memberRow.modelData.avatarUrl || ""
+                    mxc: memberRow.entry.avatarUrl || ""
                     name: memberRow.shownName
-                          || memberRow.modelData.userId
-                    colorKey: memberRow.modelData.userId || ""
+                          || memberRow.entry.userId
+                    colorKey: memberRow.entry.userId || ""
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -91,10 +91,10 @@ ColumnLayout {
                     Label {
                         Layout.fillWidth: true
                         text: memberRow.shownName
-                              || memberRow.modelData.userId
+                              || memberRow.entry.userId
                         textFormat: Text.PlainText
                         color: AppTheme.userColor(
-                                   memberRow.modelData.userId || "")
+                                   memberRow.entry.userId || "")
                         font.pixelSize: AppTheme.textBody
                         font.weight: AppTheme.weightStrong
                         elide: Label.ElideRight
@@ -103,7 +103,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         visible: memberRow.shownName.length > 0
                         Layout.fillWidth: true
-                        text: memberRow.modelData.userId
+                        text: memberRow.entry.userId
                         color: AppTheme.textMuted
                         font.pixelSize: AppTheme.textMeta
                         elide: Label.ElideMiddle
@@ -114,11 +114,11 @@ ColumnLayout {
                     bottomPadding: 0
                     implicitHeight: 28
                     checked: root.selectedValues.indexOf(
-                                 memberRow.modelData.userId) >= 0
+                                 memberRow.entry.userId) >= 0
                     Accessible.name: qsTr("Select %1")
                         .arg(memberRow.shownName
-                             || memberRow.modelData.userId)
-                    onClicked: root.userToggled(memberRow.modelData.userId)
+                             || memberRow.entry.userId)
+                    onClicked: root.userToggled(memberRow.entry.userId)
                 }
             }
         }

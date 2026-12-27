@@ -6,6 +6,8 @@
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
+#include <memory>
+
 namespace {
 
 // A mock whose member requests are fully test-driven: the test controls the
@@ -21,10 +23,17 @@ public:
         return ++m_op;
     }
 
+    quint64 requestRoomRoster(const QString &) override
+    {
+        ++m_rosterRequests;
+        return m_rosterOp = ++m_op;
+    }
+
     void deliver(quint64 op, const QString &roomId,
-                 const QVariantList &members, bool ok = true)
+                 const QVariantList &members, bool ok = true, bool cut = false)
     {
         QVariantMap snapshot;
+        snapshot.insert(QStringLiteral("cut"), cut);
         snapshot.insert(QStringLiteral("ok"), ok);
         snapshot.insert(QStringLiteral("members"), members);
         Q_EMIT roomMembersReceived(op, roomId, snapshot);
@@ -45,6 +54,8 @@ public:
     void emitLoggedOut() { Q_EMIT loggedOut(); }
 
     quint64 m_op = 0;
+    quint64 m_rosterOp = 0;
+    int m_rosterRequests = 0;
     int m_requestCount = 0;
     QString m_lastRoomId;
 };
@@ -359,6 +370,68 @@ false,false,
         model.setQuery(QStringLiteral("user1"));
         QCOMPARE(resets.count(), 1);
         QVERIFY(model.count() > 1);
+    }
+
+    void aLargeRoomIsSearchedInFull()
+    {
+        const QString room = QStringLiteral("!large:hs");
+        MemberMock client;
+        MentionSuggestionModel model;
+        model.setClient(&client);
+        model.setPersonalNames([](const QString &id) {
+            return id == QLatin1String("@u40001:hs") ? QStringLiteral("Grandma") : QString();
+        });
+        model.setRoomId(room);
+        client.deliver(client.m_op, room,
+                       { member(QStringLiteral("@near:hs"), QStringLiteral("Near")) },
+                       true, true);
+        QCOMPARE(client.m_rosterRequests, 0);
+
+        model.setQuery(QStringLiteral("quite far"));
+        QCOMPARE(client.m_rosterRequests, 1);
+        QCOMPARE(model.count(), 0);
+
+        auto roster = std::make_shared<matrix::MemberRoster>();
+        for (int i = 0; i < 50000; ++i) {
+            matrix::RosterMember row;
+            row.userId = QStringLiteral("@u%1:hs").arg(i);
+            row.displayName = i == 49999 ? QStringLiteral("Quite Far")
+                                         : QStringLiteral("Person %1").arg(i);
+            row.state = i == 7 ? matrix::RosterMember::Banned : matrix::RosterMember::Joined;
+            row.powerLevel = i == 49999 ? 50 : 0;
+            row.powerKnown = true;
+            row.own = i == 9;
+            roster->members.append(row);
+        }
+        matrix::sortRoster(roster->members);
+        Q_EMIT client.roomRosterReceived(client.m_rosterOp, QStringLiteral("!other:hs"), roster);
+        Q_EMIT client.roomRosterReceived(client.m_rosterOp, room, roster);
+        QTRY_COMPARE(model.count(), 1);
+        QCOMPARE(model.get(0).value(QStringLiteral("userId")).toString(),
+                 QStringLiteral("@u49999:hs"));
+        QCOMPARE(model.get(0).value(QStringLiteral("role")).toString(),
+                 QStringLiteral("moderator"));
+
+        // Only a few best matches come back, however many there are.
+        model.setQuery(QStringLiteral("person"));
+        QTRY_COMPARE(model.count(), 8);
+        // A personal name finds the person; the inserted name stays public.
+        model.setQuery(QStringLiteral("grandma"));
+        QTRY_COMPARE(model.count(), 1);
+        QCOMPARE(model.get(0).value(QStringLiteral("displayName")).toString(),
+                 QStringLiteral("Person 40001"));
+        // Banned people and the own account are never offered.
+        model.setQuery(QStringLiteral("@u9:hs"));
+        QTest::qWait(300);
+        QCOMPARE(model.count(), 0);
+        model.setQuery(QStringLiteral("@u7:hs"));
+        QTest::qWait(300);
+        QCOMPARE(model.count(), 0);
+
+        // The next room starts without the last one's people.
+        model.setRoomId(QStringLiteral("!next:hs"));
+        QCOMPARE(model.count(), 0);
+        QCOMPARE(client.m_rosterRequests, 1);
     }
 };
 

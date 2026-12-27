@@ -2082,12 +2082,25 @@ Rectangle {
                             pane.roomId !== "" && app.roomInfo.supported
                         iconName: "info"
                         active: root.infoOpen && infoPanel.section !== "people"
-                        property string actionLabel: qsTr("Room information")
+                        readonly property int joinRequests: {
+                            const revision = app.joinRequests.revision
+                            return app.joinRequests.countFor(pane.roomId)
+                        }
+                        property string actionLabel: joinRequests > 0
+                            ? qsTr("Room information, %n request(s) to join", "", joinRequests)
+                            : qsTr("Room information")
                         Accessible.name: actionLabel
-                        ToolTip.text: qsTr("Room information")
+                        ToolTip.text: actionLabel
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
                         onClicked: root.toggleRoomInfo()
+                        UnreadBadge {
+                            objectName: "roomInfoJoinRequestBadge"
+                            count: roomInfoButton.joinRequests
+                            x: parent.width - width
+                            y: 0
+                            Accessible.ignored: true
+                        }
                     }
                     IconButton {
                         id: roomHeaderOverflowButton
