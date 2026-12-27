@@ -44,11 +44,22 @@ RoomInfoController::RoomInfoController(QObject *parent)
     : QObject(parent)
     , m_memberList(new MemberListModel(true, this))
     , m_memberPicker(new MemberListModel(false, this))
+    , m_memberSettings(new MemberListModel(true, this))
 {
     const auto roleLabels = [this](qlonglong level) { return roleLabelForLevel(level); };
     m_memberList->setRoleLabels(roleLabels);
     m_memberPicker->setRoleLabels(roleLabels);
+    m_memberSettings->setRoleLabels(roleLabels);
     m_memberPicker->setActive(false);
+    m_memberSettings->setActive(false);
+    connect(m_memberSettings, &MemberListModel::activeChanged, this,
+            [this] {
+        shareWithSettings();
+        if (m_memberSettings->active() && m_rosterFailed)
+            m_rosterOwed = true;
+        requestFullRoster();
+        Q_EMIT membersChanged();
+    });
     connect(m_memberPicker, &MemberListModel::activeChanged, this,
             [this] {
         requestFullRoster();
@@ -693,14 +704,24 @@ void RoomInfoController::publishRoster()
     m_publishedDefault = m_usersDefaultPowerLevel;
     m_memberList->setRoster(roster, names, m_usersDefaultPowerLevel);
     m_memberPicker->setRoster(roster, names, m_usersDefaultPowerLevel);
+    m_publishedRoster = roster;
+    m_publishedNames = names;
+    shareWithSettings();
+}
+
+void RoomInfoController::shareWithSettings()
+{
+    m_memberSettings->setRoster(
+        m_memberSettings->active() ? m_publishedRoster : nullptr,
+        m_publishedNames, m_publishedDefault);
 }
 
 bool RoomInfoController::wantsFullRoster() const
 {
     // A moderator can act on anyone, also from a profile card opened in the
     // timeline, and the checks before an action need that person's row.
-    return m_rosterNeeded || m_memberPicker->active() || m_canKick || m_canBan
-        || m_canUnban || m_canChangePowerLevels;
+    return m_rosterNeeded || m_memberPicker->active() || m_memberSettings->active()
+        || m_canKick || m_canBan || m_canUnban || m_canChangePowerLevels;
 }
 
 void RoomInfoController::setRosterNeeded(bool needed)

@@ -4441,9 +4441,12 @@ server name before deleting a server. Lightning offers the two honest pieces.
   at 500 rows (`MEMBER_SNAPSHOT_CAP`); a snapshot that left anybody out says
   `cut`, and then `mx_rust_room_roster` parks all joined, invited and banned
   members as lines that a worker thread parses. It is read once somebody needs
-  it: the People tab or a picker is open, the viewer can moderate, or a mention
-  is being typed. The result is one immutable `matrix::MemberRoster`;
-  the panel, the pickers and every composer's mention search share that pointer
+  it: the People tab, a picker, or the member pages of Space settings and Roles
+  and permissions are open, the viewer can moderate, or a mention is being
+  typed. The result is one immutable `matrix::MemberRoster`;
+  the panel, the pickers, the settings pages (`app.roomInfo.memberSettings`, a
+  view of its own because the panel stays open behind the dialog) and every
+  composer's mention search share that pointer
   and keep row numbers or a few results, never a second copy. It is read again
   at most every 5 seconds (30 for mentions) while members change. Above 5,000
   members searching and sorting run on a worker. "Showing N of M members"
@@ -4451,8 +4454,7 @@ server name before deleting a server. Lightning offers the two honest pieces.
   list was never fully loaded from the server the panel says it is incomplete.
   A join date is exact only when the event names the membership it replaced and
   that was not `join`; otherwise it is an upper bound, here and on the profile
-  card. Future and missing dates sort last both ways. Space settings still
-  lists the first 500.
+  card. Future and missing dates sort last both ways.
   "N changed identities" counts every warning in the room, whatever the filter
   or the row limits hide, and opens the review.
 

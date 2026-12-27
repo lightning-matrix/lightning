@@ -7893,6 +7893,9 @@ Rectangle {
             readonly property bool peopleOpen: app.settings.memberPanelOpen
             readonly property var spacePeople:
                 app.roomInfo ? (app.roomInfo.joinedMembers || []) : []
+            // spacePeople holds at most the first 500.
+            readonly property int peopleCount: Math.max(
+                spacePeople.length, app.roomInfo ? app.roomInfo.joinedCount : 0)
 
             InvitePeopleDialog {
                 id: spaceInviteDialog
@@ -8489,7 +8492,7 @@ Rectangle {
                             text: spaceHome.peopleOpen
                                   ? qsTr("Hide people")
                                   : qsTr("People (%1)").arg(
-                                        spaceHome.spacePeople.length)
+                                        spaceHome.peopleCount)
                             onClicked: {
                                 const opening = !spaceHome.peopleOpen
                                 app.settings.memberPanelOpen = opening
@@ -8830,9 +8833,9 @@ Rectangle {
                             Label {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
-                                visible: spaceHome.spacePeople.length > 60
+                                visible: spaceHome.peopleCount > 60
                                 text: qsTr("Showing the first 60 of %1.")
-                                      .arg(spaceHome.spacePeople.length)
+                                      .arg(spaceHome.peopleCount)
                                 color: AppTheme.textMuted
                                 font.pixelSize: AppTheme.textMeta
                             }

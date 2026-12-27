@@ -203,7 +203,7 @@ private Q_SLOTS:
         const int settings = pane.indexOf(QStringLiteral("id: settingsCol"), button);
         QVERIFY2(button >= 0 && settings > button, "the Space Home people button moved");
         const QString buttonBlock = pane.mid(button, settings - button);
-        QVERIFY(buttonBlock.contains(QStringLiteral("spaceHome.spacePeople.length")));
+        QVERIFY(buttonBlock.contains(QStringLiteral("spaceHome.peopleCount")));
         QVERIFY2(!buttonBlock.contains(QStringLiteral("app.roomInfo.members")),
                  "the people button reads the whole roster, bans included");
 
@@ -216,7 +216,7 @@ private Q_SLOTS:
         QVERIFY2(!cardBlock.contains(QStringLiteral("app.roomInfo.members")),
                  "the people card reads the whole roster, bans included");
         QVERIFY(cardBlock.contains(QStringLiteral("model: spaceHome.spacePeople.slice(0, 60)")));
-        QVERIFY(cardBlock.contains(QStringLiteral(".arg(spaceHome.spacePeople.length)")));
+        QVERIFY(cardBlock.contains(QStringLiteral(".arg(spaceHome.peopleCount)")));
         QVERIFY(pane.contains(QStringLiteral(
             "app.roomInfo ? (app.roomInfo.joinedMembers || []) : []")));
     }
@@ -425,7 +425,7 @@ true) }));
                  "no binding reads the tick, so none of them re-evaluate");
     }
 
-    void membersPageCarriesCountFiltersAndTheTruncationNotice()
+    void membersPageCarriesCountFiltersAndThePartialNotice()
     {
         const QString dialog =
             readQml(QStringLiteral("SpaceSettingsDialog.qml"));
@@ -433,11 +433,15 @@ true) }));
         QVERIFY(dialog.contains(QStringLiteral("spaceSettingsMemberFilter")));
         QVERIFY(dialog.contains(QStringLiteral("spaceSettingsMembershipCombo")));
         QVERIFY(dialog.contains(QStringLiteral("spaceSettingsSortCombo")));
-        QVERIFY(dialog.contains(QStringLiteral("app.roomInfo.memberRoleGroups(")));
-        QVERIFY2(dialog.contains(QStringLiteral("spaceSettingsMemberTruncationNotice")),
+        QVERIFY(dialog.contains(QStringLiteral("app.roomInfo.memberSettings")));
+        // The shared list the information panel searches would be overwritten.
+        QVERIFY(!dialog.contains(QStringLiteral("app.roomInfo.memberList")));
+        for (const char *capped : { "memberRoleGroups(", "filterMembers(", "app.roomInfo.members " })
+            QVERIFY2(!dialog.contains(QLatin1String(capped)), capped);
+        QVERIFY2(dialog.contains(QStringLiteral("spaceSettingsMembersPartial")),
                  "the member count describes a population the list does not "
                  "contain, and nothing says so");
-        QVERIFY(dialog.contains(QStringLiteral("app.roomInfo.truncated")));
+        QVERIFY(dialog.contains(QStringLiteral("app.roomInfo.rosterPartial")));
     }
 
     void bannerUsesTheBannerBackendAndItsOwnPermission()

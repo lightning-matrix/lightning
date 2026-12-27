@@ -609,6 +609,35 @@ private Q_SLOTS:
         QVERIFY(f.info.rosterLoading());
     }
 
+    void theSettingsListSharesTheRosterAndLetsItGo()
+    {
+        Fixture f;
+        f.roster(cutSnapshot({}, false));
+        QVERIFY(f.client.rosters.isEmpty());
+        MemberListModel *list = f.info.memberSettings();
+        QCOMPARE(list->count(), 0);
+        list->setActive(true);
+        QCOMPARE(f.client.rosters.size(), 1);
+        QVERIFY(f.info.rosterLoading());
+        // The first members show while the full list loads.
+        QCOMPARE(list->count(), 2);
+
+        auto all = everyone({ QStringLiteral("far"), QStringLiteral("near") });
+        const std::weak_ptr<const matrix::MemberRoster> watch = all;
+        Q_EMIT f.client.roomRosterReceived(f.client.rosters.constLast(), kRoom, all);
+        all.reset();
+        QCOMPARE(list->count(), 3);
+        // Its search is its own.
+        list->setNeedle(QStringLiteral("far"));
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(f.info.memberList()->count(), 3);
+
+        list->setActive(false);
+        QCOMPARE(list->count(), 0);
+        f.info.setRoomId(kOther);
+        QVERIFY(watch.expired());
+    }
+
     void aFullListOfAnotherRoomIsDropped()
     {
         Fixture f;

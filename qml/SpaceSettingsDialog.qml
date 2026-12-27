@@ -14,8 +14,8 @@ AppDialog {
     property int section: 0
 
     /// Bumped on every roster answer. Read it in any binding that calls a
-    /// Q_INVOKABLE on app.roomInfo (filterMembers, memberRoleGroups,
-    /// powerLevelForKey, roleLabelForLevel): a method call creates no
+    /// Q_INVOKABLE on app.roomInfo (powerLevelFor, powerLevelForKey,
+    /// roleLabelForLevel): a method call creates no
     /// dependency, and an unused local read is enough to create one.
     property int rosterTick: 0
     property var orderDraft: []
@@ -65,6 +65,38 @@ AppDialog {
     }
     readonly property bool infoIsOurs:
         app.roomInfo && app.roomInfo.roomId === root.spaceId
+    readonly property bool listsMembers: root.visible && root.infoIsOurs
+        && (root.section === 1
+            || (root.section === 2 && app.roomInfo.canChangePowerLevels))
+
+    // Every instance of this dialog shares one model; only the open one writes.
+    Binding {
+        target: app.roomInfo ? app.roomInfo.memberSettings : null
+        property: "needle"
+        value: root.section === 1 ? memberFilter.text : roleFilter.text
+        when: root.listsMembers
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: app.roomInfo ? app.roomInfo.memberSettings : null
+        property: "membership"
+        value: root.section === 1 ? membersSection.membership : "joined"
+        when: root.listsMembers
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: app.roomInfo ? app.roomInfo.memberSettings : null
+        property: "order"
+        value: root.section === 1 && membersSection.alphabetical ? "name" : "role"
+        when: root.listsMembers
+        restoreMode: Binding.RestoreNone
+    }
+    // Later: the switch emits membersChanged, which listsMembers itself reads.
+    onListsMembersChanged: Qt.callLater(root.shareMembers)
+    function shareMembers() {
+        if (app.roomInfo)
+            app.roomInfo.memberSettings.active = root.listsMembers
+    }
 
     function openFor(targetSpaceId) {
         if (!targetSpaceId || targetSpaceId.length === 0)
@@ -80,6 +112,7 @@ AppDialog {
         bodyFlick.contentY = 0
         memberError = ""
         memberFilter.text = ""
+        roleFilter.text = ""
         membershipCombo.currentIndex = 0
         sortCombo.currentIndex = 0
         nameField.reset()
@@ -110,6 +143,7 @@ AppDialog {
         section = 2
         bodyFlick.contentY = 0
         memberError = ""
+        roleFilter.text = ""
         open()
     }
 
@@ -425,11 +459,11 @@ AppDialog {
                 contentWidth: Math.max(availableWidth, minContentWidth)
                 activeFocusOnTab: true
                 Keys.onPressed: (event) => {
-                    var f = bodyFlick
+                    var f = root.section === 1 ? membersView : bodyFlick
                     var step = 40
                     var page = Math.max(40, f.height - 40)
-                    var top = 0
-                    var bottom = Math.max(0, f.contentHeight - f.height)
+                    var top = f.originY
+                    var bottom = Math.max(top, top + f.contentHeight - f.height)
                     var y = f.contentY
                     if (event.key === Qt.Key_Down) y += step
                     else if (event.key === Qt.Key_Up) y -= step
@@ -1169,145 +1203,217 @@ AppDialog {
                         readonly property bool alphabetical:
                             sortCombo.currentIndex === 1
 
-                        Label {
+                        ColumnLayout {
+                            id: membersHead
                             Layout.fillWidth: true
-                            text: root.infoIsOurs
-                                  ? qsTr("%n member(s)", "",
-                                         app.roomInfo.joinedCount)
-                                  : ""
-                            color: AppTheme.stormText
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.settingsHeadingSize
-                            font.weight: AppTheme.weightBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: root.infoIsOurs
-                                  ? qsTr("%1 joined · %2 invited")
-                                        .arg(app.roomInfo.joinedCount)
-                                        .arg(app.roomInfo.invitedCount)
-                                  : ""
-                            color: AppTheme.stormTextMuted
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.settingsHintSize
-                        }
-                        Label {
-                            objectName: "spaceSettingsMemberTruncationNotice"
-                            Layout.fillWidth: true
-                            visible: root.infoIsOurs && app.roomInfo.truncated
-                            wrapMode: Text.WordWrap
-                            color: AppTheme.stormTextMuted
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("This space has more members than "
-                                       + "Lightning loads at once, so the list "
-                                       + "below is a part of it — sorted "
-                                       + "alphabetically it is missing names "
-                                       + "from the middle, not just the end.")
-                        }
+                            spacing: AppTheme.spacing12
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: AppTheme.spacing8
-                            AppTextField {
-                                id: memberFilter
-                                objectName: "spaceSettingsMemberFilter"
-                                storm: true
+                            Label {
                                 Layout.fillWidth: true
-                                searchIcon: true
-                                clearButton: true
-                                placeholderText: qsTr("Search members")
+                                text: root.infoIsOurs
+                                      ? qsTr("%n member(s)", "",
+                                             app.roomInfo.joinedCount)
+                                      : ""
+                                color: AppTheme.stormText
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.settingsHeadingSize
+                                font.weight: AppTheme.weightBold
                             }
-                            AppComboBox {
-                                id: membershipCombo
-                                objectName: "spaceSettingsMembershipCombo"
-                                storm: true
-                                Layout.preferredWidth: 130
-                                model: [
-                                    qsTr("Everyone"),
-                                    qsTr("Joined"),
-                                    qsTr("Invited"),
-                                    qsTr("Banned")
-                                ]
-                                Accessible.name: qsTr("Filter by membership")
-                            }
-                            AppComboBox {
-                                id: sortCombo
-                                objectName: "spaceSettingsSortCombo"
-                                storm: true
-                                Layout.preferredWidth: 130
-                                model: [ qsTr("By role"), qsTr("A to Z") ]
-                                Accessible.name: qsTr("Sort members")
-                            }
-                            AppButton {
-                                objectName: "spaceSettingsInviteButton"
-                                storm: true
-                                kind: "primary"
-                                iconName: "person_add"
-                                text: qsTr("Invite")
-                                enabled: root.infoIsOurs
-                                         && app.roomInfo.canInvite
-                                onClicked: root.inviteRequested(root.spaceId)
-                            }
-                        }
-
-                        Label {
-                            objectName: "spaceSettingsMemberError"
-                            Layout.fillWidth: true
-                            visible: root.memberError.length > 0
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            text: root.memberError
-                            color: AppTheme.stormDanger
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.settingsHintSize
-                        }
-
-                        Label {
-                            objectName: "spaceSettingsMembersEmpty"
-                            Layout.fillWidth: true
-                            visible: root.infoIsOurs
-                                     && memberGroupsRepeater.count === 0
-                                     && (memberFilter.text.length > 0
-                                         || membersSection.membership !== "")
-                            wrapMode: Text.WordWrap
-                            color: AppTheme.stormTextMuted
-                            font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.settingsHintSize
-                            text: qsTr("No members match this name.")
-                        }
-
-                        Repeater {
-                            id: memberGroupsRepeater
-                            model: {
-                                var _t = root.rosterTick
-                                return root.infoIsOurs
-                                       ? app.roomInfo.memberRoleGroups(
-                                             memberFilter.text,
-                                             membersSection.membership,
-                                             membersSection.alphabetical)
-                                       : []
-                            }
-                            delegate: ColumnLayout {
-                                id: roleGroup
-                                required property var modelData
+                            Label {
                                 Layout.fillWidth: true
-                                spacing: 2
+                                text: root.infoIsOurs
+                                      ? qsTr("%1 joined · %2 invited")
+                                            .arg(app.roomInfo.joinedCount)
+                                            .arg(app.roomInfo.invitedCount)
+                                      : ""
+                                color: AppTheme.stormTextMuted
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.settingsHintSize
+                            }
+                            Label {
+                                objectName: "spaceSettingsMembersLoading"
+                                Layout.fillWidth: true
+                                visible: root.infoIsOurs
+                                         && (app.roomInfo.rosterLoading
+                                             || (app.roomInfo.loading
+                                                 && app.roomInfo.rosterShown === 0))
+                                wrapMode: Text.WordWrap
+                                color: AppTheme.stormTextMuted
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.settingsHintSize
+                                text: qsTr("Loading members…")
+                            }
+                            Label {
+                                objectName: "spaceSettingsMembersPartial"
+                                Layout.fillWidth: true
+                                visible: root.infoIsOurs && app.roomInfo.rosterPartial
+                                wrapMode: Text.WordWrap
+                                color: AppTheme.stormTextMuted
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.settingsHintSize
+                                text: root.infoIsOurs
+                                      ? qsTr("Showing %1 of %2 members.")
+                                            .arg(app.roomInfo.rosterShown)
+                                            .arg(app.roomInfo.rosterTotal)
+                                      : ""
+                            }
+                            Label {
+                                objectName: "spaceSettingsMembersIncomplete"
+                                Layout.fillWidth: true
+                                visible: root.infoIsOurs && !app.roomInfo.loading
+                                         && app.roomInfo.rosterShown > 0
+                                         && !app.roomInfo.rosterComplete
+                                wrapMode: Text.WordWrap
+                                color: AppTheme.stormTextMuted
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.settingsHintSize
+                                text: qsTr("Not all members could be loaded. This list is incomplete.")
+                            }
 
-                                MenuSectionLabel {
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: AppTheme.spacing8
+                                AppTextField {
+                                    id: memberFilter
+                                    objectName: "spaceSettingsMemberFilter"
+                                    storm: true
                                     Layout.fillWidth: true
-                                    Layout.topMargin: AppTheme.spacing8
-                                    text: qsTr("%1 · %2")
-                                              .arg(roleGroup.modelData.label)
-                                              .arg(roleGroup.modelData.members.length)
+                                    searchIcon: true
+                                    clearButton: true
+                                    placeholderText: qsTr("Search members")
+                                    Keys.onDownPressed: membersView.stepFrom(-1, 1)
+                                }
+                                AppComboBox {
+                                    id: membershipCombo
+                                    objectName: "spaceSettingsMembershipCombo"
+                                    storm: true
+                                    Layout.preferredWidth: 130
+                                    model: [
+                                        qsTr("Everyone"),
+                                        qsTr("Joined"),
+                                        qsTr("Invited"),
+                                        qsTr("Banned")
+                                    ]
+                                    Accessible.name: qsTr("Filter by membership")
+                                }
+                                AppComboBox {
+                                    id: sortCombo
+                                    objectName: "spaceSettingsSortCombo"
+                                    storm: true
+                                    Layout.preferredWidth: 130
+                                    model: [ qsTr("By role"), qsTr("A to Z") ]
+                                    Accessible.name: qsTr("Sort members")
+                                }
+                                AppButton {
+                                    objectName: "spaceSettingsInviteButton"
+                                    storm: true
+                                    kind: "primary"
+                                    iconName: "person_add"
+                                    text: qsTr("Invite")
+                                    enabled: root.infoIsOurs
+                                             && app.roomInfo.canInvite
+                                    onClicked: root.inviteRequested(root.spaceId)
+                                }
+                            }
+
+                            Label {
+                                objectName: "spaceSettingsMemberError"
+                                Layout.fillWidth: true
+                                visible: root.memberError.length > 0
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.PlainText
+                                text: root.memberError
+                                color: AppTheme.stormDanger
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.settingsHintSize
+                            }
+
+                            Label {
+                                objectName: "spaceSettingsMembersEmpty"
+                                Layout.fillWidth: true
+                                visible: root.infoIsOurs
+                                         && membersView.count === 0
+                                         && !app.roomInfo.memberSettings.searching
+                                         && !app.roomInfo.rosterLoading
+                                         && !(app.roomInfo.loading
+                                              && app.roomInfo.rosterShown === 0)
+                                         && (memberFilter.text.length > 0
+                                             || membersSection.membership !== "")
+                                wrapMode: Text.WordWrap
+                                color: AppTheme.stormTextMuted
+                                font.family: AppTheme.uiFont
+                                font.pixelSize: AppTheme.settingsHintSize
+                                text: qsTr("No members match this name.")
+                            }
+                        }
+
+                        ListView {
+                            id: membersView
+                            objectName: "spaceSettingsMemberList"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.max(
+                                220, bodyScroll.availableHeight - membersHead.implicitHeight
+                                     - AppTheme.spacing12 * 2 - AppTheme.spacing16 - 8)
+                            clip: true
+                            spacing: 2
+                            reuseItems: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: root.listsMembers && root.section === 1
+                                   ? app.roomInfo.memberSettings : null
+                            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                            SmoothWheelArea {}
+
+                            function stepFrom(row, delta) {
+                                for (var i = row + delta; i >= 0 && i < count; i += delta) {
+                                    positionViewAtIndex(i, ListView.Contain)
+                                    const next = itemAtIndex(i)
+                                    if (next && next.focusActions())
+                                        return
+                                }
+                            }
+
+                            delegate: Loader {
+                                id: memberLoader
+                                required property string kind
+                                required property var entry
+                                required property int index
+                                width: membersView.width
+                                sourceComponent: kind === "header"
+                                                 ? memberHeaderComponent : memberRowComponent
+                                function focusActions() {
+                                    if (kind !== "member" || !item)
+                                        return false
+                                    item.focusActions()
+                                    return true
                                 }
 
-                                Repeater {
-                                    model: roleGroup.modelData.members
-                                    delegate: Rectangle {
+                                Component {
+                                    id: memberHeaderComponent
+                                    Item {
+                                        implicitHeight: headerLabel.implicitHeight + AppTheme.spacing8
+                                        MenuSectionLabel {
+                                            id: headerLabel
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            text: qsTr("%1 · %2")
+                                                      .arg(memberLoader.entry.label)
+                                                      .arg(memberLoader.entry.count)
+                                        }
+                                    }
+                                }
+
+                                Component {
+                                    id: memberRowComponent
+                                    Rectangle {
                                         id: memberRow
-                                        required property var modelData
-                                        Layout.fillWidth: true
+                                        objectName: "spaceMemberRow"
+                                        readonly property var modelData: memberLoader.entry
+                                        readonly property string shownName:
+                                            ShownNames.shown(uid, modelData.displayName) || uid
+                                        function focusActions() {
+                                            memberMenuButton.forceActiveFocus(Qt.TabFocusReason)
+                                        }
                                         implicitHeight: 44
                                         radius: AppTheme.radiusMd
                                         color: memberHover.hovered
@@ -1336,16 +1442,14 @@ AppDialog {
                                             spacing: AppTheme.spacing8
                                             Avatar {
                                                 size: 28
-                                                name: memberRow.modelData.displayName
-                                                      || memberRow.uid
+                                                name: memberRow.shownName
                                                 mxc: memberRow.modelData.avatarUrl || ""
                                                 colorKey: memberRow.uid
                                             }
                                             Label {
                                                 Layout.fillWidth: true
                                                 elide: Label.ElideRight
-                                                text: memberRow.modelData.displayName
-                                                      || memberRow.uid
+                                                text: memberRow.shownName
                                                 textFormat: Text.PlainText
                                                 color: AppTheme.stormText
                                                 font.family: AppTheme.uiFont
@@ -1403,8 +1507,14 @@ AppDialog {
                                                          || memberRow.menuOpenHere
                                                          || activeFocus ? 1 : 0
                                                 Accessible.name: qsTr("Actions for %1")
-                                                    .arg(memberRow.modelData.displayName
-                                                         || memberRow.uid)
+                                                    .arg(memberRow.shownName)
+                                                onActiveFocusChanged: {
+                                                    if (activeFocus)
+                                                        membersView.positionViewAtIndex(
+                                                            memberLoader.index, ListView.Contain)
+                                                }
+                                                Keys.onUpPressed: membersView.stepFrom(memberLoader.index, -1)
+                                                Keys.onDownPressed: membersView.stepFrom(memberLoader.index, 1)
                                                 onClicked: root.openMemberMenu(
                                                     memberRow.modelData,
                                                     memberMenuButton, 0,
@@ -1669,132 +1779,203 @@ AppDialog {
                             text: qsTr("Member roles")
                         }
 
-                        Repeater {
-                            model: {
-                                var _t = root.rosterTick
-                                if (!(root.infoIsOurs
-                                      && app.roomInfo.canChangePowerLevels))
-                                    return []
-                                return app.roomInfo.filterMembers("").filter(
-                                    function (m) {
-                                        return m.membership !== "banned"
-                                               && m.membership !== "invited"
-                                    })
+                        AppTextField {
+                            id: roleFilter
+                            objectName: "spaceSettingsRoleFilter"
+                            storm: true
+                            visible: root.infoIsOurs && app.roomInfo.canChangePowerLevels
+                            Layout.fillWidth: true
+                            searchIcon: true
+                            clearButton: true
+                            placeholderText: qsTr("Search members")
+                        }
+
+                        Label {
+                            objectName: "spaceSettingsRolesPartial"
+                            Layout.fillWidth: true
+                            visible: roleFilter.visible && app.roomInfo.rosterPartial
+                            wrapMode: Text.WordWrap
+                            color: AppTheme.stormTextMuted
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.settingsHintSize
+                            text: root.infoIsOurs
+                                  ? qsTr("Showing %1 of %2 members.")
+                                        .arg(app.roomInfo.rosterShown)
+                                        .arg(app.roomInfo.rosterTotal)
+                                  : ""
+                        }
+                        Label {
+                            objectName: "spaceSettingsRolesEmpty"
+                            Layout.fillWidth: true
+                            visible: roleFilter.visible && rolesView.count === 0
+                                     && roleFilter.text.length > 0
+                                     && !app.roomInfo.memberSettings.searching
+                                     && !app.roomInfo.rosterLoading
+                            wrapMode: Text.WordWrap
+                            color: AppTheme.stormTextMuted
+                            font.family: AppTheme.uiFont
+                            font.pixelSize: AppTheme.settingsHintSize
+                            text: qsTr("No members match this name.")
+                        }
+
+                        ListView {
+                            id: rolesView
+                            objectName: "spaceSettingsRoleList"
+                            visible: roleFilter.visible && count > 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(360, count * 42)
+                            clip: true
+                            spacing: 2
+                            // Not reused: a level typed for one person must not move to another.
+                            reuseItems: false
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: root.listsMembers && root.section === 2
+                                   ? app.roomInfo.memberSettings : null
+                            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+
+                            function reveal(row) {
+                                positionViewAtIndex(row, ListView.Contain)
                             }
-                            delegate: RowLayout {
-                                id: roleRow
-                                required property var modelData
-                                Layout.fillWidth: true
-                                spacing: AppTheme.spacing8
-                                readonly property string uid:
-                                    modelData.userId || ""
-                                readonly property string name:
-                                    modelData.displayName || uid
-                                readonly property bool isOwn:
-                                    modelData.isOwn === true
-                                Avatar {
-                                    size: 24
-                                    name: roleRow.modelData.displayName
-                                          || roleRow.uid
-                                    mxc: roleRow.modelData.avatarUrl || ""
-                                    colorKey: roleRow.uid
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    elide: Label.ElideRight
-                                    text: roleRow.modelData.displayName
-                                          || roleRow.uid
-                                    textFormat: Text.PlainText
-                                    color: AppTheme.stormText
-                                    font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.textBody
-                                }
-                                Label {
-                                    text: {
-                                        var _t = root.rosterTick
-                                        return app.roomInfo.roleLabelForLevel(
-                                            app.roomInfo.powerLevelFor(
-                                                roleRow.uid))
+
+                            delegate: Loader {
+                                id: roleLoader
+                                required property string kind
+                                required property var entry
+                                required property int index
+                                width: rolesView.width - AppTheme.spacing12
+                                sourceComponent: kind === "header"
+                                                 ? roleHeaderComponent : roleRowComponent
+
+                                Component {
+                                    id: roleHeaderComponent
+                                    MenuSectionLabel {
+                                        topPadding: AppTheme.spacing8
+                                        text: qsTr("%1 · %2").arg(roleLoader.entry.label)
+                                                             .arg(roleLoader.entry.count)
                                     }
-                                    color: AppTheme.stormTextSecondary
-                                    font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.settingsHintSize
                                 }
-                                AppButton {
-                                    storm: true
-                                    size: "sm"
-                                    text: qsTr("Admin")
-                                    enabled: app.roomInfo.canSetPowerLevel(
-                                                 roleRow.uid, 100)
-                                             && !app.roomInfo.powerLevelPending
-                                    onClicked: roleConfirm.openFor(
-                                                   roleRow.uid, roleRow.name,
-                                                   100, text, roleRow.isOwn)
-                                }
-                                AppButton {
-                                    storm: true
-                                    size: "sm"
-                                    text: qsTr("Moderator")
-                                    enabled: app.roomInfo.canSetPowerLevel(
-                                                 roleRow.uid, 50)
-                                             && !app.roomInfo.powerLevelPending
-                                    onClicked: roleConfirm.openFor(
-                                                   roleRow.uid, roleRow.name,
-                                                   50, text, roleRow.isOwn)
-                                }
-                                AppButton {
-                                    storm: true
-                                    size: "sm"
-                                    text: qsTr("Member")
-                                    enabled: app.roomInfo.canSetPowerLevel(
-                                                 roleRow.uid,
-                                                 app.roomInfo.usersDefaultPowerLevel)
-                                             && !app.roomInfo.powerLevelPending
-                                    onClicked: roleConfirm.openFor(
-                                                   roleRow.uid, roleRow.name,
-                                                   app.roomInfo.usersDefaultPowerLevel,
-                                                   text, roleRow.isOwn)
-                                }
-                                AppTextField {
-                                    id: customMemberLevel
-                                    objectName: "memberCustomPowerLevel"
-                                    storm: true
-                                    Layout.preferredWidth: 68
-                                    enabled: root.infoIsOurs
-                                             && app.roomInfo.canChangePowerLevels
-                                             && !app.roomInfo.powerLevelPending
-                                    placeholderText: qsTr("Level")
-                                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                                    validator: IntValidator { bottom: -100; top: 100 }
-                                    readonly property int parsedLevel:
-                                        text.trim().length === 0 ? -1000
-                                                                 : parseInt(text.trim(), 10)
-                                    Accessible.name: qsTr("Custom level for %1")
-                                                         .arg(roleRow.name)
-                                    onAccepted: if (applyMemberLevel.enabled)
-                                                    applyMemberLevel.clicked()
-                                }
-                                IconButton {
-                                    id: applyMemberLevel
-                                    objectName: "applyMemberCustomPowerLevel"
-                                    iconName: "check"
-                                    implicitWidth: 28
-                                    implicitHeight: 28
-                                    enabled: !isNaN(customMemberLevel.parsedLevel)
-                                             && app.roomInfo.canSetPowerLevel(
-                                                    roleRow.uid,
-                                                    customMemberLevel.parsedLevel)
-                                             && !app.roomInfo.powerLevelPending
-                                    Accessible.name: qsTr("Set custom level for %1")
-                                                         .arg(roleRow.name)
-                                    onClicked: {
-                                        roleConfirm.openFor(
-                                            roleRow.uid, roleRow.name,
-                                            customMemberLevel.parsedLevel,
-                                            qsTr("Custom (%1)").arg(
-                                                customMemberLevel.parsedLevel),
-                                            roleRow.isOwn)
-                                        customMemberLevel.text = ""
+
+                                Component {
+                                    id: roleRowComponent
+                                    FocusScope {
+                                        implicitHeight: 40
+                                        onActiveFocusChanged: {
+                                            if (activeFocus)
+                                                rolesView.reveal(roleLoader.index)
+                                        }
+                                        RowLayout {
+                                            id: roleRow
+                                            objectName: "spaceRoleRow"
+                                            readonly property var modelData: roleLoader.entry
+                                            anchors.fill: parent
+                                            spacing: AppTheme.spacing8
+                                            readonly property string uid:
+                                                modelData.userId || ""
+                                            readonly property string name:
+                                                modelData.displayName || uid
+                                            readonly property string shownName:
+                                                ShownNames.shown(uid, modelData.displayName) || uid
+                                            readonly property bool isOwn:
+                                                modelData.isOwn === true
+                                            function canSet(level) {
+                                                return root.rosterTick >= 0
+                                                       && !app.roomInfo.powerLevelPending
+                                                       && app.roomInfo.canSetPowerLevel(uid, level)
+                                            }
+                                            Avatar {
+                                                size: 24
+                                                name: roleRow.shownName
+                                                mxc: roleRow.modelData.avatarUrl || ""
+                                                colorKey: roleRow.uid
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                elide: Label.ElideRight
+                                                text: roleRow.shownName
+                                                textFormat: Text.PlainText
+                                                color: AppTheme.stormText
+                                                font.family: AppTheme.uiFont
+                                                font.pixelSize: AppTheme.textBody
+                                            }
+                                            Label {
+                                                text: {
+                                                    var _t = root.rosterTick
+                                                    return app.roomInfo.roleLabelForLevel(
+                                                        app.roomInfo.powerLevelFor(
+                                                            roleRow.uid))
+                                                }
+                                                color: AppTheme.stormTextSecondary
+                                                font.family: AppTheme.uiFont
+                                                font.pixelSize: AppTheme.settingsHintSize
+                                            }
+                                            AppButton {
+                                                storm: true
+                                                size: "sm"
+                                                text: qsTr("Admin")
+                                                enabled: roleRow.canSet(100)
+                                                onClicked: roleConfirm.openFor(
+                                                               roleRow.uid, roleRow.name,
+                                                               100, text, roleRow.isOwn)
+                                            }
+                                            AppButton {
+                                                storm: true
+                                                size: "sm"
+                                                text: qsTr("Moderator")
+                                                enabled: roleRow.canSet(50)
+                                                onClicked: roleConfirm.openFor(
+                                                               roleRow.uid, roleRow.name,
+                                                               50, text, roleRow.isOwn)
+                                            }
+                                            AppButton {
+                                                storm: true
+                                                size: "sm"
+                                                text: qsTr("Member")
+                                                enabled: roleRow.canSet(app.roomInfo.usersDefaultPowerLevel)
+                                                onClicked: roleConfirm.openFor(
+                                                               roleRow.uid, roleRow.name,
+                                                               app.roomInfo.usersDefaultPowerLevel,
+                                                               text, roleRow.isOwn)
+                                            }
+                                            AppTextField {
+                                                id: customMemberLevel
+                                                objectName: "memberCustomPowerLevel"
+                                                storm: true
+                                                Layout.preferredWidth: 68
+                                                enabled: root.infoIsOurs
+                                                         && app.roomInfo.canChangePowerLevels
+                                                         && !app.roomInfo.powerLevelPending
+                                                placeholderText: qsTr("Level")
+                                                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                                validator: IntValidator { bottom: -100; top: 100 }
+                                                readonly property int parsedLevel:
+                                                    text.trim().length === 0 ? -1000
+                                                                             : parseInt(text.trim(), 10)
+                                                Accessible.name: qsTr("Custom level for %1")
+                                                                     .arg(roleRow.shownName)
+                                                onAccepted: if (applyMemberLevel.enabled)
+                                                                applyMemberLevel.clicked()
+                                            }
+                                            IconButton {
+                                                id: applyMemberLevel
+                                                objectName: "applyMemberCustomPowerLevel"
+                                                iconName: "check"
+                                                implicitWidth: 28
+                                                implicitHeight: 28
+                                                enabled: !isNaN(customMemberLevel.parsedLevel)
+                                                         && roleRow.canSet(customMemberLevel.parsedLevel)
+                                                Accessible.name: qsTr("Set custom level for %1")
+                                                                     .arg(roleRow.shownName)
+                                                onClicked: {
+                                                    roleConfirm.openFor(
+                                                        roleRow.uid, roleRow.name,
+                                                        customMemberLevel.parsedLevel,
+                                                        qsTr("Custom (%1)").arg(
+                                                            customMemberLevel.parsedLevel),
+                                                        roleRow.isOwn)
+                                                    customMemberLevel.text = ""
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1852,7 +2033,7 @@ AppDialog {
                                          : "" },
                                     { k: qsTr("Members loaded"),
                                       v: root.infoIsOurs
-                                         ? String((app.roomInfo.members || []).length)
+                                         ? String(app.roomInfo.rosterShown)
                                          : "" },
                                     { k: qsTr("Direct children"),
                                       v: app.spaces
@@ -1932,7 +2113,7 @@ AppDialog {
             MiddleClickScroller {
                 objectName: "spaceSettingsMiddleClickScroller"
                 anchors.fill: parent
-                view: bodyFlick
+                view: root.section === 1 ? membersView : bodyFlick
             }
 
             Connections {
