@@ -3018,6 +3018,8 @@ Rectangle {
             objectName: "threadEditBanner"
             visible: pane.thread.inEdit
             Layout.fillWidth: true
+            // A layout inside a layout fills the height by itself.
+            Layout.fillHeight: false
             Layout.leftMargin: AppTheme.spacing12 + 4
             Layout.rightMargin: AppTheme.spacing12
             Layout.topMargin: AppTheme.spacing4

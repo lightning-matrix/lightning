@@ -411,6 +411,16 @@ private slots:
         QMetaObject::invokeMethod(formatToggle, "click");
         QTRY_VERIFY(!formatBar->isVisible());
 
+        auto *editBanner = item("threadEditBanner");
+        QVERIFY(editBanner);
+        m_controller->thread()->beginEdit(QStringLiteral("$edited"),
+                                          QStringLiteral("one line"), QString(),
+                                          m_controller->thread()->model()->roomId());
+        QTRY_VERIFY(editBanner->isVisible());
+        QTRY_COMPARE(editBanner->height(), editBanner->implicitHeight());
+        m_controller->thread()->cancelEdit();
+        QTRY_VERIFY(!editBanner->isVisible());
+
         const QImage img = grabAndSave(QStringLiteral("design-thread-panel"));
         QVERIFY(!img.isNull());
         const QPointF p = panel->mapToScene(QPointF(8, 70));
