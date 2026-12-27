@@ -416,7 +416,7 @@ private Q_SLOTS:
         settle();
         auto delegateLevel = [this] {
             QQuickItem *delegate = firstMemberDelegate();
-            return delegate ? delegate->property("modelData").toMap()
+            return delegate ? delegate->property("entry").toMap()
                                   .value(QStringLiteral("level")).toLongLong()
                             : -1LL;
         };

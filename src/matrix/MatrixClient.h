@@ -2,6 +2,7 @@
 
 #include "accounts/LiveSessionTicket.h"
 #include "matrix/CallSignal.h"
+#include "matrix/MemberRoster.h"
 #include "matrix/RtcSession.h"
 #include "matrix/RoomInfo.h"
 #include "matrix/TimelineEvent.h"
@@ -972,10 +973,11 @@ public:
     { Q_UNUSED(roomId); Q_UNUSED(userIds); return 0; }
     virtual quint64 requestRoomMembers(const QString &roomId)
     { Q_UNUSED(roomId); return 0; }
-    /// The joined members by when they joined, at most 500, answered by
-    /// roomMembersByJoinReceived. 0 when unsupported.
-    virtual quint64 requestRoomMembersByJoin(const QString &roomId, bool newest)
-    { Q_UNUSED(roomId); Q_UNUSED(newest); return 0; }
+    /// Every joined, invited and banned member as this device knows them,
+    /// answered by roomRosterReceived. Two askers may get the same op id and
+    /// the same copy. 0 when unsupported.
+    virtual quint64 requestRoomRoster(const QString &roomId)
+    { Q_UNUSED(roomId); return 0; }
     /// Withdraws invites one after another, each only while the server still
     /// has the person as invited. Answered by inviteWithdrawFinished.
     virtual quint64 withdrawInvites(const QString &roomId,
@@ -2188,8 +2190,9 @@ Q_SIGNALS:
     void memberJoinDateReceived(quint64 opId, const QString &roomId,
                                 const QString &userId, qint64 joinedAtMs,
                                 bool exact);
-    void roomMembersByJoinReceived(quint64 opId, const QString &roomId,
-                                   const QVariantMap &result);
+    // `roster` is null when the read failed.
+    void roomRosterReceived(quint64 opId, const QString &roomId,
+                            const matrix::MemberRosterPtr &roster);
     void inviteWithdrawProgress(quint64 opId, const QString &roomId, int done,
                                 int total);
     // `result` holds withdrawn, skipped, failed, uncertain and untried (user

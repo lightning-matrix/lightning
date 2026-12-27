@@ -4380,11 +4380,24 @@ server name before deleting a server. Lightning offers the two honest pieces.
   sign-out (from the moment it is asked for) or account switch stops both the
   run and the single action; the request in flight finishes and no other
   starts. A lost answer is "not sure" and people never reached are "not tried";
-  neither is called failed. Join-date order reads each stored member event
-  once, shows and searches the first 500, and says so when the member list was
-  never fully loaded. A date is exact only when the event names the membership
-  it replaced and that was not `join`; otherwise it is an upper bound, here
-  and on the profile card. Future and missing dates sort last both ways.
+  neither is called failed.
+- **The member list** (Room information › People, and the people picker in
+  search) shows, searches and sorts EVERY member. `room_members` stays capped
+  at 500 rows (`MEMBER_SNAPSHOT_CAP`); a snapshot that left anybody out says
+  `cut`, and then `mx_rust_room_roster` parks all joined, invited and banned
+  members as lines that a worker thread parses. It is read once somebody needs
+  it: the People tab or a picker is open, the viewer can moderate, or a mention
+  is being typed. The result is one immutable `matrix::MemberRoster`;
+  the panel, the pickers and every composer's mention search share that pointer
+  and keep row numbers or a few results, never a second copy. It is read again
+  at most every 5 seconds (30 for mentions) while members change. Above 5,000
+  members searching and sorting run on a worker. "Showing N of M members"
+  stands only while, or because, the full list is not there. When the member
+  list was never fully loaded from the server the panel says it is incomplete.
+  A join date is exact only when the event names the membership it replaced and
+  that was not `join`; otherwise it is an upper bound, here and on the profile
+  card. Future and missing dates sort last both ways. Space settings still
+  lists the first 500.
   "N changed identities" counts every warning in the room, whatever the filter
   or the row limits hide, and opens the review.
 

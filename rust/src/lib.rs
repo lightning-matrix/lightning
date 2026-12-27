@@ -10975,16 +10975,15 @@ pub unsafe extern "C" fn mx_rust_room_members(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn mx_rust_room_members_by_join(
+pub unsafe extern "C" fn mx_rust_room_roster(
     ptr: *mut c_void,
     room_id: *const c_char,
-    newest: c_int,
     op_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let room_id = unsafe { cstr_arg(room_id) }?;
-        roster::members_by_join(bridge, room_id, newest != 0, op_id).map(|_| String::new())
+        roster::room_roster(bridge, room_id, op_id).map(|_| String::new())
     })
 }
 

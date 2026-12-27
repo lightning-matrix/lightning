@@ -1855,15 +1855,15 @@ char *mx_rust_invite_users(void *client,
 char *mx_rust_room_members(void *client,
                            const char *room_id,
                            unsigned long long op_id);
-/* The joined members by when they joined, from the local store, at most 500.
- * Result: room_members_by_join { op_id, room_id, ok, newest, total, members:
- * [room_members row + joined_at_ms, joined_exact], complete };
- * joined_exact false means the join was at that time or earlier, complete
- * false that the member list was never fully loaded. */
-char *mx_rust_room_members_by_join(void *client,
-                                   const char *room_id,
-                                   int newest,
-                                   unsigned long long op_id);
+/* Every joined, invited and banned member, from the local store. Result:
+ * room_roster { op_id, room_id, ok, count, complete }; on success the rows are
+ * parked for mx_rust_media_take(op_id), one JSON array per line: [user id, name,
+ * picture, membership, power level, join time or null, join time exact,
+ * ambiguous name, invite event id]. An inexact time means "then or earlier";
+ * complete false that the member list was never fully loaded. */
+char *mx_rust_room_roster(void *client,
+                          const char *room_id,
+                          unsigned long long op_id);
 /* Withdraws the JSON array of { user_id, event_id } invites in order,
  * each only if the server still has the person as invited. Results:
  * invite_withdraw_progress { op_id, room_id, done, total },

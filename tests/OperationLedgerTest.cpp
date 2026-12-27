@@ -1367,39 +1367,33 @@ private Q_SLOTS:
         QCOMPARE(created.count(), 1);
     }
 
-    void joinOrderSettlesOnlyTheMatchingRoomAndReportsFailure()
+    void memberListSettlesOnlyTheMatchingRoomAndReportsFailure()
     {
         using matrix::operations::Family;
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
         const QString room = QStringLiteral("!roster:example.org");
-        const QString kind = QStringLiteral("room_members_by_join");
+        const QString kind = QStringLiteral("room_roster");
         QCOMPARE(client.admitOperationForTest(801, Family::Rooms, kind, room), 801ull);
-        QSignalSpy answers(&client, &MatrixClient::roomMembersByJoinReceived);
+        QSignalSpy answers(&client, &MatrixClient::roomRosterReceived);
         auto event = typedRoomResult(kind, 801, true, QStringLiteral("!other:example.org"));
-        event.insert(QStringLiteral("total"), 501);
-        event.insert(QStringLiteral("members"), QJsonArray{QJsonObject{
-            { QStringLiteral("user_id"), QStringLiteral("@alice:example.org") },
-            { QStringLiteral("joined_at_ms"), 1000 },
-            { QStringLiteral("joined_exact"), true },
-        }});
+        event.insert(QStringLiteral("count"), 501);
         deliver(client, event);
         QCOMPARE(answers.count(), 0);
         event.insert(QStringLiteral("room_id"), room);
         deliver(client, event);
         deliver(client, event);
+        // The rows are parked in Rust; without them this is a failed read.
         QCOMPARE(answers.count(), 1);
-        const QVariantMap result = answers.first().at(2).toMap();
-        QCOMPARE(result.value(QStringLiteral("total")).toInt(), 501);
-        const QVariantMap first = result.value(QStringLiteral("members")).toList().first().toMap();
-        QCOMPARE(first.value(QStringLiteral("joinedAtMs")).toLongLong(), 1000);
-        QVERIFY(first.value(QStringLiteral("joinedExact")).toBool());
+        QCOMPARE(answers.first().at(0).toULongLong(), 801ull);
+        QVERIFY(!answers.first().at(2).value<matrix::MemberRosterPtr>());
 
         QCOMPARE(client.admitOperationForTest(802, Family::Rooms, kind, room), 802ull);
         deliver(client, genericOutcome(802, QStringLiteral("rooms"), QStringLiteral("panicked")));
         QCOMPARE(answers.count(), 2);
-        QVERIFY(!answers.last().at(2).toMap().value(QStringLiteral("ok")).toBool());
+        QCOMPARE(answers.last().at(1).toString(), room);
+        QVERIFY(!answers.last().at(2).value<matrix::MemberRosterPtr>());
     }
 
     void inviteWithdrawalProgressAndResultsFollowTheLedger()

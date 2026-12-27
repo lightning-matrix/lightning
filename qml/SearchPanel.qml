@@ -27,6 +27,21 @@ Rectangle {
     property string dateError: ""
     property bool savingView: false
 
+    Binding {
+        target: app.roomInfo.memberPicker
+        property: "needle"
+        value: root.memberNeedle
+        when: root.memberSection !== ""
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: app.roomInfo.memberPicker
+        property: "active"
+        value: root.visible && root.filterEditing && root.memberSection !== ""
+        when: root.visible || root.memberSection !== ""
+        restoreMode: Binding.RestoreNone
+    }
+
     color: AppTheme.sidePanel
     ThemedSurface {
         anchors.fill: parent
@@ -106,16 +121,6 @@ Rectangle {
             return
         if (app.roomInfo.roomId !== app.currentRoomId)
             app.roomInfo.roomId = app.currentRoomId
-    }
-
-    function filteredMembers() {
-        var snapshot = app.roomInfo.members
-        var rows = app.roomInfo.filterMembers(memberNeedle)
-        var joined = []
-        for (var i = 0; i < rows.length; ++i) {
-            if (rows[i].membership === "joined") joined.push(rows[i])
-        }
-        return joined
     }
 
     function parseLocalDate(text) {
@@ -679,7 +684,7 @@ Rectangle {
                     selectedValues: root.draftFrom
                     expanded: root.memberSection === sectionKey
                     needle: expanded ? root.memberNeedle : ""
-                    members: expanded ? root.filteredMembers() : []
+                    members: expanded ? app.roomInfo.memberPicker : null
                     onToggleExpanded: {
                         root.memberSection = expanded ? "" : sectionKey
                         root.memberNeedle = ""
@@ -700,7 +705,7 @@ Rectangle {
                     selectedValues: root.draftMentions
                     expanded: root.memberSection === sectionKey
                     needle: expanded ? root.memberNeedle : ""
-                    members: expanded ? root.filteredMembers() : []
+                    members: expanded ? app.roomInfo.memberPicker : null
                     onToggleExpanded: {
                         root.memberSection = expanded ? "" : sectionKey
                         root.memberNeedle = ""

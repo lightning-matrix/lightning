@@ -978,6 +978,9 @@ set(APP_SOURCES
     src/models/MentionTokenizer.cpp
     src/models/MentionSuggestionModel.h
     src/models/MentionSuggestionModel.cpp
+    src/matrix/MemberRoster.h
+    src/models/MemberListModel.h
+    src/models/MemberListModel.cpp
     src/models/MentionHighlighter.h
     src/models/MentionHighlighter.cpp
     src/models/ParagraphDirection.h
@@ -5613,6 +5616,8 @@ if(BUILD_TESTING)
         tests/RoomInfoModerationTest.cpp
         src/app/RoomInfoController.h
         src/app/RoomInfoController.cpp
+        src/models/MemberListModel.h
+        src/models/MemberListModel.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
@@ -5621,19 +5626,32 @@ if(BUILD_TESTING)
     add_test(NAME room-info-moderation COMMAND room-info-moderation-test)
 
     # Withdrawing many invites (selection, one run, retry, room switch) and the
-    # member list by join date.
+    # full member list of a large room.
     qt_add_executable(invite-withdraw-controller-test
         tests/InviteWithdrawControllerTest.cpp
         src/app/InviteWithdrawController.h
         src/app/InviteWithdrawController.cpp
         src/app/RoomInfoController.h
         src/app/RoomInfoController.cpp
+        src/models/MemberListModel.h
+        src/models/MemberListModel.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
     target_include_directories(invite-withdraw-controller-test PRIVATE src)
     target_link_libraries(invite-withdraw-controller-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME invite-withdraw-controller COMMAND invite-withdraw-controller-test)
+
+    # The searched and sorted member list over one shared roster of 50,000.
+    qt_add_executable(member-list-model-test
+        tests/MemberListModelTest.cpp
+        src/matrix/MemberRoster.h
+        src/models/MemberListModel.h
+        src/models/MemberListModel.cpp
+    )
+    target_include_directories(member-list-model-test PRIVATE src)
+    target_link_libraries(member-list-model-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME member-list-model COMMAND member-list-model-test)
 
     # The open room's own posting facts (break-it B025/B027/B123 follow-up):
     # read on every open and on the open room's pokes, never shown for another
@@ -5657,6 +5675,8 @@ if(BUILD_TESTING)
         tests/RoomPowerLevelsTest.cpp
         src/app/RoomInfoController.h
         src/app/RoomInfoController.cpp
+        src/models/MemberListModel.h
+        src/models/MemberListModel.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
@@ -5978,6 +5998,8 @@ if(BUILD_TESTING)
         tests/SpaceSettingsContractTest.cpp
         src/app/RoomInfoController.h
         src/app/RoomInfoController.cpp
+        src/models/MemberListModel.h
+        src/models/MemberListModel.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
@@ -6012,6 +6034,7 @@ if(BUILD_TESTING)
         tests/RoomBatchControllerTest.cpp
         src/app/RoomBatchController.h src/app/RoomBatchController.cpp
         src/app/RoomInfoController.h src/app/RoomInfoController.cpp
+        src/models/MemberListModel.h src/models/MemberListModel.cpp
         src/models/RoomListModel.h src/models/RoomListModel.cpp
         src/models/DirectAvatarResolver.h src/models/DirectAvatarResolver.cpp
         src/matrix/BridgeNetwork.h src/matrix/BridgeNetwork.cpp

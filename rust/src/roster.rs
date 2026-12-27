@@ -1,4 +1,4 @@
-//! Work over a whole roster: withdrawing many invites, and the join-date order.
+//! Work over a whole roster: withdrawing many invites, and the full member list.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -24,7 +24,9 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::rooms::{classify_room_error, joined_room, power_level_int, require_client};
-use crate::{enqueue, enqueue_terminal_routed, opoutcome, RustClient};
+use crate::{
+    enqueue, enqueue_terminal_routed, enqueue_terminal_routed_checked, opoutcome, RustClient,
+};
 
 pub(crate) const WITHDRAW_CAP: usize = 2000;
 const STEP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -463,8 +465,6 @@ pub(crate) fn withdraw_invites_stop(bridge: &RustClient, op_id: u64) {
     }
 }
 
-const JOIN_ORDER_CAP: usize = 500;
-
 const CLOCK_SKEW_MS: u64 = 10 * 60 * 1000;
 
 /// `None` for a time that cannot be: servers pass on what the sender claimed.
@@ -481,7 +481,7 @@ pub(crate) fn is_the_join(previous: Option<&str>) -> bool {
     matches!(previous, Some("invite" | "leave" | "ban" | "knock"))
 }
 
-fn join_time(member: &matrix_sdk::room::RoomMember) -> (Option<u64>, bool) {
+pub(crate) fn join_time(member: &matrix_sdk::room::RoomMember) -> (Option<u64>, bool) {
     let event = member.event();
     let at = event.timestamp().map(u64::from).and_then(past_time);
     let previous = match &**event {
@@ -493,71 +493,74 @@ fn join_time(member: &matrix_sdk::room::RoomMember) -> (Option<u64>, bool) {
     (at, at.is_some() && is_the_join(previous))
 }
 
-/// Members without a time go last in both directions.
-fn sort_by_join<T>(rows: &mut [(Option<u64>, String, T)], newest: bool) {
-    rows.sort_by(|a, b| {
-        let by_time = match (a.0, b.0) {
-            (Some(a), Some(b)) if newest => b.cmp(&a),
-            (Some(a), Some(b)) => a.cmp(&b),
-            (a, b) => b.is_some().cmp(&a.is_some()),
-        };
-        by_time.then_with(|| a.1.cmp(&b.1))
-    });
+/// One JSON array per line, read by position in C++ (`matrix/MemberRoster.h`).
+fn roster_line(member: &matrix_sdk::room::RoomMember) -> String {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    let membership = member.membership();
+    let (joined_at, exact) =
+        if *membership == MembershipState::Join { join_time(member) } else { (None, false) };
+    let invite_event = member
+        .event()
+        .event_id()
+        .filter(|_| *membership == MembershipState::Invite)
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    json!([
+        member.user_id().as_str(),
+        crate::rooms::roster_name(member.display_name().unwrap_or_default()),
+        member.avatar_url().map(|a| a.to_string()).unwrap_or_default(),
+        crate::rooms::roster_membership(membership),
+        power_level_int(member.power_level()),
+        joined_at,
+        exact,
+        member.name_ambiguous(),
+        invite_event,
+    ])
+    .to_string()
 }
 
-/// The joined members ordered by when they joined, from the local store.
-pub(crate) fn members_by_join(
-    bridge: &RustClient,
-    room_id: String,
-    newest: bool,
-    op_id: u64,
-) -> Result<(), String> {
+/// Every joined, invited and banned member, from the local store. The rows are
+/// parked for `mx_rust_media_take`: as an event, 50,000 of them would be
+/// parsed on the GUI thread.
+pub(crate) fn room_roster(bridge: &RustClient, room_id: String, op_id: u64) -> Result<(), String> {
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
-    let own_id = client.user_id().map(|u| u.to_owned());
     let terminal = Arc::clone(&bridge.command_events);
+    let parked = Arc::clone(&bridge.media_results);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let action = async move {
-        let members = room.members_no_sync(RoomMemberships::JOIN).await;
+        let members = room.members_no_sync(RoomMemberships::ACTIVE | RoomMemberships::BAN).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
         let ok = members.is_ok();
-        let mut rows: Vec<_> = members.unwrap_or_default().into_iter()
-            .map(|member| {
-                let (at, exact) = join_time(&member);
-                (at, member.user_id().to_string(), (member, exact))
-            })
-            .collect();
-        sort_by_join(&mut rows, newest);
-        let total = rows.len();
-        let rows: Vec<serde_json::Value> = rows
-            .iter()
-            .take(JOIN_ORDER_CAP)
-            .map(|(at, user, (member, exact))| json!({
-                "user_id": user,
-                "display_name": crate::rooms::roster_name(member.display_name().unwrap_or_default()),
-                "avatar_url": member.avatar_url().map(|a| a.to_string()).unwrap_or_default(),
-                "membership": "joined",
-                "power_level": power_level_int(member.power_level()),
-                "ambiguous": member.name_ambiguous(),
-                "is_own": Some(member.user_id()) == own_id.as_deref(),
-                "joined_at_ms": at,
-                "joined_exact": exact,
-            }))
-            .collect();
-        enqueue_terminal_routed(&terminal, None, None, json!({
-            "type": "room_members_by_join",
+        let members = members.unwrap_or_default();
+        let count = members.len();
+        if ok {
+            let mut rows = String::with_capacity(count * 160);
+            for member in &members {
+                rows.push_str(&roster_line(member));
+                rows.push('\n');
+            }
+            if let Ok(mut parked) = parked.lock() {
+                parked.insert(op_id, rows.into_bytes());
+            }
+        }
+        let delivered = enqueue_terminal_routed_checked(&terminal, Some(&parked), None, json!({
+            "type": "room_roster",
             "op_id": op_id,
             "lifecycle": lifecycle,
             "room_id": room_id,
             "ok": ok,
             "complete": room.are_members_synced(),
-            "newest": newest,
-            "total": total,
-            "members": rows,
+            "count": count,
         }));
+        if !delivered {
+            if let Ok(mut parked) = parked.lock() {
+                parked.remove(&op_id);
+            }
+        }
     };
     if !bridge.spawn_correlated_action_emitting(opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
@@ -952,7 +955,7 @@ mod tests {
     }
 
     #[test]
-    fn the_join_order_reads_each_member_once_and_says_what_it_knows() {
+    fn the_full_roster_parks_every_member_and_says_what_it_knows() {
         use matrix_sdk::ruma::{api::client::sync::sync_events::msc4186 as v5, room_id, serde::Raw};
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
         use matrix_sdk_base::RequestedRequiredStates;
@@ -993,7 +996,7 @@ mod tests {
             server
         });
 
-        members_by_join(&bridge, room.to_string(), true, 81).expect("started");
+        room_roster(&bridge, room.to_string(), 81).expect("started");
         let started = std::time::Instant::now();
         let result = loop {
             let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
@@ -1006,34 +1009,24 @@ mod tests {
             assert!(started.elapsed() < Duration::from_secs(20), "no answer");
             std::thread::sleep(Duration::from_millis(20));
         };
-        let rows: Vec<_> = result["members"].as_array().unwrap().iter()
-            .map(|r| (r["user_id"].as_str().unwrap(), r["joined_at_ms"].as_u64(),
-                      r["joined_exact"].as_bool().unwrap()))
+        assert!(result.get("members").is_none(), "the rows must not travel in the event");
+        let parked = bridge.media_results.lock().unwrap().remove(&81).expect("parked rows");
+        let mut rows: Vec<serde_json::Value> = String::from_utf8(parked).unwrap().lines()
+            .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        assert_eq!(rows, [
-            ("@renamed:example.org", Some(3_000), false),
-            ("@bare:example.org", Some(2_000), false),
-            ("@exact:example.org", Some(1_000), true),
-            ("@future:example.org", None, false),
+        rows.sort_by_key(|row| row[0].as_str().unwrap().to_owned());
+        let facts: Vec<_> = rows.iter()
+            .map(|r| (r[0].as_str().unwrap(), r[3].as_str().unwrap(), r[5].as_u64(),
+                      r[6].as_bool().unwrap(), r[8].as_str().unwrap()))
+            .collect();
+        assert_eq!(facts, [
+            ("@asked:example.org", "invited", None, false, "$asked"),
+            ("@bare:example.org", "joined", Some(2_000), false, ""),
+            ("@exact:example.org", "joined", Some(1_000), true, ""),
+            ("@future:example.org", "joined", None, false, ""),
+            ("@renamed:example.org", "joined", Some(3_000), false, ""),
         ], "{result}");
-        assert_eq!(result["total"], json!(4));
+        assert_eq!(result["count"], json!(5));
         assert_eq!(result["complete"], json!(false), "the roster was never fetched");
-    }
-
-    #[test]
-    fn the_join_order_runs_both_ways_and_keeps_undated_members_last() {
-        let rows = || vec![
-            (Some(2), "b".to_owned(), ()), (None, "z".to_owned(), ()),
-            (Some(3), "c".to_owned(), ()), (Some(2), "a".to_owned(), ()),
-        ];
-        let names = |rows: Vec<(Option<u64>, String, ())>| {
-            rows.into_iter().map(|r| r.1).collect::<Vec<_>>()
-        };
-        let mut newest = rows();
-        sort_by_join(&mut newest, true);
-        assert_eq!(names(newest), ["c", "a", "b", "z"]);
-        let mut oldest = rows();
-        sort_by_join(&mut oldest, false);
-        assert_eq!(names(oldest), ["a", "b", "c", "z"]);
     }
 }

@@ -70,40 +70,21 @@ public:
     quint64 lastOp = 0;
     QVariantList roster;
     QVariantList invites;
-    QVariantList dates;
     QStringList withdrawal;
     quint64 withdrawalOp = 0;
-    bool newest = false;
     quint64 requestRoomMembers(const QString &roomId) override
     {
         const quint64 op = nextOp++;
         QVariantMap snap;
         snap.insert(QStringLiteral("ok"), true);
         snap.insert(QStringLiteral("members"), roster);
+        snap.insert(QStringLiteral("complete"), complete);
         snap.insert(QStringLiteral("invites"), invites);
         snap.insert(QStringLiteral("invitedCount"), invites.size());
         snap.insert(QStringLiteral("ownPowerLevel"), 50);
         snap.insert(QStringLiteral("canKick"), true);
         QTimer::singleShot(0, this, [this, op, roomId, snap] {
             Q_EMIT roomMembersReceived(op, roomId, snap);
-        });
-        return op;
-    }
-    quint64 requestRoomMembersByJoin(const QString &roomId, bool newestFirst) override
-    {
-        newest = newestFirst;
-        const quint64 op = nextOp++;
-        QVariantList rows = dates;
-        if (newest)
-            std::reverse(rows.begin(), rows.end());
-        const QVariantMap result{
-            { QStringLiteral("ok"), true },
-            { QStringLiteral("members"), rows },
-            { QStringLiteral("complete"), complete },
-            { QStringLiteral("total"), 501 },
-        };
-        QTimer::singleShot(0, this, [this, op, roomId, result] {
-            Q_EMIT roomMembersByJoinReceived(op, roomId, result);
         });
         return op;
     }
@@ -911,8 +892,8 @@ private Q_SLOTS:
         };
         const QString older = QStringLiteral("@older:mock.local");
         const QString newer = QStringLiteral("@newer:mock.local");
-        m_mock->dates = { member(older, 1600000000000.0, true),
-                          member(newer, 1700000000000.0, false) };
+        m_mock->roster = { member(older, 1600000000000.0, true),
+                           member(newer, 1700000000000.0, false) };
         reopen();
         showSection(QStringLiteral("people"));
         QTRY_VERIFY(!m_controller->roomInfo()->loading());
@@ -926,7 +907,10 @@ private Q_SLOTS:
         auto *newestFirst = menu->findChild<QQuickItem *>(QStringLiteral("memberSortNewest"));
         QVERIFY(newestFirst && focusOn(newestFirst));
         QTest::keyClick(m_quick, Qt::Key_Space);
-        QTRY_VERIFY(m_mock->newest);
+        auto *members = m_controller->roomInfo()->memberList();
+        QTRY_COMPARE(members->order(), QStringLiteral("newest"));
+        // No role headers above dated rows.
+        QCOMPARE(members->count(), 2);
         QTRY_COMPARE(itemsNamed(QStringLiteral("memberRosterJoinDate")).size(), 2);
         const auto dateLabels = itemsNamed(QStringLiteral("memberRosterJoinDate"));
         const QString firstDate = dateLabels.first()->property("text").toString();
@@ -943,8 +927,9 @@ private Q_SLOTS:
         auto *oldestFirst = menu->findChild<QQuickItem *>(QStringLiteral("memberSortOldest"));
         QVERIFY(oldestFirst && focusOn(oldestFirst));
         QTest::keyClick(m_quick, Qt::Key_Space);
-        QTRY_VERIFY(!m_mock->newest);
-        QCOMPARE(m_controller->roomInfo()->joinOrder(), QStringLiteral("oldest"));
+        QTRY_COMPARE(members->order(), QStringLiteral("oldest"));
+        QCOMPARE(members->data(members->index(0), MemberListModel::EntryRole).toMap()
+                     .value(QStringLiteral("userId")).toString(), older);
         QVERIFY(!itemNamed(QStringLiteral("memberOrderIncomplete")));
         m_mock->complete = false;
         m_controller->roomInfo()->refreshMembers();
@@ -954,7 +939,8 @@ private Q_SLOTS:
         auto *filter = itemNamed(QStringLiteral("roomMemberFilterButton"));
         QVERIFY(filter && focusOn(filter));
         QTest::keyClick(m_quick, Qt::Key_Return);
-        QCOMPARE(m_controller->roomInfo()->joinOrder(), QString());
+        QTRY_COMPARE(members->order(), QStringLiteral("role"));
+        QCOMPARE(members->membership(), QStringLiteral("invited"));
         QTRY_VERIFY(itemNamed(QStringLiteral("inviteWithdrawList"))->isVisible());
     }
 };

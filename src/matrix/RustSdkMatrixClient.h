@@ -21,6 +21,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
+#include <memory>
 
 class SettingsManager;
 
@@ -562,7 +563,7 @@ public:
     quint64 createRoom(const QVariantMap &options) override;
     quint64 inviteUsers(const QString &roomId, const QStringList &userIds) override;
     quint64 requestRoomMembers(const QString &roomId) override;
-    quint64 requestRoomMembersByJoin(const QString &roomId, bool newest) override;
+    quint64 requestRoomRoster(const QString &roomId) override;
     quint64 withdrawInvites(const QString &roomId,
                             const QVariantList &targets) override;
     void stopWithdrawingInvites(quint64 opId) override;
@@ -1684,6 +1685,17 @@ private:
     QHash<QString, RoomInfo> m_rooms;
     QSet<QString> m_ignoredUsers;
     QStringList m_memberListRecency;
+    // The last full member list of a room, for as long as a view holds it.
+    struct RosterSlot {
+        quint64 op = 0;
+        bool stale = false;
+        std::weak_ptr<const matrix::MemberRoster> held;
+    };
+    QHash<QString, RosterSlot> m_rosterSlots;
+    void parseRoster(quint64 opId, const QString &roomId, bool complete,
+                     quint64 generation);
+    void finishRoster(quint64 opId, const QString &roomId,
+                      const matrix::MemberRosterPtr &roster);
     QHash<QString, quint64> m_typingSerial;
     int m_typingExpiryMs = 120 * 1000;
     // The SDK room list's index space, one-for-one, because room-list diffs

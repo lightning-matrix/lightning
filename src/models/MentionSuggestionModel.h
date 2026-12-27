@@ -1,8 +1,11 @@
 #pragma once
 
+#include "matrix/MemberRoster.h"
 #include "profile/PersonalNameLookup.h"
 
 #include <QAbstractListModel>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -93,7 +96,18 @@ private:
         QString foldedPersonalName;
     };
 
+    // The best kMaxResults members for a folded query. Runs on a worker.
+    static QList<Member> bestInRoster(const matrix::MemberRoster &roster,
+                                      const QHash<QString, QString> &personalNames,
+                                      const QString &foldedQuery);
     void requestMembers();
+    void clearRoster();
+    void readRosterNames();
+    void requestRoster();
+    void onRosterReceived(quint64 opId, const QString &roomId,
+                          const matrix::MemberRosterPtr &roster);
+    void searchRoster();
+    void showResults(const QList<Member> &found);
     void setMembersLoaded(bool loaded);
     void rebuild();
     void clearResults();
@@ -112,6 +126,14 @@ private:
     quint64 m_membersOp = 0;
     bool m_membersRequestOwed = false;
     bool m_membersLoaded = false;
+    // At most the first 500 members; m_roster has everyone in a larger room.
     QList<Member> m_all;
+    bool m_cut = false;
+    matrix::MemberRosterPtr m_roster;
+    QHash<QString, QString> m_rosterNames;
+    bool m_rosterOwed = false;
+    quint64 m_rosterOp = 0;
+    QElapsedTimer m_rosterAge;
+    bool m_searching = false;
     QList<Member> m_results;
 };

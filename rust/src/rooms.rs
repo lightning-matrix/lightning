@@ -3278,10 +3278,10 @@ async fn members_snapshot_json(
             }
         }
         // `truncated` refers to the active roster. Banned members sort last, so the
-        // cap drops them first, making those bans unreachable for unban (accepted
-        // limit).
+        // cap drops them first; `cut` says that any row at all was left out.
         let truncated =
             (joined_count + invited_count) as usize > MEMBER_SNAPSHOT_CAP;
+        let cut = sorted.len() > MEMBER_SNAPSHOT_CAP;
 
         let rows: Vec<serde_json::Value> = sorted
             .iter()
@@ -3290,6 +3290,11 @@ async fn members_snapshot_json(
                 use matrix_sdk::ruma::events::room::member::MembershipState;
                 let role = format!("{:?}", member.suggested_role_for_power_level())
                     .to_lowercase();
+                let (joined_at, joined_exact) = if *member.membership() == MembershipState::Join {
+                    crate::roster::join_time(member)
+                } else {
+                    (None, false)
+                };
                 json!({
                     "user_id": member.user_id().to_string(),
                     "display_name": roster_name(member.display_name().unwrap_or_default()),
@@ -3300,12 +3305,9 @@ async fn members_snapshot_json(
                     "invite_event_id": member.event().event_id()
                         .filter(|_| *member.membership() == MembershipState::Invite)
                         .map(|id| id.as_str()),
-                    "membership": match member.membership() {
-                        MembershipState::Join => "joined",
-                        MembershipState::Invite => "invited",
-                        MembershipState::Ban => "banned",
-                        _ => "other",
-                    },
+                    "membership": roster_membership(member.membership()),
+                    "joined_at_ms": joined_at,
+                    "joined_exact": joined_exact,
                     "role": role,
                     "power_level": power_level_int(member.power_level()),
                     "ambiguous": member.name_ambiguous(),
@@ -3453,7 +3455,7 @@ async fn members_snapshot_json(
         });
         let via = permalink_via_servers(room, members).await;
 
-        json!({
+        let mut snapshot = json!({
             "type": "room_members",
             "op_id": op_id,
             "lifecycle": lifecycle,
@@ -3494,7 +3496,23 @@ async fn members_snapshot_json(
             "invites": invites,
             "inviters": inviters,
             "via": via,
-        })
+        });
+        // Set here: more keys would pass `json!`'s macro recursion limit.
+        snapshot["cut"] = json!(cut);
+        snapshot["complete"] = json!(room.are_members_synced());
+        snapshot
+    }
+}
+
+pub(crate) fn roster_membership(
+    membership: &matrix_sdk::ruma::events::room::member::MembershipState,
+) -> &'static str {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    match membership {
+        MembershipState::Join => "joined",
+        MembershipState::Invite => "invited",
+        MembershipState::Ban => "banned",
+        _ => "other",
     }
 }
 
@@ -9554,7 +9572,7 @@ mod member_freshness_tests {
     }
 
     #[test]
-    fn join_order_reads_the_local_client_and_caps_the_result() {
+    fn the_full_roster_reads_the_local_client_without_a_row_limit() {
         let room = room_id!("!join-order:example.org");
         let dir = std::env::temp_dir()
             .join(format!("lightning-join-order-{}", std::process::id()));
@@ -9589,17 +9607,22 @@ mod member_freshness_tests {
         });
 
         let own = bridge.client.lock().unwrap().as_ref().unwrap().user_id().unwrap().to_string();
-        for (op, newest, first) in [(1, true, own), (2, false, "@member1:example.org".to_owned())] {
-            crate::roster::members_by_join(&bridge, room.to_string(), newest, op).unwrap();
-            let result = member_snapshot_result(&bridge, op, "room_members_by_join");
-            let rows = result["members"].as_array().unwrap();
-            assert_eq!(result["ok"], true);
-            assert_eq!(result["total"], 502);
-            assert_eq!(rows.len(), 500);
-            assert_eq!(rows[0]["user_id"], first);
-            assert_eq!(rows[0]["joined_exact"], !newest);
-            assert!(rows.iter().all(|row| row["membership"] == "joined"));
-        }
+        crate::roster::room_roster(&bridge, room.to_string(), 1).unwrap();
+        let result = member_snapshot_result(&bridge, 1, "room_roster");
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["count"], 503);
+        let parked = bridge.media_results.lock().unwrap().remove(&1).expect("parked rows");
+        let rows: std::collections::HashMap<String, serde_json::Value> =
+            String::from_utf8(parked).unwrap().lines()
+                .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                .map(|row| (row[0].as_str().unwrap().to_owned(), row))
+                .collect();
+        assert_eq!(rows.len(), 503, "no row limit");
+        assert_eq!(rows[&own][3], "joined");
+        assert_eq!(rows["@invited:example.org"][3], "invited");
+        assert_eq!(rows["@member1:example.org"][5], 1);
+        assert_eq!(rows["@member1:example.org"][6], true);
+        assert_eq!(rows["@member501:example.org"][6], false);
         bridge.runtime.block_on(server.server().verify());
     }
 
