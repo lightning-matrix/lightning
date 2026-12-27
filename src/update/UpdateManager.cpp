@@ -1073,10 +1073,11 @@ QString UpdateManager::explainInstallError(const QString &token, const QString &
     if (key.startsWith(QLatin1String("installer-exit-"))) {
         const QString code = key.mid(QStringLiteral("installer-exit-").size());
 #if defined(Q_OS_LINUX)
-        return tr("The system's package manager refused the update (code %1). "
+        return tr("The system's package manager refused the update (code %1), "
+                  "usually because the package does not fit this system. "
                   "Download the package for your distribution from the release "
-                  "page and install it by hand. On Ubuntu, that is the file "
-                  "with ubuntu in its name.")
+                  "page and install it by hand (on Ubuntu, the file with "
+                  "ubuntu in its name), or use the Flatpak from Flathub.")
             .arg(code);
 #else
         return tr("The Windows installer refused the update (code %1). "
@@ -1168,8 +1169,14 @@ QString UpdateManager::explainInstallError(const QString &token, const QString &
     }
 
     if (key == QLatin1String("installer-did-not-run")) {
+#if defined(Q_OS_LINUX)
+        return tr("The system's package manager could not be started, so "
+                  "nothing was changed. Installing the new version by hand "
+                  "will work.");
+#else
         return tr("The Windows installer could not be started, so nothing was "
                   "changed. Installing the new version by hand will work.");
+#endif
     }
 
     if (key == QLatin1String("elevation-helper-missing")

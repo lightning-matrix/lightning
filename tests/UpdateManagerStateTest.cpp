@@ -2598,6 +2598,11 @@ void UpdateManagerStateTest::declinedElevationIsExplainedNotCalledARefusal()
 #ifdef Q_OS_LINUX
     QVERIFY(!refused.contains(QStringLiteral("Windows")));
     QVERIFY(refused.contains(QStringLiteral("package manager")));
+    QVERIFY(refused.contains(QStringLiteral("Flatpak")));
+    const QString notRun =
+        UpdateManager::explainInstallError(QStringLiteral("installer-did-not-run"));
+    QVERIFY(!notRun.contains(QStringLiteral("Windows")));
+    QVERIFY(notRun.contains(QStringLiteral("package manager")));
 #endif
 }
 
