@@ -529,6 +529,18 @@ bool isCaptionEditableMedia(const TimelineEvent &event)
         || event.type == TimelineEvent::File;
 }
 
+constexpr int kReplyPreviewCap = 320;
+
+bool quotedTextWasEdited(const TimelineEvent &event)
+{
+    if (!event.edited || event.redacted || event.body.trimmed().isEmpty())
+        return false;
+    return event.type == TimelineEvent::TextMessage || event.type == TimelineEvent::Notice
+        || event.type == TimelineEvent::Emote
+        || (isCaptionEditableMedia(event) && !event.mediaFilename.isEmpty()
+            && event.body != event.mediaFilename);
+}
+
 bool looksLikeAttachmentFileName(TimelineEvent::Type type, const QString &body)
 {
     if (type == TimelineEvent::Image)
@@ -2570,6 +2582,11 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return replyPreviewForEvent(e.replyToEventId);
         if (e.replyToPreview.isEmpty() && loadedReplyTarget(e))
             return replyPreviewForEvent(e.replyToEventId);
+        // The copy a reply carries can be older than the edit.
+        if (target && quotedTextWasEdited(*target)) {
+            const QString text = replyPreviewForEvent(e.replyToEventId).left(kReplyPreviewCap);
+            return target->type == TimelineEvent::Emote ? QStringLiteral("* ") + text : text;
+        }
         return e.replyToPreview;
     }
     case ReplyToMediaKeyRole:
@@ -4117,6 +4134,8 @@ void TimelineModel::refreshQuotesOfRepliesTo(const QSet<QString> &inserted)
                 roles.append(ReplyToMediaKeyRole);
             if (!m_selfUserId.isEmpty() && target->sender == m_selfUserId)
                 roles.append(ReplyToMeRole);
+            if (quotedTextWasEdited(*target))
+                roles.append(ReplyToPreviewRole);
             if (!roles.isEmpty())
                 Q_EMIT dataChanged(index(row), index(row), roles);
             continue;

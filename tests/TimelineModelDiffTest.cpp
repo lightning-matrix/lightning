@@ -10,6 +10,8 @@
 #include <QTranslator>
 #include <QtTest/QtTest>
 
+#include <algorithm>
+
 namespace {
 
 const QString kRoom = QStringLiteral("!room:example.org");
@@ -259,6 +261,7 @@ private Q_SLOTS:
     void aReplyToMyMessageIsFlaggedEvenWhenDetailsArriveLate();
     void anEnrichedReplyToMyMessageIsFlaggedWhenTheTargetArrives();
     void aQuoteFollowsItsTargetWhenTheTargetChanges();
+    void aQuoteFollowsAnEditOfTheLoadedOriginal();
     void aRedactedTargetDropsTheQuoteAndItsCachedExcerpt();
     void aQuoteOfASpoilerShowsNoThumbnail();
     void hiddenActivityKeepsSecurityChangesAndTheirDateVisible();
@@ -3164,6 +3167,39 @@ void TimelineModelDiffTest::aQuoteFollowsItsTargetWhenTheTargetChanges()
                 .toString().isEmpty());
     QVERIFY(m_model->data(ownIndex, TimelineModel::ReplyToKindRole)
                 .toString().isEmpty());
+}
+
+void TimelineModelDiffTest::aQuoteFollowsAnEditOfTheLoadedOriginal()
+{
+    auto target = makeEvent(QStringLiteral("$t"), QStringLiteral("first text"));
+    auto reply = makeEvent(QStringLiteral("$r"), QStringLiteral("answer"));
+    reply.replyToEventId = target.eventId;
+    reply.replyToSender = QStringLiteral("Bob");
+    reply.replyToPreview = QStringLiteral("first text");
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const auto quote = [&] {
+        return m_model->data(m_model->index(m_model->rowForEventId(reply.eventId)),
+                             TimelineModel::ReplyToPreviewRole).toString();
+    };
+    QCOMPARE(quote(), QStringLiteral("first text"));
+
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    auto edited = target;
+    edited.body = QStringLiteral("second text");
+    edited.edited = true;
+    m_client->mirror = { edited, reply };
+    Q_EMIT m_client->eventChangedAt(kRoom, m_model->rowForEventId(target.eventId), edited);
+    QCOMPARE(quote(), QStringLiteral("second text"));
+    const int replyRow = m_model->rowForEventId(reply.eventId);
+    QVERIFY(std::any_of(changed.cbegin(), changed.cend(), [&](const QVariantList &args) {
+        return args.at(0).value<QModelIndex>().row() == replyRow
+            && args.at(2).value<QList<int>>().contains(TimelineModel::ReplyToPreviewRole);
+    }));
+
+    // Loaded with the edit already in it, beside a copy from before.
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(quote(), QStringLiteral("second text"));
 }
 
 void TimelineModelDiffTest::aRedactedTargetDropsTheQuoteAndItsCachedExcerpt()
