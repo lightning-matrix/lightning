@@ -211,6 +211,74 @@ pub(crate) fn outgoing_content_without_relation(
         .add_mentions(mentions_from_ids(mention_user_ids))
 }
 
+pub(crate) fn caption_edit_content(
+    new_caption: &str,
+    spec: &SendBodySpec,
+    mention_user_ids: Vec<String>,
+) -> EditedContent {
+    let trimmed = new_caption.trim();
+    // Always attach m.mentions, even empty, so legacy push rules do not re-ping.
+    let mentions = Some(mentions_from_ids(mention_user_ids));
+    if trimmed.is_empty() {
+        return EditedContent::MediaCaption {
+            caption: None,
+            formatted_caption: None,
+            mentions,
+        };
+    }
+    let mut caption_spec = spec.clone();
+    caption_spec.emote = false;
+    let composed = composed_content_without_relation(trimmed, &caption_spec);
+    let (caption, formatted_caption) = match composed.msgtype {
+        MessageType::Text(text) => (Some(text.body), text.formatted),
+        other => (Some(other.body().to_owned()), None),
+    };
+    EditedContent::MediaCaption {
+        caption,
+        formatted_caption,
+        mentions,
+    }
+}
+
+pub(crate) async fn build_spoiler_caption_edit(
+    room: &matrix_sdk::Room,
+    event_id: &EventId,
+    content: EditedContent,
+    original_json: Option<&serde_json::Value>,
+    latest_edit_json: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let edit_event = room
+        .make_edit_event(event_id, content)
+        .await
+        .map_err(|_| "edit_rejected".to_owned())?;
+    let mut edit_json =
+        serde_json::to_value(&edit_event).map_err(|_| "edit_rejected".to_owned())?;
+    crate::spoiler::preserve_spoiler_in_edit(&mut edit_json, original_json, latest_edit_json);
+    Ok(edit_json)
+}
+
+async fn target_event_raw_jsons(
+    timeline: &Timeline,
+    event_id: &EventId,
+) -> (Option<serde_json::Value>, Option<serde_json::Value>) {
+    let parse = |raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>| {
+        raw.deserialize_as::<serde_json::Value>().ok()
+    };
+    if let Some(item) = timeline.item_by_event_id(event_id).await {
+        return (
+            item.original_json().and_then(parse),
+            item.latest_edit_json().and_then(parse),
+        );
+    }
+    let orig = timeline
+        .room()
+        .load_or_fetch_event(event_id, None)
+        .await
+        .ok()
+        .and_then(|ev| ev.raw().deserialize_as::<serde_json::Value>().ok());
+    (orig, None)
+}
+
 pub(crate) const ROOM_MENTION_SENTINEL: &str = "@room";
 
 pub const PAGINATION_BATCH: u16 = 20;
@@ -4526,6 +4594,102 @@ impl TimelineRegistry {
                             "room_generation": room_gen_for_report,
                             "lifecycle": lifecycle,
                             "category": "reaction_rejected",
+                        }),
+                    );
+                }
+            }
+        });
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_media_caption(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Runtime,
+        room_id: String,
+        thread_root_id: String,
+        target_event_id: String,
+        new_caption: String,
+        mention_user_ids: Vec<String>,
+        spec: SendBodySpec,
+    ) -> Result<(), String> {
+        let in_thread = !thread_root_id.trim().is_empty();
+        let resolved = if in_thread {
+            self.thread_timeline_for(&room_id, &thread_root_id)
+        } else {
+            self.timeline_for(&room_id)
+        };
+        let Some((timeline, timeline_gen, lifecycle)) = resolved else {
+            return Err(if in_thread {
+                "No live timeline is open for that thread.".to_owned()
+            } else {
+                "No live timeline is open for that room.".to_owned()
+            });
+        };
+        let event_id = EventId::parse(&target_event_id)
+            .map_err(|_| "Invalid edit target event id.".to_owned())?;
+        let context = if in_thread { None } else { self.context_timeline_for(&room_id) };
+        let registry = Arc::clone(self);
+        let events = Arc::clone(&self.events);
+        let room_gen_for_report = self.room_gen.load(Ordering::SeqCst);
+        runtime.spawn(async move {
+            let timeline = timeline_holding(timeline, context, &event_id).await;
+            let content = caption_edit_content(&new_caption, &spec, mention_user_ids);
+            let (original_json, latest_edit_json) =
+                target_event_raw_jsons(&timeline, &event_id).await;
+            let is_spoiler = crate::spoiler::event_spoiler(
+                original_json.as_ref(),
+                latest_edit_json.as_ref(),
+            )
+            .is_some();
+            let ok = if is_spoiler {
+                let room = timeline.room();
+                match build_spoiler_caption_edit(
+                    room,
+                    &event_id,
+                    content,
+                    original_json.as_ref(),
+                    latest_edit_json.as_ref(),
+                )
+                .await
+                {
+                    Ok(edit_json) => match serde_json::value::to_raw_value(&edit_json) {
+                        Ok(raw) => {
+                            unwedge_send_queue(&timeline);
+                            room.send_queue()
+                                .send_raw(
+                                    matrix_sdk::ruma::serde::Raw::<AnyMessageLikeEventContent>::from_json(raw),
+                                    "m.room.message".to_owned(),
+                                )
+                                .await
+                                .is_ok()
+                        }
+                        Err(_) => false,
+                    },
+                    Err(_) => false,
+                }
+            } else {
+                let item_id = TimelineEventItemId::EventId(event_id);
+                unwedge_send_queue(&timeline);
+                timeline.edit(&item_id, content).await.is_ok()
+            };
+            if !ok {
+                let current = if in_thread {
+                    registry.thread_view_current(
+                        &room_id, &thread_root_id, timeline_gen, lifecycle,
+                    )
+                } else {
+                    registry.view_current(&room_id, timeline_gen, lifecycle)
+                };
+                if current {
+                    enqueue(
+                        &events,
+                        json!({
+                            "type": "timeline_send_failed",
+                            "room_id": room_id,
+                            "room_generation": room_gen_for_report,
+                            "lifecycle": lifecycle,
+                            "category": "edit_rejected",
                         }),
                     );
                 }
@@ -12552,8 +12716,8 @@ mod tests {
     /// Splits on braces as well as semicolons (a block's tail expression has no
     /// `;`) and requires the unwedge in the immediately preceding statement,
     /// so builder chains split by rustfmt still match and a neighbour's unwedge
-    /// cannot satisfy another send. Mutation-checked per site: this catches 11
-    /// of the 12 `unwedge_send_queue` calls; `retry_send`'s is covered by
+    /// cannot satisfy another send. Mutation-checked per site: this catches 12
+    /// of the 13 `unwedge_send_queue` calls; `retry_send`'s is covered by
     /// `retry_send_re_enables_before_unwedging` (its "send" is
     /// `handle.unwedge()`). `Timeline::redact` is absent because Lightning uses
     /// `Room::redact`, which bypasses the queue. The room and thread
@@ -12611,8 +12775,8 @@ mod tests {
             );
         }
         assert_eq!(
-            sends, 11,
-            "expected 11 queue-backed sends in timeline.rs; found {sends}. \
+            sends, 12,
+            "expected 12 queue-backed sends in timeline.rs; found {sends}. \
              If a send was added or removed, update this number AND confirm \
              every site is still guarded."
         );

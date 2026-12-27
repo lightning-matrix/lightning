@@ -9583,6 +9583,39 @@ pub unsafe extern "C" fn mx_rust_timeline_edit(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_timeline_edit_media_caption(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    thread_root_id: *const c_char,
+    target_event_id: *const c_char,
+    new_caption: *const c_char,
+    mention_user_ids: *const c_char,
+    body_spec: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let thread_root_id = unsafe { cstr_arg(thread_root_id) }?;
+        let target = unsafe { cstr_arg(target_event_id) }?;
+        let new_caption = unsafe { cstr_opt_arg(new_caption) }?;
+        let mentions = unsafe { cstr_list_arg(mention_user_ids) }?;
+        let spec = timeline::parse_body_spec(&unsafe { cstr_opt_arg(body_spec) }?)?;
+        bridge
+            .timelines
+            .edit_media_caption(
+                &bridge.runtime,
+                room_id,
+                thread_root_id,
+                target,
+                new_caption,
+                mentions,
+                spec,
+            )
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_timeline_toggle_reaction(
     ptr: *mut c_void,
     room_id: *const c_char,
