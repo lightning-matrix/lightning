@@ -251,8 +251,11 @@ void RoomInfoController::setClient(MatrixClient *client)
                 refreshMutualHints);
         connect(m_client, &MatrixClient::loggedOut,
                 this, [this, clientGeneration] {
-            if (clientGeneration == m_clientGeneration)
-                onLoggedOut();
+            if (clientGeneration != m_clientGeneration)
+                return;
+            onLoggedOut();
+            // A dialog torn down with the session never switches it off.
+            m_memberSettings->setActive(false);
         });
     }
 }

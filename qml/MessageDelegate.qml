@@ -8784,11 +8784,12 @@ Item {
             property int retrySeconds: 0
             property int decodeRefetches: 0
 
-            function refreshBridgeSource() {
+            // keepFailure: scrolled back into view, which is no wish to try a refused file again.
+            function refreshBridgeSource(keepFailure) {
                 if (!usesBridge || !model.mediaKey) return
                 if (root.mediaHidden) return
                 if (!root.mediaInBand) return
-                if (bridgeFailed)
+                if (bridgeFailed && keepFailure !== true)
                     app.mediaBridge.retry(bridgeCacheKey)
                 bridgeFailed = false
                 retrySeconds = 0
@@ -8879,7 +8880,7 @@ Item {
                 function onMediaInBandChanged() {
                     if (root.mediaInBand && imageBox.bridgeSource.length === 0
                         && imageBox.animatedSource.length === 0)
-                        imageBox.refreshBridgeSource()
+                        imageBox.refreshBridgeSource(true)
                 }
             }
             onStarEligibleChanged: refreshStarredState()
@@ -9319,10 +9320,10 @@ Item {
             onGifModeChanged: refreshAnimatedSource()
             property string animatedSource: ""
 
-            function refreshBridgeSource() {
+            function refreshBridgeSource(keepFailure) {
                 if (!usesBridge || !model.mediaKey) return
                 if (root.mediaHidden) return
-                if (bridgeFailed)
+                if (bridgeFailed && keepFailure !== true)
                     app.mediaBridge.retry(bridgeCacheKey)
                 bridgeFailed = false
                 bridgeSource = app.mediaBridge.mediaSource(
@@ -9378,7 +9379,7 @@ Item {
                 }
                 function onMediaInBandChanged() {
                     if (root.mediaInBand && stickerBox.bridgeSource.length === 0)
-                        stickerBox.refreshBridgeSource()
+                        stickerBox.refreshBridgeSource(true)
                 }
             }
             Connections {
