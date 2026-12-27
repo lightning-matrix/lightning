@@ -71,7 +71,9 @@ ApplicationWindow {
     color: AppTheme.background
 
     property int themeMode: 9
+    property var overrides: ({})
     Binding { target: AppTheme; property: "mode"; value: win.themeMode }
+    Binding { target: AppTheme; property: "customOverrides"; value: win.overrides }
 
     Rectangle { objectName: "tokBackground"; visible: false; color: AppTheme.background }
     Rectangle { objectName: "tokAccent"; visible: false; color: AppTheme.accent }
@@ -91,6 +93,9 @@ ApplicationWindow {
     Rectangle { objectName: "tokFocusRing"; visible: false; color: AppTheme.focusRing }
     Rectangle { objectName: "tokSecondaryBorder"; visible: false; color: AppTheme.buttonSecondaryBorder }
     Rectangle { objectName: "tokStormInset"; visible: false; color: AppTheme.stormInset }
+    Rectangle { objectName: "tokAccentOnSoft"; visible: false; color: AppTheme.accentOnSoft }
+    Rectangle { objectName: "tokActivityFill"; visible: false; color: AppTheme.activityBadgeFill }
+    Rectangle { objectName: "tokActivityInk"; visible: false; color: AppTheme.activityBadgeInk }
 
     Column {
         x: 24
@@ -374,6 +379,41 @@ private slots:
         QVERIFY(selected);
         assertFlatFill(img, selected, token("tokSelected"),
                        "selected-segment-moss");
+        m_root->setProperty("themeMode", 9);
+        QCoreApplication::processEvents();
+    }
+
+    void aCustomThemeKeepsTheActivityBellReadable()
+    {
+        const auto ratio = [&] {
+            return contrastRatio(token("tokAccentOnSoft"),
+                                 over(token("tokAccentSoft"), token("tokSurface")));
+        };
+        QList<QColor> softs;
+        for (int mode = 1; mode <= 11; ++mode) {
+            m_root->setProperty("themeMode", mode);
+            QCoreApplication::processEvents();
+            QVERIFY2(ratio() >= 3.0, qPrintable(QStringLiteral("theme %1: %2")
+                                                    .arg(mode).arg(ratio())));
+            if (!softs.contains(token("tokAccentSoft")))
+                softs.append(token("tokAccentSoft"));
+        }
+        QVERIFY(softs.size() >= 5);
+
+        m_root->setProperty("overrides", QVariantMap{
+            { QStringLiteral("accent"), QStringLiteral("#54559A") },
+            { QStringLiteral("accentSoft"), QStringLiteral("#4A6488") },
+            { QStringLiteral("unreadBadge"), QStringLiteral("#206030") } });
+        m_root->setProperty("themeMode", 12);
+        QCoreApplication::processEvents();
+        QCOMPARE(token("tokAccentSoft"), QColor(QStringLiteral("#4A6488")));
+        QVERIFY2(ratio() >= 3.0, qPrintable(QString::number(ratio())));
+        const QColor badge = token("tokActivityFill");
+        QVERIFY2(badge.green() > badge.red() && badge.green() > badge.blue(),
+                 qPrintable(badge.name()));
+        QVERIFY(contrastRatio(badge, token("tokActivityInk")) >= 4.5);
+
+        m_root->setProperty("overrides", QVariantMap{});
         m_root->setProperty("themeMode", 9);
         QCoreApplication::processEvents();
     }

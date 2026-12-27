@@ -620,11 +620,11 @@ Rectangle {
                             height: 14
                             width: Math.max(14, activityBadgeLabel.inkWidth + 8)
                             radius: 7
-                            color: AppTheme.bolt
+                            color: AppTheme.activityBadgeFill
                             BadgeNumber {
                                 id: activityBadgeLabel
                                 count: app.activity ? app.activity.unseenCount : 0
-                                color: AppTheme.stormDeep
+                                color: AppTheme.activityBadgeInk
                                 font.pixelSize: AppTheme.scaled(9)
                             }
                         }
@@ -1294,11 +1294,11 @@ Rectangle {
                 radius: 7
                 anchors.top: parent.top
                 anchors.right: parent.right
-                color: AppTheme.bolt
+                color: AppTheme.activityBadgeFill
                 BadgeNumber {
                     id: compactActivityLabel
                     count: app.activity ? app.activity.unseenCount : 0
-                    color: AppTheme.stormDeep
+                    color: AppTheme.activityBadgeInk
                     font.pixelSize: AppTheme.scaled(9)
                 }
             }

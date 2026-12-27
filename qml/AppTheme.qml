@@ -1003,6 +1003,9 @@ QtObject {
                                                  ? _p.accentText : _onAccent
     readonly property color accentSoft:          _p.accentSoft !== undefined
                                                  ? _p.accentSoft : _p.selected
+    // The accent as an icon on an accentSoft tile; a custom theme sets both.
+    readonly property color accentOnSoft:
+        _lightnessFit(accent, [Qt.tint(surface, accentSoft)], _badgeDotRatio).color
     readonly property color accentBorder:        _p.accentBorder !== undefined
                                                  ? _p.accentBorder
                                                  : _p.borderStrong
@@ -1384,6 +1387,8 @@ QtObject {
                                                 : inkSafeFill(roomUnreadBadge, unreadCountInk,
                                                               _badgeInkRatio)
 
+    readonly property color activityBadgeFill:  storm ? bolt : unreadCountFill
+    readonly property color activityBadgeInk:   storm ? stormDeep : unreadCountInk
     readonly property color railTileActive:     _p.railTileActive !== undefined
                                                 ? _p.railTileActive : accentSoft
     readonly property color callBanner:         _p.callBanner !== undefined

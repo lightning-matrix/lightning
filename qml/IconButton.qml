@@ -88,7 +88,7 @@ AbstractButton {
             }
             if (!root.enabled) return AppTheme.textDisabled
             if (root.fill) return root.fillInk
-            if (root.active) return AppTheme.accent
+            if (root.active) return AppTheme.accentOnSoft
             return (root.hovered || root.down) ? AppTheme.textPrimary
                                                : AppTheme.icon
         }
