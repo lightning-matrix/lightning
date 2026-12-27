@@ -123,6 +123,9 @@ flatpak install --user flathub org.lightning_matrix.Lightning
 flatpak run org.lightning_matrix.Lightning
 ```
 
+If Flatpak itself was only just installed, the app menu and its search show
+Lightning after you log out and in once. The last command starts it right away.
+
 The AppImage from the release page works without installing anything and updates
 itself. If it does not start, install `fuse2` or run it with
 `--appimage-extract-and-run`:
