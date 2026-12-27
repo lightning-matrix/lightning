@@ -321,6 +321,7 @@ Rectangle {
     property var openReceiptList: null
     property var openArtwork: function(source, title) {}
     property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
+    property var copySelectedMessages: function(event) { return false }
 
     property var rootData: ({})
     readonly property string rootShownSender: ShownNames.shown(
@@ -1541,8 +1542,10 @@ Rectangle {
                                 if (typeof app !== "undefined"
                                         && typeof app.noteClipboardCopy === "function")
                                     app.noteClipboardCopy()
+                                event.accepted = true
+                            } else {
+                                event.accepted = panel.copySelectedMessages(event)
                             }
-                            event.accepted = true
                         }
                         // The masked rendering, so a hidden spoiler is not read aloud.
                         Accessible.name: panel.rootIsPlaceholder ? panel.rootBodyText
@@ -1902,6 +1905,7 @@ Rectangle {
                 property var openSenderProfile: function(member, anchor) {
                     threadSenderProfile.openFor(member, anchor)
                 }
+                property var copySelectedMessages: panel.copySelectedMessages
                 property var openReceiptList: function(readers, totalOthers,
                                                        point, eventId) {
                     if (panel.openReceiptList)

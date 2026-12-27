@@ -5166,6 +5166,17 @@ ShortcutRow {
         auto *forward = m_controller->forward();
         const QString room = m_controller->currentRoomId();
         const QString fmt = m_controller->settings()->clockTimeFormat();
+        const QString prevCloseThread =
+            m_controller->shortcuts()->sequenceFor(QStringLiteral("thread.close"));
+        const auto restore = qScopeGuard([&] {
+            forward->cancelSelecting();
+            m_controller->thread()->close();
+            m_controller->timeline()->setPersonalNames({});
+            m_controller->thread()->model()->setPersonalNames({});
+            m_controller->settings()->setThreadPlacement(0);
+            m_controller->shortcuts()->setBinding(QStringLiteral("thread.close"),
+                                                  prevCloseThread);
+        });
 
         QStringList copyable;
         for (int r = 0; r < model->rowCount() && copyable.size() < 2; ++r) {
@@ -5203,6 +5214,40 @@ ShortcutRow {
         QVERIFY(!expected.contains(secret));
         QVERIFY(forward->selecting());
 
+        // Clicking a message's text in Select messages mode focuses its
+        // read-only TextEdit with no text selected; Ctrl+C must still copy
+        // the checked messages rather than being swallowed by TextEdit.
+        QQuickItem *body = nullptr;
+        QTRY_VERIFY(([&] {
+            const auto bodies = bodiesOnScreen();
+            for (QQuickItem *candidate : bodies) {
+                if (candidate->property("length").toInt() >= 4) {
+                    body = candidate;
+                    return true;
+                }
+            }
+            return false;
+        })());
+        body->forceActiveFocus();
+        QTRY_VERIFY(body->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(body, "deselect"));
+        QCOMPARE(body->property("selectedText").toString(), QString());
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
+
+        // An explicit text selection inside a message keeps owning Ctrl+C.
+        QVERIFY(QMetaObject::invokeMethod(body, "select",
+                                          Q_ARG(int, 0), Q_ARG(int, 4)));
+        const QString snippet = body->property("selectedText").toString();
+        QVERIFY(!snippet.isEmpty() && snippet != expected);
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), snippet);
+        QVERIFY(QMetaObject::invokeMethod(body, "deselect"));
+        item("timelineListView")->forceActiveFocus();
+        QTRY_VERIFY(item("timelineListView")->hasActiveFocus());
+
         // With nothing selected, Ctrl+C leaves the clipboard alone.
         forward->toggleSelected(copyable.at(0), {});
         forward->toggleSelected(copyable.at(1), {});
@@ -5213,7 +5258,11 @@ ShortcutRow {
         QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("untouched"));
         forward->cancelSelecting();
 
-        // Also works when a thread covers the room and replyList has focus.
+        // Also works when a thread covers the room, even with thread.close on
+        // Ctrl+C and focus on either replyList or a thread message body.
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("thread.close"), QStringLiteral("Ctrl+C")),
+                 QString());
         const QString devRoom = QStringLiteral("!dev:lightning.example");
         m_controller->settings()->setThreadPlacement(1);
         m_controller->openRoom(devRoom);
@@ -5256,8 +5305,26 @@ ShortcutRow {
         QVERIFY(!expectedThread.isEmpty());
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), expectedThread);
         QVERIFY(!expectedThread.contains(secret));
-        forward->cancelSelecting();
-        m_controller->thread()->close();
+        QVERIFY(m_controller->thread()->active());
+
+        QQuickItem *threadBody = nullptr;
+        QTRY_VERIFY(([&] {
+            const auto bodies = threadBodiesOnScreen(replyList);
+            for (QQuickItem *candidate : bodies) {
+                if (candidate->property("length").toInt() > 0) {
+                    threadBody = candidate;
+                    return true;
+                }
+            }
+            return false;
+        })());
+        threadBody->forceActiveFocus();
+        QTRY_VERIFY(threadBody->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(threadBody, "deselect"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), expectedThread);
+        QVERIFY(m_controller->thread()->active());
     }
 
 };

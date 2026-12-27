@@ -4797,6 +4797,13 @@ Rectangle {
                 property var openSenderProfile: function(member, anchor) {
                     senderProfilePopover.openFor(member, anchor)
                 }
+                property var copySelectedMessages: function(event) {
+                    if (!selectionBar.claimsCopy(event))
+                        return false
+                    if (!event.isAutoRepeat)
+                        selectionBar.copySelected()
+                    return true
+                }
                 property var navigateToEvent: root.jumpFromReply
                 readonly property string navigationHighlightEventId:
                     pane.pagination.highlightedEventId
@@ -7148,6 +7155,7 @@ Rectangle {
                 }
                 openReactionPicker: timeline.openReactionPicker
                 openSenderProfile: timeline.openSenderProfile
+                copySelectedMessages: timeline.copySelectedMessages
                 openReceiptList: timeline.openReceiptList
                 closeTransientRowSurfaces: timeline.closeTransientRowSurfaces
             }
@@ -7511,7 +7519,8 @@ Rectangle {
                     return selectionBar.shown && app.forward.selectedCount > 0
                         && !app.appLock.locked && app.currentScreen === 1 && app.loggedIn
                         && !app.accountSwitching && root.isFocusedPane && !root.focusInOverlay
-                        && app.forward.sourceRoomId === pane.roomId && !app.forward.busy
+                        && pane.roomId !== "" && app.forward.sourceRoomId === pane.roomId
+                        && !app.forward.busy
                         && !forwardSelectionDialog.visible && selectionBar.ownsCopyFocus()
                         && event.matches(StandardKey.Copy)
                         && !app.hasOpenPopup(root)
@@ -7540,10 +7549,12 @@ Rectangle {
                 }
                 Shortcut {
                     sequence: StandardKey.Copy
+                    autoRepeat: false
                     enabled: selectionBar.shown && app.forward.selectedCount > 0
                              && !app.appLock.locked && app.currentScreen === 1
                              && app.loggedIn && !app.accountSwitching
                              && root.isFocusedPane && !root.focusInOverlay
+                             && pane.roomId !== ""
                              && app.forward.sourceRoomId === pane.roomId
                              && !app.forward.busy
                              && !forwardSelectionDialog.visible
@@ -7687,6 +7698,7 @@ Rectangle {
             imageViewer.openArtwork(source, title)
         }
         openReceiptList: root.showReceiptList
+        copySelectedMessages: timeline.copySelectedMessages
         saveMedia: function(mediaKey, filename, mime, ask, msgtype) {
             root.startDownload(mediaKey, filename, mime, ask, "thread",
                                msgtype)

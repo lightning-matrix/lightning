@@ -1668,6 +1668,16 @@ Item {
                               ? "timeline.jumpToStart" : "timeline.jumpToEnd"))
             event.accepted = true
     }
+    // A read-only TextEdit swallows StandardKey.Copy even with no selection,
+    // so forward it directly when Select messages owns Ctrl+C.
+    function forwardSelectionCopyKey(event) {
+        if (root.timelineView && root.timelineView.copySelectedMessages
+                && root.timelineView.copySelectedMessages(event)) {
+            event.accepted = true
+            return true
+        }
+        return false
+    }
     function clearFocusedTextSelection() {
         const focused = root.Window.activeFocusItem
         if (!root.isBodyTextItem(focused) || focused.selectedText === "")
@@ -3239,7 +3249,7 @@ Item {
                                         app.noteClipboardCopy()
                                     event.accepted = true
                                 } else {
-                                    event.accepted = false
+                                    event.accepted = root.forwardSelectionCopyKey(event)
                                 }
                             }
 
@@ -3402,7 +3412,7 @@ Item {
                                                         app.noteClipboardCopy()
                                                     event.accepted = true
                                                 } else {
-                                                    event.accepted = false
+                                                    event.accepted = root.forwardSelectionCopyKey(event)
                                                 }
                                             }
                                             ParagraphDirection {
@@ -3439,6 +3449,7 @@ Item {
                                             language:
                                                 segmentRow.modelData.language
                                                 || ""
+                                            selectionCopy: root.forwardSelectionCopyKey
                                         }
                                     }
                                 }
