@@ -238,7 +238,6 @@ public:
     ConnectionState connectionState() const override { return Syncing; }
     QList<RoomInfo> roomList;
     QList<RoomInfo> rooms() const override { return roomList; }
-    void emitRoomsChanged() { Q_EMIT roomsChanged(); }
     QList<TimelineEvent> timeline(const QString &) const override { return {}; }
     QString displayNameFor(const QString &, const QString &id) const override { return id; }
     QString avatarMxcFor(const QString &, const QString &) const override { return {}; }

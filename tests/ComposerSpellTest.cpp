@@ -375,7 +375,7 @@ private Q_SLOTS:
         QVERIFY(thread.contains(QStringLiteral("property bool threadRichBlank: true")));
         QVERIFY(thread.contains(QStringLiteral(
             "pane.richComposer.documentIsBlank(threadRichInput.textDocument)")));
-        QVERIFY(thread.contains(QStringLiteral("placeholderText: panel.threadRichBlank")));
+        QVERIFY(thread.contains(QStringLiteral("placeholderText: !panel.threadRichBlank ? \"\"")));
         QVERIFY(bar.contains(QStringLiteral("root.refreshRichBlank()")));
         QVERIFY(thread.contains(QStringLiteral("panel.refreshThreadRichBlank()")));
     }
