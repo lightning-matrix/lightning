@@ -552,6 +552,12 @@ HOOK
     "${LINUXDEPLOY_PLUGIN_ARGS[@]}" \
     --plugin qt
 
+# linuxdeploy starts the app through a symlink called AppRun.wrapped, and that
+# is the name task managers then show. Start the binary by its own name.
+grep -qF 'exec "$this_dir"/AppRun.wrapped "$@"' "$APPDIR/AppRun" \
+    || die "linuxdeploy's AppRun has no known exec line to rename"
+sed -i 's|exec "$this_dir"/AppRun\.wrapped "$@"|exec "$this_dir"/usr/bin/lightning-matrix "$@"|' "$APPDIR/AppRun"
+
 # Prune the Wayland client libraries: they belong to the host. The host's
 # Mesa EGL, handed an older bundled libwayland-client lacking
 # wl_display_dispatch_queue_timeout, fails to initialise and the app aborts
@@ -732,6 +738,8 @@ verify_root="$verify_dir/squashfs-root"
 [[ -f "$verify_root/AppRun" ]] || die "packed bundle has no AppRun"
 grep -q 'gstreamer\.sh' "$verify_root/AppRun" \
     || die "packed AppRun does not source gstreamer.sh; the GStreamer hook is inert"
+grep -qF 'exec "$this_dir"/usr/bin/lightning-matrix "$@"' "$verify_root/AppRun" \
+    || die "packed AppRun does not start lightning-matrix by name"
 [[ -f "$verify_root/apprun-hooks/gstreamer.sh" ]] \
     || die "packed bundle has no apprun-hooks/gstreamer.sh"
 grep -q '^export LD_LIBRARY_PATH="\$APPDIR/usr/lib' "$verify_root/apprun-hooks/gstreamer.sh" \
