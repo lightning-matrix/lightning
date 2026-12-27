@@ -1879,14 +1879,19 @@ Rectangle {
                 function toggleStateGroup(groupId) {}
                 // Keeps the row's top edge where the reader sees it while
                 // `change` resizes the row, or brings it back on screen.
-                function resizeRow(item, change) {
+                // `opening` leaves a top edge above the screen where it is; a row
+                // that ends above the screen keeps its bottom edge instead.
+                function resizeRow(item, change, opening) {
                     pane.threadScroll.cancel()
-                    var below = Math.max(0, item.y - contentY)
+                    var gone = opening === true && item.y + item.height <= contentY
+                    var below = gone ? item.y + item.height - contentY
+                              : opening ? item.y - contentY
+                              : Math.max(0, item.y - contentY)
                     followLatest = false
                     change()
                     forceLayout()
                     contentY = Math.max(wheelMinY(), Math.min(wheelMaxY(),
-                                                              item.y - below))
+                        (gone ? item.y + item.height : item.y) - below))
                     followLatest = atBottomEdge()
                     panel.saveThreadScrollPosition()
                 }
@@ -2044,6 +2049,9 @@ Rectangle {
                         rangeAnchorEventId = ""
                 }
                 property Item dragSelection: threadDragSelection
+                readonly property color rowGround: panel.color
+                readonly property real foldViewHeight:
+                    panel.height - AppTheme.headerBandHeight - AppTheme.scaled(64)
                 property Item selectionHold: threadSelectionHold
                 interactive: !threadDragSelection.holdsView
                 function dragRowAt(scenePoint, towardDown) {
@@ -2610,6 +2618,22 @@ Rectangle {
                                 < replyList.height * 0.5)
                             pane.thread.model.requestOlder()
                     }
+                }
+            }
+
+            RowGeometryTrace {
+                objectName: "threadRowGeometryTrace"
+                surface: "thread"
+                view: replyList
+                running: pane.timelineScroll.scrollTraceEnabled && replyList.visible
+                rows: function() {
+                    var out = []
+                    for (var row = 0; row < replyList.count; ++row) {
+                        var item = replyList.itemAtIndex(row)
+                        if (item)
+                            out.push({ row: row, item: item })
+                    }
+                    return out
                 }
             }
 

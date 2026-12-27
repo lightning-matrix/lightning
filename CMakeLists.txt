@@ -1018,6 +1018,8 @@ set(APP_SOURCES
     src/models/RoomExportHtml.cpp
     src/models/RoomExportController.h
     src/models/RoomExportController.cpp
+    src/media/TextFileController.h
+    src/media/TextFileController.cpp
     src/models/OfflinePackController.h
     src/models/OfflinePackController.cpp
     src/models/WidgetController.cpp
@@ -1514,6 +1516,7 @@ set(APP_QML_FILES
     qml/AttachmentImageEditDialog.qml
     qml/AttachmentRenameDialog.qml
     qml/ArchiveViewer.qml
+    qml/TextFileViewer.qml
     qml/ArchiveOpenDialog.qml
     qml/AppProgressBar.qml
     qml/AppBusyIndicator.qml
@@ -1613,6 +1616,8 @@ set(APP_QML_FILES
     qml/MediaHiddenPlaceholder.qml
     qml/SpoilerCover.qml
     qml/SpoilerState.qml
+    qml/FoldState.qml
+    qml/MessageFoldToggle.qml
     qml/ShownNames.qml
     # One-line summary for a collapsed media or link embed.
     qml/CollapsedEmbedRow.qml
@@ -1620,6 +1625,8 @@ set(APP_QML_FILES
     qml/LinkMediaCard.qml
     qml/ImageGroupToggle.qml
     qml/SelectionHold.qml
+    qml/RowGeometryTrace.qml
+    qml/RowAudit.js
     qml/ImageGroupLayout.js
     qml/RoomActivityDelegate.qml
     qml/ShortcutRow.qml
@@ -1930,6 +1937,8 @@ set_source_files_properties(qml/DownloadNotices.qml
 set_source_files_properties(qml/MotionPolicy.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/SpoilerState.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/FoldState.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/ShownNames.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -4666,6 +4675,28 @@ if(BUILD_TESTING)
     set_tests_properties(image-group-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Rows of a real pane never paint over each other while pictures load.
+    qt_add_executable(row-geometry-qml-test
+        tests/RowGeometryQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(row-geometry-qml-test)
+    target_link_libraries(row-geometry-qml-test PRIVATE Qt6::Test)
+    add_test(NAME row-geometry-qml COMMAND row-geometry-qml-test)
+    set_tests_properties(row-geometry-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Long messages fold; opening and folding keep the reader's place.
+    qt_add_executable(message-fold-qml-test
+        tests/MessageFoldQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(message-fold-qml-test)
+    target_link_libraries(message-fold-qml-test PRIVATE Qt6::Test)
+    add_test(NAME message-fold-qml COMMAND message-fold-qml-test)
+    set_tests_properties(message-fold-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # MSC4193 spoiler media: covered, tiny decode only, click/Enter reveals.
     qt_add_executable(spoiler-media-qml-test
         tests/SpoilerMediaQmlTest.cpp
@@ -6091,6 +6122,19 @@ if(BUILD_TESTING)
     target_include_directories(room-export-test PRIVATE src)
     target_link_libraries(room-export-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-export COMMAND room-export-test)
+
+    # Text attachments in the read-only viewer: which files open, decoding,
+    # the line caps, find, and late answers.
+    qt_add_executable(text-file-controller-test
+        tests/TextFileControllerTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(text-file-controller-test)
+    target_include_directories(text-file-controller-test PRIVATE src)
+    target_link_libraries(text-file-controller-test PRIVATE Qt6::Test)
+    add_test(NAME text-file-controller COMMAND text-file-controller-test)
+    set_tests_properties(text-file-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The offline archive model: paged/search reads over an injected index
     # backend (no Matrix client anywhere), stale-generation rejection, and

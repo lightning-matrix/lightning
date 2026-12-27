@@ -205,6 +205,9 @@ Item {
         return out
     }
     function dragTextItemAt(scenePoint) {
+        if (folded && foldText.mapFromItem(null, scenePoint.x, scenePoint.y).y
+                >= foldShownHeight)
+            return null
         var items = dragTextItems()
         for (var i = 0; i < items.length; ++i) {
             var p = items[i].mapFromItem(null, scenePoint.x, scenePoint.y)
@@ -221,6 +224,7 @@ Item {
                 || name === "reactionChip"
                 || name === "reactionAddChip"
                 || name === "messageRepliesChip"
+                || name === "messageFoldToggle"
                 || name === "previewRestoreInline"
                 || name === "gifHoverStarButton"
                 || name === "collapsedEmbedRow"
@@ -835,6 +839,94 @@ Item {
     property string heightSeedIdentity: ""
     property bool heightMeasurementReady: false
     implicitHeight: heightSeedActive ? heightSeed : naturalImplicitHeight
+    // Read by RowGeometryTrace only; no names, ids or text.
+    function geometryContent() { return layout.visible ? layout : null }
+    function geometryShape() {
+        return "kind=" + (mediaMsgtype || rowKind) + " size=" + Math.round(width)
+            + "x" + Math.round(height) + " natural=" + Math.round(naturalImplicitHeight)
+            + " seed=" + (heightSeedActive ? Math.round(heightSeed) : -1)
+            + " layout=" + Math.round(layout.height) + "/" + Math.round(layout.implicitHeight)
+            + " bubble=" + Math.round(bubble.height) + "/"
+            + Math.round(bubbleContent.implicitHeight)
+            + " media=" + Math.round(mediaBox.visible ? mediaBox.height : 0) + "/"
+            + Math.round(mediaBox.implicitHeight)
+            + " grid=" + imageGridIndex + " bubbles=" + (bubbleMode ? 1 : 0)
+    }
+
+    // A long text shows its first part until it is opened. All of it stays
+    // loaded, so copying, selecting and searching see the whole text.
+    readonly property string foldKey: model.eventId || root.actionKey
+    readonly property var foldText: segmentsLoader.item || bodyLoader.item
+    readonly property real foldFullHeight: foldText ? foldText.implicitHeight : 0
+    // Of the view, but steady while the message box grows.
+    readonly property real foldViewHeight:
+        root.timelineView && root.timelineView.foldViewHeight > 0
+        ? root.timelineView.foldViewHeight : Infinity
+    readonly property bool foldable: {
+        var line = emptyBodyLine.height
+        if (foldFullHeight <= line * 20 || model.redacted === true
+                || (root.timelineView && root.timelineView.threadSearchQuery
+                    && root.timelineView.threadSearchQuery.trim().length > 0))
+            return false
+        return foldFullHeight > Math.min(line * 60, foldViewHeight * 1.5)
+    }
+    readonly property bool folded: {
+        if (!foldable)
+            return false
+        var revision = FoldState.revision
+        return !FoldState.isOpen(foldKey)
+    }
+    readonly property real foldShownHeight: folded
+        ? Math.round(Math.min(emptyBodyLine.height * 24, foldViewHeight * 0.6))
+        : foldFullHeight
+    function setFoldOpen(open) {
+        var before = foldShownHeight
+        FoldState.setOpen(foldKey, open)
+        return foldShownHeight - before
+    }
+    function toggleFold() {
+        if (!rowActionsEnabled)
+            return
+        var open = folded
+        resizeInPlace(function() { return root.setFoldOpen(open) }, open)
+    }
+    function openFold() {
+        if (folded)
+            resizeInPlace(function() { return root.setFoldOpen(true) }, true)
+    }
+    // For a view about to place this row: the row has its new height at once.
+    function openFoldForJump() {
+        if (folded && foldHidesTarget())
+            resizeNow(function() { return root.setFoldOpen(true) })
+    }
+    function foldHides(item, position) {
+        var end = item.positionToRectangle(position)
+        return item.mapToItem(foldText, 0, end.y + end.height).y > foldShownHeight + 1
+    }
+    function foldHidesTarget() {
+        if (!isCurrentSearchHit)
+            return true
+        var needle = searchHighlight.toLowerCase()
+        var found = false
+        var items = dragTextItems()
+        for (var i = 0; i < items.length; ++i) {
+            var at = items[i].getText(0, items[i].length).toLowerCase().lastIndexOf(needle)
+            if (at < 0)
+                continue
+            found = true
+            if (foldHides(items[i], at + needle.length))
+                return true
+        }
+        return !found
+    }
+    function foldHidesSelection() {
+        var items = dragTextItems()
+        for (var i = 0; i < items.length; ++i) {
+            if (items[i].selectedText !== "" && foldHides(items[i], items[i].selectionEnd))
+                return true
+        }
+        return false
+    }
 
     readonly property string actionKey: (model.itemId && model.itemId.length > 0)
                                         ? model.itemId
@@ -1219,8 +1311,8 @@ Item {
         heightSeedReleaseTimer.restart()
     }
     onNaturalImplicitHeightChanged: {
-        if (imageGroupResizing) {
-            imageGroupResizing = false
+        if (partResizing) {
+            partResizing = false
             heightSeedActive = false
         }
         if (TableView.view && root.timelineView) {
@@ -1770,28 +1862,35 @@ Item {
     readonly property bool imageGridFollower: imageGridShown && imageGridIndex > 0
     readonly property var imageGridItems:
         imageGridIndex === 0 ? (model.imageGridItems || []) : []
-    // The layouts between the group and the row only take the new size on the
+    // The layouts between a part and the row only take the new size on the
     // next polish; the row takes it now, so the view can place it in one step.
-    property bool imageGroupResizing: false
+    // `resize` returns by how much the part grew.
+    property bool partResizing: false
+    function resizeNow(resize) {
+        var natural = root.naturalImplicitHeight
+        var height = root.implicitHeight
+        var grown = resize()
+        if (grown === 0 || root.naturalImplicitHeight !== natural)
+            return
+        root.heightSeed = height + grown
+        root.partResizing = true
+        root.heightSeedActive = true
+    }
+    function resizeInPlace(resize, opening) {
+        var change = function() { root.resizeNow(resize) }
+        if (root.timelineView && root.timelineView.resizeRow)
+            root.timelineView.resizeRow(root, change, opening === true)
+        else
+            change()
+    }
     function toggleImageGroup(group) {
         if (!root.rowActionsEnabled)
             return
-        var change = function() {
+        root.resizeInPlace(function() {
             var before = group.implicitHeight
-            var natural = root.naturalImplicitHeight
-            var height = root.implicitHeight
             group.setExpanded(!group.expanded)
-            var grown = group.implicitHeight - before
-            if (grown === 0 || root.naturalImplicitHeight !== natural)
-                return
-            root.heightSeed = height + grown
-            root.imageGroupResizing = true
-            root.heightSeedActive = true
-        }
-        if (root.timelineView && root.timelineView.resizeRow)
-            root.timelineView.resizeRow(root, change)
-        else
-            change()
+            return group.implicitHeight - before
+        })
     }
     // How far below this row's top its group draws that message's picture; a
     // folded one is behind the last tile. 0 for a row without a group.
@@ -2508,7 +2607,8 @@ Item {
                 height: parent.height
                 implicitHeight: root.showsIdentity && !root.smallAvatarMode
                                 && !root.gutterAvatarsHidden
-                                ? 34 : bodyLoader.item ? bodyLoader.item.implicitHeight
+                                ? 34 : root.folded ? root.foldShownHeight
+                                : bodyLoader.item ? bodyLoader.item.implicitHeight
                                                        : emptyBodyLine.height
                 // An empty body line's height, kept by a row that builds no body.
                 FontMetrics {
@@ -2648,6 +2748,7 @@ Item {
                                 ? metaRowLoader.item.statusItem : null,
                             receiptStripLoader.row,
                             replyLoader.visible ? replyLoader : null,
+                            messageFoldLoader.item,
                             identityLoader.visible ? identityLoader : null
                         ]
                         for (var i = 0; i < bands.length; ++i) {
@@ -3203,6 +3304,9 @@ Item {
                         }
                         active: bodyText.length > 0
                         visible: active && !root.showsDecryptingSkeleton
+                        clip: root.folded
+                        Layout.maximumHeight: root.folded ? root.foldShownHeight
+                                                          : Number.POSITIVE_INFINITY
                         Layout.maximumWidth: bubbleRow.width > 8
                                              ? Math.max(1, root.bodyTextCap
                                                    - root.receiptRailReserve)
@@ -3330,6 +3434,9 @@ Item {
                         readonly property string plainBody: model.body || ""
                         active: root.hasMessageSegments
                         visible: active
+                        clip: root.folded
+                        Layout.maximumHeight: root.folded ? root.foldShownHeight
+                                                          : Number.POSITIVE_INFINITY
                         Layout.fillWidth: true
                         Layout.maximumWidth: bubbleRow.width > 8
                                              ? root.bodyTextCap
@@ -3338,7 +3445,14 @@ Item {
                         readonly property real segmentCap:
                             Math.max(80, Math.min(root.bodyTextCap,
                                                   root.contentInnerCap - 8))
-                        sourceComponent: ColumnLayout {
+                        // Folded, the Loader is shorter than this: a layout would
+                        // squeeze its parts, a plain item leaves them to be clipped.
+                        sourceComponent: Item {
+                            implicitWidth: segmentColumn.implicitWidth
+                            implicitHeight: segmentColumn.implicitHeight
+                            ColumnLayout {
+                            id: segmentColumn
+                            width: parent.width
                             spacing: 4
                             Accessible.role: Accessible.StaticText
                             Accessible.name: segmentsLoader.plainBody
@@ -3470,6 +3584,45 @@ Item {
                                     }
                                 }
                             }
+                            }
+                        }
+                    }
+
+                    Loader {
+                        id: messageFoldLoader
+                        objectName: "messageFoldLoader"
+                        active: root.foldable && !root.showsDecryptingSkeleton
+                        visible: active
+                        Layout.alignment: Qt.AlignLeft
+                        sourceComponent: MessageFoldToggle {
+                            folded: root.folded
+                            interactive: root.rowActionsEnabled
+                            rtl: root.rtl
+                            ink: root.inlineLinkInk
+                            fadeColor: {
+                                if (root.bubbleMode)
+                                    return bubble.color
+                                var ground = root.timelineView
+                                             ? root.timelineView.rowGround : undefined
+                                if (ground === undefined || ground.a === 0)
+                                    return "transparent"
+                                return rowHighlight.wanted
+                                       ? Qt.tint(ground, rowHighlight.color) : ground
+                            }
+                            fadeWidth: segmentsLoader.active ? segmentsLoader.width
+                                                             : bodyLoader.width
+                            fadeGap: bubbleContent.spacing
+                            jumpedTo: root.navigationHighlightId !== ""
+                                      && root.navigationHighlightId
+                                         === (model.eventId || "")
+                            selectionTick: root.textSelectionTick
+                            selecting: !!root.timelineView
+                                       && !!root.timelineView.dragSelection
+                                       && root.timelineView.dragSelection.dragging
+                            hidesTarget: root.foldHidesTarget
+                            hidesSelection: root.foldHidesSelection
+                            onToggled: root.toggleFold()
+                            onOpenRequested: root.openFold()
                         }
                     }
 
@@ -6911,6 +7064,20 @@ Item {
     function eventIdForActions() { return model.eventId }
 
     Component {
+        id: previewPictureSkeleton
+        Skeleton {
+            id: pictureSkeleton
+            objectName: "previewPictureSkeleton"
+            // A picture that never comes must not keep the window repainting.
+            Timer {
+                interval: 15000
+                running: true
+                onTriggered: pictureSkeleton.active = false
+            }
+        }
+    }
+
+    Component {
         id: directMediaPreviewComponent
         Rectangle {
             id: directMedia
@@ -6957,11 +7124,18 @@ Item {
                                                              imageMime)
             }
             property int previewTick: 0
+            property bool pictureFailed: false
+            onSourceTextChanged: pictureFailed = false
             Connections {
                 target: app.mediaBridge
+                function onMediaFetchFailed(cacheKey, category) {
+                    if (cacheKey === "mxcimg:512:" + directMedia.sourceText)
+                        directMedia.pictureFailed = true
+                }
                 function onMediaCached(cacheKey) {
                     if (directMedia.sourceText.indexOf("mxc://") === 0
                         && cacheKey === "mxcimg:512:" + directMedia.sourceText) {
+                        directMedia.pictureFailed = false
                         directMedia.previewTick += 1
                         if (root.timelineView && root.timelineView.notePreviewRefresh)
                             root.timelineView.notePreviewRefresh()
@@ -6988,7 +7162,18 @@ Item {
             radius: AppTheme.radiusSm
             clip: true
 
+            Loader {
+                anchors.fill: parent
+                active: root.rowOnScreen && root.mediaPixmapRetained
+                        && directMedia.sourceText.length > 0
+                        && !directMedia.pictureFailed
+                        && directStill.status !== Image.Ready
+                        && directStill.status !== Image.Error
+                        && !directAnimated.visible
+                sourceComponent: previewPictureSkeleton
+            }
             Image {
+                id: directStill
                 anchors.fill: parent
                 visible: !directAnimated.visible
                 source: root.mediaPixmapRetained ? directMedia.staticSource : ""
@@ -7140,9 +7325,24 @@ Item {
                 ? app.mediaBridge.previewAnimatedSource(p.imageSource || "",
                                                         p.imageMime || "") : ""
             property int previewTick: 0
+            readonly property string pictureSource:
+                p.imageSource || p.imageMxc || ""
+            property bool pictureFailed: false
+            onPictureSourceChanged: pictureFailed = false
+            function isPictureKey(cacheKey) {
+                return card.pictureSource.indexOf("mxc://") === 0
+                    && cacheKey.indexOf("mxcimg:") === 0
+                    && cacheKey.endsWith(":" + card.pictureSource)
+            }
             Connections {
                 target: app.mediaBridge
+                function onMediaFetchFailed(cacheKey, category) {
+                    if (card.isPictureKey(cacheKey))
+                        card.pictureFailed = true
+                }
                 function onMediaCached(cacheKey) {
+                    if (card.isPictureKey(cacheKey))
+                        card.pictureFailed = false
                     var imageMxc = card.p.imageSource || ""
                     if (imageMxc.indexOf("mxc://") === 0
                         && cacheKey === "mxcimg:512:" + imageMxc) {
@@ -7447,6 +7647,16 @@ Item {
                             color: AppTheme.embedSurface
                             radius: AppTheme.radiusSm
                             clip: true
+                            Loader {
+                                anchors.fill: parent
+                                active: cardMedia.visible && root.rowOnScreen
+                                        && root.mediaPixmapRetained
+                                        && !card.pictureFailed
+                                        && thumb.status !== Image.Ready
+                                        && thumb.status !== Image.Error
+                                        && !cardAnimation.visible
+                                sourceComponent: previewPictureSkeleton
+                            }
                             Image {
                                 id: thumb
                                 anchors.fill: parent
@@ -8368,6 +8578,28 @@ Item {
                                 font.pixelSize: AppTheme.textMicro
                             }
                             IconButton {
+                                objectName: "galleryFileViewButton"
+                                visible: app.mediaBridge.supported
+                                         && (galleryFile.modelData.mediaKey || "").length > 0
+                                         && !!app.textFile
+                                         && app.textFile.canView(
+                                                galleryFile.modelData.filename || "",
+                                                galleryFile.modelData.mimetype || "",
+                                                galleryFile.modelData.size || 0)
+                                iconName: "visibility"
+                                iconSize: 18
+                                implicitWidth: 30; implicitHeight: 30
+                                enabled: root.rowActionsEnabled
+                                Accessible.name: qsTr("View %1")
+                                    .arg(galleryFile.modelData.filename || qsTr("file"))
+                                ToolTip.text: qsTr("View")
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 600
+                                onClicked: app.textFile.open(
+                                    galleryFile.modelData.mediaKey,
+                                    galleryFile.modelData.filename || "")
+                            }
+                            IconButton {
                                 visible: app.mediaBridge.supported
                                          && (galleryFile.modelData.mediaKey || "").length > 0
                                          && !!root.timelineView
@@ -8439,8 +8671,20 @@ Item {
             readonly property bool cannotShow:
                 !root.mediaHidden
                 && (img.status === Image.Error || bridgeFailed)
+            // Text on a flat or small picture would paint over the rows beside it.
+            readonly property bool roomForNotice: width >= 120 && height >= 44
+            readonly property string noticeText: imageBox.bridgeFailed
+                ? (imageBox.retrySeconds > 0
+                   ? qsTr("The media server is slow to answer — trying again soon")
+                   : qsTr("Image failed to load — click to retry"))
+                : imageBox.tooLargeToPreview
+                  ? (app.mediaBridge.cachedImageTooLarge(imageBox.bridgeSource, true)
+                     ? qsTr("Image too large to preview — save it to view it")
+                     : qsTr("Image too large to preview — open it to view or save"))
+                  : qsTr("Image unavailable")
             Accessible.role: Accessible.Graphic
             Accessible.name: root.imageFileName || qsTr("Image")
+            Accessible.description: cannotShow ? noticeText : ""
 
             readonly property bool isGif:
                 (model.mediaMimetype || "").toLowerCase() === "image/gif"
@@ -8652,6 +8896,7 @@ Item {
                          && !(imageBox.animateGif
                               && animatedImg.status === AnimatedImage.Ready)
                          && !imageBox.bridgeFailed
+                         && imageBox.height >= height + 10
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: 5
@@ -8731,6 +8976,7 @@ Item {
             Loader {
                 active: root.isSvgImage
                 visible: !root.mediaHidden && img.status === Image.Ready
+                         && imageBox.height >= height + 10
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: 5
@@ -8905,24 +9151,34 @@ Item {
                 enabled: imageBox.isGif && imageBox.gifMode === 1
             }
 
-            Label {
-                anchors.centerIn: parent
-                width: parent.width - 12
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                text: imageBox.bridgeFailed
-                      ? (imageBox.retrySeconds > 0
-                         ? qsTr("The media server is slow to answer — trying again soon")
-                         : qsTr("Image failed to load — click to retry"))
-                      : imageBox.tooLargeToPreview
-                        ? (app.mediaBridge.cachedImageTooLarge(imageBox.bridgeSource, true)
-                           ? qsTr("Image too large to preview — save it to view it")
-                           : qsTr("Image too large to preview — open it to view or save"))
-                        : qsTr("Image unavailable")
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
-                visible: imageBox.cannotShow
+            Loader {
+                anchors.fill: parent
+                active: imageBox.cannotShow
+                sourceComponent: Item {
+                    Label {
+                        objectName: "imageNotice"
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: imageBox.noticeText
+                        color: AppTheme.textMuted
+                        font.pixelSize: AppTheme.textMeta
+                        visible: imageBox.roomForNotice
+                    }
+                    Icon {
+                        objectName: "imageNoticeGlyph"
+                        anchors.centerIn: parent
+                        visible: !imageBox.roomForNotice
+                        name: imageBox.bridgeFailed ? "refresh" : "image"
+                        size: Math.max(1, Math.floor(Math.min(
+                                  24, imageBox.width - 4, (imageBox.height - 2) / 1.3)))
+                        color: AppTheme.textMuted
+                    }
+                }
             }
         }
     }
@@ -9472,6 +9728,8 @@ Item {
             Rectangle {
                 objectName: "videoResumeChip"
                 visible: videoBox.resumeMs > 0 && !videoBox.playerActive
+                         && videoBox.height >= videoPlayCircle.height
+                                               + 2 * (height + AppTheme.spacing6)
                 anchors.top: videoPlayCircle.bottom
                 anchors.topMargin: AppTheme.spacing6
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -9689,6 +9947,12 @@ Item {
                 savedFlash && tlView.lastSaveOk === true
             readonly property bool savedCancelled:
                 savedFlash && !savedOk && tlView.lastSaveCancelled === true
+            readonly property bool viewable:
+                model.mediaSourceAvailable === true && app.mediaBridge.supported
+                && !!app.textFile
+                && app.textFile.canView(root.attachedFileName,
+                                        model.mediaMimetype || "",
+                                        model.mediaSize || 0)
 
             function fileTypeIcon(mime) {
                 var m = (mime || "").toLowerCase()
@@ -9826,6 +10090,24 @@ Item {
                     name: fileCard.savedOk ? "check_circle" : "error"
                     size: 20
                     color: fileCard.savedOk ? AppTheme.success : AppTheme.danger
+                }
+                Loader {
+                    active: fileCard.viewable
+                    visible: active
+                    sourceComponent: IconButton {
+                        objectName: "fileViewButton"
+                        iconName: "visibility"
+                        iconSize: 18
+                        implicitWidth: 30; implicitHeight: 30
+                        enabled: root.rowActionsEnabled
+                        Accessible.name: qsTr("View %1").arg(root.attachedFileName
+                                                             || qsTr("file"))
+                        ToolTip.text: qsTr("View")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        onClicked: app.textFile.open(model.mediaKey || "",
+                                                     root.attachedFileName)
+                    }
                 }
                 IconButton {
                     objectName: "fileSaveButton"

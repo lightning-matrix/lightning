@@ -21,6 +21,8 @@ Item {
 
     visible: covered
     enabled: covered
+    // The label is taller than a flat picture and would paint over its neighbours.
+    clip: height < notice.height || width < notice.implicitWidth
 
     readonly property int strength: typeof app !== "undefined" && app && app.settings
                                     ? app.settings.spoilerBlurStrength : 70
@@ -69,11 +71,13 @@ Item {
     }
 
     Column {
+        id: notice
         anchors.centerIn: parent
         width: Math.min(parent.width - 16, implicitWidth)
         spacing: AppTheme.spacing4
 
         Rectangle {
+            id: spoilerChip
             objectName: "spoilerChip"
             anchors.horizontalCenter: parent.horizontalCenter
             radius: height / 2
@@ -103,6 +107,7 @@ Item {
         Rectangle {
             objectName: "spoilerReason"
             visible: root.reason.length > 0
+                     && root.height >= spoilerChip.height + notice.spacing + height
             anchors.horizontalCenter: parent.horizontalCenter
             radius: 3
             color: AppTheme.overlayScrim

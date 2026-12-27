@@ -1430,6 +1430,12 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             [this] { refreshStoreProtectionState(); });
     refreshStoreProtectionState();
     m_roomExport = std::make_unique<RoomExportController>(this);
+    m_textFile = std::make_unique<TextFileController>(this);
+    connect(m_appLock.get(), &AppLockController::lockedChanged, m_textFile.get(),
+            [this] {
+        if (m_appLock->locked())
+            m_textFile->close();
+    });
     m_offlinePacks = std::make_unique<OfflinePackController>(this);
     m_moderation = std::make_unique<ModerationController>(this);
     m_moderation->setEvidenceSource(
@@ -3980,6 +3986,7 @@ true, ringSeconds, acceptOffered,
     m_recoveryBundleExport->setClient(m_client.get());
     m_archiveExport->setClient(m_client.get());
     m_roomExport->setClient(m_client.get());
+    m_textFile->setClient(m_client.get());
     m_offlinePacks->setClient(m_client.get());
     m_moderation->setClient(m_client.get());
     m_pushRules->setClient(m_client.get());

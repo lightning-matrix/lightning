@@ -991,6 +991,19 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   animating. Hide is on the action bar and in the menu; once hidden the
   placeholder's Show image is the only control, because a second control
   offering to hide what is already hidden is noise. Live validation NOT TESTED
+- **Text files open in a read-only window.** txt, md, json, log, csv, vtt and srt
+  up to 1 MiB (declared size, checked again on the bytes), never HTML or PDF.
+  `TextFileController` fetches through `MatrixClient::fetchMedia` and keeps the
+  text in memory only; closing, sign-out, an account switch and the app lock drop
+  it. Plain text, no links, UTF-8 with replacement characters, 10,000 lines, and
+  lines over 1,000 characters are split. Save as writes the original bytes.
+- **Long messages fold.** A text taller than 60 lines or 1.5 viewports, whichever
+  is less (never under 20 lines), shows 24 lines or 0.6 viewport with "Show more".
+  The whole text stays loaded and only the Loader is clipped, so copy, quote, edit,
+  selection and search see all of it. Open ids live in the `FoldState` singleton
+  for the session. A jump, a find hit in the hidden part and a finished selection
+  that runs into it open the message; thread search never folds. Opening and
+  folding go through the view's `resizeRow()`, as picture groups do.
 - **Spoiler media (MSC4193, GitHub #69).** Read: an image or video whose
   content (original, or its latest edit's `m.new_content`; either marks it)
   carries `page.codeberg.everypizza.msc4193.spoiler: true` or a stable

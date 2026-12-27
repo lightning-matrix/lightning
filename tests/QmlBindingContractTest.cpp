@@ -1312,7 +1312,8 @@ private Q_SLOTS:
         QVERIFY(delegate.contains(QStringLiteral(
             "implicitHeight: root.showsIdentity && !root.smallAvatarMode\n"
             "                                && !root.gutterAvatarsHidden\n"
-            "                                ? 34 : bodyLoader.item ? bodyLoader.item.implicitHeight\n"
+            "                                ? 34 : root.folded ? root.foldShownHeight\n"
+            "                                : bodyLoader.item ? bodyLoader.item.implicitHeight\n"
             "                                                       : emptyBodyLine.height")));
         QVERIFY(delegate.contains(QStringLiteral(
             "objectName: \"continuationTimestamp\"")));

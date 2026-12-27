@@ -767,3 +767,13 @@ Tests: the `a_start_*` and `a_failed_check_*` cases in `pagewalk::sdk_tests`
 use a SQLite store as production does, because matrix-sdk 0.18's memory store
 keeps event positions after a linked-chunk clear and panics re-inserting the
 same events.
+
+## Rows painted over each other (2026-12-27)
+
+A report of overlapping bubbles in a small window while pictures load is not
+reproduced and its cause is not proven. A picture's size comes from its event, and
+Qt settles every nested layout and the row Column before it draws a frame, in 6.8.2
+and 6.11. What was wrong is what a row painted outside its own height: the failure
+text on a flat picture and the label of a covered one. `LIGHTNING_SCROLL_TRACE=1`
+also logs `timeline-row-geometry`: rows that meet and the part of a row that lies
+outside it, with sizes only. Ask a reporter for that line.
