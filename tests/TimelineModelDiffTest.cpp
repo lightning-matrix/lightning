@@ -3208,6 +3208,31 @@ void TimelineModelDiffTest::aQuoteFollowsAnEditOfTheLoadedOriginal()
     m_client->mirror = { edited, reply };
     Q_EMIT m_client->timelineReset(kRoom);
     QCOMPARE(quote(), QStringLiteral("bold site next line"));
+
+    const auto replyWasRefreshed = [&] {
+        const int row = m_model->rowForEventId(reply.eventId);
+        return std::any_of(changed.cbegin(), changed.cend(), [&](const QVariantList &args) {
+            return args.at(0).value<QModelIndex>().row() == row
+                && args.at(2).value<QList<int>>().contains(TimelineModel::ReplyToPreviewRole);
+        });
+    };
+    edited.body = QStringLiteral("third text");
+    edited.formattedBody.clear();
+    m_client->mirror = { edited, reply };
+    changed.clear();
+    Q_EMIT m_client->eventEdited(kRoom, edited.eventId);
+    QCOMPARE(quote(), QStringLiteral("third text"));
+    QVERIFY(replyWasRefreshed());
+
+    // The edited original arrives with older messages.
+    m_client->mirror = { reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(quote(), QStringLiteral("first text"));
+    changed.clear();
+    m_client->mirror = { edited, reply };
+    Q_EMIT m_client->eventsPrepended(kRoom, { edited });
+    QCOMPARE(quote(), QStringLiteral("third text"));
+    QVERIFY(replyWasRefreshed());
 }
 
 void TimelineModelDiffTest::aRedactedTargetDropsTheQuoteAndItsCachedExcerpt()

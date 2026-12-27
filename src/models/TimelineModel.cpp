@@ -3464,6 +3464,7 @@ void TimelineModel::onEventEdited(const QString &roomId, const QString &eventId)
     Q_EMIT dataChanged(idx, idx, { BodyRole, FormattedBodyRole,
                                    MediaFilenameRole, MessageSegmentsRole,
                                    EditedRole });
+    refreshQuotesOfRepliesTo({eventId});
     refreshImageGrid();
 }
 
@@ -3610,6 +3611,12 @@ void TimelineModel::onEventsPrepended(const QString &roomId,
     Q_EMIT countChanged();
     emitPresentationGroupingChanged(0, events.size());
     Q_EMIT olderPrepended(static_cast<int>(events.size()));
+    QSet<QString> arrived;
+    for (const TimelineEvent &older : events) {
+        if (!older.eventId.isEmpty())
+            arrived.insert(older.eventId);
+    }
+    refreshQuotesOfRepliesTo(arrived);
     notifyReplyCountsChanged();
 }
 
