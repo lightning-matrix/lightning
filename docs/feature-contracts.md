@@ -3672,7 +3672,9 @@ Multi-select in the timeline, multi-destination picker
 "just the message" (a clean copy) and "with original sender" (a copy naming
 the sender, the source room and the time). The mode is a CONSCIOUS choice and
 the dialog says what it discloses, because that context goes to whoever
-receives the copy — who may not be in the source room.
+receives the copy — who may not be in the source room. The copy also links to
+the original (room id and via servers), except from a direct chat between two
+people, an encrypted invite-only room, or a room whose encryption is unknown.
 
 The dialog stays open through the send and reports PER PAIR, with a retry for
 the failures. N×M sends can partially fail, and "sent" because one of twelve
