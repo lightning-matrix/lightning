@@ -277,9 +277,15 @@ QVariantMap DraftStore::merged(const QVariantMap &first,
                    ref.value(QStringLiteral("start")).toInt() + shift);
         mentions.append(ref);
     }
-    QVariantMap out =
-        below.value(QStringLiteral("replyToEventId")).toString().isEmpty()
-            ? above : below;
+    const auto threadOfReply = [](const QVariantMap &draft) {
+        return draft.value(QStringLiteral("replyThreadRootId")).toString();
+    };
+    // Text of a reply in a thread must not follow a later reply elsewhere.
+    const bool keepReply = !threadOfReply(above).isEmpty()
+        && threadOfReply(above) != threadOfReply(below);
+    QVariantMap out = keepReply
+            || below.value(QStringLiteral("replyToEventId")).toString().isEmpty()
+        ? above : below;
     out.insert(QStringLiteral("text"), text);
     // Text written for a thread must not end up in the room: a thread wins.
     const QString targetKey = QStringLiteral("threadTargetRootId");

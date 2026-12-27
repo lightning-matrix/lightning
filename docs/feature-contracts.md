@@ -1283,11 +1283,15 @@ moves when pictures load.
       the chip points; the thread's own draft is not touched. The destination
       is saved in the draft (`threadTargetRootId`), so it comes back with it
       after a room switch or a restart and never in another room or account. An
-      empty box forgets it on a room switch.
+      empty box forgets it on a room switch, unless a file is waiting: a file
+      not sent yet keeps its thread itself when the box points elsewhere, takes
+      no text written for another place as its caption, and brings the
+      destination back with it.
     - It is used up by one message: back to Room once that was handed to the
       thread send path (a poll: once queued). It stays while the box still
-      holds text or an unsent or failed file, and after a room command such as
-      `/topic`, which is no message.
+      holds text, an unsent or failed file or an unsent recording, and after a
+      room command such as `/topic`, which is no message. Retry on a failed
+      file sends that file alone, to where it was meant to go.
     - A failed text returns with its destination; when something else was typed
       meanwhile, both texts are joined and point at the thread, never the room.
       A failed file, voice message or GIF points the idle box there again.
