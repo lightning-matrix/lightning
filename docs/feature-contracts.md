@@ -843,6 +843,14 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   and the SDK media store runs a retention policy (100 MiB of downloaded
   payload, 1 GiB in total since 2026-10-01; see the size rule below) so
   larger payloads do not enter or stall matrix-sdk-media.sqlite3
+- A press on play or a save (timeout classes 2 and 3) is streamed by
+  `rust/src/mediastream.rs`: it ends after 120 s without a first byte, 60 s
+  between bytes, or 60 minutes in all. The token goes only to the homeserver's
+  own origin, a redirect elsewhere is refused, and an encrypted file is handed
+  on only after its hash was checked. `media_progress` reports the bytes at most
+  four times a second; the cards and the download notice show them once a
+  download has run for 700 ms. Everything else keeps the SDK request and its
+  fixed limits
 - **The SDK media store is encrypted at rest, and encrypted-room media is
   kept in it (2026-09-30).** `rust/src/mediastore.rs` opens the media store
   on its own, in `lightning-media-store/` inside the account's store

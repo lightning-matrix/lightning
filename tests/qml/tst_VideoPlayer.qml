@@ -50,6 +50,9 @@ TestCase {
         signal mediaFetchFailed(string cacheKey, string category)
         signal saveFinished(bool ok, string message, string mediaKey)
         signal eventMediaInvalidated(string roomId, string eventId)
+        signal downloadProgressChanged(string mediaKey)
+        property var progress: ({})
+        function downloadProgress(key) { return progress[key] || ({}) }
         property bool holdFetch: false
         property bool brokenSource: false
         function playableSource(key) {
@@ -639,8 +642,19 @@ TestCase {
         var label = findChild(card, "videoLoadPhaseLabel")
         verify(label && label.visible, "the download wait is unnamed")
         compare(label.text, "Downloading…")
+        var seek = findChild(card, "videoSeekSlider")
+        verify(seek.visible)
+        bridge.progress = { "$video": { received: 12.3 * 1048576, total: 46 * 1048576 } }
+        bridge.downloadProgressChanged("$video")
+        var line = findChild(card, "mediaDownloadProgress")
+        tryVerify(function() { return line && line.visible && line.width > 0 })
+        verify(!seek.visible)
+        compare(label.text, line.sizeText)
+        verify(label.text.indexOf("MB") > 0, label.text)
+        bridge.progress = ({})
         bridge.holdFetch = false
         bridge.playableMediaReady("full:$video")
+        verify(seek.visible)
         verify(card.loadPhase !== "downloading",
                "the card still says it is downloading a file it has")
         tryVerify(function() { return card.loadPhase === "" }, 10000)

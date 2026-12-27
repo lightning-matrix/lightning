@@ -19557,6 +19557,14 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
 
+    if (type == QLatin1String("media_progress")) {
+        Q_EMIT mediaProgress(
+            opId(),
+            static_cast<qint64>(event.value(QStringLiteral("received")).toDouble()),
+            static_cast<qint64>(event.value(QStringLiteral("total")).toDouble()));
+        return true;
+    }
+
     if (type == QLatin1String("upload_limit")) {
         const qint64 bytes =
             static_cast<qint64>(event.value(QStringLiteral("bytes")).toDouble());

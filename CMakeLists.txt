@@ -1659,6 +1659,7 @@ set(APP_QML_FILES
     qml/VoicePlayerLogic.qml
     qml/VoiceSeekBar.qml
     qml/VoiceSpeedChip.qml
+    qml/MediaDownloadProgress.qml
     qml/DownloadsCard.qml
     qml/AttachmentDownloadNotice.qml
     qml/PaneDownloadsCard.qml

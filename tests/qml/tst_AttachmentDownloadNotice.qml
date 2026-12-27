@@ -21,7 +21,13 @@ TestCase {
     property real captionHeight: 0
     property int reactionCount: 0
     property var dismissed: []
-    property var app: ({ downloads: {
+    QtObject {
+        id: bridge
+        signal downloadProgressChanged(string mediaKey)
+        property var progress: ({})
+        function downloadProgress(key) { return progress[key] || ({}) }
+    }
+    property var app: ({ mediaBridge: bridge, downloads: {
         dismiss: function(id) { test.dismissed = test.dismissed.concat([id]) },
         cancel: function(id) {},
         showInFolder: function(id) {}, retry: function(id) {}
@@ -166,6 +172,7 @@ TestCase {
                    && row.y < timeline.contentY + timeline.height })
         dismissed = []
         all = []
+        bridge.progress = ({})
         DownloadNotices.reset()
         wait(0)
     }
@@ -597,6 +604,31 @@ TestCase {
         verify(findChild(notice, "downloadNoticeStatus").implicitWidth < 40)
         verify(notice.showLabel)
         verify(findChild(notice, "downloadNoticeStatus").visible)
+    }
+
+    function test_aRunningDownloadSaysHowFarItIs() {
+        all = [item(1, "k1", "saving"), item(2, "k2", "saving")]
+        tryVerify(function() { return notice.visible && pane.items.length === 1 })
+        var before = notice.statusText
+        bridge.progress = { k1: { received: 12.3 * 1048576, total: 46 * 1048576 },
+                            k2: { received: 1048576, total: 0 } }
+        compare(notice.statusText, before)
+        bridge.downloadProgressChanged("k1")
+        bridge.downloadProgressChanged("k2")
+        verify(notice.statusText !== before && notice.statusText.indexOf("MB") > 0)
+        var line = findChild(notice, "mediaDownloadProgress")
+        tryVerify(function() { return line && line.visible && line.width > 0 })
+        assertInsideAndClear()
+        var width = notice.width
+        bridge.progress = { k1: { received: 13.3 * 1048576, total: 46 * 1048576 } }
+        bridge.downloadProgressChanged("k1")
+        compare(notice.width, width, "the notice changes its width with every step")
+        var status = findChild(pane, "downloadStatus")
+        verify(status.text.indexOf("MB") > 0, status.text)
+        verify(findChild(notice, "downloadCancelButton").visible)
+        all = [item(1, "k1", "done")]
+        tryVerify(function() { return notice.done })
+        verify(notice.statusText.indexOf("MB") < 0)
     }
 
     function test_aFinishedDownloadStaysBesideItsCardUntilDismissed() {

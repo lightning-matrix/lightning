@@ -536,7 +536,9 @@ FocusScope {
             anchors.topMargin: AppTheme.spacing6
             anchors.horizontalCenter: cardSpinner.horizontalCenter
             visible: cardSpinner.visible && text.length > 0
-            text: root.loadPhase === "downloading" ? qsTr("Downloading…")
+            text: root.loadPhase === "downloading"
+                  ? (controls.download ? controls.download.sizeText
+                                       : qsTr("Downloading…"))
                   : root.loadPhase === "preparing" ? qsTr("Preparing…")
                   : root.loadPhase === "stalled" ? qsTr("Buffering…")
                   : ""
@@ -607,6 +609,7 @@ FocusScope {
             trackIntent: root.trackIntent
             ownerKey: root.ownerKey
             declaredDurationMs: root.declaredDurationMs
+            downloadKey: root.loadPhase === "downloading" ? root.mediaKey : ""
             expandIcon: "open_in_full"
             onExpandRequested: videoOverlay.openFor(player, output, root.trackIntent)
             onCloseRequested: {

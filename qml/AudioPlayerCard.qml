@@ -51,6 +51,8 @@ Rectangle {
     readonly property string fetchState:
         root.isCurrent ? root.voice.fetchState
                        : root.loadingForLater ? "fetching" : "idle"
+    readonly property Item download:
+        downloadSlot.item && downloadSlot.item.shown ? downloadSlot.item : null
     readonly property string failureReason:
         root.isCurrent ? (root.voice.failureReason || "") : ""
     readonly property bool failureRetryable:
@@ -479,8 +481,19 @@ Rectangle {
                 implicitHeight: Math.max(18, seekSlider.seekHoverLabelHeight)
                 visible: root.fetchState !== "failed"
 
+                Loader {
+                    id: downloadSlot
+                    objectName: "audioDownloadSlot"
+                    width: parent.width
+                    y: Math.round((parent.height - height) / 2)
+                    active: root.fetchState === "fetching"
+                    sourceComponent: MediaDownloadProgress {
+                        mediaKey: root.mediaKey
+                    }
+                }
                 VoiceSeekBar {
                     id: seekSlider
+                    visible: !root.download
                     objectName: root.isVoice && root.waveform
                                 && root.waveform.length > 0
                                 ? "audioWaveRow" : "audioSeekSlider"
@@ -507,6 +520,8 @@ Rectangle {
                     objectName: "audioClock"
                     Layout.fillWidth: true
                     text: {
+                        if (root.download)
+                            return root.download.sizeText
                         var pos = root.formatPosition(root.livePosition)
                         var total = root.formatDuration(root.liveDuration)
                         var line = root.isCurrent ? pos + " / " + total : total

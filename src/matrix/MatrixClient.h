@@ -2651,6 +2651,8 @@ Q_SIGNALS:
                     const QString &filename);
     void mediaFailed(quint64 opId, const QString &mediaKey, int kind,
                      const QString &category);
+    /// Bytes so far of a running fetch; `total` is 0 while unknown.
+    void mediaProgress(quint64 opId, qint64 received, qint64 total);
     /// The worker has stopped and released this operation's staging; a
     /// cancellation request may now settle as cancelled.
     void operationCancelled(quint64 opId);

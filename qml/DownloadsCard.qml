@@ -121,6 +121,8 @@ Rectangle {
                             font.pixelSize: AppTheme.textMeta
                             text: {
                                 var folder = row.modelData.folderName || ""
+                                if (row.saving && downloadSlot.shown)
+                                    return downloadSlot.item.sizeText
                                 if (row.saving)
                                     return folder.length > 0
                                         ? qsTr("Downloading to %1…").arg(folder)
@@ -134,6 +136,17 @@ Rectangle {
                                 return folder.length > 0
                                     ? qsTr("Saved to %1").arg(folder)
                                     : qsTr("Saved")
+                            }
+                        }
+                        Loader {
+                            id: downloadSlot
+                            readonly property bool shown: !!item && item.shown
+                            Layout.fillWidth: true
+                            Layout.topMargin: AppTheme.spacing4
+                            active: row.saving
+                            visible: shown
+                            sourceComponent: MediaDownloadProgress {
+                                mediaKey: row.modelData.mediaKey || ""
                             }
                         }
                     }
