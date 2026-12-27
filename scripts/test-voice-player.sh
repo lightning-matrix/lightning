@@ -15,7 +15,7 @@ printf 'module MatrixClient\n' > "$imports/MatrixClient/qmldir"
 for name in AppTheme VoiceMiniPlayer VoicePlayerBar VoicePlayerLogic \
             VoiceSeekBar VoiceSpeedChip AudioPlayerCard CoverArtButton IconButton Icon ControlLabel ControlIcon \
             Avatar Skeleton AnimationFileHold MediaVolumeControl AppMenu \
-            AppMenuItem AppMenuSeparator MenuKeycap StormNode MotionPolicy PlainToolTip ShownNames; do
+            AppMenuItem AppMenuSeparator MenuKeycap StormNode MotionPolicy PlainToolTip ShownNames MediaDownloadProgress; do
     ln -s "$repo/qml/$name.qml" "$imports/MatrixClient/$name.qml"
     if [[ $name = AppTheme || $name = MotionPolicy || $name = ShownNames ]]; then
         printf 'singleton '
