@@ -656,12 +656,43 @@ private Q_SLOTS:
 
         QQuickItem *before = tab(1);
         m_mock->setRoomUnreadCountsForTest(kDevs, 1, 0);
-        QTRY_VERIFY(tab(1) && tab(1) != before);
+        QTRY_VERIFY(tab(1) && tab(1)->property("unread").toBool());
+        QCOMPARE(tab(1), before);
         settle();
         QVERIFY(item->hasActiveFocus());
         m_mock->setRoomUnreadCountsForTest(kDevs, 0, 0);
         settle();
         QVERIFY(item->hasActiveFocus());
+    }
+
+    void aNewMessageLeavesTheKeyboardOnItsTab()
+    {
+        QVERIFY(m_controller->openRoomInNewTab(kBob));
+        QTRY_COMPARE_WITH_TIMEOUT(tabs()->count(), 3, 5000);
+        QTRY_VERIFY(tab(2));
+        settle();
+        QVERIFY(focusTab(2));
+        m_mock->setRoomUnreadCountsForTest(kRoom, 1, 0);
+        QTRY_VERIFY(tab(0) && tab(0)->property("unread").toBool());
+        settle();
+        QVERIFY(tab(2)->hasActiveFocus());
+        QCOMPARE(m_bar->property("focusedTabIndex").toInt(), 2);
+
+        QQuickItem *plus = findItem(m_quick->contentItem(),
+                                    QStringLiteral("roomNewTabButton"));
+        QVERIFY(plus);
+        plus->forceActiveFocus();
+        QVERIFY(plus->hasActiveFocus());
+        QCOMPARE(m_bar->property("focusedTabIndex").toInt(), -1);
+        m_mock->setRoomUnreadCountsForTest(kRoom, 0, 0);
+        settle();
+        QVERIFY(plus->hasActiveFocus());
+
+        // Closing a tab rebuilds them; the keyboard stays at its place.
+        QVERIFY(focusTab(1));
+        tabs()->closeTab(2);
+        QTRY_COMPARE(tabs()->count(), 2);
+        QTRY_VERIFY(tab(1) && tab(1)->hasActiveFocus());
     }
 
     void aNewMessageWhileAwayLeavesTheMessageBoxFocused()
@@ -681,7 +712,8 @@ private Q_SLOTS:
 
         QQuickItem *before = tab(1);
         m_mock->setRoomUnreadCountsForTest(kDevs, 1, 0);
-        QTRY_VERIFY(tab(1) && tab(1) != before);
+        QTRY_VERIFY(tab(1) && tab(1)->property("unread").toBool());
+        QCOMPARE(tab(1), before);
         settle();
         m_mock->setRoomUnreadCountsForTest(kDevs, 0, 0);
         settle();
@@ -698,7 +730,10 @@ private Q_SLOTS:
         QVERIFY(before);
         m_mock->setRoomNameForTest(kDevs, QStringLiteral("Renamed Devs Again"));
         QTRY_VERIFY_WITH_TIMEOUT(
-            tab(1) && tab(1) != before && tab(1)->hasActiveFocus(), 5000);
+            tab(1) && tab(1)->property("label").toString()
+                          == QLatin1String("Renamed Devs Again"), 5000);
+        QCOMPARE(tab(1), before);
+        QVERIFY(tab(1)->hasActiveFocus());
         QAccessibleInterface *iface = QAccessible::queryAccessibleInterface(tab(1));
         QVERIFY(iface);
         QVERIFY2(iface->text(QAccessible::Name).contains(QStringLiteral("Renamed Devs Again")),

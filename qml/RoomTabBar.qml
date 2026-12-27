@@ -14,11 +14,29 @@ Rectangle {
     readonly property bool emptyTab: !!app.roomTabs
                                      && app.roomTabs.newTabPending === true
 
-    // An unread change rebuilds every tab: only one still in use may take the keyboard back.
+    // Opening or closing a tab rebuilds all of them, and the list then puts the
+    // keyboard on the first: only the tab still in use may take it back.
+    property int restoreIndex: -1
     readonly property Item activeItem: root.Window.activeFocusItem
     onActiveItemChanged: {
-        if (activeItem && !root.keyboardIsHereOrFree(activeItem))
+        if (activeItem && (!root.keyboardIsHereOrFree(activeItem)
+                           || root.isInside(activeItem, tabList.footerItem))) {
             focusedTabIndex = -1
+            restoreIndex = -1
+        }
+    }
+    function isInside(item, outer) {
+        for (let it = item; it && outer; it = it.parent) {
+            if (it === outer)
+                return true
+        }
+        return false
+    }
+    function focusTab(index) {
+        root.focusedTabIndex = index
+        const tab = tabList.itemAtIndex(index)
+        if (tab)
+            tab.forceActiveFocus(Qt.OtherFocusReason)
     }
     function keyboardIsHereOrFree(item) {
         for (let it = item; it; it = it.parent) {
@@ -83,7 +101,8 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         interactive: root.dragFrom < 0
-        model: root.tabs
+        // The count only, so a new message or name updates the tabs in place.
+        model: root.tabs.length
         footer: root.emptyTab ? emptyTabComponent : newTabButtonComponent
         onFooterItemChanged: if (root.emptyTab) Qt.callLater(positionViewAtEnd)
         onCountChanged: {
@@ -96,7 +115,7 @@ Rectangle {
         delegate: FocusScope {
             id: tabItem
             required property int index
-            required property var modelData
+            readonly property var modelData: root.tabs[index] || ({})
 
             readonly property bool current: modelData.active === true
                                             && !root.emptyTab
@@ -109,7 +128,7 @@ Rectangle {
             readonly property bool unread: modelData.hasUnread === true
                 || modelData.unreadCount > 0
                 || modelData.highlightCount > 0
-            readonly property bool dragging: tabDrag.active
+            readonly property bool dragging: tabDrag.active && root.dragFrom === index
             property real dragShift: 0
             property real dragStartSceneX: 0
             property real dragStartContentX: 0
@@ -151,13 +170,15 @@ Rectangle {
             }
             Component.onCompleted: {
                 root.noteTabWidth(index, width)
-                if (index === root.focusedTabIndex)
+                if (index === root.focusedTabIndex) {
+                    root.restoreIndex = index
                     Qt.callLater(() => {
-                        if (tabItem && tabItem.index === root.focusedTabIndex
+                        if (tabItem && tabItem.index === root.restoreIndex
                                 && root.keyboardIsHereOrFree(root.Window.activeFocusItem)
                                 && !app.appLock.locked && !app.hasOpenPopup(root))
                             tabItem.forceActiveFocus(Qt.OtherFocusReason)
                     })
+                }
             }
             onWidthChanged: root.noteTabWidth(index, width)
             Component.onDestruction: {
@@ -173,12 +194,12 @@ Rectangle {
             Keys.onLeftPressed: (event) => {
                 if (event.modifiers & Qt.ControlModifier) {
                     if (index > 0) {
-                        root.focusedTabIndex = index - 1
                         app.roomTabs.moveTab(index, index - 1)
+                        root.focusTab(index - 1)
                     }
                 } else if (index > 0) {
                     tabList.currentIndex = index - 1
-                    root.focusedTabIndex = index - 1
+                    root.focusTab(index - 1)
                     app.roomTabs.activateTab(index - 1)
                 }
                 event.accepted = true
@@ -186,12 +207,12 @@ Rectangle {
             Keys.onRightPressed: (event) => {
                 if (event.modifiers & Qt.ControlModifier) {
                     if (index + 1 < tabList.count) {
-                        root.focusedTabIndex = index + 1
                         app.roomTabs.moveTab(index, index + 1)
+                        root.focusTab(index + 1)
                     }
                 } else if (index + 1 < tabList.count) {
                     tabList.currentIndex = index + 1
-                    root.focusedTabIndex = index + 1
+                    root.focusTab(index + 1)
                     app.roomTabs.activateTab(index + 1)
                 }
                 event.accepted = true
@@ -245,8 +266,7 @@ Rectangle {
                         tabItem.dragStartContentX = tabItem.x + centroid.position.x
                         tabItem.forceActiveFocus(Qt.MouseFocusReason)
                     } else {
-                        if (root.dragTarget >= 0)
-                            root.focusedTabIndex = root.dragTarget
+                        const dropped = root.dragTarget
                         if (root.dragFrom === tabItem.index
                             && root.dragTarget >= 0
                             && root.dragTarget !== root.dragFrom) {
@@ -257,6 +277,8 @@ Rectangle {
                         root.dragFrom = -1
                         root.dragTarget = -1
                         tabItem.dragShift = 0
+                        if (dropped >= 0 && tabItem.activeFocus)
+                            root.focusTab(dropped)
                     }
                 }
                 onCentroidChanged: {
