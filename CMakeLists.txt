@@ -641,6 +641,8 @@ set(APP_SOURCES
     src/app/WindowMouseMoveObserver.cpp
     src/app/SwitchTrace.h
     src/app/SwitchTrace.cpp
+    src/app/FocusTrace.h
+    src/app/FocusTrace.cpp
     src/notifications/NotificationContextBuilder.h
     src/notifications/NotificationContextBuilder.cpp
     src/notifications/QuietHours.h
@@ -7362,6 +7364,7 @@ if(BUILD_TESTING)
             personal-names-qml:PersonalNamesQmlTest
             room-polls-qml:RoomPollsQmlTest
             room-tab-bar-qml:RoomTabBarQmlTest
+            focus-trace:FocusTraceTest
             room-list-classic-qml:RoomListClassicQmlTest
             room-list-default-sort:RoomListDefaultSortTest
             room-row-menu-keyboard-qml:RoomRowMenuKeyboardQmlTest

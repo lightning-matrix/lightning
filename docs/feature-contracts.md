@@ -717,6 +717,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
 - A tab is as wide as its name needs, up to a limit; the full name is the tooltip of
   a cut one. The unread mark stands where the close button appears, so a message
   arriving never shortens a name or moves the tabs.
+- Any unread or name change rebuilds the tabs. A tab that held the keyboard takes it
+  back; once the user has put it anywhere else, the rebuild leaves it there.
+  `LIGHTNING_FOCUS_TRACE=1` logs what holds the keyboard and what took it (object
+  names and types only).
 - The strip shows from two tabs up. Its + button or a double or middle click on
   its blank part
   opens an empty tab (`RoomTabsController::newTabPending`): the lobby shows and

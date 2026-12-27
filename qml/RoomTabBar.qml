@@ -14,8 +14,7 @@ Rectangle {
     readonly property bool emptyTab: !!app.roomTabs
                                      && app.roomTabs.newTabPending === true
 
-    // Every unread or name change rebuilds the tabs, so a tab that lost the
-    // keyboard that way takes it back; one the user left must not.
+    // An unread change rebuilds every tab: only one still in use may take the keyboard back.
     readonly property Item activeItem: root.Window.activeFocusItem
     onActiveItemChanged: {
         if (activeItem && !root.keyboardIsHereOrFree(activeItem))

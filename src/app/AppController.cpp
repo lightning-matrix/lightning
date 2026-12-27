@@ -92,6 +92,7 @@ void connectSummaryResults(lightning::ai::AiController *ai,
 #include "notifications/NotificationManager.h"
 #include "notifications/NotificationContextBuilder.h"
 #include "notifications/QuietHours.h"
+#include "app/FocusTrace.h"
 #include "app/SwitchTrace.h"
 #include "accounts/RustBridgeApi.h"
 #include "accounts/SessionScheduler.h"
@@ -10263,6 +10264,8 @@ void AppController::registerMainWindow(QObject *window)
     if (m_panes)
         m_panes->setRenderWindow(quick);
     quick->installEventFilter(this);
+    if (lightning::focustrace::enabled())
+        lightning::focustrace::attach(quick);
     connect(quick, &QWindow::activeChanged, this,
             &AppController::refreshMainWindowState);
     connect(quick, &QWindow::visibilityChanged, this,
