@@ -1,11 +1,13 @@
 #include <QtTest/QtTest>
 
+#include <QBuffer>
 #include <QFile>
 #include <QImage>
 #include <QJSEngine>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlPropertyMap>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -180,7 +182,8 @@ private:
         return row;
     }
 
-    bool createDelegate(AppController &controller, const QVariantMap &fixture, Delegate &out)
+    bool createDelegate(AppController &controller, const QVariantMap &fixture, Delegate &out,
+                        QObject *modelObject = nullptr)
     {
         out.engine = std::make_unique<QQmlApplicationEngine>();
         out.engine->addImageProvider(QStringLiteral("lightning-media"),
@@ -191,7 +194,10 @@ private:
                         out.warnings << e.toString();
                 });
         out.engine->rootContext()->setContextProperty(QStringLiteral("app"), &controller);
-        out.engine->rootContext()->setContextProperty(QStringLiteral("model"), fixture);
+        if (modelObject)
+            out.engine->rootContext()->setContextProperty(QStringLiteral("model"), modelObject);
+        else
+            out.engine->rootContext()->setContextProperty(QStringLiteral("model"), fixture);
         out.engine->rootContext()->setContextProperty(QStringLiteral("index"), 0);
         QQmlComponent component(out.engine.get());
         component.setData(R"QML(
@@ -598,6 +604,36 @@ private Q_SLOTS:
                                 .arg(sh - 2))
                     .toBool());
 
+        // A small picture in one row must not letterbox normal photos when another row sets width.
+        const QJSValue mixed = js.evaluate(QStringLiteral(
+            "justifyRows(["
+            "{ width: 1000, height: 1000 }, { width: 1200, height: 1600 },"
+            "{ width: 1600, height: 900 }, { width: 600, height: 1200 },"
+            "{ width: 600, height: 1200 }, { width: 120, height: 250 },"
+            "{ width: 100, height: 100 }], 540, false)"));
+        QVERIFY(mixed.property(QStringLiteral("width")).toNumber() < 540.0);
+        const QJSValue mt3 =
+            mixed.property(QStringLiteral("tiles")).property(quint32(3));
+        QVERIFY(js.evaluate(QStringLiteral("fit({ width: 600, height: 1200 }, %1, %2).fills")
+                                .arg(mt3.property(QStringLiteral("width")).toNumber() - 2)
+                                .arg(mt3.property(QStringLiteral("height")).toNumber() - 2))
+                    .toBool());
+        const QJSValue mt6 =
+            mixed.property(QStringLiteral("tiles")).property(quint32(6));
+        const QJSValue smallDrawn = js.evaluate(
+            QStringLiteral("fit({ width: 100, height: 100 }, %1, %2)")
+                .arg(mt6.property(QStringLiteral("width")).toNumber() - 2)
+                .arg(mt6.property(QStringLiteral("height")).toNumber() - 2));
+        QVERIFY(smallDrawn.property(QStringLiteral("width")).toNumber() <= 100.0);
+        QVERIFY(smallDrawn.property(QStringLiteral("height")).toNumber() <= 100.0);
+
+        // A null limit means no limit rather than zero.
+        const QJSValue nullLimit = js.evaluate(QStringLiteral(
+            "justifyRows([{ width: 1600, height: 1200 },"
+            " { width: 1600, height: 1200 }], 540, false, null)"));
+        QCOMPARE(nullLimit.property(QStringLiteral("tiles"))
+                     .property(QStringLiteral("length")).toInt(), 2);
+
         // Corner shaping asks the provider to round corners without cropping.
         const QString shapedUrl = js.evaluate(
             QStringLiteral("shaped('image://lightning-media/full:$a',"
@@ -816,9 +852,12 @@ private Q_SLOTS:
     void uncroppedGroupWorksInEveryLayoutThreadPanelAndNarrowWindow()
     {
         AppController controller(AppController::MockBackend);
-        const auto restore = qScopeGuard([&controller] {
+        const int savedBubbleScope = controller.settings()->bubbleScope();
+        const auto restore = qScopeGuard([&controller, savedBubbleScope] {
             controller.settings()->setMessageLayout(0);
+            controller.settings()->setBubbleScope(savedBubbleScope);
         });
+        controller.settings()->setBubbleScope(SettingsManager::kBubbleScopeAll);
         const QVariantList items = {
             picture(QStringLiteral("$m0"), 1600, 900),
             picture(QStringLiteral("$m1"), 900, 1600),
@@ -846,6 +885,7 @@ private Q_SLOTS:
             }
             d.root->setWidth(c.width);
             QCoreApplication::processEvents();
+            QCOMPARE(d.root->property("bubbleMode").toBool(), c.layout == 1 && !c.thread);
             QQuickItem *grid = findGroup(d.root, false);
             QVERIFY(grid);
             const qreal cap = d.root->property("contentInnerCap").toReal();
@@ -916,10 +956,20 @@ private Q_SLOTS:
                     .value(QStringLiteral("cacheMisses")).toLongLong();
             };
             const qint64 before = misses();
+            QVariantMap pdf;
+            pdf.insert(QStringLiteral("mediaKey"), QStringLiteral("$gs-pdf"));
+            pdf.insert(QStringLiteral("kind"), QStringLiteral("file"));
+            pdf.insert(QStringLiteral("filename"), QStringLiteral("notes.pdf"));
+            pdf.insert(QStringLiteral("mimetype"), QStringLiteral("application/pdf"));
+            pdf.insert(QStringLiteral("size"), 2048);
+            pdf.insert(QStringLiteral("width"), 0);
+            pdf.insert(QStringLiteral("height"), 0);
+            pdf.insert(QStringLiteral("thumbAvailable"), false);
             const QVariantList items = {
                 picture(QStringLiteral("$gs0"), 1600, 900),
                 picture(QStringLiteral("$gs1"), 900, 1600),
                 picture(QStringLiteral("$gs2"), 1600, 1200),
+                pdf,
             };
             QVariantMap f = groupFixture(controller, items, true);
             f.insert(QStringLiteral("eventId"), QStringLiteral("$gal-spoiler"));
@@ -932,6 +982,8 @@ private Q_SLOTS:
             auto *cover = group->findChild<QQuickItem *>(QStringLiteral("spoilerCover"));
             QVERIFY(cover && cover->isVisible());
             QVERIFY(d.root->property("spoilerHidden").toBool());
+            auto *fileRow = group->findChild<QQuickItem *>(QStringLiteral("messageGalleryFile"));
+            QVERIFY(fileRow && !fileRow->isEnabled());
             QTRY_COMPARE(misses() - before, qint64(1));
             QList<QQuickItem *> images;
             collect(group, QStringLiteral("messageGalleryTileImage"), images);
@@ -947,12 +999,21 @@ private Q_SLOTS:
             QTest::keyClick(d.window.get(), Qt::Key_Return);
             QTRY_VERIFY(!group->findChild<QQuickItem *>(QStringLiteral("spoilerCover")));
             QVERIFY(!d.root->property("spoilerHidden").toBool());
+            QVERIFY(fileRow->isEnabled());
             QTRY_COMPARE(misses() - before, qint64(3));
             for (QQuickItem *img : std::as_const(images)) {
                 QVERIFY(img->isVisible());
                 QCOMPARE(img->property("fillMode").toInt(), 1);
             }
             QCOMPARE(QSizeF(group->implicitWidth(), group->implicitHeight()), coveredSize);
+            const auto revealedTiles = tilesOf(d.root, true);
+            QCOMPARE(revealedTiles.size(), 3);
+            QVERIFY(revealedTiles.at(0)->activeFocusOnTab());
+            revealedTiles.at(0)->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(revealedTiles.at(0)->hasActiveFocus());
+            QTest::keyClick(d.window.get(), Qt::Key_Return);
+            QTRY_COMPARE(d.view->property("openCalls").toInt(), 1);
+            QCOMPARE(d.view->property("lastOpened").toString(), QStringLiteral("$gs0"));
             QCOMPARE(d.warnings, QStringList{});
         }
 
@@ -993,6 +1054,60 @@ private Q_SLOTS:
             QCOMPARE(rectOf(tiles.at(1)), tile1Rect);
             QCOMPARE(d.warnings, QStringList{});
         }
+    }
+
+    void reusedGallerySpoilerDoesNotLeakPreviousSource()
+    {
+        AppController controller(AppController::MockBackend);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restoreBridge = qScopeGuard([mock] {
+            mock->setSupportsMediaBridgeForTest(false);
+        });
+
+        QImage pixels(8, 8, QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::green);
+        QByteArray png;
+        QBuffer buf(&png);
+        QVERIFY(buf.open(QIODevice::WriteOnly));
+        QVERIFY(pixels.save(&buf, "PNG"));
+        buf.close();
+        mock->setMediaBytesForTest(QStringLiteral("$reuse-a0"), png,
+                                   QStringLiteral("image/png"));
+
+        QVariantMap f = groupFixture(controller, {
+            picture(QStringLiteral("$reuse-a0"), 1600, 900),
+            picture(QStringLiteral("$reuse-a1"), 900, 1600),
+            picture(QStringLiteral("$reuse-a2"), 1600, 1200),
+        }, true);
+        f.insert(QStringLiteral("eventId"), QStringLiteral("$reuse-a"));
+        f.insert(QStringLiteral("mediaSpoiler"), true);
+
+        QQmlPropertyMap model;
+        for (auto it = f.cbegin(); it != f.cend(); ++it)
+            model.insert(it.key(), it.value());
+
+        Delegate d;
+        QVERIFY(createDelegate(controller, f, d, &model));
+        QQuickItem *group = nullptr;
+        QTRY_VERIFY((group = findGroup(d.root, true)) != nullptr);
+        auto *cover = group->findChild<QQuickItem *>(QStringLiteral("spoilerCover"));
+        QVERIFY(cover);
+        QTRY_VERIFY(cover->property("source").toString().contains(
+                        QStringLiteral("reuse-a0")));
+
+        model.insert(QStringLiteral("eventId"), QStringLiteral("$reuse-b"));
+        model.insert(QStringLiteral("galleryItems"), QVariantList{
+            picture(QStringLiteral("$reuse-b0"), 1600, 900),
+            picture(QStringLiteral("$reuse-b1"), 900, 1600),
+        });
+        QTRY_COMPARE(tilesOf(d.root, true).size(), 2);
+        cover = group->findChild<QQuickItem *>(QStringLiteral("spoilerCover"));
+        QVERIFY(cover);
+        QTRY_VERIFY2(cover->property("source").toString().isEmpty(),
+                     qPrintable(cover->property("source").toString()));
+        QCOMPARE(d.warnings, QStringList{});
     }
 
     void expandingAndCollapsingKeepTheReadersPlace()
