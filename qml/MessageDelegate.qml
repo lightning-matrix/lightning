@@ -8022,7 +8022,6 @@ Item {
             implicitHeight: fileColumn.y + (fileItems.length > 0
                                             ? fileColumn.implicitHeight : 0)
 
-            property string spoilerSource: ""
             Keys.onPressed: (event) => {
                 if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter
                         && event.key !== Qt.Key_Space)
@@ -8125,14 +8124,13 @@ Item {
                         && (!root.spoilerHidden || position === 0)
                     property int resolveTick: 0
                     property bool failed: false
+                    onKeyChanged: failed = false
                     readonly property string bridgeSource: {
                         var _tick = resolveTick
                         return wanted
                             ? app.mediaBridge.mediaSource(key, fetchKind)
                             : ""
                     }
-                    onBridgeSourceChanged: if (position === 0)
-                                               galleryBox.spoilerSource = bridgeSource
                     function activate() {
                         if (root.mediaHidden || root.spoilerHidden
                                 || !root.rowActionsEnabled)
@@ -8267,6 +8265,7 @@ Item {
 
             Column {
                 id: fileColumn
+                enabled: !root.mediaHidden && !root.spoilerHidden
                 y: galleryBox.pictures.length === 0 ? 0
                    : galleryBox.picturesHeight
                      + (galleryBox.fileItems.length > 0 ? ImageGroup.gap : 0)
@@ -8343,22 +8342,12 @@ Item {
                 z: 2
                 active: root.mediaHidden || root.spoilerHidden
                 readonly property real coverRadius: AppTheme.radiusMd
-                readonly property string spoilerSource: {
-                    if (!root.spoilerHidden || !root.mediaPixmapRetained)
-                        return ""
-                    if (galleryBox.spoilerSource.length > 0)
-                        return galleryBox.spoilerSource
-                    if (galleryBox.pictures.length === 0
-                            || !app.mediaBridge.supported)
-                        return ""
-                    var pic = galleryBox.pictures[0]
-                    var k = pic && pic.mediaKey ? pic.mediaKey : ""
-                    if (k.length === 0
-                            || (pic.kind === "video" && pic.thumbAvailable !== true))
-                        return ""
-                    return app.mediaBridge.cachedSource(
-                        (pic.thumbAvailable === true ? "thumb:" : "full:") + k)
-                }
+                readonly property var firstTile: galleryFirstTiles.count > 0
+                                                 ? galleryFirstTiles.itemAt(0)
+                                                 : null
+                readonly property string spoilerSource:
+                    root.spoilerHidden && root.mediaPixmapRetained && firstTile
+                    ? (firstTile.bridgeSource || "") : ""
                 readonly property string spoilerReason:
                     model.mediaSpoilerReason || ""
                 function revealHidden() { root.setMediaHidden(false) }
