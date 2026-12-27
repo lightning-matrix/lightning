@@ -1396,7 +1396,7 @@ QString MessageHtml::sanitizeForForward(const QString &html)
 
     QString out;
     out.reserve(in.size());
-    int dropDepth = 0;
+    QStringList dropStack;
     bool droppedReply = false;
     bool sawNonParagraphTag = false;
     int paragraphCount = 0;
@@ -1416,8 +1416,13 @@ QString MessageHtml::sanitizeForForward(const QString &html)
             --quoteDepth;
         else if (tag == QLatin1String("pre"))
             preDepth = qMax(0, preDepth - 1);
-        else if (tag == QLatin1String("a"))
+        else if (tag == QLatin1String("a")) {
             openAnchorCount = qMax(0, openAnchorCount - 1);
+            while (!anchorEmitted.isEmpty() && !anchorEmitted.last())
+                anchorEmitted.removeLast();
+            if (!anchorEmitted.isEmpty())
+                anchorEmitted.removeLast();
+        }
         out += QStringLiteral("</") + tag + QLatin1Char('>');
     };
 
@@ -1467,7 +1472,7 @@ QString MessageHtml::sanitizeForForward(const QString &html)
             qsizetype lt = in.indexOf(QLatin1Char('<'), i);
             if (lt < 0)
                 lt = n;
-            if (dropDepth == 0) {
+            if (dropStack.isEmpty()) {
                 QStringView chunk = QStringView(in).mid(i, lt - i);
                 if (droppedReply && out.isEmpty() && preDepth == 0) {
                     while (!chunk.isEmpty()
@@ -1488,7 +1493,7 @@ QString MessageHtml::sanitizeForForward(const QString &html)
         qsizetype end = 0;
         const ParsedTag t = scanner.tagAt(ltPos, end);
         if (!t.valid) {
-            if (dropDepth == 0) {
+            if (dropStack.isEmpty()) {
                 out += QLatin1String("&lt;");
                 droppedReply = false;
             }
@@ -1501,16 +1506,21 @@ QString MessageHtml::sanitizeForForward(const QString &html)
 
         if (dropContentTags().contains(name)) {
             if (t.closing) {
-                if (dropDepth > 0)
-                    --dropDepth;
+                qsizetype at = dropStack.size() - 1;
+                while (at >= 0 && dropStack.at(at) != name)
+                    --at;
+                if (at >= 0)
+                    dropStack.resize(at);
             } else {
-                ++dropDepth;
                 if (name == QLatin1String("mx-reply"))
                     droppedReply = true;
+                if (name != QLatin1String("embed")
+                    && !t.raw.endsWith(QLatin1Char('/')))
+                    dropStack.append(name);
             }
             continue;
         }
-        if (dropDepth > 0)
+        if (!dropStack.isEmpty())
             continue;
 
         // Fail closed on spoilers: never emit unmasked spoiler text as HTML.
@@ -1557,14 +1567,20 @@ QString MessageHtml::sanitizeForForward(const QString &html)
 
         if (name == QLatin1String("a")) {
             if (t.closing) {
-                if (!anchorEmitted.isEmpty() && anchorEmitted.takeLast())
-                    closeTag(QStringLiteral("a"));
+                if (!anchorEmitted.isEmpty()) {
+                    if (anchorEmitted.last())
+                        closeTag(QStringLiteral("a"));
+                    else
+                        anchorEmitted.removeLast();
+                }
                 continue;
             }
             const QString href = extractHref(t.raw);
             if (href.compare(QLatin1String("spoiler:toggle"),
                              Qt::CaseInsensitive) == 0)
                 return {};
+            if (t.raw.endsWith(QLatin1Char('/')))
+                continue;
             if (openAnchorCount == 0 && isSafeForwardHref(href)) {
                 out += QStringLiteral("<a href=\"")
                     + href.trimmed().toHtmlEscaped() + QStringLiteral("\">");
@@ -1580,6 +1596,8 @@ QString MessageHtml::sanitizeForForward(const QString &html)
         }
 
         if (tableTags().contains(name)) {
+            if (!t.closing && t.raw.endsWith(QLatin1Char('/')))
+                continue;
             if (name == QLatin1String("table")) {
                 if (!t.closing) {
                     if (tableStarts.size() >= kMaxTableDepth) {
@@ -1616,13 +1634,15 @@ QString MessageHtml::sanitizeForForward(const QString &html)
             if (t.closing) {
                 closeTag(name);
             } else {
-                if ((name == QLatin1String("td") || name == QLatin1String("th"))
-                    && !openTags.isEmpty()
-                    && (openTags.last() == QLatin1String("td")
-                        || openTags.last() == QLatin1String("th"))) {
-                    popOneTag();
+                if (name == QLatin1String("td") || name == QLatin1String("th")) {
+                    closeTag(QStringLiteral("td"));
+                    closeTag(QStringLiteral("th"));
                 } else if (name == QLatin1String("tr")) {
                     closeTag(QStringLiteral("tr"));
+                } else if (name == QLatin1String("thead")
+                           || name == QLatin1String("tbody")) {
+                    closeTag(QStringLiteral("thead"));
+                    closeTag(QStringLiteral("tbody"));
                 }
                 out += QLatin1Char('<') + name + QLatin1Char('>');
                 openTags.append(name);
@@ -1651,6 +1671,8 @@ QString MessageHtml::sanitizeForForward(const QString &html)
             closeTag(name);
             continue;
         }
+        if (t.raw.endsWith(QLatin1Char('/')))
+            continue;
 
         if (name == QLatin1String("blockquote")) {
             if (quoteDepth >= kMaxForwardQuoteDepth) {

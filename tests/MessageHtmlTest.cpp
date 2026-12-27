@@ -1644,6 +1644,32 @@ private Q_SLOTS:
         QCOMPARE(broken, QStringLiteral(
             "<blockquote><a href=\"https://example.org/1\">one</a></blockquote>"
             "<a href=\"https://example.org/2\">two</a>"));
+
+        const QString selfClosedDrop = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply/><blockquote><p>kept</p></blockquote>"));
+        QCOMPARE(selfClosedDrop, QStringLiteral("<blockquote><p>kept</p></blockquote>"));
+
+        const QString unclosedDrop = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply><style>body{color:red}orig</mx-reply>"
+            "<blockquote><p>kept</p></blockquote>"));
+        QCOMPARE(unclosedDrop, QStringLiteral("<blockquote><p>kept</p></blockquote>"));
+
+        const QString replyToSpoiler = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<mx-reply><blockquote><span data-mx-spoiler>hidden</span></blockquote></mx-reply>"
+            "<blockquote><p>my quote</p></blockquote><p>answer</p>"));
+        QCOMPARE(replyToSpoiler, QStringLiteral(
+            "<blockquote><p>my quote</p></blockquote><p>answer</p>"));
+
+        const QString table = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<table><thead><tr><th>A</th></tr>"
+            "<tbody><tr><td><b>1<td>2</table>"));
+        QCOMPARE(table, QStringLiteral(
+            "<table><thead><tr><th>A</th></tr></thead>"
+            "<tbody><tr><td><b>1</b></td><td>2</td></tr></tbody></table>"));
+
+        const QString selfClosedQuote = MessageHtml::sanitizeForForward(QStringLiteral(
+            "<blockquote/><p><b>plain</b></p>"));
+        QCOMPARE(selfClosedQuote, QStringLiteral("<p><b>plain</b></p>"));
     }
 };
 

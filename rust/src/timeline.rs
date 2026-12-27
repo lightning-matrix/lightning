@@ -11179,34 +11179,36 @@ fn strip_mx_reply(html: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'<' {
             if let Some(rel_gt) = html[i..].find('>') {
-                let tag = &html[i..i + rel_gt + 1];
-                let inner = tag[1..tag.len() - 1].trim_start();
-                let (closing, rest) = match inner.strip_prefix('/') {
-                    Some(r) => (true, r.trim_start()),
-                    None => (false, inner),
-                };
-                if rest
-                    .get(..8)
-                    .is_some_and(|n| n.eq_ignore_ascii_case("mx-reply"))
-                    && matches!(
-                        rest.as_bytes().get(8).copied(),
-                        None | Some(b' ') | Some(b'\t') | Some(b'\n')
-                            | Some(b'\r') | Some(b'/') | Some(b'>')
-                    )
-                {
-                    if closing {
-                        depth = depth.saturating_sub(1);
-                    } else if !inner.trim_end().ends_with('/') {
-                        depth += 1;
+                if !html[i + 1..i + rel_gt].contains('<') {
+                    let tag = &html[i..i + rel_gt + 1];
+                    let inner = tag[1..tag.len() - 1].trim_start();
+                    let (closing, rest) = match inner.strip_prefix('/') {
+                        Some(r) => (true, r.trim_start()),
+                        None => (false, inner),
+                    };
+                    if rest
+                        .get(..8)
+                        .is_some_and(|n| n.eq_ignore_ascii_case("mx-reply"))
+                        && matches!(
+                            rest.as_bytes().get(8).copied(),
+                            None | Some(b' ') | Some(b'\t') | Some(b'\n')
+                                | Some(b'\r') | Some(b'/') | Some(b'>')
+                        )
+                    {
+                        if closing {
+                            depth = depth.saturating_sub(1);
+                        } else if !inner.trim_end().ends_with('/') {
+                            depth += 1;
+                        }
+                        i += rel_gt + 1;
+                        continue;
+                    }
+                    if depth == 0 {
+                        out.push_str(tag);
                     }
                     i += rel_gt + 1;
                     continue;
                 }
-                if depth == 0 {
-                    out.push_str(tag);
-                }
-                i += rel_gt + 1;
-                continue;
             }
         }
         let step = html[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
@@ -13958,6 +13960,15 @@ mod tests {
             }
             other => panic!("unexpected msgtype: {other:?}"),
         }
+
+        let stray_lt = super::strip_mx_reply(
+            "<mx-reply>1 < 2</mx-reply><blockquote><p>kept</p></blockquote>",
+        );
+        assert_eq!(stray_lt, "<blockquote><p>kept</p></blockquote>");
+        let self_closing = super::strip_mx_reply(
+            "<mx-reply/><blockquote><p>kept</p></blockquote>",
+        );
+        assert_eq!(self_closing, "<blockquote><p>kept</p></blockquote>");
     }
 
     #[test]

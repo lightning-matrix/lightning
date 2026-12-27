@@ -4591,7 +4591,13 @@ void TimelineModelDiffTest::aForwardSnapshotKeepsRawQuotesAndEmojiInsteadOfDispl
         "<p>answer <img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" title=\"blob\" height=\"20\"></p>");
     auto spoiler = makeEvent(QStringLiteral("$sp"), QStringLiteral("secret"));
     spoiler.formattedBody = QStringLiteral("<span data-mx-spoiler>secret</span>");
-    m_client->mirror = { quoted, spoiler };
+    auto replyToSpoiler = makeEvent(
+        QStringLiteral("$rsp"),
+        QStringLiteral("> <@a:e> secret\n\n> my quote\nanswer"));
+    replyToSpoiler.formattedBody = QStringLiteral(
+        "<mx-reply><blockquote><span data-mx-spoiler>secret</span></blockquote></mx-reply>"
+        "<blockquote><p>my quote</p></blockquote><p>answer</p>");
+    m_client->mirror = { quoted, spoiler, replyToSpoiler };
     Q_EMIT m_client->timelineReset(kRoom);
 
     const QVariantMap snap = m_model->forwardSnapshotForEvent(quoted.eventId);
@@ -4608,6 +4614,8 @@ void TimelineModelDiffTest::aForwardSnapshotKeepsRawQuotesAndEmojiInsteadOfDispl
     QVERIFY(!forwardHtml.contains(QStringLiteral("copycode:")));
 
     QVERIFY(m_model->forwardHtmlForEvent(spoiler.eventId).isEmpty());
+    QCOMPARE(m_model->forwardHtmlForEvent(replyToSpoiler.eventId),
+             QStringLiteral("<blockquote><p>my quote</p></blockquote><p>answer</p>"));
 }
 
 void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia()

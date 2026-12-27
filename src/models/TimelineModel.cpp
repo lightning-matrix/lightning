@@ -3974,9 +3974,6 @@ QString TimelineModel::forwardHtmlForEvent(const QString &eventId) const
     if (!isVisualMessage(event) || event.redacted || event.undecryptable
         || event.formattedBody.isEmpty())
         return {};
-    if (event.formattedBody.contains(QLatin1String("data-mx-spoiler"),
-                                     Qt::CaseInsensitive))
-        return {};
     return MessageHtml::sanitizeForForward(event.formattedBody);
 }
 
