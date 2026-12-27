@@ -405,6 +405,7 @@ AppDialog {
 
                 delegate: Rectangle {
                     id: directoryRow
+                    required property int index
                     required property string roomId
                     required property string name
                     required property string alias
