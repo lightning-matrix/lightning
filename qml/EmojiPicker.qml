@@ -1322,6 +1322,8 @@ AnchoredPopup {
                                 mxc: customCell.modelData.url || ""
                                 edge: 28
                                 prominent: true
+                                hovered: customCell.hovered
+                                onScreen: picker.visible
                             }
                             onClicked: {
                                 customEmojiGrid.currentIndex = customCell.index
@@ -1558,6 +1560,8 @@ AnchoredPopup {
                                 mxc: stickerCell.modelData.url || ""
                                 edge: 64
                                 prominent: true
+                                hovered: stickerCell.hovered
+                                onScreen: picker.visible
                             }
                             onClicked: {
                                 stickerReactionGrid.currentIndex = stickerCell.index
@@ -1685,6 +1689,8 @@ AnchoredPopup {
                     mxc: picker.previewCustomMxc
                     edge: 28
                     prominent: true
+                    hovered: true
+                    onScreen: picker.visible
                 }
                 Label {
                     Layout.fillWidth: true

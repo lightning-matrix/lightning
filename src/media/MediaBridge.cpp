@@ -869,38 +869,100 @@ QString MediaBridge::backdropAnimationSource(const QString &mxcUri)
     return wideAnimationSource(mxcUri);
 }
 
-int MediaBridge::passiveMotionSlots() const
+int MediaBridge::motionSlotCount(int *passiveOut) const
 {
+    int total = 0;
     int passive = 0;
+    // Shared keys count as passive if any holder is passive to preserve the passive cap.
+    QHash<QString, bool> keyHasPassive;
     for (const MotionHolder &holder : m_motionOwners) {
-        if (!holder.intent)
+        if (holder.key.isEmpty()) {
+            ++total;
+            if (!holder.intent)
+                ++passive;
+        } else {
+            auto it = keyHasPassive.find(holder.key);
+            if (it == keyHasPassive.end())
+                keyHasPassive.insert(holder.key, !holder.intent);
+            else if (!holder.intent)
+                it.value() = true;
+        }
+    }
+    for (auto it = keyHasPassive.cbegin(); it != keyHasPassive.cend(); ++it) {
+        ++total;
+        if (it.value())
             ++passive;
     }
-    return passive;
+    if (passiveOut)
+        *passiveOut = passive;
+    return total;
 }
 
-bool MediaBridge::claimMotionSlot(QObject *owner, bool intent)
+void MediaBridge::scheduleMotionSlotFreed()
+{
+    if (m_motionFreedPending)
+        return;
+    m_motionFreedPending = true;
+    QMetaObject::invokeMethod(this, [this] {
+        m_motionFreedPending = false;
+        Q_EMIT motionSlotFreed();
+    }, Qt::QueuedConnection);
+}
+
+bool MediaBridge::claimMotionSlot(QObject *owner, bool intent,
+                                  const QString &key)
 {
     if (!owner)
         return false;
     const auto held = m_motionOwners.find(owner);
     if (held != m_motionOwners.end()) {
-        if (intent || !held->intent)
+        if (held->intent == intent && held->key == key)
             return true;
-        if (passiveMotionSlots() < kMaxMotionSlots) {
-            held->intent = false;
-            return true;
+        int prevPassive = 0;
+        const int prevTotal = motionSlotCount(&prevPassive);
+        const bool oldIntent = held->intent;
+        const QString oldKey = held->key;
+        held->intent = intent;
+        held->key = key;
+        int nextPassive = 0;
+        const int nextTotal = motionSlotCount(&nextPassive);
+        if (nextTotal > kMaxMotionSlots + kMotionIntentReserve
+            || (!intent && nextPassive > kMaxMotionSlots)) {
+            held->intent = oldIntent;
+            held->key = oldKey;
+            releaseMotionSlot(owner);
+            return false;
         }
-        releaseMotionSlot(owner);
-        return false;
+        if (nextTotal < prevTotal || nextPassive < prevPassive)
+            scheduleMotionSlotFreed();
+        return true;
     }
-    const int total = static_cast<int>(m_motionOwners.size());
-    if (total >= kMaxMotionSlots + kMotionIntentReserve)
+
+    int passive = 0;
+    const int total = motionSlotCount(&passive);
+    bool keyAlreadyHeld = false;
+    bool keyHasPassive = false;
+    if (!key.isEmpty()) {
+        for (const MotionHolder &holder : std::as_const(m_motionOwners)) {
+            if (holder.key == key) {
+                keyAlreadyHeld = true;
+                if (!holder.intent)
+                    keyHasPassive = true;
+            }
+        }
+    }
+    const int nextTotal = keyAlreadyHeld ? total : total + 1;
+    const int nextPassive = keyAlreadyHeld
+        ? (passive + ((!intent && !keyHasPassive) ? 1 : 0))
+        : (passive + (intent ? 0 : 1));
+    if (nextTotal > kMaxMotionSlots + kMotionIntentReserve)
         return false;
-    if (!intent && passiveMotionSlots() >= kMaxMotionSlots)
+    if (!intent && nextPassive > kMaxMotionSlots)
         return false;
+
     MotionHolder holder;
     holder.intent = intent;
+    holder.key = key;
     holder.destroyed = connect(owner, &QObject::destroyed, this,
                                [this, owner] { releaseMotionSlot(owner); });
     m_motionOwners.insert(owner, holder);
@@ -912,15 +974,14 @@ void MediaBridge::releaseMotionSlot(QObject *owner)
     const auto it = m_motionOwners.find(owner);
     if (it == m_motionOwners.end())
         return;
+    int prevPassive = 0;
+    const int prevTotal = motionSlotCount(&prevPassive);
     disconnect(it->destroyed);
     m_motionOwners.erase(it);
-    if (m_motionFreedPending)
-        return;
-    m_motionFreedPending = true;
-    QMetaObject::invokeMethod(this, [this] {
-        m_motionFreedPending = false;
-        Q_EMIT motionSlotFreed();
-    }, Qt::QueuedConnection);
+    int nextPassive = 0;
+    const int nextTotal = motionSlotCount(&nextPassive);
+    if (nextTotal < prevTotal || nextPassive < prevPassive)
+        scheduleMotionSlotFreed();
 }
 
 QString MediaBridge::playableSource(const QString &mediaKey)

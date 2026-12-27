@@ -5455,6 +5455,55 @@ true),
         bridge.releaseMotionSlot(&hoverA);
     }
 
+    void keyedMotionSlotsAreSharedAcrossOwners()
+    {
+        MediaBridge bridge;
+        QSignalSpy freed(&bridge, &MediaBridge::motionSlotFreed);
+        const QString shared = QStringLiteral("mxc://example.org/partyblob");
+
+        QList<QObject *> chips;
+        for (int i = 0; i < 10; ++i) {
+            auto *chip = new QObject(&bridge);
+            chips.append(chip);
+            QVERIFY(bridge.claimMotionSlot(chip, false, shared));
+        }
+        QCOMPARE(bridge.motionSlotsInUseForTest(), 1);
+
+        QList<QObject *> others;
+        for (int i = 1; i < MediaBridge::kMaxMotionSlots; ++i) {
+            auto *o = new QObject(&bridge);
+            others.append(o);
+            QVERIFY(bridge.claimMotionSlot(
+                o, false, QStringLiteral("mxc://example.org/e%1").arg(i)));
+        }
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+
+        QObject extraSame;
+        QVERIFY(bridge.claimMotionSlot(&extraSame, false, shared));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+
+        QObject extraNew, hoverNew;
+        const QString extraKey = QStringLiteral("mxc://example.org/extra");
+        QVERIFY(!bridge.claimMotionSlot(&extraNew, false, extraKey));
+        QVERIFY(bridge.claimMotionSlot(&hoverNew, true, extraKey));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots + 1);
+        QVERIFY(!bridge.claimMotionSlot(&extraNew, false, extraKey));
+        QVERIFY(!bridge.claimMotionSlot(&hoverNew, false, extraKey));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+        QTRY_COMPARE(freed.count(), 1);
+        freed.clear();
+
+        for (int i = 0; i < chips.size(); ++i)
+            bridge.releaseMotionSlot(chips.at(i));
+        QCoreApplication::processEvents();
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+        QCOMPARE(freed.count(), 0);
+
+        bridge.releaseMotionSlot(&extraSame);
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots - 1);
+        QTRY_COMPARE(freed.count(), 1);
+    }
+
     void anOversizeOrEmptyCanvasAnimationNeverPlays()
     {
         FakeClient client;

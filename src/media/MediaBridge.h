@@ -89,11 +89,12 @@ public:
     {
         m_stagedBytes = std::move(provider);
     }
-    Q_INVOKABLE bool claimMotionSlot(QObject *owner, bool intent = false);
+    Q_INVOKABLE bool claimMotionSlot(QObject *owner, bool intent = false,
+                                     const QString &key = QString());
     Q_INVOKABLE void releaseMotionSlot(QObject *owner);
     int motionSlotsInUseForTest() const
     {
-        return static_cast<int>(m_motionOwners.size());
+        return motionSlotCount();
     }
     static constexpr int kMaxMotionSlots = 24;
     static constexpr int kMotionIntentReserve = 4;
@@ -483,10 +484,12 @@ private:
     struct MotionHolder {
         QMetaObject::Connection destroyed;
         bool intent = false;
+        QString key;
     };
     QHash<QObject *, MotionHolder> m_motionOwners;
     bool m_motionFreedPending = false;
-    int passiveMotionSlots() const;
+    int motionSlotCount(int *passiveOut = nullptr) const;
+    void scheduleMotionSlotFreed();
     static constexpr int kMaxMotionVerdicts = 4096;
     static constexpr qint64 kMotionMaxBytes = 8 * 1024 * 1024;
     QHash<QString, QString> m_playableFiles;

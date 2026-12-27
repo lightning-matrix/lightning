@@ -4402,6 +4402,8 @@ Item {
                                         mxc: modelData.key
                                         edge: 96
                                         prominent: true
+                                        hovered: true
+                                        onScreen: root.rowOnScreen
                                         retained: root.mediaPixmapRetained
                                         stillCache: root.mediaPixmapCacheAllowed
                                     }
@@ -4519,7 +4521,8 @@ Item {
                                     AppTheme.scaled(AppTheme.reactionEmojiBox)
                                 mxc: reactionChip.customEmojiReaction ? modelData.key : ""
                                 retained: root.mediaPixmapRetained
-                                onScreen: root.rowOnScreen
+                                onScreen: root.rowOnScreen && reactionsLoader.opacity > 0
+                                hovered: reactionHover.hovered
                                 stillCache: root.mediaPixmapCacheAllowed
                             }
                             Label {
