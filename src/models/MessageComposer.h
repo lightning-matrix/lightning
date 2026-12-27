@@ -52,6 +52,9 @@ class MessageComposer : public QObject
                    WRITE setThreadTargetRootId NOTIFY threadStateChanged)
     Q_PROPERTY(QString sendThreadRootId READ sendThreadRootId
                    NOTIFY threadStateChanged)
+    // A recording or its preview is open in the box and not sent yet.
+    Q_PROPERTY(bool voiceWaiting READ voiceWaiting WRITE setVoiceWaiting
+                   NOTIFY voiceWaitingChanged)
     Q_PROPERTY(AttachmentQueueModel* attachments READ attachments CONSTANT)
     Q_PROPERTY(VimKeymap* vim READ vim CONSTANT)
     // The thread panel's composer has its own mode and register.
@@ -134,6 +137,11 @@ public:
     // After something was sent: back to the room, unless the box still holds
     // text or files written for the thread.
     Q_INVOKABLE void finishThreadTarget();
+    // Sends one failed file again, to where it was meant to go. The text in the
+    // box is not touched.
+    Q_INVOKABLE void retryAttachment(int row);
+    bool voiceWaiting() const { return m_voiceWaiting; }
+    void setVoiceWaiting(bool waiting);
     // A send into a chosen thread failed later: point there again, unless the
     // box has moved on.
     Q_INVOKABLE void returnThreadTarget(const QString &rootEventId);
@@ -366,6 +374,7 @@ Q_SIGNALS:
     void replyStateChanged();
     void editStateChanged();
     void threadStateChanged();
+    void voiceWaitingChanged();
     void voicePlaceReservedChanged();
     void attachmentsChanged();
     void sendTextAsCaptionChanged();
@@ -498,7 +507,13 @@ private:
     QString chosenThread(const QString &sendRoot) const
     { return m_threadTargetOnce && sendRoot == m_threadTargetRootId
           ? sendRoot : QString(); }
-    void returnTargetOfFailedRows();
+    void returnTargetOfUnsentFiles();
+    void keepThreadOfUnsentFiles();
+    static bool isUnsent(const AttachmentQueueModel::Entry &entry);
+    static bool keepsOwnThread(const AttachmentQueueModel::Entry &entry,
+                               const QString &boxRoot);
+    bool m_voiceWaiting = false;
+    bool m_finishTargetAfterVoice = false;
     QString m_replyThreadRootId;
     QString m_threadPreview;
     QList<mention::MentionRef> m_mentionRefs;

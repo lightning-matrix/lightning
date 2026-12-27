@@ -153,6 +153,7 @@ void MessageComposer::setDraftStore(DraftStore *store)
                 // The returned text goes where it was sent, not to a thread
                 // chosen since for a message nobody has written yet.
                 if (m_threadTargetOnce && m_text.trimmed().isEmpty()) {
+                    keepThreadOfUnsentFiles();
                     m_threadTargetRootId.clear();
                     m_threadTargetOnce = false;
                     Q_EMIT threadStateChanged();
@@ -855,6 +856,7 @@ void MessageComposer::undoPendingSend()
         m_drafts->save(held.draftKey, held.roomId, held.draft);
     if (!m_editingEventId.isEmpty())
         cancelReplyOrEdit();
+    keepThreadOfUnsentFiles();
     m_text = held.text;
     m_mentionRefs = held.mentionRefs;
     m_emoticonRefs = held.emoticonRefs;
@@ -924,8 +926,9 @@ bool MessageComposer::takeTextAsCaption(const QString &body,
         auto &entry = entries[row];
         // sendRequested: already queued behind an earlier Send, so not this
         // message's; a schedule also leaves a poster-pending row behind.
+        // A file that keeps another thread must not take this text there.
         if (entry.state != QLatin1String("queued") || entry.sendRequested
-            || entry.isSvg
+            || entry.isSvg || keepsOwnThread(entry, sendThreadRootId())
             || (m_preparingForSchedule
                 && (entry.posterPending || entry.variantApplyRequest != 0)))
             continue;
@@ -952,8 +955,16 @@ QPair<QString, QString> MessageComposer::sendTarget() const
                        ? QString() : m_replyingToEventId };
 }
 
+bool MessageComposer::keepsOwnThread(const AttachmentQueueModel::Entry &entry,
+                                     const QString &boxRoot)
+{
+    return !entry.threadRootId.isEmpty() && entry.threadRootId != boxRoot;
+}
+
 void MessageComposer::captureSendTarget(AttachmentQueueModel::Entry &entry) const
 {
+    if (keepsOwnThread(entry, sendThreadRootId()))
+        return;
     // The thread is captured with the reply: a row must not move between
     // the room and a thread if the filter changes before it is sent.
     if (!m_replyingToEventId.isEmpty())
@@ -1018,6 +1029,10 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
     for (const auto &entry : std::as_const(m_attachments->entries())) {
         if (entry.sendRequested)
             continue;
+        if (keepsOwnThread(entry, threadRootId))
+            return refused(tr(
+                "An attached file is meant for a thread. Send or remove it, "
+                "then schedule again."));
         if (entry.variantApplyRequest != 0)
             return refused(tr(
                 "An attachment is still preparing a smaller copy. "
@@ -1378,6 +1393,8 @@ void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
     m_draftDebounce.stop();
     saveDraftNow();
     const bool hadReply = !m_replyingToEventId.isEmpty();
+    keepThreadOfUnsentFiles();
+    m_finishTargetAfterVoice = false;
     m_replyingToEventId.clear();
     m_replyingToSender.clear();
     m_replyingToPreview.clear();
@@ -1401,6 +1418,7 @@ void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
     Q_EMIT mentionRangesChanged();
     updateCanSend();
     refreshTypingState();
+    returnTargetOfUnsentFiles();
 }
 
 void MessageComposer::chooseThreadTarget(const QString &rootEventId)
@@ -1410,6 +1428,7 @@ void MessageComposer::chooseThreadTarget(const QString &rootEventId)
     if (!m_threadTargetRootId.isEmpty() && !m_threadTargetOnce)
         setThreadTargetRootId({});
     const bool changed = m_threadTargetRootId != rootEventId;
+    m_finishTargetAfterVoice = false;
     m_threadTargetRootId = rootEventId;
     m_threadTargetOnce = !rootEventId.isEmpty();
     // The choice wins over a reply that belongs elsewhere.
@@ -1417,9 +1436,7 @@ void MessageComposer::chooseThreadTarget(const QString &rootEventId)
         cancelReplyOrEdit();
     // A file that failed on its way to another place follows the choice too.
     for (AttachmentQueueModel::Entry &entry : m_attachments->entries()) {
-        const bool unsent = entry.state == QLatin1String("failed")
-            || (entry.state == QLatin1String("queued") && !entry.sendRequested);
-        if (unsent && entry.threadRootId != rootEventId) {
+        if (isUnsent(entry) && entry.threadRootId != rootEventId) {
             entry.threadRootId.clear();
             entry.replyToEventId.clear();
             entry.threadChosen = false;
@@ -1438,14 +1455,13 @@ void MessageComposer::finishThreadTarget()
         || m_pastes.awaitsSend(draftKey()))
         return;
     const QList<AttachmentQueueModel::Entry> &entries = m_attachments->entries();
-    const bool unsentFile = std::any_of(
-        entries.cbegin(), entries.cend(),
-        [](const AttachmentQueueModel::Entry &entry) {
-            return entry.state == QLatin1String("failed")
-                || (entry.state == QLatin1String("queued") && !entry.sendRequested);
-        });
-    if (unsentFile)
+    if (std::any_of(entries.cbegin(), entries.cend(), isUnsent))
         return;
+    if (m_voiceWaiting) {
+        m_finishTargetAfterVoice = true;
+        return;
+    }
+    m_finishTargetAfterVoice = false;
     m_threadTargetRootId.clear();
     m_threadTargetOnce = false;
     Q_EMIT threadStateChanged();
@@ -1458,20 +1474,87 @@ void MessageComposer::returnThreadTarget(const QString &rootEventId)
         || !m_replyingToEventId.isEmpty() || !m_threadRootId.isEmpty()
         || !m_editingEventId.isEmpty())
         return;
+    // A file waiting for the room would follow the box into the thread.
+    const QList<AttachmentQueueModel::Entry> &entries = m_attachments->entries();
+    if (std::any_of(entries.cbegin(), entries.cend(),
+                    [](const AttachmentQueueModel::Entry &entry) {
+                        return isUnsent(entry) && entry.threadRootId.isEmpty();
+                    }))
+        return;
     m_threadTargetRootId = rootEventId;
     m_threadTargetOnce = true;
     Q_EMIT threadStateChanged();
 }
 
-void MessageComposer::returnTargetOfFailedRows()
+void MessageComposer::returnTargetOfUnsentFiles()
 {
     for (const AttachmentQueueModel::Entry &entry :
          std::as_const(m_attachments->entries())) {
-        if (entry.threadChosen && entry.state == QLatin1String("failed")) {
+        if (entry.threadChosen && isUnsent(entry)) {
             returnThreadTarget(entry.threadRootId);
             return;
         }
     }
+}
+
+bool MessageComposer::isUnsent(const AttachmentQueueModel::Entry &entry)
+{
+    return entry.state == QLatin1String("failed")
+        || (entry.state == QLatin1String("queued") && !entry.sendRequested);
+}
+
+// The draft remembers the chosen thread only together with text, so a file
+// carries it itself once the box points elsewhere.
+void MessageComposer::keepThreadOfUnsentFiles()
+{
+    const QString root = chosenThread(sendThreadRootId());
+    if (root.isEmpty())
+        return;
+    for (AttachmentQueueModel::Entry &entry : m_attachments->entries()) {
+        if (entry.sendRequested || !isUnsent(entry)
+            || !entry.threadRootId.isEmpty())
+            continue;
+        entry.threadRootId = root;
+        entry.threadChosen = true;
+    }
+}
+
+void MessageComposer::retryAttachment(int row)
+{
+    auto &entries = m_attachments->entries();
+    if (!m_client || m_roomId.isEmpty() || row < 0 || row >= entries.size()
+        || entries.at(row).state != QLatin1String("failed"))
+        return;
+    const bool asked = entries.at(row).sendRequested;
+    m_attachments->retryAt(row);
+    AttachmentQueueModel::Entry &entry = entries[row];
+    if (entry.state != QLatin1String("queued"))
+        return;
+    if (!asked && entry.threadRootId.isEmpty() && entry.replyToEventId.isEmpty())
+        captureSendTarget(entry);
+    entry.sendRequested = true;
+    const QString root = entry.threadRootId;
+    m_attachments->takeSendTurn(entry, m_roomId);
+    m_attachments->prioritizeSendPreparation(entry);
+    pumpAttachments();
+    updateCanSend();
+    Q_EMIT ownMessageSent(root);
+    finishThreadTarget();
+}
+
+void MessageComposer::setVoiceWaiting(bool waiting)
+{
+    if (m_voiceWaiting == waiting)
+        return;
+    m_voiceWaiting = waiting;
+    Q_EMIT voiceWaitingChanged();
+    if (waiting || !m_finishTargetAfterVoice)
+        return;
+    // Later, because Send clears the preview before it asks for the target.
+    QMetaObject::invokeMethod(this, [this] {
+        if (m_finishTargetAfterVoice && !m_voiceWaiting)
+            finishThreadTarget();
+    }, Qt::QueuedConnection);
 }
 
 QString MessageComposer::sendThreadRootId() const
@@ -1557,7 +1640,7 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
             entries[row].error = tr("Upload failed. Retry or remove.");
             entries[row].opId = 0;
             m_attachments->updateEntry(row);
-            returnTargetOfFailedRows();
+            returnTargetOfUnsentFiles();
         }
         pumpAttachments();
         return;
@@ -1689,6 +1772,8 @@ void MessageComposer::setRoomId(const QString &r)
         return;
     m_draftDebounce.stop();
     saveDraftNow();
+    keepThreadOfUnsentFiles();
+    m_finishTargetAfterVoice = false;
     if (!m_roomId.isEmpty()) stopTyping();
     cancelReplyOrEdit();
     m_vim->enterInsert();
@@ -1715,7 +1800,7 @@ void MessageComposer::setRoomId(const QString &r)
     Q_EMIT mentionRangesChanged();
     Q_EMIT roomIdChanged();
     updateCanSend();
-    returnTargetOfFailedRows();
+    returnTargetOfUnsentFiles();
 }
 
 bool MessageComposer::canSend() const

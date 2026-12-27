@@ -1547,7 +1547,18 @@ Item {
         if (typeof app !== "undefined" && app)
             app.discardPreparedVoice(v.filePath)
     }
-    Component.onDestruction: root.discardPendingVoice()
+    // Keeps a thread chosen for the recording until it is sent or dropped.
+    readonly property bool voiceWaiting: root.voiceActive
+                                         || root.pendingVoice !== null
+    onVoiceWaitingChanged: root.noteVoiceWaiting(root.voiceWaiting)
+    function noteVoiceWaiting(waiting) {
+        if (root.pane && root.pane.composer)
+            root.pane.composer.voiceWaiting = waiting
+    }
+    Component.onDestruction: {
+        root.discardPendingVoice()
+        root.noteVoiceWaiting(false)
+    }
 
     readonly property bool mediaPickerBothKinds:
         app.gif.available && app.stickers.available
@@ -2675,10 +2686,7 @@ Item {
                             ToolTip.text: Accessible.name
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
-                            onClicked: {
-                                pane.composer.attachments.retryAt(index)
-                                pane.composer.send()
-                            }
+                            onClicked: pane.composer.retryAttachment(index)
                         }
                         IconButton {
                             enabled: model.state !== "dispatching"
