@@ -211,18 +211,35 @@ private:
         QCoreApplication::processEvents();
     }
 
-    static QStringList memberRows(QQuickItem *parent)
+    static QStringList memberRows(QQuickItem *list)
     {
+        if (!list)
+            return {};
         QStringList out;
-        const auto children = parent->childItems();
-        for (QQuickItem *child : children) {
-            // reuseItems pools removed delegates invisibly inside contentItem.
-            if (!child->isVisible())
-                continue;
-            if (child->objectName() == QLatin1String("spaceMemberRow"))
-                out.append(child->property("uid").toString());
-            out.append(memberRows(child));
+        const auto collect = [&](auto &self, QQuickItem *node) -> void {
+            if (!node || !node->isVisible())
+                return;
+            if (node->objectName() == QLatin1String("spaceMemberRow"))
+                out.append(node->property("uid").toString());
+            const auto children = node->childItems();
+            for (QQuickItem *child : children)
+                self(self, child);
+        };
+        // ListView reuseItems culls pooled delegates while leaving isVisible() true.
+        if (list->metaObject()->indexOfMethod("itemAtIndex(int)") >= 0) {
+            const int count = list->property("count").toInt();
+            for (int i = 0; i < count; ++i) {
+                QQuickItem *row = nullptr;
+                if (QMetaObject::invokeMethod(list, "itemAtIndex",
+                                              Q_RETURN_ARG(QQuickItem *, row),
+                                              Q_ARG(int, i))
+                    && row) {
+                    collect(collect, row);
+                }
+            }
+            return out;
         }
+        collect(collect, list);
         return out;
     }
 
