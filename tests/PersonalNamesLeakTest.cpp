@@ -544,7 +544,8 @@ private Q_SLOTS:
                 QVariantList{ member(kBob, QStringLiteral("Bob")),
                               member(kGuiTester, QStringLiteral("guitester1")) } } });
 
-        auto ids = [&roomInfo](bool alphabetical) {
+        bool leaked = false;
+        auto ids = [&roomInfo, &leaked](bool alphabetical) {
             QStringList out;
             const QVariantList rows =
                 roomInfo.memberRoleRows(QString(), QStringLiteral("joined"), alphabetical);
@@ -553,8 +554,9 @@ private Q_SLOTS:
                 if (row.value(QStringLiteral("kind")).toString()
                     == QLatin1String("member")) {
                     out.append(row.value(QStringLiteral("userId")).toString());
-                    QVERIFY(!row.value(QStringLiteral("displayName")).toString()
-                                 .contains(kSecret));
+                    leaked = leaked
+                        || row.value(QStringLiteral("displayName")).toString()
+                               .contains(kSecret);
                 }
             }
             return out;
@@ -581,6 +583,7 @@ private Q_SLOTS:
         QCOMPARE(replaced.size(), 2);
         QCOMPARE(ids(false), (QStringList{ kGuiTester, kBob }));
         QCOMPARE(ids(true), (QStringList{ kGuiTester, kBob }));
+        QVERIFY(!leaked);
     }
 
     void aChangeRefreshesOnlyTheShownRoles()

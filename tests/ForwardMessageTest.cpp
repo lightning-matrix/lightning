@@ -238,7 +238,6 @@ public:
     ConnectionState connectionState() const override { return Syncing; }
     QList<RoomInfo> roomList;
     QList<RoomInfo> rooms() const override { return roomList; }
-    void emitRoomsChanged() { Q_EMIT roomsChanged(); }
     QList<TimelineEvent> timeline(const QString &) const override { return {}; }
     QString displayNameFor(const QString &, const QString &id) const override { return id; }
     QString avatarMxcFor(const QString &, const QString &) const override { return {}; }
@@ -2406,6 +2405,7 @@ private Q_SLOTS:
         QCOMPARE(client.roomSends.size(), 1);
         QCOMPARE(client.roomSends.at(0).body, QStringLiteral("clean copy"));
         QVERIFY(!client.roomSends.at(0).body.contains(QStringLiteral("matrix.to")));
+        client.ackAll();
 
         fwd.begin(kRoomA, QStringLiteral("$ev1"), snap);
         fwd.forwardTo(kRoomB);

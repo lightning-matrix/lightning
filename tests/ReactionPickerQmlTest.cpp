@@ -68,6 +68,28 @@ QQuickItem *findByClass(QQuickItem *root, const char *className)
     }
     return nullptr;
 }
+
+// Repeater delegates have no QObject parent, so findChild misses them.
+QList<QQuickItem *> itemsNamed(QQuickItem *root, const QString &name)
+{
+    QList<QQuickItem *> found;
+    QList<QQuickItem *> queue{ root };
+    while (!queue.isEmpty()) {
+        QQuickItem *item = queue.takeFirst();
+        if (!item)
+            continue;
+        if (item->objectName() == name)
+            found.append(item);
+        queue.append(item->childItems());
+    }
+    return found;
+}
+
+QQuickItem *pickerItem(QObject *picker, const QString &name)
+{
+    return itemsNamed(picker->property("contentItem").value<QQuickItem *>(), name)
+        .value(0);
+}
 }
 
 class ReactionPickerQmlTest : public QObject
@@ -907,9 +929,9 @@ private Q_SLOTS:
         auto *stickerGrid = s.picker->findChild<QQuickItem *>(QStringLiteral("stickerReactionGrid"));
         auto *search = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiSearch"));
         QVERIFY(customGrid && stickerGrid && search);
-        QTRY_VERIFY((customTab = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiPickerTabs_custom"))) != nullptr
+        QTRY_VERIFY((customTab = pickerItem(s.picker, QStringLiteral("emojiPickerTabs_custom"))) != nullptr
                     && customTab->isVisible());
-        QTRY_VERIFY((stickerTab = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiPickerTabs_stickers"))) != nullptr
+        QTRY_VERIFY((stickerTab = pickerItem(s.picker, QStringLiteral("emojiPickerTabs_stickers"))) != nullptr
                     && stickerTab->isVisible());
 
         QMetaObject::invokeMethod(customTab, "clicked");
@@ -940,7 +962,7 @@ private Q_SLOTS:
         QVERIFY(openFromRow(s, row));
         expand(s.picker);
         stickerTab = nullptr;
-        QTRY_VERIFY((stickerTab = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiPickerTabs_stickers"))) != nullptr
+        QTRY_VERIFY((stickerTab = pickerItem(s.picker, QStringLiteral("emojiPickerTabs_stickers"))) != nullptr
                     && stickerTab->isVisible());
         QMetaObject::invokeMethod(stickerTab, "clicked");
         QTRY_VERIFY(stickerGrid->isVisible());
@@ -978,8 +1000,8 @@ private Q_SLOTS:
         QTRY_VERIFY(s.timeline->property("presentationReady").toBool());
 
         auto findChipFor = [&](const QString &key) -> QQuickItem * {
-            const auto chips = s.timeline->findChildren<QQuickItem *>(
-                QStringLiteral("reactionChip"));
+            const auto chips =
+                itemsNamed(s.timeline, QStringLiteral("reactionChip"));
             for (QQuickItem *chip : chips) {
                 if (!chip->isVisible())
                     continue;

@@ -1838,17 +1838,17 @@ Flickable {
     CustomEmojiImage {
         id: chipA; objectName: "chipA"
         x: 0; y: 0; width: 24; height: 24
-        mxc: "mxc://x/partyblob"
+        mxc: "mxc:/" + "/x/partyblob"
     }
     CustomEmojiImage {
         id: chipB; objectName: "chipB"
         x: 32; y: 0; width: 24; height: 24
-        mxc: "mxc://x/partyblob"
+        mxc: "mxc:/" + "/x/partyblob"
     }
     CustomEmojiImage {
         id: chipOff; objectName: "chipOff"
         x: 0; y: 260; width: 24; height: 24
-        mxc: "mxc://x/partyblob"
+        mxc: "mxc:/" + "/x/partyblob"
     }
 }
 )QML", QUrl());
@@ -1939,7 +1939,7 @@ Item {
     CustomEmojiImage {
         objectName: "detachedChip"
         anchors.fill: parent
-        mxc: "mxc://x/partyblob"
+        mxc: "mxc:/" + "/x/partyblob"
     }
 }
 )QML", QUrl());
