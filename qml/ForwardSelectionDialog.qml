@@ -13,12 +13,20 @@ AppDialog {
     closePolicy: sending && !stopping ? Popup.NoAutoClose : Popup.CloseOnEscape
     property bool rangeSelection: false
     property bool submitted: false
-    onOpened: filterField.forceActiveFocus()
-    onClosed: {
+    // The screen lock hides this dialog and brings it back, so a forward that
+    // is still running can be stopped afterwards (AppController).
+    property bool lockPreserveDraft: true
+    property bool lockHidden: false
+    readonly property bool lockRequestActive: !closesItself
+        && (sending || finished || app.forward.selectedCount > 0)
+    onLockHiddenChanged: if (!lockHidden && !visible) leave()
+    onOpened: (picking ? filterField : sending ? stopButton : dismissButton)
+              .forceActiveFocus()
+    onClosed: if (!lockHidden) leave()
+    function leave() {
         submitted = false
         const ended = finished || sending
-        // The screen lock can close the dialog mid-run or over an unread result.
-        if (sending || (finished && app.appLock?.locked === true))
+        if (sending)
             app.forward.settleInBackground()
         if (rangeSelection || ended) {
             rangeSelection = false
@@ -41,6 +49,9 @@ AppDialog {
         app.forward.progressTotal > 0
         && app.forward.progressDone >= app.forward.progressTotal
     readonly property bool picking: !sending && !finished
+    readonly property bool closesItself: submitted && !sending && finished
+        && app.settings?.autoCloseSuccessfulForward === true
+        && app.forward.failureCount === 0 && app.forward.unconfirmedCount === 0
     property bool stopping: false
     onSendingChanged: if (!sending) stopping = false
     readonly property var blocked: visible && picking ? app.forward.blockedMessages : []
@@ -91,11 +102,7 @@ AppDialog {
         target: app.forward
         ignoreUnknownSignals: true
         function onChanged() {
-            if (root.visible && root.submitted
-                    && app.settings?.autoCloseSuccessfulForward === true
-                    && !app.forward.busy && app.forward.progressTotal > 0
-                    && app.forward.progressDone === app.forward.progressTotal
-                    && app.forward.failureCount === 0 && app.forward.unconfirmedCount === 0)
+            if (root.visible && root.closesItself)
                 root.close()
         }
     }
@@ -542,6 +549,7 @@ AppDialog {
             spacing: AppTheme.spacing8
             Item { Layout.fillWidth: true }
             AppButton {
+                id: dismissButton
                 objectName: "forwardDismissButton"
                 storm: true
                 visible: !root.sending || root.stopping
@@ -550,6 +558,7 @@ AppDialog {
                 onClicked: root.dismiss()
             }
             AppButton {
+                id: stopButton
                 objectName: "forwardStopButton"
                 storm: true
                 visible: root.sending
