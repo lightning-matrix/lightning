@@ -57,8 +57,7 @@ Rectangle {
         else
             Qt.callLater(root.claimRoster)
     }
-    // The panel of the pane that just lost the focus can clear it after this
-    // one's Binding has written it.
+    // Again after the switch: the other pane's panel clears it as it hides.
     function claimRoster() {
         if (visible)
             app.roomInfo.rosterNeeded = section === "people"
