@@ -8,6 +8,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QImage>
+#include <QMimeData>
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -745,6 +746,37 @@ private Q_SLOTS:
                  (QStringList{client.lastFilename, QStringLiteral("look at this"),
                               QStringLiteral("second")}));
         QCOMPARE(client.openPlaces(), 0);
+    }
+
+    // Firefox with glycin 2.2 offers a coloured PNG beside a gray JPEG.
+    void aPastedBrowserPictureKeepsItsColour()
+    {
+        QImage picture(32, 32, QImage::Format_ARGB32);
+        picture.fill(QColor(255, 0, 0));
+        const auto encoded = [](const QImage &image, const char *as) {
+            QByteArray bytes;
+            QBuffer buffer(&bytes);
+            buffer.open(QIODevice::WriteOnly);
+            image.save(&buffer, as);
+            return bytes;
+        };
+        auto *mime = new QMimeData;
+        mime->setData(QStringLiteral("image/png"), encoded(picture, "PNG"));
+        mime->setData(QStringLiteral("image/jpeg"),
+                      encoded(picture.convertToFormat(QImage::Format_Grayscale8),
+                              "JPG"));
+        QGuiApplication::clipboard()->setMimeData(mime);
+
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QVERIFY(composer.pasteFromClipboard());
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        const QImage staged = QImage::fromData(
+            composer.attachments()->entries().constFirst().data, "PNG");
+        QCOMPARE(staged.size(), picture.size());
+        QCOMPARE(staged.pixelColor(4, 4), QColor(255, 0, 0));
     }
 
     void enterOnAPictureStillBeingEncodedSendsIt()
