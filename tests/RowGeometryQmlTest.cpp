@@ -535,6 +535,40 @@ private Q_SLOTS:
         QCOMPARE(warnings.lines(), QStringList());
     }
 
+    void aSentMessageLeavesNoRoomForItsStatus_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::newRow("classic") << 0;
+        QTest::newRow("bubbles") << 1;
+    }
+
+    void aSentMessageLeavesNoRoomForItsStatus()
+    {
+        QFETCH(int, layout);
+        AppController controller(AppController::MockBackend);
+        controller.settings()->setBubbleScope(SettingsManager::kBubbleScopeAll);
+        controller.settings()->setMessageLayout(layout);
+        Pane pane;
+        QVERIFY(boot(controller, pane, 480));
+        const QString id = QStringLiteral("$mine");
+        TimelineEvent mine = own(id, QStringLiteral("ok"));
+        const QList<TimelineEvent> before{ text(QStringLiteral("$first"),
+                                                QStringLiteral("hello")) };
+        pane.mock->resetTimelineForTest(kRoom, before + QList<TimelineEvent>{ mine }, 0);
+        QTRY_VERIFY(rowFor(pane, id));
+        frame(pane);
+        const qreal settled = rowFor(pane, id)->height();
+
+        TimelineEvent sending = mine;
+        sending.status = TimelineEvent::Sending;
+        pane.mock->resetTimelineForTest(kRoom, before + QList<TimelineEvent>{ sending }, 0);
+        QTRY_VERIFY(part(pane, id, "messageStatusText"));
+        frame(pane);
+        QVERIFY(rowFor(pane, id)->height() > settled);
+        pane.mock->replaceEventForTest(kRoom, id, mine);
+        QTRY_COMPARE(rowFor(pane, id)->height(), settled);
+    }
+
     void aPictureThatLoadsShimmers()
     {
         AppController controller(AppController::MockBackend);

@@ -3860,6 +3860,9 @@ Item {
                         active: (model.isOwn === true
                                  && (model.status === 1 || model.status === 2))
                                 || model.edited === true || model.isThreadRoot === true
+                        // An emptied Loader keeps the size of what it showed.
+                        Layout.preferredWidth: item ? item.implicitWidth : 0
+                        Layout.preferredHeight: item ? item.implicitHeight : 0
                         Layout.fillWidth: true
                         Layout.rightMargin: root.receiptRailReserve
                         sourceComponent: RowLayout {
