@@ -994,6 +994,74 @@ ApplicationWindow {
                                     .arg(bottom()).arg(panel->height())));
     }
 
+    void theThreadListSearchFiltersAndOpensFromTheKeyboard()
+    {
+        openDevRoom();
+        const QString room = QString::fromLatin1(kDevRoom);
+        ThreadController *thread = m_controller->thread();
+        thread->openList(room);
+        QTRY_VERIFY(thread->listOpen());
+        const auto entry = [](int i) {
+            return QVariantMap{
+                { QStringLiteral("rootEventId"), QStringLiteral("$find%1").arg(i) },
+                { QStringLiteral("rootSender"), QStringLiteral("@alice:mock.local") },
+                { QStringLiteral("rootSenderName"), QStringLiteral("Alice") },
+                { QStringLiteral("rootPreview"), QStringLiteral("Subject number%1").arg(i) },
+                { QStringLiteral("latestSender"), QStringLiteral("@bob:mock.local") },
+                { QStringLiteral("latestSenderName"), QStringLiteral("Bob") },
+                { QStringLiteral("latestPreview"),
+                  i == 7 ? QStringLiteral("a zebra crossed") : QStringLiteral("ok") },
+                { QStringLiteral("rootTimestamp"),
+                  QDateTime::currentDateTimeUtc().addSecs(-i * 100) },
+                { QStringLiteral("replyCount"), 2 } };
+        };
+        QVariantList entries;
+        for (int i = 0; i < 12; ++i)
+            entries.append(entry(i));
+        // More can be loaded.
+        Q_EMIT mock()->threadListUpdated(room, entries, false, false);
+
+        auto *list = item("threadListView");
+        auto *field = item("threadListSearchField");
+        QVERIFY(list && field);
+        QTRY_COMPARE(list->property("count").toInt(), 12);
+        QTRY_VERIFY(field->isVisible());
+        QVERIFY(list->mapToItem(field->parentItem(), QPointF()).y()
+                >= field->y() + field->height());
+        // The list takes the focus once after it opens.
+        QTRY_VERIFY(!item("threadPanel")->property("_focusListPending").toBool());
+        field->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const QChar c : QStringLiteral("zebra"))
+            QTest::keyClick(m_window, c.toLatin1());
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        auto *more = item("threadListLoadMore");
+        QVERIFY(more);
+        QTRY_VERIFY(more->isVisible());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_COMPARE(field->property("text").toString(), QString());
+        QVERIFY(thread->listOpen());
+        QTRY_COMPARE(list->property("count").toInt(), 12);
+
+        field->setProperty("text", QStringLiteral("subject bob"));
+        QTRY_COMPARE(list->property("count").toInt(), 12);
+        field->setProperty("text", QStringLiteral("number7"));
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTRY_VERIFY(!field->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Up);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTRY_VERIFY(!field->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(thread->rootEventId(), QStringLiteral("$find7"));
+
+        thread->close();
+        thread->closeList();
+        QTRY_COMPARE(field->property("text").toString(), QString());
+    }
+
     void aResortedThreadListKeepsTheScrolledThreadAtTheTop()
     {
         openDevRoom();

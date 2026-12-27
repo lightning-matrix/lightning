@@ -4376,6 +4376,12 @@ server name before deleting a server. Lightning offers the two honest pieces.
   a room change. Tags need no permission beyond posting and nobody can tag
   another member's thread. "All threads" hides nothing. Threads stay ordinary
   `m.thread` threads opened by their real room and root ids (§8).
+  "Search threads" (`forum::search`) keeps the loaded threads in which every
+  typed word occurs in the root, the last reply, or the public or personal name
+  of the starter, the last replier or a participant already known. A whole ID
+  counts only when the text starts with `@`, since a server name is in all of
+  them. No request is sent and nothing is stored; while older threads are not
+  loaded, the end of the results says so and offers to load more.
 - **Checklist / event cards.** An `m.room.message` with msgtype
   `org.lightning_matrix.checklist` or `org.lightning_matrix.event`, a plain
   `body` other clients show (the items, or title, zoned time, UTC time, place,

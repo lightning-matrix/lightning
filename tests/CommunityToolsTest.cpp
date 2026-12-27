@@ -124,6 +124,58 @@ private Q_SLOTS:
         QCOMPARE(forum::allTags(threads), (QStringList{QStringLiteral("ops"), QStringLiteral("help")}));
     }
 
+    void threadSearchReadsBothMessagesAndEverybodysNames()
+    {
+        const auto thread = [](const QString &id, const QString &root, const QString &latest,
+                               const QString &starter, const QString &last) {
+            QVariantMap row = threadRow(id, root, 1, 10);
+            row.insert(QStringLiteral("latestPreview"), latest);
+            row.insert(QStringLiteral("rootSender"), QStringLiteral("@%1:hs.org").arg(starter.toLower()));
+            row.insert(QStringLiteral("rootSenderName"), starter);
+            row.insert(QStringLiteral("latestSender"), QStringLiteral("@%1:hs.org").arg(last.toLower()));
+            row.insert(QStringLiteral("latestSenderName"), last);
+            return QVariant(row);
+        };
+        const QVariantList raw{
+            thread(QStringLiteral("$a"), QStringLiteral("Release plan"), QStringLiteral("ship it \U0001F389"),
+                   QStringLiteral("Carol"), QStringLiteral("Dave")),
+            thread(QStringLiteral("$b"), QStringLiteral("Caf\u00e9 menu"), QStringLiteral("no plan yet"),
+                   QStringLiteral("Dave"), QStringLiteral("Erin")) };
+        const auto found = [](const QVariantList &threads, const QString &text,
+                              const PersonalNameLookup &names = {},
+                              const forum::ThreadPeople &people = {}) {
+            return ids(forum::search(threads, text, names, people));
+        };
+        const QStringList a{ QStringLiteral("$a") };
+        const QStringList b{ QStringLiteral("$b") };
+        const QStringList both{ QStringLiteral("$a"), QStringLiteral("$b") };
+        const QVariantList decorated = forum::arrange(raw, {}, QStringLiteral("all"), {});
+        for (const QVariantList &threads : { raw, decorated }) {
+            QCOMPARE(found(threads, QStringLiteral("  ")), both);
+            QCOMPARE(found(threads, QStringLiteral("release")), a);
+            QCOMPARE(found(threads, QStringLiteral("plan")), both);
+            QCOMPARE(found(threads, QStringLiteral("PLAN erin")), b);
+            QCOMPARE(found(threads, QStringLiteral("cafe")), b);
+            QCOMPARE(found(threads, QStringLiteral("carol")), a);
+            QCOMPARE(found(threads, QStringLiteral("\U0001F389")), a);
+            // A server name is in every id.
+            QCOMPARE(found(threads, QStringLiteral("hs.org")), QStringList());
+            QCOMPARE(found(threads, QStringLiteral("@erin:hs.org")), b);
+        }
+        const PersonalNameLookup names = [](const QString &userId) {
+            return userId == QLatin1String("@carol:hs.org") ? QStringLiteral("Auntie") : QString();
+        };
+        QCOMPARE(found(decorated, QStringLiteral("auntie"), names), a);
+        const forum::ThreadPeople people = [](const QString &rootEventId) -> QVariantList {
+            if (rootEventId != QLatin1String("$b"))
+                return {};
+            return { QVariantMap{ { QStringLiteral("userId"), QStringLiteral("@frank:hs.org") },
+                                  { QStringLiteral("displayName"), QStringLiteral("Franklin") } } };
+        };
+        QCOMPARE(found(decorated, QStringLiteral("franklin"), {}, people), b);
+        QCOMPARE(found(decorated, QStringLiteral("franklin")), QStringList());
+    }
+
     void eventTimesFollowTheirZoneAcrossDaylightSaving()
     {
         if (!QTimeZone("Europe/Vilnius").isValid())

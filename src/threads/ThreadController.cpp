@@ -2179,6 +2179,18 @@ QStringList ThreadController::forumTags(const QVariantList &threads) const
     return forum::allTags(threads);
 }
 
+QVariantList ThreadController::searchList(const QVariantList &threads,
+                                          const QString &text) const
+{
+    forum::ThreadPeople people;
+    if (m_threadPeople) {
+        people = [this](const QString &rootEventId) {
+            return m_threadPeople(m_listRoomId, rootEventId);
+        };
+    }
+    return forum::search(threads, text, m_personalNames, people);
+}
+
 void ThreadController::paginateList()
 {
     if (!m_client || !m_listOpen || m_listLoading || m_listEndReached)

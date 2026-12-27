@@ -1,5 +1,7 @@
 #include "threads/ForumView.h"
 
+#include "models/TextFold.h"
+
 #include <QDateTime>
 #include <QHash>
 #include <QRegularExpression>
@@ -20,6 +22,24 @@ bool decorated(const QVariantMap &entry)
            && entry.contains(QStringLiteral("tags"));
 }
 
+QString localpart(const QString &userId)
+{
+    return userId.startsWith(QLatin1Char('@'))
+        ? userId.mid(1).section(QLatin1Char(':'), 0, 0) : userId;
+}
+
+QString searchText(const QVariantMap &entry)
+{
+    const auto text = [&entry](const char *key) {
+        return entry.value(QLatin1String(key)).toString();
+    };
+    return textfold::foldForSearch(
+        QStringList{ text("rootPreview"), text("latestPreview"),
+                     text("rootSenderName"), text("latestSenderName"),
+                     localpart(text("rootSender")), localpart(text("latestSender")) }
+            .join(QLatin1Char('\n')));
+}
+
 QVariantMap decorate(QVariantMap entry)
 {
     const QString text = entry.value(QStringLiteral("rootPreview")).toString();
@@ -34,6 +54,7 @@ QVariantMap decorate(QVariantMap entry)
     entry.insert(QStringLiteral("tags"), tagsIn(text));
     entry.insert(QStringLiteral("unanswered"),
                  entry.value(QStringLiteral("replyCount")).toInt() == 0);
+    entry.insert(QStringLiteral("searchText"), searchText(entry));
     return entry;
 }
 
@@ -98,6 +119,59 @@ QVariantList arrange(const QVariantList &threads, const QString &sort,
     out.reserve(rows.size());
     for (const QVariantMap &row : std::as_const(rows))
         out.append(row);
+    return out;
+}
+
+QVariantList search(const QVariantList &threads, const QString &text,
+                    const PersonalNameLookup &personalNames, const ThreadPeople &people)
+{
+    const QString typed = text.trimmed();
+    if (typed.isEmpty())
+        return threads;
+    const QStringList words = textfold::searchTokens(typed);
+    // A server name is in every id, so whole ids count only when one is typed.
+    const bool ids = typed.startsWith(QLatin1Char('@'));
+
+    QVariantList out;
+    for (const QVariant &value : threads) {
+        const QVariantMap entry = value.toMap();
+        if (words.isEmpty()) {
+            // Only symbols were typed, which the fold removes.
+            if (entry.value(QStringLiteral("rootPreview")).toString()
+                    .contains(typed, Qt::CaseInsensitive)
+                || entry.value(QStringLiteral("latestPreview")).toString()
+                       .contains(typed, Qt::CaseInsensitive))
+                out.append(value);
+            continue;
+        }
+        const QVariant ready = entry.value(QStringLiteral("searchText"));
+        QString hay = ready.isValid() ? ready.toString() : searchText(entry);
+
+        QStringList names;
+        const auto addPerson = [&](const QString &userId, const QString &publicName) {
+            if (userId.isEmpty())
+                return;
+            names << publicName << localpart(userId)
+                  << personalNameOr(personalNames, userId, QString());
+            if (ids)
+                names << userId;
+        };
+        addPerson(entry.value(QStringLiteral("rootSender")).toString(), QString());
+        addPerson(entry.value(QStringLiteral("latestSender")).toString(), QString());
+        if (people) {
+            const QVariantList others =
+                people(entry.value(QStringLiteral("rootEventId")).toString());
+            for (const QVariant &other : others) {
+                const QVariantMap person = other.toMap();
+                addPerson(person.value(QStringLiteral("userId")).toString(),
+                          person.value(QStringLiteral("displayName")).toString());
+            }
+        }
+        hay += QLatin1Char(' ') + textfold::foldForSearch(names.join(QLatin1Char('\n')));
+        if (std::all_of(words.cbegin(), words.cend(),
+                        [&hay](const QString &word) { return hay.contains(word); }))
+            out.append(value);
+    }
     return out;
 }
 
