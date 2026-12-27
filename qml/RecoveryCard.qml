@@ -99,9 +99,9 @@ ColumnLayout {
                         Label {
                             visible: recoveryRow.modelData.hasLastSuccess === true
                             text: qsTr("Last working: %1").arg(
-                                      Qt.formatDateTime(
-                                          recoveryRow.modelData.lastSuccess,
-                                          Qt.DefaultLocaleShortDate))
+                                      Qt.locale(AppLocale.name).toString(
+                                          new Date(recoveryRow.modelData.lastSuccess),
+                                          Locale.ShortFormat))
                             color: AppTheme.stormTextMuted
                             font.pixelSize: AppTheme.settingsHintSize
                         }

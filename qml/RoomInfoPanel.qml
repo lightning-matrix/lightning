@@ -51,7 +51,17 @@ Rectangle {
         flatFill: false
     }
     visible: width > 0
-    onVisibleChanged: if (!visible) app.roomInfo.rosterNeeded = false
+    onVisibleChanged: {
+        if (!visible)
+            app.roomInfo.rosterNeeded = false
+        else
+            Qt.callLater(root.claimRoster)
+    }
+    // Again after the switch: the other pane's panel clears it as it hides.
+    function claimRoster() {
+        if (visible)
+            app.roomInfo.rosterNeeded = section === "people"
+    }
     clip: true
 
     property var roomData: ({})
@@ -2334,6 +2344,7 @@ Rectangle {
                             padding: 0
                             hoverEnabled: true
                             focusPolicy: Qt.StrongFocus
+                            // A reused row can hold a header's entry until its kind follows.
                             readonly property var member: memberLoader.entry
                             readonly property string joinDate: {
                                 if (!memberSection.byDate)
@@ -2361,7 +2372,7 @@ Rectangle {
                                 const name = shownName.length > 0
                                       ? qsTr("%1 (%2), %3").arg(shownName)
                                             .arg(member.userId).arg(member.roleLabel)
-                                      : member.userId
+                                      : member.userId || ""
                                 return joinDate ? qsTr("%1, %2").arg(name).arg(joinDate) : name
                             }
                             onClicked: memberProfile.openFor(member, parent)
@@ -2414,7 +2425,7 @@ Rectangle {
                                     width: px; height: px
                                     size: px
                                     name: memberRow.shownName.length > 0
-                                          ? memberRow.shownName : member.userId
+                                          ? memberRow.shownName : member.userId || ""
                                     mxc: member.avatarUrl || ""
                                     colorKey: member.userId || ""
 
@@ -2434,7 +2445,7 @@ Rectangle {
                                     Label {
                                         Layout.fillWidth: true
                                         text: memberRow.shownName.length > 0
-                                              ? memberRow.shownName : member.userId
+                                              ? memberRow.shownName : member.userId || ""
                                         textFormat: Text.PlainText
                                         color: memberSection.byDate ? AppTheme.textPrimary
                                                                    : AppTheme.userColor(member.userId || "")
