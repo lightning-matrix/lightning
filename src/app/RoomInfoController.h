@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QList>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -384,6 +385,9 @@ private:
     matrix::pending::Settled settleRoomOp(quint64 opId, bool ok);
     void retireRoomOps();
     void expireRoomOps();
+    QList<int> visibleMemberIndices(const QString &needle,
+                                    const QString &membership,
+                                    bool alphabetical) const;
     QVariantList visibleMembers(const QString &needle,
                                 const QString &membership,
                                 bool alphabetical) const;

@@ -1,7 +1,9 @@
 #include "PersonalNamesFixture.h"
 
 #include "app/AppController.h"
+#include "app/RoomInfoController.h"
 #include "auth/AuthManager.h"
+#include "matrix/MockMatrixClient.h"
 #include "models/MentionSuggestionModel.h"
 #include "profile/PersonalNames.h"
 
@@ -10,9 +12,11 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -275,6 +279,192 @@ private Q_SLOTS:
         QTRY_VERIFY((label = visualChild(window->contentItem(),
                                          QStringLiteral("roomNameLabel"))));
         QCOMPARE(label->property("text").toString(), QStringLiteral("Zorro"));
+    }
+
+    void roomInfoShowsPersonalTitleKeepsEditPublicAndReordersMembersLive()
+    {
+        auto *window = qobject_cast<QQuickWindow *>(m_root.get());
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        const QString kNamedDm = QStringLiteral("!named:mock.local");
+        const QString kGuiTester = QStringLiteral("@guitester1:mock.local");
+        const QList<RoomInfo> savedRooms = m_client.roomRows;
+        RoomInfo namedDm;
+        namedDm.id = kNamedDm;
+        namedDm.name = QStringLiteral("Project");
+        namedDm.isDirect = true;
+        namedDm.directUserId = kCarol;
+        namedDm.directUserIds = { kCarol };
+        m_client.roomRows.append(namedDm);
+        m_controller->roomInfo()->setClient(&m_client);
+        const auto restore = qScopeGuard([&] {
+            m_client.roomRows = savedRooms;
+            m_controller->roomInfo()->setRoomId(QString());
+            m_controller->roomInfo()->setClient(mock);
+        });
+
+        QQmlComponent comp(m_engine.get());
+        comp.setData(R"QML(
+import QtQuick
+import MatrixClient
+RoomInfoPanel { width: 360; height: 600 }
+)QML",
+                     QUrl(QStringLiteral("personalnames-roominfo.qml")));
+        std::unique_ptr<QObject> holder(comp.beginCreate(m_engine->rootContext()));
+        QVERIFY2(holder, qPrintable(comp.errorString()));
+        auto *panel = qobject_cast<QQuickItem *>(holder.get());
+        QVERIFY(panel);
+        panel->setParentItem(window->contentItem());
+        comp.completeCreate();
+        QVERIFY2(!comp.isError(), qPrintable(comp.errorString()));
+
+        const QString dmId = QStringLiteral("!dm:mock.local");
+        m_controller->roomInfo()->setRoomId(dmId);
+        const auto member = [](const QString &id, const QString &name) {
+            return QVariantMap{
+                { QStringLiteral("userId"), id },
+                { QStringLiteral("displayName"), name },
+                { QStringLiteral("membership"), QStringLiteral("joined") },
+                { QStringLiteral("powerLevel"), qlonglong(0) },
+            };
+        };
+        Q_EMIT m_client.roomMembersReceived(
+            m_client.membersOp, dmId,
+            { { QStringLiteral("ok"), true },
+              { QStringLiteral("canEditName"), true },
+              { QStringLiteral("members"),
+                QVariantList{ member(kCarol, QStringLiteral("Carol")),
+                              member(kGuiTester, QStringLiteral("guitester1")) } } });
+
+        panel->setProperty("roomData",
+                           QVariantMap{ { QStringLiteral("id"), dmId },
+                                        { QStringLiteral("name"), QStringLiteral("Carol") },
+                                        { QStringLiteral("isDirect"), true },
+                                        { QStringLiteral("avatarUrl"), QString() } });
+        give(QStringLiteral("Zorro Carol"));
+
+        auto *title = visualChild(panel, QStringLiteral("roomInfoName"));
+        auto *avatar = visualChild(panel, QStringLiteral("roomInfoAvatar"));
+        auto *editField = visualChild(panel, QStringLiteral("roomEditNameField"));
+        QVERIFY(title && avatar && editField);
+        QTRY_COMPARE(title->property("text").toString(), QStringLiteral("Zorro Carol"));
+        QCOMPARE(avatar->property("name").toString(), QStringLiteral("Zorro Carol"));
+        QCOMPARE(editField->property("text").toString(), QStringLiteral("Carol"));
+
+        // A direct chat with its own room name keeps that title.
+        panel->setProperty("roomData",
+                           QVariantMap{ { QStringLiteral("id"), kNamedDm },
+                                        { QStringLiteral("name"), QStringLiteral("Project") },
+                                        { QStringLiteral("isDirect"), true },
+                                        { QStringLiteral("avatarUrl"), QString() } });
+        QTRY_COMPARE(title->property("text").toString(), QStringLiteral("Project"));
+        QCOMPARE(editField->property("text").toString(), QStringLiteral("Project"));
+
+        // Member list reorders live when the personal name is removed and re-given.
+        panel->setProperty("section", QStringLiteral("people"));
+        auto *list = visualChild(panel, QStringLiteral("memberRoleList"));
+        QVERIFY(list);
+        auto memberOrder = [list] {
+            QList<QQuickItem *> rows;
+            const auto collect = [&rows](auto &&self, QQuickItem *from) -> void {
+                if (!from)
+                    return;
+                if (from->objectName() == QLatin1String("memberRosterRow")
+                    && from->isVisible())
+                    rows.append(from);
+                const auto children = from->childItems();
+                for (QQuickItem *child : children)
+                    self(self, child);
+            };
+            collect(collect, list);
+            std::sort(rows.begin(), rows.end(), [](QQuickItem *a, QQuickItem *b) {
+                return a->mapToItem(nullptr, QPointF(0, 0)).y()
+                     < b->mapToItem(nullptr, QPointF(0, 0)).y();
+            });
+            QStringList ids;
+            for (QQuickItem *row : rows)
+                ids.append(row->property("member").toMap()
+                               .value(QStringLiteral("userId")).toString());
+            return ids;
+        };
+        QTRY_COMPARE(memberOrder(), (QStringList{ kGuiTester, kCarol }));
+        const auto tooltipFor = [list](const QString &uid) {
+            QString tip;
+            const auto walk = [&](auto &&self, QQuickItem *from) -> void {
+                if (!from || !tip.isEmpty())
+                    return;
+                if (from->objectName() == QLatin1String("memberRosterRow")
+                    && from->isVisible()
+                    && from->property("member").toMap()
+                           .value(QStringLiteral("userId")).toString() == uid) {
+                    if (QObject *t = from->findChild<QObject *>(
+                            QStringLiteral("memberUserIdTip")))
+                        tip = t->property("text").toString();
+                    return;
+                }
+                const auto children = from->childItems();
+                for (QQuickItem *child : children)
+                    self(self, child);
+            };
+            walk(walk, list);
+            return tip;
+        };
+        const QString namedTip = tooltipFor(kCarol);
+        QVERIFY2(namedTip.contains(QStringLiteral("Carol"))
+                     && namedTip.contains(kCarol),
+                 qPrintable(namedTip));
+
+        m_controller->personalNames()->refresh();
+        m_client.answer(PersonalNames::eventType(), true, record({}));
+        QTRY_COMPARE(memberOrder(), (QStringList{ kCarol, kGuiTester }));
+        QCOMPARE(tooltipFor(kCarol), kCarol);
+
+        give(QStringLiteral("Zorro Carol"));
+        QTRY_COMPARE(memberOrder(), (QStringList{ kGuiTester, kCarol }));
+    }
+
+    void threadSummaryFacepileUsesTheShownName()
+    {
+        auto *window = qobject_cast<QQuickWindow *>(m_root.get());
+        give(QStringLiteral("Zorro Carol"));
+        QQmlComponent comp(m_engine.get());
+        comp.setData(R"QML(
+import QtQuick
+import MatrixClient
+ThreadSummaryCard {
+    replyCount: 2
+    latestSender: "Zorro Carol"
+    latestSenderId: "@carol:mock.local"
+    latestPreview: "hi"
+    participants: [{ userId: "@carol:mock.local", displayName: "Carol", avatarUrl: "" }]
+}
+)QML",
+                     QUrl(QStringLiteral("personalnames-threadcard.qml")));
+        std::unique_ptr<QObject> holder(comp.beginCreate(m_engine->rootContext()));
+        QVERIFY2(holder, qPrintable(comp.errorString()));
+        auto *card = qobject_cast<QQuickItem *>(holder.get());
+        QVERIFY(card);
+        card->setParentItem(window->contentItem());
+        comp.completeCreate();
+        QVERIFY2(!comp.isError(), qPrintable(comp.errorString()));
+        QString avatarName;
+        QTRY_VERIFY(([&] {
+            const auto findAvatar = [&](auto &&self, QQuickItem *from) -> bool {
+                if (!from)
+                    return false;
+                if (QByteArray(from->metaObject()->className()).startsWith("Avatar")
+                    && from->isVisible()) {
+                    avatarName = from->property("name").toString();
+                    return !avatarName.isEmpty();
+                }
+                const auto children = from->childItems();
+                for (QQuickItem *child : children)
+                    if (self(self, child))
+                        return true;
+                return false;
+            };
+            return findAvatar(findAvatar, card);
+        })());
+        QCOMPARE(avatarName, QStringLiteral("Zorro Carol"));
     }
 
 private:
