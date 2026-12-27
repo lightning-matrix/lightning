@@ -4833,10 +4833,16 @@ Item {
                 root.bubbleMode && model.isOwn === true
             active: root.replyCount > 0 && !model.redacted
             visible: active
+            // A margin that pushes the chip past the row widens bubbleRow, which
+            // moves the bubble and this margin again, without end.
+            readonly property real lastFittingX:
+                Math.floor(layout.width - reactionsLoader.pileReserve
+                           - (item ? Math.ceil(item.implicitWidth) : 0))
             Layout.preferredWidth: item ? item.implicitWidth : 0
             Layout.alignment: Qt.AlignLeft
             Layout.leftMargin: repliesChipLoader.followsOwnBubble
-                ? Math.max(root.avatarGutterWidth, bubble.logicalX)
+                ? Math.max(root.avatarGutterWidth,
+                           Math.min(bubble.logicalX, repliesChipLoader.lastFittingX))
                 : root.avatarGutterWidth
             Layout.topMargin: AppTheme.spacingXS
             sourceComponent: Rectangle {
