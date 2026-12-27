@@ -53,6 +53,8 @@ Rectangle {
     readonly property bool done: item !== null && item.state === "done"
     readonly property bool failed: item !== null && item.state === "failed"
     readonly property bool risky: item !== null && item.risky === true
+    readonly property Item download:
+        downloadSlot.item && downloadSlot.item.shown ? downloadSlot.item : null
     readonly property bool showsOpen: done && item.canOpen === true
     readonly property bool showsFolder: done
     readonly property bool showsRetry: failed
@@ -66,6 +68,8 @@ Rectangle {
         if (item === null)
             return ""
         var folder = item.folderName || ""
+        if (saving && download)
+            return download.sizeText
         if (saving)
             return folder.length > 0
                 ? qsTranslate("DownloadsCard", "Downloading to %1…").arg(folder)
@@ -259,7 +263,8 @@ Rectangle {
     TextMetrics {
         id: statusMetrics
         font: statusLabel.font
-        text: notice.statusText
+        text: notice.saving && notice.download ? notice.download.widestText
+                                              : notice.statusText
     }
 
     Rectangle {
@@ -269,6 +274,17 @@ Rectangle {
         anchors.bottomMargin: -3
         radius: notice.radius
         color: AppTheme.shadowSoft
+    }
+
+    Loader {
+        id: downloadSlot
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: AppTheme.spacing4
+        height: 2
+        active: notice.saving
+        sourceComponent: MediaDownloadProgress { mediaKey: notice.mediaKey }
     }
 
     RowLayout {

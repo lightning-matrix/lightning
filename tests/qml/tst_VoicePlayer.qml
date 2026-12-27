@@ -102,6 +102,9 @@ TestCase {
         signal mediaRetryable(string cacheKey)
         signal animatedMediaReady(string cacheKey)
         signal motionSlotFreed()
+        signal downloadProgressChanged(string mediaKey)
+        property var progress: ({})
+        function downloadProgress(k) { return progress[k] || ({}) }
         function prefetchPlayable(k, s) {}
         function mxcImageSource(uri, edge) { return "" }
         function cachedSource(k) { return "" }
@@ -626,6 +629,42 @@ TestCase {
         compare(checked, 11)
         verify(Object.keys(palettes).length >= 8,
                "only " + Object.keys(palettes).length + " distinct palettes")
+    }
+
+    function test_aDownloadingAudioShowsHowFarItIs() {
+        bridge.progress = ({})
+        voice.load({ eventId: "$row", mediaKey: "mk-row", loaded: false,
+                     playing: false, fetchState: "fetching" })
+        var row = createTemporaryObject(rowComponent, test)
+        verify(row)
+        var seek = find(row, "audioSeekSlider")
+        var clock = find(row, "audioClock")
+        verify(seek.visible, "a download that just started already hides the seek bar")
+        verify(clock.text.indexOf("MB") < 0, clock.text)
+
+        bridge.progress = { "mk-row": { received: 12.3 * 1048576, total: 46 * 1048576 } }
+        bridge.downloadProgressChanged("mk-other")
+        verify(seek.visible)
+        bridge.downloadProgressChanged("mk-row")
+        var line = find(row, "mediaDownloadProgress")
+        tryVerify(function() { return line && line.visible && line.width > 0 })
+        verify(!seek.visible)
+        compare(clock.text, qsTranslate("MediaDownloadProgress", "%1 of %2 MB")
+                            .arg(line.megabytes(12.3 * 1048576))
+                            .arg(line.megabytes(46 * 1048576)))
+        var fill = find(line, "mediaDownloadFill")
+        fuzzyCompare(fill.width / line.width, 12.3 / 46, 0.01)
+
+        bridge.progress = { "mk-row": { received: 20 * 1048576, total: 0 } }
+        bridge.downloadProgressChanged("mk-row")
+        verify(!fill.visible, "a line without a known total")
+        compare(clock.text, qsTranslate("MediaDownloadProgress", "%1 MB")
+                            .arg(line.megabytes(20 * 1048576)))
+
+        voice.fetchState = "idle"
+        verify(seek.visible)
+        verify(!find(row, "mediaDownloadProgress"))
+        bridge.progress = ({})
     }
 
     function test_aFailedAudioSaysWhyAndRetriesOnlyWhenUseful() {

@@ -8,13 +8,17 @@ trap 'rm -rf "$imports"' EXIT
 mkdir -p "$imports/MatrixClient"
 ln -s "$repo/qml/IconGlyphs.js" "$imports/MatrixClient/IconGlyphs.js"
 printf 'module MatrixClient\n' > "$imports/MatrixClient/qmldir"
-for name in AppTheme DownloadNotices DownloadsCard AttachmentDownloadNotice PaneDownloadsCard AppButton ControlLabel ControlIcon IconButton Icon AppBusyIndicator MotionPolicy; do
+for name in AppTheme DownloadNotices DownloadsCard AttachmentDownloadNotice PaneDownloadsCard AppButton ControlLabel ControlIcon IconButton Icon AppBusyIndicator MotionPolicy MediaDownloadProgress; do
     ln -s "$repo/qml/$name.qml" "$imports/MatrixClient/$name.qml"
     if [[ $name = AppTheme || $name = DownloadNotices || $name = MotionPolicy ]]; then
         printf 'singleton '
     fi
     printf '%s 1.0 %s.qml\n' "$name" "$name"
 done >> "$imports/MatrixClient/qmldir"
+# AppLocale is a C++ singleton of the real module; only its name is read.
+printf 'pragma Singleton\nimport QtQuick\nQtObject { property string name: "en_US" }\n' \
+    > "$imports/MatrixClient/AppLocale.qml"
+printf 'singleton AppLocale 1.0 AppLocale.qml\n' >> "$imports/MatrixClient/qmldir"
 runner=${QMLTESTRUNNER:-$(command -v qmltestrunner || command -v qmltestrunner6 || true)}
 # CTest treats 77 as skipped: no qmltestrunner here is not a failure.
 [[ -n $runner ]] || { echo 'qmltestrunner not found; skipping' >&2; exit 77; }

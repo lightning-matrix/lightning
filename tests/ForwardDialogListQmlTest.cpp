@@ -1556,6 +1556,50 @@ private Q_SLOTS:
         QVERIFY(!dialog->property("stopping").toBool());
     }
 
+    void aRunningForwardSurvivesTheScreenLock()
+    {
+        Fixture f;
+        QVERIFY(f.build());
+        auto *window = qobject_cast<QQuickWindow *>(f.window.get());
+        auto *dialog = f.dialog(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(window && dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openDialog"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(f.forward->batchSends.size(), 1);
+        settle();
+
+        // What AppController does to a popup that asks to be kept.
+        const auto lock = [&] {
+            dialog->setProperty("lockHidden", true);
+            dialog->setProperty("visible", false);
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            settle();
+        };
+        QVERIFY(dialog->property("lockPreserveDraft").toBool());
+        lock();
+        QCOMPARE(f.forward->backgrounded, 0);
+        QCOMPARE(f.forward->selectionCancellations, 0);
+        QVERIFY(dialog->property("lockRequestActive").toBool());
+        dialog->setProperty("visible", true);
+        dialog->setProperty("lockHidden", false);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        settle();
+        auto *stop = f.listOf(dialog, QStringLiteral("forwardStopButton"));
+        QVERIFY(stop && stop->isVisible() && stop->isEnabled());
+        QVERIFY(stop->hasActiveFocus());
+        clickItem(window, stop);
+        QCOMPARE(f.forward->stops, 1);
+
+        // Not brought back: the rest goes on unwatched, as on any close.
+        lock();
+        dialog->setProperty("lockHidden", false);
+        QTRY_COMPARE(f.forward->backgrounded, 1);
+        QCOMPARE(f.forward->selectionCancellations, 1);
+    }
+
     void failuresNameTheMessageAndRetryFollowsWhatCanBeRetried()
     {
         Fixture f;

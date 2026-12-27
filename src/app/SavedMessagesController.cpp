@@ -882,6 +882,18 @@ void SavedMessagesController::setSearchPaused(bool paused)
     pumpResolve();
 }
 
+void SavedMessagesController::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNamesChanged();
+}
+
+void SavedMessagesController::personalNamesChanged()
+{
+    if (!m_query.isEmpty())
+        emitChanged();
+}
+
 bool SavedMessagesController::searching() const
 { return !m_query.isEmpty() || !m_typeFilter.isEmpty(); }
 
@@ -915,9 +927,15 @@ bool SavedMessagesController::shown(const Ref &ref, const QString &roomName) con
     const QStringList tokens = textfold::searchTokens(m_query);
     if (tokens.isEmpty())
         return true;
+    QString personal;
+    if (m_personalNames) {
+        personal = m_personalNames(ref.sender) + QLatin1Char(' ');
+        if (m_client)
+            personal += m_personalNames(m_client->roomInfo(ref.roomId).namePeerId);
+    }
     const QString hay = textfold::foldForSearch(
         roomName + QLatin1Char(' ') + ref.preview + QLatin1Char(' ')
-        + ref.sender + QLatin1Char(' ')
+        + ref.sender + QLatin1Char(' ') + personal + QLatin1Char(' ')
         + m_meta.value(metaKey(ref.roomId, ref.eventId)).note);
     for (const QString &token : tokens)
         if (!hay.contains(token))

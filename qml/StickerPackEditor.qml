@@ -797,7 +797,7 @@ AppDialog {
             AppButton {
                 storm: true
                 objectName: "stickerPackAddImagesButton"
-                visible: root.canManage && root.packId !== "user"
+                visible: root.canManage
                 text: qsTr("Add images…")
                 kind: "ghost"
                 size: "sm"

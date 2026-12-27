@@ -179,6 +179,11 @@ void MediaBridge::setClient(MatrixClient *client)
             if (m_client && generation == m_clientGeneration)
                 onMediaFailed(id, key, kind, category);
         });
+        connect(m_client.data(), &MatrixClient::mediaProgress, this,
+                [this, generation](quint64 id, qint64 received, qint64 total) {
+            if (m_client && generation == m_clientGeneration)
+                onMediaProgress(id, received, total);
+        });
         connect(m_client.data(), &MatrixClient::operationCancelled, this,
                 [this, generation](quint64 id) {
             if (m_client && generation == m_clientGeneration)
@@ -1800,6 +1805,8 @@ void MediaBridge::dispatch(const Pending &request)
     }
     Pending tracked = request;
     tracked.dispatchedAtMs = m_failureClock.elapsed();
+    tracked.received = tracked.total = tracked.progressAtMs = 0;
+    tracked.revealArmed = tracked.progressShown = false;
     if (tracked.enqueuedAtMs == 0)
         tracked.enqueuedAtMs = tracked.dispatchedAtMs;
     quint64 opId = 0;
@@ -1977,7 +1984,8 @@ void MediaBridge::checkInflightTimeouts()
                                ? m_saveTimeoutMs
                            : p.timeoutClass == 1 ? m_playableTimeoutMs
                                                  : m_inflightTimeoutMs;
-        if (p.dispatchedAtMs >= 0 && now - p.dispatchedAtMs >= limit)
+        const qint64 since = qMax(p.dispatchedAtMs, p.progressAtMs);
+        if (p.dispatchedAtMs >= 0 && now - since >= limit)
             expired.append(it.key());
     }
     if (expired.isEmpty())
@@ -2004,6 +2012,48 @@ void MediaBridge::checkInflightTimeouts()
         }
     }
     pump();
+}
+
+void MediaBridge::onMediaProgress(quint64 opId, qint64 received, qint64 total)
+{
+    const auto it = m_inflight.find(opId);
+    if (it == m_inflight.end() || received <= 0)
+        return;
+    it->received = received;
+    it->total = qMax<qint64>(0, total);
+    it->progressAtMs = m_failureClock.elapsed();
+    const QString mediaKey = it->mediaKey;
+    const qint64 hiddenMs =
+        it->dispatchedAtMs + m_progressRevealMs - it->progressAtMs;
+    if (it->progressShown || hiddenMs <= 0) {
+        it->progressShown = true;
+        Q_EMIT downloadProgressChanged(mediaKey);
+        return;
+    }
+    if (it->revealArmed)
+        return;
+    it->revealArmed = true;
+    QTimer::singleShot(int(hiddenMs), this, [this, opId, mediaKey] {
+        const auto held = m_inflight.find(opId);
+        if (held == m_inflight.end() || held->progressShown)
+            return;
+        held->progressShown = true;
+        Q_EMIT downloadProgressChanged(mediaKey);
+    });
+}
+
+QVariantMap MediaBridge::downloadProgress(const QString &mediaKey) const
+{
+    const Pending *best = nullptr;
+    for (const Pending &p : m_inflight) {
+        if (p.progressShown && p.kind == 0 && p.mediaKey == mediaKey
+            && (!best || p.received > best->received))
+            best = &p;
+    }
+    if (!best)
+        return {};
+    return QVariantMap{{QStringLiteral("received"), best->received},
+                       {QStringLiteral("total"), best->total}};
 }
 
 QVariantMap MediaBridge::healthSnapshot() const

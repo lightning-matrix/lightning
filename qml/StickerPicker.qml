@@ -48,7 +48,51 @@ AnchoredPopup {
 
     readonly property bool searching: picker.stickers.filter.length > 0
 
+    // One file goes to the personal pack, as before; several go to the pack
+    // on screen when it may be changed.
+    function addFiles(files) {
+        const usage = picker.stickers.usage
+        if (files.length === 1) {
+            picker.stickers.uploadImage(files[0], "", usage)
+            return
+        }
+        const shown = picker.stickers.selectedPackId
+        picker.watchUpload(() => picker.stickers.uploadImagesToPack(
+            picker.stickers.canManagePack(shown) ? shown : "user", files, usage))
+    }
+    // An upload can be refused before `start` returns.
+    function watchUpload(start) {
+        picker.uploadNotice = ""
+        picker.startedUpload = true
+        start()
+        picker.startedUpload = picker.uploading
+    }
+    readonly property bool uploading: picker.stickers.transferring
+                                      && picker.stickers.transferKind === "upload"
+    property bool startedUpload: false
+    property string uploadNotice: ""
+    property bool uploadFailed: false
+    Connections {
+        target: picker.stickers
+        function onTransferFinished(kind, ok, category, added, skipped, failed, name,
+                                    unconfirmed, cancelled) {
+            if (kind !== "upload" || !picker.startedUpload)
+                return
+            picker.startedUpload = false
+            const message = picker.stickers.transferMessage(
+                kind, ok, category, added, skipped, failed, name, unconfirmed || 0,
+                cancelled || 0)
+            if (picker.visible) {
+                picker.uploadFailed = !ok
+                picker.uploadNotice = message
+            } else {
+                app.noticeReported(message)
+            }
+        }
+    }
+
     onAboutToShow: {
+        picker.uploadNotice = ""
         searchField.clear()
         picker.stickers.filter = ""
         picker.stickers.usage = "sticker"
@@ -174,10 +218,11 @@ AnchoredPopup {
             NativeFileDialog {
                 id: stickerFileDialog
                 purpose: "image"
-                title: qsTr("Choose a sticker")
+                fileMode: "openMany"
+                title: qsTr("Choose stickers")
                 currentFolder: app.defaultFileDialogFolder()
                 nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.svg)"))]
-                onAccepted: picker.stickers.uploadImage(selectedFile, "", picker.stickers.usage)
+                onAccepted: picker.addFiles(selectedFiles)
             }
             IconButton {
                 objectName: "stickerAddButton"
@@ -185,8 +230,9 @@ AnchoredPopup {
                 size: "md"
                 iconName: "add"
                 enabled: picker.stickers.available && !picker.stickers.saving
-                Accessible.name: qsTr("Add a sticker from this computer")
-                ToolTip.text: qsTr("Add a sticker")
+                         && !picker.stickers.transferring
+                Accessible.name: qsTr("Add stickers from this computer")
+                ToolTip.text: qsTr("Add stickers")
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
                 onClicked: stickerFileDialog.open()
@@ -258,6 +304,69 @@ AnchoredPopup {
             onPackChosen: (packId) => {
                 searchField.clear()
                 picker.stickers.selectedPackId = packId
+            }
+        }
+
+        ColumnLayout {
+            objectName: "stickerUploadRow"
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing4
+            visible: picker.uploading || picker.uploadNotice.length > 0
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: AppTheme.spacing8
+                Label {
+                    id: uploadStatus
+                    objectName: "stickerUploadStatus"
+                    Layout.fillWidth: true
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: picker.uploading
+                          ? qsTr("Adding images (%1 of %2)")
+                                .arg(picker.stickers.transferDone)
+                                .arg(picker.stickers.transferTotal)
+                          : picker.uploadNotice
+                    color: !picker.uploading && picker.uploadFailed
+                           ? AppTheme.stormDanger : AppTheme.stormTextMuted
+                    font.family: AppTheme.uiFont
+                    font.pixelSize: AppTheme.textMeta
+                }
+                AppButton {
+                    objectName: "stickerUploadCancel"
+                    storm: true
+                    size: "sm"
+                    visible: picker.uploading
+                    text: qsTr("Cancel")
+                    onClicked: picker.stickers.cancelTransfer()
+                }
+                AppButton {
+                    objectName: "stickerUploadRetry"
+                    storm: true
+                    size: "sm"
+                    visible: !picker.uploading && picker.stickers.revision >= 0
+                             && picker.stickers.failedUploadCount() > 0
+                    enabled: !picker.stickers.saving && !picker.stickers.transferring
+                    text: qsTr("Retry")
+                    onClicked: picker.watchUpload(
+                                   () => picker.stickers.retryFailedUploads())
+                }
+                IconButton {
+                    objectName: "stickerUploadDismiss"
+                    storm: true
+                    size: "sm"
+                    visible: !picker.uploading
+                    iconName: "close"
+                    Accessible.name: qsTr("Dismiss")
+                    onClicked: picker.uploadNotice = ""
+                }
+            }
+            AppProgressBar {
+                Layout.fillWidth: true
+                visible: picker.uploading
+                to: Math.max(1, picker.stickers.transferTotal)
+                value: picker.stickers.transferDone
+                Accessible.name: uploadStatus.text
             }
         }
 

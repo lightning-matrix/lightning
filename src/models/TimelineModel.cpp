@@ -4818,6 +4818,7 @@ QVariantList TimelineModel::readerRows() const
             { QStringLiteral("eventId"), event.eventId },
             { QStringLiteral("sender"),
               data(idx, SenderDisplayNameRole).toString() },
+            { QStringLiteral("senderId"), event.sender },
             { QStringLiteral("timestampMs"),
               event.timestamp.toMSecsSinceEpoch() },
             { QStringLiteral("body"), body },

@@ -28,7 +28,7 @@ AppDialog {
             var roomName = ""
             for (var i = 0; i < rooms.length; ++i)
                 if (rooms[i].roomId === saved.roomFilter)
-                    roomName = rooms[i].name
+                    roomName = ShownNames.roomTitle(rooms[i].roomId, rooms[i].name)
             parts.push(qsTr("Room: %1").arg(roomName || saved.roomFilter))
         }
         if (saved.typeFilter === "text")
@@ -138,7 +138,9 @@ AppDialog {
                 textRole: "name"
                 valueRole: "roomId"
                 model: [{ roomId: "", name: qsTr("All rooms") }]
-                       .concat(root.saved ? root.saved.rooms : [])
+                       .concat((root.saved ? root.saved.rooms : []).map(
+                           room => ({ roomId: room.roomId,
+                                      name: ShownNames.roomTitle(room.roomId, room.name) })))
                 currentIndex: {
                     var selected = root.saved ? root.saved.roomFilter : ""
                     for (var i = 0; i < count; ++i)

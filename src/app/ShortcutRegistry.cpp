@@ -1178,6 +1178,13 @@ QString ShortcutRegistry::dialogActionForKey(int key, int modifiers,
     return actionForKeyIn(DialogContext, key, modifiers);
 }
 
+int ShortcutRegistry::digitForKey(int key, int modifiers) const
+{
+    if (m_pressedDigit != 0 && m_pressedKey == key && m_pressedModifiers == modifiers)
+        return m_pressedDigit - Qt::Key_0;
+    return key >= Qt::Key_0 && key <= Qt::Key_9 ? key - Qt::Key_0 : -1;
+}
+
 QString ShortcutRegistry::repliesPopupActionForKey(int key, int modifiers) const
 {
     const QString scoped = actionForKeyIn(RepliesPopupContext, key, modifiers);

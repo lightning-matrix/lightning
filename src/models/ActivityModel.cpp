@@ -1053,7 +1053,9 @@ QVariantList ActivityModel::threadActivity(const QString &scope) const
             && !row.value(QStringLiteral("senderName")).toString().contains(query, Qt::CaseInsensitive)
             && !(row.value(QStringLiteral("encrypted")).toBool()
                  ? tr("Encrypted message") : row.value(QStringLiteral("preview")).toString()).contains(query, Qt::CaseInsensitive)
-            && !row.value(QStringLiteral("rootPreview")).toString().contains(query, Qt::CaseInsensitive))
+            && !row.value(QStringLiteral("rootPreview")).toString().contains(query, Qt::CaseInsensitive)
+            && !personalNameMatches(query, row.value(QStringLiteral("senderId")).toString(),
+                                    row.value(QStringLiteral("roomId")).toString()))
             continue;
         filtered.append(row);
     }
@@ -1407,6 +1409,30 @@ void ActivityModel::releaseSeenRows()
         rebuildVisible();
 }
 
+void ActivityModel::setPersonalNames(PersonalNameLookup lookup)
+{
+    m_personalNames = std::move(lookup);
+    personalNamesChanged();
+}
+
+void ActivityModel::personalNamesChanged()
+{
+    if (!m_searchQuery.trimmed().isEmpty())
+        rebuildVisible();
+}
+
+bool ActivityModel::personalNameMatches(const QString &query, const QString &senderId,
+                                        const QString &roomId) const
+{
+    if (!m_personalNames)
+        return false;
+    if (m_personalNames(senderId).contains(query, Qt::CaseInsensitive))
+        return true;
+    return m_client
+        && m_personalNames(m_client->roomInfo(roomId).namePeerId)
+               .contains(query, Qt::CaseInsensitive);
+}
+
 bool ActivityModel::passesFilter(const Entry &e) const
 {
     if (!passesFavourites(e))
@@ -1419,7 +1445,8 @@ bool ActivityModel::passesFilter(const Entry &e) const
         && !e.senderName.contains(query, Qt::CaseInsensitive)
         && !e.senderId.contains(query, Qt::CaseInsensitive)
         && !(e.encrypted ? tr("Encrypted message") : e.preview).contains(query, Qt::CaseInsensitive)
-        && !e.reactionKey.contains(query, Qt::CaseInsensitive))
+        && !e.reactionKey.contains(query, Qt::CaseInsensitive)
+        && !personalNameMatches(query, e.senderId, e.roomId))
         return false;
     if (isMutedRoom(e)
         || (!m_reactionsVisible && e.kind == QLatin1String("reaction")))

@@ -809,10 +809,11 @@ public:
                                          const QString &body,
                                          const QString &localPath,
                                          const QString &usage,
+                                         const QString &reuseUrl,
                                          quint64 opId)
     {
         Q_UNUSED(shortcode); Q_UNUSED(body); Q_UNUSED(localPath);
-        Q_UNUSED(usage); Q_UNUSED(opId);
+        Q_UNUSED(usage); Q_UNUSED(reuseUrl); Q_UNUSED(opId);
     }
     virtual void addStickerToUserPack(const QString &shortcode,
                                       const QString &url, const QString &body,
@@ -2651,6 +2652,8 @@ Q_SIGNALS:
                     const QString &filename);
     void mediaFailed(quint64 opId, const QString &mediaKey, int kind,
                      const QString &category);
+    /// Bytes so far of a running fetch; `total` is 0 while unknown.
+    void mediaProgress(quint64 opId, qint64 received, qint64 total);
     /// The worker has stopped and released this operation's staging; a
     /// cancellation request may now settle as cancelled.
     void operationCancelled(quint64 opId);

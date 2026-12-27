@@ -179,6 +179,7 @@ constexpr const char *kComponents[] = {
     "VoicePlayerBar",
     "VoiceSeekBar",
     "VoiceSpeedChip",
+    "MediaDownloadProgress",
     "DownloadsCard",
     "PaneDownloadsCard",
     "NativeFileDialog",

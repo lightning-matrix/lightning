@@ -209,6 +209,56 @@ private slots:
         closeSwitcher();
     }
 
+    QQuickItem *resultNumber(int index) const
+    {
+        QQuickItem *list = resultList();
+        QMetaObject::invokeMethod(list, "forceLayout");
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex",
+                                  Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, index));
+        return item ? item->findChild<QQuickItem *>(QStringLiteral("quickSwitcherRowNumber"))
+                    : nullptr;
+    }
+
+    void ctrlAndADigitOpenThatResult()
+    {
+        QMetaObject::invokeMethod(m_root, "openSwitcher");
+        QTRY_VERIFY(switcher()->property("opened").toBool());
+        QTRY_VERIFY(resultList()->property("count").toInt() > 2);
+        QQuickItem *number = resultNumber(1);
+        QVERIFY(number);
+        QVERIFY(!number->isVisible());
+        QTest::keyPress(m_window, Qt::Key_Control);
+        QTRY_VERIFY(resultNumber(1)->isVisible());
+        QCOMPARE(resultNumber(1)->property("text").toString(), QStringLiteral("2"));
+        QTest::keyRelease(m_window, Qt::Key_Control);
+        QTRY_VERIFY(!resultNumber(1)->isVisible());
+
+        // Typing a plain digit searches for it.
+        QTest::keyClick(m_window, Qt::Key_2);
+        QCOMPARE(field()->property("text").toString(), QStringLiteral("2"));
+        QVERIFY(switcher()->property("opened").toBool());
+        field()->setProperty("text", QString());
+
+        int row = -1;
+        QString target;
+        for (int i = 1; i < qMin(9, m_controller->quickSwitcher()->rowCount()); ++i) {
+            const QVariantMap result = m_controller->quickSwitcher()->resultAt(i);
+            if (!result.value(QStringLiteral("isSpace")).toBool()
+                && result.value(QStringLiteral("link")).toString().isEmpty()
+                && result.value(QStringLiteral("roomId")).toString()
+                       != m_controller->currentRoomId()) {
+                row = i;
+                target = result.value(QStringLiteral("roomId")).toString();
+                break;
+            }
+        }
+        QVERIFY(row > 0);
+        QTest::keyClick(m_window, Qt::Key(Qt::Key_1 + row), Qt::ControlModifier);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+        QCOMPARE(m_controller->currentRoomId(), target);
+    }
+
     void sharedDialogBindingsFocusTheQueryAndActivateTheCurrentCommand()
     {
         auto *shortcuts = m_controller->shortcuts();

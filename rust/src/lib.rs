@@ -134,6 +134,7 @@ mod mediafiles;
 mod mediahealth;
 mod mediahistory;
 mod mediastore;
+mod mediastream;
 mod missingtrace;
 mod cachelayout;
 mod storelocking;
@@ -10566,6 +10567,7 @@ pub unsafe extern "C" fn mx_rust_stickers_upload_to_user_pack(
     body: *const c_char,
     local_path: *const c_char,
     usage: *const c_char,
+    reuse_url: *const c_char,
     op_id: u64,
 ) -> *mut c_char {
     ffi_string(|| {
@@ -10574,7 +10576,8 @@ pub unsafe extern "C" fn mx_rust_stickers_upload_to_user_pack(
         let body = unsafe { cstr_arg(body) }?;
         let path = unsafe { cstr_arg(local_path) }?;
         let usage = unsafe { cstr_arg(usage) }?;
-        stickers::upload_to_user_pack(bridge, op_id, shortcode, body, path, usage)
+        let reuse = unsafe { cstr_arg(reuse_url) }?;
+        stickers::upload_to_user_pack(bridge, op_id, shortcode, body, path, usage, reuse)
             .map(|_| String::new())
     })
 }

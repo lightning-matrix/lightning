@@ -476,7 +476,16 @@ void StickerPackManager::startUpload(const QUrl &fileUrl,
     const QString seed = shortcode.trimmed().isEmpty()
         ? QFileInfo(path).completeBaseName()
         : shortcode.trimmed();
+    withRasterFile(path, opId, [this, seed, usage, opId](const QString &file) {
+        m_client->uploadStickerToUserPack(seed, seed, file, usage, QString(), opId);
+    });
+    emitStateChanged();
+}
 
+void StickerPackManager::withRasterFile(
+    const QString &path, quint64 opId,
+    std::function<void(const QString &file)> upload)
+{
     namespace svg = lightning::svgraster;
     QByteArray head;
     {
@@ -486,46 +495,43 @@ void StickerPackManager::startUpload(const QUrl &fileUrl,
     }
     const bool svgz = svg::isGzip(head)
         && path.endsWith(QLatin1String(".svgz"), Qt::CaseInsensitive);
-    if (svg::looksLikeSvg(head) || svgz) {
-        emitStateChanged();
-        QPointer<StickerPackManager> self(this);
-        svg::rasterizeAsync(
-            head, svg::stickerPolicy(), this,
-            [self, opId, seed, usage](const svg::Result &converted) {
-                if (!self || self->m_saveOp != opId)
-                    return;
-                if (!converted.refusal.isEmpty()) {
-                    self->onSaveFinished(
-                        opId, false,
-                        QStringLiteral("svg_") + converted.refusal, QString());
-                    return;
-                }
-                if (!self->m_convertedDir || !self->m_convertedDir->isValid()) {
-                    const QString root = svg::hooks().scratchRoot
-                        ? svg::hooks().scratchRoot() : QDir::tempPath();
-                    self->m_convertedDir = std::make_unique<QTemporaryDir>(
-                        root + QStringLiteral("/lightning-svgsticker-XXXXXX"));
-                }
-                const QString dir = self->m_convertedDir->isValid()
-                    ? self->m_convertedDir->path() : QString();
-                const QString file = dir.isEmpty() ? QString()
-                    : QDir(dir).filePath(QStringLiteral("%1.png")
-                                             .arg(self->m_nextConverted++));
-                QFile out(file);
-                if (file.isEmpty() || !out.open(QIODevice::WriteOnly)
-                    || out.write(converted.png) != converted.png.size()) {
-                    self->onSaveFinished(opId, false,
-                                         QStringLiteral("svg_encode"), QString());
-                    return;
-                }
-                out.close();
-                self->m_client->uploadStickerToUserPack(seed, seed, file, usage, opId);
-            });
+    if (!svg::looksLikeSvg(head) && !svgz) {
+        upload(path);
         return;
     }
-
-    m_client->uploadStickerToUserPack(seed, seed, path, usage, opId);
-    emitStateChanged();
+    QPointer<StickerPackManager> self(this);
+    svg::rasterizeAsync(
+        head, svg::stickerPolicy(), this,
+        [self, opId, upload](const svg::Result &converted) {
+            if (!self || !self->m_client || self->m_saveOp != opId)
+                return;
+            if (!converted.refusal.isEmpty()) {
+                self->onSaveFinished(
+                    opId, false,
+                    QStringLiteral("svg_") + converted.refusal, QString());
+                return;
+            }
+            if (!self->m_convertedDir || !self->m_convertedDir->isValid()) {
+                const QString root = svg::hooks().scratchRoot
+                    ? svg::hooks().scratchRoot() : QDir::tempPath();
+                self->m_convertedDir = std::make_unique<QTemporaryDir>(
+                    root + QStringLiteral("/lightning-svgsticker-XXXXXX"));
+            }
+            const QString dir = self->m_convertedDir->isValid()
+                ? self->m_convertedDir->path() : QString();
+            const QString file = dir.isEmpty() ? QString()
+                : QDir(dir).filePath(QStringLiteral("%1.png")
+                                         .arg(self->m_nextConverted++));
+            QFile out(file);
+            if (file.isEmpty() || !out.open(QIODevice::WriteOnly)
+                || out.write(converted.png) != converted.png.size()) {
+                self->onSaveFinished(opId, false,
+                                     QStringLiteral("svg_encode"), QString());
+                return;
+            }
+            out.close();
+            upload(file);
+        });
 }
 
 QString StickerPackManager::svgMessage(const QString &reason) const
@@ -1715,11 +1721,13 @@ void StickerPackManager::advanceBatch()
         if (m_transfer.index >= m_transfer.items.size()) {
             const bool failedAll =
                 m_transfer.added == 0 && m_transfer.failed > 0;
+            const bool full = m_transfer.kind == QLatin1String("upload")
+                && m_transfer.category == QLatin1String("pack_full");
             finishTransfer(!failedAll,
                            failedAll ? (m_transfer.category.isEmpty()
                                             ? QStringLiteral("rejected")
                                             : m_transfer.category)
-                                     : QString());
+                           : full ? m_transfer.category : QString());
             return;
         }
         const BatchItem item = m_transfer.items.at(m_transfer.index++);
@@ -1743,14 +1751,23 @@ void StickerPackManager::advanceBatch()
             m_ownAddedKeys[m_transfer.packId].insert(item.shortcode);
         m_transfer.lastUploaded.clear();
         m_transferWatchdog->start();
-        if (!item.roomId.isEmpty()) {
-            m_saveScope = QStringLiteral("room");
-            m_client->uploadStickerToRoomPack(item.roomId, item.stateKey, item.ns,
-                                              item.shortcode, item.body, item.path,
-                                              item.reuseUrl, opId);
-        } else if (!item.path.isEmpty()) {
-            m_client->uploadStickerToUserPack(item.shortcode, item.body,
-                                              item.path, item.usage, opId);
+        if (!item.path.isEmpty()) {
+            if (!item.roomId.isEmpty())
+                m_saveScope = QStringLiteral("room");
+            const auto upload = [this, item, opId](const QString &file) {
+                if (!item.roomId.isEmpty())
+                    m_client->uploadStickerToRoomPack(
+                        item.roomId, item.stateKey, item.ns, item.shortcode,
+                        item.body, file, item.reuseUrl, opId);
+                else
+                    m_client->uploadStickerToUserPack(item.shortcode, item.body,
+                                                      file, item.usage,
+                                                      item.reuseUrl, opId);
+            };
+            if (item.reuseUrl.isEmpty())
+                withRasterFile(item.path, opId, upload);
+            else
+                upload(item.path);
         } else {
             m_client->addStickerToUserPack(item.shortcode, item.url, item.body,
                                            item.mimetype, 0, 0, 0, item.usage,
@@ -1776,7 +1793,8 @@ void StickerPackManager::onBatchItemFinished(bool ok, const QString &category,
             m_transfer.firstCode = shortcode;
     } else if (category == QLatin1String("duplicate")) {
         ++m_transfer.skipped;
-    } else if (m_transfer.kind == QLatin1String("upload")) {
+    } else if (m_transfer.kind == QLatin1String("upload")
+               && category != QLatin1String("pack_full")) {
         ++m_transfer.failed;
         // A transport failure may have lost only the reply to a write that landed.
         if (category == QLatin1String("network"))
@@ -1791,6 +1809,12 @@ void StickerPackManager::onBatchItemFinished(bool ok, const QString &category,
         }
     } else if (category == QLatin1String("pack_full")) {
         const int left = int(m_transfer.items.size()) - m_transfer.index;
+        if (m_transfer.kind == QLatin1String("upload") && m_transfer.index > 0) {
+            QList<BatchItem> unsent = m_transfer.items.mid(m_transfer.index - 1);
+            unsent.first().reuseUrl = m_transfer.lastUploaded.isEmpty()
+                ? unsent.first().reuseUrl : m_transfer.lastUploaded;
+            m_transfer.retry.append(unsent);
+        }
         m_transfer.failed += 1 + left;
         m_transfer.done += left;
         m_transfer.index = int(m_transfer.items.size());
@@ -1804,13 +1828,20 @@ void StickerPackManager::onBatchItemFinished(bool ok, const QString &category,
 }
 
 void StickerPackManager::uploadImagesToPack(const QString &packId,
-                                            const QVariantList &fileUrls)
+                                            const QVariantList &fileUrls,
+                                            const QString &usage)
 {
+    // The personal pack is one account-data event with no room, state key or
+    // namespace, and the first image creates it.
+    const bool personal = packId == QLatin1String("user");
     if (!m_client || !available() || m_transfer.active || m_saveOp != 0
-        || m_editOp != 0 || !canManagePack(packId))
+        || m_editOp != 0 || (!personal && !canManagePack(packId)))
         return;
-    const stickers::Pack pack = m_packs->packs().at(m_packs->indexOfPack(packId));
-    if (pack.source != QLatin1String("room") || pack.roomId.isEmpty())
+    const int row = m_packs->indexOfPack(packId);
+    const stickers::Pack pack =
+        row >= 0 ? m_packs->packs().at(row) : stickers::Pack();
+    if (!personal
+        && (pack.source != QLatin1String("room") || pack.roomId.isEmpty()))
         return;
     QList<BatchItem> items;
     QSet<QString> reserved;
@@ -1829,9 +1860,13 @@ void StickerPackManager::uploadImagesToPack(const QString &packId,
             code = QStringLiteral("image");
         item.shortcode = reserveShortcode(code, reserved);
         item.body = QString();
-        item.roomId = pack.roomId;
-        item.stateKey = pack.stateKey.isNull() ? QStringLiteral("") : pack.stateKey;
-        item.ns = pack.ns;
+        if (personal) {
+            item.usage = usage;
+        } else {
+            item.roomId = pack.roomId;
+            item.stateKey = pack.stateKey.isNull() ? QStringLiteral("") : pack.stateKey;
+            item.ns = pack.ns;
+        }
         items.append(item);
     }
     if (items.isEmpty())
@@ -1970,6 +2005,9 @@ QString StickerPackManager::transferMessage(const QString &kind, bool ok,
         && (category == QLatin1String("forbidden") || cancelled == 0)) {
         if (category == QLatin1String("forbidden"))
             return tr("You do not have permission to change this pack.");
+        if (category == QLatin1String("pack_full"))
+            return tr("The pack is full. Remove some images from it, then "
+                      "retry.");
         if (unconfirmed > 0)
             return tr("The images could not be confirmed as added. Retry adds "
                       "any that are missing without uploading again.");
@@ -2010,6 +2048,8 @@ QString StickerPackManager::transferMessage(const QString &kind, bool ok,
     QString text;
     if (kind == QLatin1String("upload")) {
         text = tr("Added %n image(s) to the pack.", nullptr, added);
+        if (category == QLatin1String("pack_full"))
+            text += QLatin1Char(' ') + tr("The pack is full now.");
         unconfirmed = qBound(0, unconfirmed, failed);
         if (unconfirmed > 0)
             text += QLatin1Char(' ')

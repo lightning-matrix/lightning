@@ -35,7 +35,7 @@ use matrix_sdk::{
             error::ErrorKind,
             Metadata,
         },
-        events::room::MediaSource,
+        events::room::{EncryptedFile, MediaSource},
         OwnedMxcUri,
     },
     Client,
@@ -43,6 +43,7 @@ use matrix_sdk::{
 use matrix_sdk_base::media::store::IgnoreMediaRetentionPolicy;
 
 use crate::mediahealth;
+use crate::mediastream::{self, Limits, Progress};
 
 /// Attempts per HTTP request. matrix-sdk counts `retry_limit` as attempts
 /// (`native.rs:68-74`: `with_max_times(limit - 1)`), so 1 is a single request
@@ -87,6 +88,9 @@ fn failure_is_not_found(err: &matrix_sdk::Error) -> bool {
 pub(crate) fn classify_media_error(err: &matrix_sdk::Error) -> &'static str {
     if breaker_retry_after_ms(err).is_some() {
         return "server_unreachable";
+    }
+    if let Some(stream) = mediastream::stream_error(err) {
+        return stream.category();
     }
     match failure_status(err) {
         Some(code) if (500..600).contains(&code) => "server_error",
@@ -192,38 +196,53 @@ fn note_cache_fault(stage: &str) {
     }
 }
 
-pub(crate) struct Coalescer<T: Clone> {
+/// `S` is what the sharers of one future also share, such as its progress.
+pub(crate) struct Coalescer<T: Clone, S: Clone = ()> {
     inflight: std::sync::Mutex<
-        std::collections::HashMap<String, futures_util::future::WeakShared<BoxFuture<T>>>,
+        std::collections::HashMap<String, (futures_util::future::WeakShared<BoxFuture<T>>, S)>,
     >,
 }
 
 type BoxFuture<T> = futures_util::future::BoxFuture<'static, T>;
+type SharedFuture<T> = futures_util::future::Shared<BoxFuture<T>>;
 
 impl<T: Clone> Coalescer<T> {
-    pub(crate) fn new() -> Self {
-        Self { inflight: std::sync::Mutex::new(std::collections::HashMap::new()) }
-    }
-
     pub(crate) fn join(
         &self,
         key: String,
         start: impl FnOnce() -> BoxFuture<T>,
-    ) -> futures_util::future::Shared<BoxFuture<T>> {
+    ) -> SharedFuture<T> {
+        self.join_with(key, || (start(), ())).0
+    }
+}
+
+impl<T: Clone, S: Clone> Coalescer<T, S> {
+    pub(crate) fn new() -> Self {
+        Self { inflight: std::sync::Mutex::new(std::collections::HashMap::new()) }
+    }
+
+    pub(crate) fn join_with(
+        &self,
+        key: String,
+        start: impl FnOnce() -> (BoxFuture<T>, S),
+    ) -> (SharedFuture<T>, S) {
         use futures_util::FutureExt;
         let mut map = match self.inflight.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        if let Some(live) = map.get(&key).and_then(|weak| weak.upgrade()) {
-            return live;
+        if let Some((live, side)) =
+            map.get(&key).and_then(|(weak, side)| Some((weak.upgrade()?, side.clone())))
+        {
+            return (live, side);
         }
-        map.retain(|_, weak| weak.upgrade().is_some());
-        let shared = start().shared();
+        map.retain(|_, (weak, _)| weak.upgrade().is_some());
+        let (future, side) = start();
+        let shared = future.shared();
         if let Some(weak) = shared.downgrade() {
-            map.insert(key, weak);
+            map.insert(key, (weak, side.clone()));
         }
-        shared
+        (shared, side)
     }
 }
 
@@ -330,6 +349,126 @@ pub(crate) async fn get_media_content_shared(
         .map(|bytes| Arc::try_unwrap(bytes).unwrap_or_else(|shared| (*shared).clone()))
 }
 
+fn stream_coalescer() -> &'static Coalescer<SharedBytes, Arc<Progress>> {
+    static COALESCER: once_cell::sync::Lazy<Coalescer<SharedBytes, Arc<Progress>>> =
+        once_cell::sync::Lazy::new(Coalescer::new);
+    &COALESCER
+}
+
+/// A download the user asked for: streamed, with its progress. Two requests
+/// for one file share both; dropping the last of them stops the transfer.
+pub(crate) fn user_download(
+    client: &Client,
+    request: &MediaRequestParameters,
+    use_cache: bool,
+    store_path: &std::path::Path,
+    limits: Limits,
+) -> (SharedFuture<SharedBytes>, Arc<Progress>) {
+    let key = coalesce_key(
+        client.user_id().map(|u| u.as_str()).unwrap_or(""),
+        request,
+        use_cache,
+        limits.overall,
+        true,
+    );
+    let (client, request, store_path) =
+        (client.clone(), request.clone(), store_path.to_path_buf());
+    stream_coalescer().join_with(key, move || {
+        let progress = Arc::new(Progress::default());
+        let seen = Arc::clone(&progress);
+        let download: BoxFuture<SharedBytes> = Box::pin(async move {
+            fetch_streamed(&client, &request, use_cache, &store_path, limits, &seen)
+                .await
+                .map(Arc::new)
+                .map_err(Arc::new)
+        });
+        (download, progress)
+    })
+}
+
+async fn fetch_streamed(
+    client: &Client,
+    request: &MediaRequestParameters,
+    use_cache: bool,
+    store_path: &std::path::Path,
+    limits: Limits,
+    progress: &Progress,
+) -> matrix_sdk::Result<Vec<u8>> {
+    if is_local_uri(&request.source) {
+        return client.media().get_media_content(request, use_cache).await;
+    }
+    through_cache(
+        use_cache,
+        || cache_get(client, request),
+        || {
+            fetch_guarded(mediahealth::global(), request, true, move || async move {
+                match &request.source {
+                    MediaSource::Plain(uri) => {
+                        mediastream::download(client, store_path, uri, limits, progress).await
+                    }
+                    MediaSource::Encrypted(file) => {
+                        let content = mediastream::download(
+                            client, store_path, &file.url, limits, progress,
+                        )
+                        .await?;
+                        decrypt(content, file)
+                    }
+                }
+            })
+        },
+        |content| cache_put(client, request, content),
+    )
+    .await
+}
+
+pub(crate) const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
+
+/// Waits for `download`, reporting (received, total) at most once per interval
+/// and only when it changed. `cap` is this waiter's own.
+pub(crate) async fn follow(
+    download: impl std::future::Future<Output = SharedBytes>,
+    progress: &Progress,
+    cap: u64,
+    declared: Option<u64>,
+    mut report: impl FnMut(u64, u64),
+) -> Result<Vec<u8>, Arc<matrix_sdk::Error>> {
+    tokio::pin!(download);
+    let mut tick = tokio::time::interval(PROGRESS_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut told = (0, 0);
+    loop {
+        tokio::select! {
+            biased;
+            outcome = &mut download => {
+                return outcome
+                    .map(|bytes| Arc::try_unwrap(bytes).unwrap_or_else(|shared| (*shared).clone()));
+            }
+            _ = tick.tick() => {
+                if progress.exceeds(cap) {
+                    return Err(Arc::new(mediastream::StreamError::TooLarge.into()));
+                }
+                let now = progress.snapshot(declared);
+                if now.0 > 0 && now != told {
+                    told = now;
+                    report(now.0, now.1);
+                }
+            }
+        }
+    }
+}
+
+/// The whole plaintext, or an error: the hash is checked at the end of the
+/// input, so nothing read before that leaves this function.
+fn decrypt(content: Vec<u8>, file: &EncryptedFile) -> matrix_sdk::Result<Vec<u8>> {
+    let content_len = content.len();
+    let mut cursor = std::io::Cursor::new(content);
+    let mut reader =
+        matrix_sdk_base::crypto::AttachmentDecryptor::new(&mut cursor, file.clone().into())?;
+    let mut decrypted = Vec::with_capacity(content_len);
+    std::io::Read::read_to_end(&mut reader, &mut decrypted)?;
+    Ok(decrypted)
+}
+
 async fn cache_get(
     client: &Client,
     request: &MediaRequestParameters,
@@ -417,7 +556,10 @@ where
 pub(crate) fn speaks_for_server_health(err: &matrix_sdk::Error) -> bool {
     match failure_status(err) {
         Some(code) => (500..600).contains(&code),
-        None => matches!(err, matrix_sdk::Error::Http(_)),
+        None => {
+            matches!(err, matrix_sdk::Error::Http(_))
+                || mediastream::stream_error(err) == Some(mediastream::StreamError::Stalled)
+        }
     }
 }
 
@@ -446,16 +588,7 @@ async fn fetch_network(
                 let request = media::get_content::v3::Request::from_url(&file.url)?;
                 client.send(request).with_request_config(config).await?.file
             };
-
-            let content_len = content.len();
-            let mut cursor = std::io::Cursor::new(content);
-            let mut reader = matrix_sdk_base::crypto::AttachmentDecryptor::new(
-                &mut cursor,
-                file.as_ref().clone().into(),
-            )?;
-            let mut decrypted = Vec::with_capacity(content_len);
-            std::io::Read::read_to_end(&mut reader, &mut decrypted)?;
-            decrypted
+            decrypt(content, file)?
         }
 
         MediaSource::Plain(uri) => {

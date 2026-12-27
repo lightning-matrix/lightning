@@ -843,6 +843,14 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   and the SDK media store runs a retention policy (100 MiB of downloaded
   payload, 1 GiB in total since 2026-10-01; see the size rule below) so
   larger payloads do not enter or stall matrix-sdk-media.sqlite3
+- A press on play or a save (timeout classes 2 and 3) is streamed by
+  `rust/src/mediastream.rs`: it ends after 120 s without a first byte, 60 s
+  between bytes, or 60 minutes in all. The token goes only to the homeserver's
+  own origin, a redirect elsewhere is refused, and an encrypted file is handed
+  on only after its hash was checked. `media_progress` reports the bytes at most
+  four times a second; the cards and the download notice show them once a
+  download has run for 700 ms. Everything else keeps the SDK request and its
+  fixed limits
 - **The SDK media store is encrypted at rest, and encrypted-room media is
   kept in it (2026-09-30).** `rust/src/mediastore.rs` opens the media store
   on its own, in `lightning-media-store/` inside the account's store
@@ -2458,11 +2466,11 @@ New code that sends, copies or stores text must not read a `shown…` value;
 `personal-names-leak` checks this.
 
 **Shown** in message headers, replies, reactions, receipts, typing, polls,
-threads, members, search results, saved messages, media, Activity, calls and
-the active account's desktop notifications (which the desktop may keep or
-mirror). A direct message's title follows only when `RoomInfo::namePeerId`
-says the title is that person's own name; a room that was given a name keeps
-it. Hovering a sender or member shows the public name and ID.
+threads, members, search results, saved messages, media, Activity, reader mode,
+the forward, share and scratchpad room pickers, calls and the active account's
+desktop notifications (which the desktop may keep or mirror). A direct
+message's title follows only when `RoomInfo::namePeerId` says the title is that
+person's own name; a room that was given a name keeps it. Hovering a sender or member shows the public name and ID.
 
 **Stays public:** mention pills and emote lines (their painted text is what
 copy and quote read), state and call rows, room-list previews and group names,
@@ -2470,10 +2478,10 @@ invites, moderation, verification and identity review, reports, other
 accounts' notifications and the unified inbox, and stored workspace names.
 
 **Finding people.** @-completion, the quick switcher, the room and member
-filters and the people pickers match both names; a mention inserts the public
-one. A people search that finds a personal name (the start of any of its
-words) is answered locally: no directory or profile request is sent, and the
-text is not offered as a new room's name.
+filters, the people and room pickers, Activity and saved messages match both
+names; a mention inserts the public one. A people search that finds a personal
+name (the start of any of its words) is answered locally: no directory or
+profile request is sent, and the text is not offered as a new room's name.
 
 **Storage.** Global account data `org.lightning_matrix.personal_names`,
 `{version: 1, names: {mxid: name}}`, at most 16 KiB. It is not encrypted: the
@@ -3659,10 +3667,11 @@ a failed message in that room. "With original sender" puts the line at the start
 of the attachment's caption. Voice messages arrive as audio files. Messages
 typed in a destination while a forward runs can land between the copies.
 
-The dialog can be closed once Stop was pressed; the screen lock closes it at any
-time. What was already handed over, or after a lock the whole rest, then goes on
-unwatched, and copies that fail are reported in one notice at the end. While
-copies are still queued a new selection or forward is refused.
+The dialog can be closed once Stop was pressed. What was already handed over
+then goes on unwatched, and copies that fail are reported in one notice at the
+end. The screen lock hides the dialog and unlocking brings it back, still
+running or with its result. While copies are still queued a new selection or
+forward is refused.
 
 Deleted, undecryptable, poll, location, album, call and text-spoiler messages,
 and attachments with a spoiler in the caption,

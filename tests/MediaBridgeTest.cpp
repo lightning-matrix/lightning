@@ -121,6 +121,10 @@ public:
     {
         Q_EMIT mediaFailed(opId, QString(), 0, category);
     }
+    void progress(quint64 opId, qint64 received, qint64 total)
+    {
+        Q_EMIT mediaProgress(opId, received, total);
+    }
 
     void login(const QString &, const QString &, const QString &) override {}
     void logout() override { Q_EMIT loggedOut(); }
@@ -6251,6 +6255,76 @@ true),
         QVERIFY(QFile::exists(second));
         QCOMPARE(QUrl(bridge.avatarAnimationSource(mxc, false)).toLocalFile(),
                  second);
+    }
+
+    void aRunningDownloadReportsItsProgress()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setProgressRevealMsForTest(0);
+        QSignalSpy changed(&bridge, &MediaBridge::downloadProgressChanged);
+        const QString key = QStringLiteral("$film");
+        bridge.playableSource(key);
+        QCOMPARE(client.fetches.size(), 1);
+        const quint64 op = client.fetches.first().opId;
+        QVERIFY(bridge.downloadProgress(key).isEmpty());
+
+        client.progress(op, 10, 40);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed.first().at(0).toString(), key);
+        QCOMPARE(bridge.downloadProgress(key).value(QStringLiteral("received")).toLongLong(), 10);
+        QCOMPARE(bridge.downloadProgress(key).value(QStringLiteral("total")).toLongLong(), 40);
+        QVERIFY(bridge.downloadProgress(QStringLiteral("$other")).isEmpty());
+
+        client.fail(op, QStringLiteral("network"));
+        QVERIFY(bridge.downloadProgress(key).isEmpty());
+        client.progress(op, 20, 40);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(bridge.downloadProgress(key).isEmpty());
+    }
+
+    void aShortDownloadShowsNoProgress()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setProgressRevealMsForTest(60 * 1000);
+        QSignalSpy changed(&bridge, &MediaBridge::downloadProgressChanged);
+        const QString quick = QStringLiteral("$quick");
+        bridge.playableSource(quick);
+        client.progress(client.fetches.first().opId, 10, 40);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(bridge.downloadProgress(quick).isEmpty());
+
+        // Progress that stopped moving is still shown once its time has come.
+        bridge.setProgressRevealMsForTest(100);
+        const QString slow = QStringLiteral("$slow");
+        bridge.playableSource(slow);
+        client.progress(client.fetches.last().opId, 10, 40);
+        QTRY_COMPARE(changed.count(), 1);
+        QCOMPARE(changed.first().at(0).toString(), slow);
+        QCOMPARE(bridge.downloadProgress(slow).value(QStringLiteral("received")).toLongLong(), 10);
+    }
+
+    void theWatchdogCountsFromTheLastProgress()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy failed(&bridge, &MediaBridge::mediaFetchFailed);
+        bridge.playableSource(QStringLiteral("$film"));
+        const quint64 op = client.fetches.first().opId;
+        QTest::qWait(1200);
+        client.progress(op, 10, 40);
+        bridge.setSaveTimeoutMsForTest(1000);
+        bridge.checkInflightTimeouts();
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(bridge.inflightCountForTest(), 1);
+        bridge.setSaveTimeoutMsForTest(0);
+        bridge.checkInflightTimeouts();
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().at(1).toString(), QStringLiteral("timeout"));
     }
 };
 

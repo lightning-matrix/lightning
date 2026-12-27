@@ -1,4 +1,5 @@
 import QtQuick
+import MatrixClient
 
 // How the forward pickers name a room. A room id never appears: a room is
 // described by its address, person or Space, and two rooms that would still
@@ -10,6 +11,11 @@ QtObject {
 
     function visibleName(name) {
         return name && name.length > 0 ? name : qsTr("Unnamed room")
+    }
+
+    // Shown only: a forward sends the room id and public names.
+    function title(roomId, name) {
+        return visibleName(ShownNames.roomTitle(roomId, name || ""))
     }
 
     function _spaceName(roomId) {

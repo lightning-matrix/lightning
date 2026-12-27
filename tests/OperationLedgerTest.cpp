@@ -2429,6 +2429,25 @@ private Q_SLOTS:
         QCOMPARE(preview.count(), 1);
     }
 
+    void mediaProgressReachesTheClientSignal()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy progress(&client, &MatrixClient::mediaProgress);
+        deliver(client, QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("media_progress") },
+            { QStringLiteral("op_id"), 101.0 },
+            { QStringLiteral("key"), QStringLiteral("$media") },
+            { QStringLiteral("received"), 3000000000.0 },
+            { QStringLiteral("total"), 4000000000.0 },
+        });
+        QCOMPARE(progress.count(), 1);
+        QCOMPARE(progress.at(0).at(0).toULongLong(), 101ull);
+        QCOMPARE(progress.at(0).at(1).toLongLong(), 3000000000ll);
+        QCOMPARE(progress.at(0).at(2).toLongLong(), 4000000000ll);
+    }
+
     void mediaFamilyBusyFailureBecomesOneTypedFailure()
     {
         SettingsManager settings;

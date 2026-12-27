@@ -38,6 +38,7 @@ profile, and the status. The status words mean:
 | Sync (sliding sync), room lists, pagination, relations, receipts, typing | SDK | SDK | Covered. |
 | E2EE: key queries and claims, to-device, backup, secret storage | SDK | SDK | Covered. Crypto behaviour does not change. |
 | Matrix media: download, thumbnails, upload, encrypted attachments | `mediafetch.rs` (`client.send`, authenticated media), upload via SDK | SDK | Covered, redirects included (one reqwest client). |
+| Matrix media the user pressed play on or saves | `mediastream.rs` (its own reqwest client, built by `route::client_for_builder`) | SDK | Covered. A redirect off the homeserver's origin is refused, and an unavailable route fails the download. |
 | Avatars and notification images | `MediaBridge` (C++) through the Rust media path | SDK | Covered. Qt never fetches an avatar itself. |
 | Banners, server info, admin tools, RTC membership `/state` | `banner.rs`, `aboutinfo.rs`, `serveradmin.rs`, `rtc.rs:716` (`client.http_client()`) | SDK | Covered. |
 | Link previews and direct external images | `rooms.rs::safe_open` (`no_proxy()`, DNS pinned to a validated public address, no redirects followed automatically), `linkmedia.rs` | BYPASS **on purpose** | Must be **blocked**. `no_proxy()` is what keeps the address pinning sound: a proxy resolves the name itself and would defeat the private-address check. Do not remove it. |

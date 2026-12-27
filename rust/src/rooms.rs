@@ -6815,6 +6815,8 @@ pub(crate) fn media_fetch(
         return admit_failure("unavailable");
     }
     let aborts = Arc::clone(&bridge.media_fetch_aborts);
+    let events = Arc::clone(&bridge.events);
+    let store_path = bridge.store_path.clone();
     let health_identity = match &source {
         MediaSource::Plain(uri) => crate::mediahealth::identify(uri),
         MediaSource::Encrypted(file) => crate::mediahealth::identify(&file.url),
@@ -6830,6 +6832,8 @@ pub(crate) fn media_fetch(
             MediaFormat::File
         };
         let request = MediaRequestParameters { source, format };
+        let streamed = media_asked_by_user(timeout_class)
+            && matches!(request.format, MediaFormat::File);
         let kept = match kept_file.clone() {
             // The cancellable owner must not detach a disk task that still
             // holds file or payload state when its future is dropped.
@@ -6843,6 +6847,28 @@ pub(crate) fn media_fetch(
         let from_kept_file = kept.is_some();
         let outcome = match kept {
             Some(bytes) => Ok(Ok(bytes)),
+            // Bounds itself: by silence, not by how long the file takes.
+            None if streamed => {
+                let (download, progress) = crate::mediafetch::user_download(
+                    &client, &request, use_cache, &store_path,
+                    crate::mediastream::Limits::for_user(),
+                );
+                Ok(crate::mediafetch::follow(
+                    download, &progress, cap, declared_size,
+                    |received, total| {
+                        if timelines.lifecycle_current(lifecycle) {
+                            enqueue(&events, json!({
+                                "type": "media_progress",
+                                "op_id": op_id,
+                                "lifecycle": lifecycle,
+                                "key": key,
+                                "received": received,
+                                "total": total,
+                            }));
+                        }
+                    },
+                ).await)
+            }
             None => {
                 let limit = std::time::Duration::from_secs(media_timeout_secs(timeout_class));
                 tokio::time::timeout(

@@ -39,6 +39,7 @@ void RoomPickerModel::setSourceModel(QAbstractItemModel *source)
     const QHash<int, QByteArray> roles =
             source ? source->roleNames() : QHash<int, QByteArray>();
     m_nameRole = roles.key("name", -1);
+    m_shownNameRole = roles.key("shownName", -1);
     m_aliasRole = roles.key("canonicalAlias", -1);
     m_roomIdRole = roles.key("roomId", -1);
     m_isSpaceRole = roles.key("isSpace", -1);
@@ -68,8 +69,8 @@ void RoomPickerModel::onSourceDataChanged(const QModelIndex &, const QModelIndex
                                           const QList<int> &roles)
 {
     static const QList<QByteArray> shown = {
-        "name", "avatarUrl", "canonicalAlias", "directUserId", "isDirect",
-        "identityColorKey", "isSpace", "membership",
+        "name", "shownName", "avatarUrl", "canonicalAlias", "directUserId",
+        "isDirect", "identityColorKey", "isSpace", "membership",
     };
     const auto names = roleNames();
     if (roles.isEmpty()
@@ -125,7 +126,7 @@ QStringList RoomPickerModel::roomsNamedLike(const QString &roomId) const
                 continue;
             const QString id = idx.data(m_roomIdRole).toString();
             const QString name =
-                textfold::fold(idx.data(m_nameRole).toString()).simplified();
+                textfold::fold(shownNameOf(idx)).simplified();
             m_foldedNames.insert(id, name);
             m_roomsByName[name].append(id);
         }
@@ -169,6 +170,11 @@ bool RoomPickerModel::isJoinedRoom(const QModelIndex &index) const
         && index.data(m_membershipRole).toString() == QLatin1String("joined");
 }
 
+QString RoomPickerModel::shownNameOf(const QModelIndex &index) const
+{
+    return index.data(m_shownNameRole < 0 ? m_nameRole : m_shownNameRole).toString();
+}
+
 bool RoomPickerModel::filterAcceptsRow(int sourceRow,
                                        const QModelIndex &sourceParent) const
 {
@@ -184,6 +190,7 @@ bool RoomPickerModel::filterAcceptsRow(int sourceRow,
         && textfold::fold(idx.data(m_roomIdRole).toString()).startsWith(m_roomIdQuery))
         return true;
     QString shown = idx.data(m_nameRole).toString()
+        + QLatin1Char(' ') + shownNameOf(idx)
         + QLatin1Char(' ') + idx.data(m_aliasRole).toString();
     if (idx.data(m_isDirectRole).toBool())
         shown += QLatin1Char(' ') + idx.data(m_directUserIdRole).toString();

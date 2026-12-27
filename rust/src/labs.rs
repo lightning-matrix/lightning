@@ -642,6 +642,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("operation_cancelled", UiOnly),
         ("media_history_failed", UiOnly),
         ("media_history_page", UiOnly),
+        ("media_progress", UiOnly),
         ("media_ready", UiOnly),
         ("message_edit_history", UiOnly),
         ("message_edits_removed", UiOnly),

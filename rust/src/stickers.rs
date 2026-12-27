@@ -1818,6 +1818,56 @@ fn exif_orientation(payload: &[u8]) -> Option<u16> {
         .and_then(|e| u16_at(e + 8))
 }
 
+fn check_upload_file(local_path: &str) -> Result<(), String> {
+    let metadata = std::fs::metadata(local_path)
+        .map_err(|_| "sticker file is not readable".to_owned())?;
+    if !metadata.is_file() {
+        return Err("sticker path is not a regular file".to_owned());
+    }
+    if metadata.len() == 0 || metadata.len() > MAX_STICKER_UPLOAD_BYTES {
+        return Err("sticker file size is out of range".to_owned());
+    }
+    Ok(())
+}
+
+struct ImageToAdd {
+    url: String,
+    mimetype: String,
+    width: u64,
+    height: u64,
+    size: u64,
+}
+
+/// Uploads the file, or takes `reuse`, which an earlier attempt uploaded
+/// before its pack write failed.
+async fn image_to_add(
+    client: &matrix_sdk::Client,
+    reuse: Option<String>,
+    local_path: &str,
+) -> Result<ImageToAdd, String> {
+    if let Some(url) = reuse {
+        return Ok(ImageToAdd { url, mimetype: String::new(), width: 0, height: 0, size: 0 });
+    }
+    let data = tokio::fs::read(local_path).await.map_err(|_| "read_failed".to_owned())?;
+    let mimetype = crate::rooms::sniff_image_mime(&data)
+        .ok_or_else(|| "unsupported_image".to_owned())?;
+    let mime: mime::Mime = mimetype.parse().map_err(|_| "unsupported_image".to_owned())?;
+    let size = data.len() as u64;
+    let (width, height) = header_dimensions(&data);
+    let upload = client
+        .media()
+        .upload(&mime, data, None)
+        .await
+        .map_err(|_| "upload_failed".to_owned())?;
+    Ok(ImageToAdd {
+        url: upload.content_uri.to_string(),
+        mimetype: mimetype.to_owned(),
+        width,
+        height,
+        size,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn upload_to_user_pack(
     bridge: &RustClient,
@@ -1826,14 +1876,11 @@ pub(crate) fn upload_to_user_pack(
     body: String,
     local_path: String,
     usage: String,
+    reuse_url: String,
 ) -> Result<(), String> {
-    let metadata = std::fs::metadata(&local_path)
-        .map_err(|_| "sticker file is not readable".to_owned())?;
-    if !metadata.is_file() {
-        return Err("sticker path is not a regular file".to_owned());
-    }
-    if metadata.len() == 0 || metadata.len() > MAX_STICKER_UPLOAD_BYTES {
-        return Err("sticker file size is out of range".to_owned());
+    let reuse = is_valid_mxc(&reuse_url).then_some(reuse_url);
+    if reuse.is_none() {
+        check_upload_file(&local_path)?;
     }
     let requested = propose_shortcode(&shortcode);
     let body = one_line(&body, MAX_BODY_CHARS);
@@ -1843,26 +1890,13 @@ pub(crate) fn upload_to_user_pack(
     let lifecycle = timelines.lifecycle();
 
     bridge.spawn_room_action(async move {
+        let mut uploaded = String::new();
         let outcome = async {
-            let data = tokio::fs::read(&local_path)
-                .await
-                .map_err(|_| "read_failed".to_owned())?;
-            let mime_str = crate::rooms::sniff_image_mime(&data)
-                .ok_or_else(|| "unsupported_image".to_owned())?;
-            let mime: mime::Mime = mime_str
-                .parse()
-                .map_err(|_| "unsupported_image".to_owned())?;
-            let size = data.len() as u64;
-            let (width, height) = header_dimensions(&data);
-            let upload = client
-                .media()
-                .upload(&mime, data, None)
-                .await
-                .map_err(|_| "upload_failed".to_owned())?;
-            let url = upload.content_uri.to_string();
+            let image = image_to_add(&client, reuse, &local_path).await?;
+            uploaded = image.url.clone();
             add_to_user_pack_inner(
-                &client, requested, url, body, mime_str.to_owned(), width, height,
-                size, &usage,
+                &client, requested, image.url, body, image.mimetype, image.width,
+                image.height, image.size, &usage,
             )
             .await
         }
@@ -1881,8 +1915,9 @@ pub(crate) fn upload_to_user_pack(
                 "op_id": op_id,
                 "lifecycle": lifecycle,
                 "ok": ok,
-                "error": category,
+                "category": category,
                 "shortcode": shortcode,
+                "uploaded_url": uploaded,
             }),
         );
     });
@@ -2058,14 +2093,7 @@ pub(crate) fn upload_to_room_pack(
     }
     let reuse = is_valid_mxc(&reuse_url).then_some(reuse_url);
     if reuse.is_none() {
-        let metadata = std::fs::metadata(&local_path)
-            .map_err(|_| "sticker file is not readable".to_owned())?;
-        if !metadata.is_file() {
-            return Err("sticker path is not a regular file".to_owned());
-        }
-        if metadata.len() == 0 || metadata.len() > MAX_STICKER_UPLOAD_BYTES {
-            return Err("sticker file size is out of range".to_owned());
-        }
+        check_upload_file(&local_path)?;
     }
     let requested = propose_shortcode(&shortcode);
     let body = one_line(&body, MAX_BODY_CHARS);
@@ -2077,30 +2105,11 @@ pub(crate) fn upload_to_room_pack(
     bridge.spawn_room_action(async move {
         let mut uploaded = String::new();
         let outcome = async {
-            let (url, mime, size, width, height) = match reuse {
-                Some(url) => (url, String::new(), 0u64, 0u64, 0u64),
-                None => {
-                    let data = tokio::fs::read(&local_path)
-                        .await
-                        .map_err(|_| "read_failed".to_owned())?;
-                    let mime_str = crate::rooms::sniff_image_mime(&data)
-                        .ok_or_else(|| "unsupported_image".to_owned())?;
-                    let mime: mime::Mime =
-                        mime_str.parse().map_err(|_| "unsupported_image".to_owned())?;
-                    let size = data.len() as u64;
-                    let (width, height) = header_dimensions(&data);
-                    let upload = client
-                        .media()
-                        .upload(&mime, data, None)
-                        .await
-                        .map_err(|_| "upload_failed".to_owned())?;
-                    (upload.content_uri.to_string(), mime_str.to_owned(), size, width, height)
-                }
-            };
-            uploaded = url.clone();
+            let image = image_to_add(&client, reuse, &local_path).await?;
+            uploaded = image.url.clone();
             add_to_room_pack_inner(
-                &client, &room_id, &state_key, requested, url, body, mime, width, height,
-                size, namespace,
+                &client, &room_id, &state_key, requested, image.url, body, image.mimetype,
+                image.width, image.height, image.size, namespace,
             )
             .await
         }
@@ -4911,6 +4920,19 @@ mod tests {
             },
         )
         .await
+    }
+
+    #[tokio::test]
+    async fn an_image_uploaded_before_is_not_read_or_uploaded_again() {
+        let server = matrix_sdk::test_utils::mocks::MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let url = "mxc://example.org/uploaded";
+        let image = image_to_add(&client, Some(url.to_owned()), "/nonexistent/a.png")
+            .await
+            .expect("needs neither the file nor the server");
+        assert_eq!(image.url, url);
+        assert!(image_to_add(&client, None, "/nonexistent/a.png").await.is_err());
+        assert!(check_upload_file("/nonexistent/a.png").is_err());
     }
 
     #[tokio::test]

@@ -35,6 +35,10 @@ FocusScope {
     property bool showClose: true
     property bool large: false
     property real declaredDurationMs: 0
+    // The file being downloaded for this player, or "".
+    property string downloadKey: ""
+    readonly property Item download:
+        downloadSlot.item && downloadSlot.item.shown ? downloadSlot.item : null
     readonly property real knownDurationMs:
         player && player.duration > 0 ? player.duration
                                       : Math.max(0, declaredDurationMs || 0)
@@ -304,9 +308,25 @@ FocusScope {
             onClicked: bar.togglePlay()
         }
 
+        Loader {
+            id: downloadSlot
+            objectName: "videoDownloadSlot"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 40
+            Layout.leftMargin: AppTheme.spacing6
+            Layout.rightMargin: AppTheme.spacing6
+            active: bar.downloadKey.length > 0
+            visible: !!bar.download
+            sourceComponent: MediaDownloadProgress {
+                mediaKey: bar.downloadKey
+                trackColor: AppTheme.scrimSurfaceHover
+            }
+        }
+
         Slider {
             id: seekSlider
             objectName: "videoSeekSlider"
+            visible: !bar.download
             LayoutMirroring.enabled: false
             Layout.fillWidth: true
             Layout.minimumWidth: 40

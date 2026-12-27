@@ -12,6 +12,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 Replace `0.11.1` below with the version you downloaded.
 
 - [Linux](#linux)
+- [Arch Linux](#arch-linux)
 - [NixOS](#nixos)
 - [Windows](#windows-x86-64-windows-11-or-later)
 - [macOS](#macos-apple-silicon-macos-26-or-newer)
@@ -106,6 +107,34 @@ distribution is older than the AppImage supports: use the Flatpak. The snap is
 not published to the Snap Store, so
 `--dangerous` means "this file is not signed by the store", not that the snap is
 unsafe; it is built with `strict` confinement.
+
+## Arch Linux
+
+For Arch, CachyOS, EndeavourOS and Manjaro there is no Lightning package of its
+own; use the Flatpak from
+[Flathub](https://flathub.org/apps/org.lightning_matrix.Lightning). It brings
+its own Qt and GStreamer, so it does not depend on the versions the system
+updates to:
+
+```sh
+sudo pacman -S flatpak
+flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.lightning_matrix.Lightning
+flatpak run org.lightning_matrix.Lightning
+```
+
+The AppImage from the release page works without installing anything and updates
+itself. If it does not start, install `fuse2` or run it with
+`--appimage-extract-and-run`:
+
+```sh
+chmod +x Lightning-0.11.1-x86_64.AppImage && ./Lightning-0.11.1-x86_64.AppImage
+```
+
+The AUR also has
+[`lightning-matrix-appimage`](https://aur.archlinux.org/packages/lightning-matrix-appimage).
+It is made and updated by somebody else, not by this project, so read its
+`PKGBUILD` first and report problems with the package there.
 
 ## NixOS
 

@@ -3,12 +3,14 @@
 #include "app/ForwardController.h"
 #include "app/ReportEvidence.h"
 #include "app/RoomInfoController.h"
+#include "models/ActivityModel.h"
 #include "models/MentionSuggestionModel.h"
 #include "models/MentionTokenizer.h"
 #include "models/QuickSwitcherModel.h"
 #include "models/RoomExport.h"
 #include "models/RoomExportHtml.h"
 #include "models/RoomListModel.h"
+#include "models/RoomPickerModel.h"
 #include "models/TimelineModel.h"
 #include "models/UserSearchModel.h"
 #include "notifications/NotificationManager.h"
@@ -198,6 +200,7 @@ private Q_SLOTS:
             flat(timeline->messageDetails(kTheirs)),
             flat(timeline->forwardSnapshotForEvent(kTheirs)),
             flat(timeline->repliesForEvent(kTheirs)),
+            flat(timeline->readerRows()),
         };
         for (const QString &text : texts) {
             QVERIFY(!text.isEmpty());
@@ -232,6 +235,69 @@ private Q_SLOTS:
                  qPrintable(client->sent.constFirst()));
         QVERIFY2(!client->sent.constFirst().contains(kSecret),
                  qPrintable(client->sent.constFirst()));
+    }
+
+    void aRoomPickedByThePersonalNameIsForwardedToWithoutIt()
+    {
+        Q_EMIT client->roomsChanged();
+        QTRY_COMPARE(rooms->rowCount(), 2);
+        RoomPickerModel picker;
+        picker.setSourceModel(rooms.get());
+        picker.setQuery(QStringLiteral("zorro"));
+        QCOMPARE(picker.rowCount(), 1);
+        const QString chosen = picker.roomIdAt(0);
+        QCOMPARE(chosen, kDm);
+        QVERIFY(!flat(picker.room(chosen)).contains(kSecret));
+        QCOMPARE(picker.room(chosen).value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Bob"));
+        // Shown as "Zorro Bee" and "Bob": nobody can mix them up.
+        QVERIFY(picker.roomsNamedLike(chosen).isEmpty());
+        picker.setQuery(QStringLiteral("bob"));
+        QCOMPARE(picker.rowCount(), 2);
+
+        QVariantMap snapshot = timeline->forwardSnapshotForEvent(kTheirs);
+        snapshot.insert(QStringLiteral("sourceRoomName"),
+                        picker.room(kDm).value(QStringLiteral("name")));
+        ForwardController forward;
+        forward.setClient(client.get());
+        forward.setForwardMode(QStringLiteral("context"));
+        forward.beginSelection(kDm, { snapshot });
+        forward.sendSelection({ QVariantMap{ { QStringLiteral("roomId"), chosen } } });
+        QCOMPARE(client->sent.size(), 1);
+        QVERIFY(client->sent.constFirst().contains(QStringLiteral("Bob")));
+        QVERIFY2(!client->sent.constFirst().contains(kSecret),
+                 qPrintable(client->sent.constFirst()));
+    }
+
+    void activityIsFoundByThePersonalNameAndKeepsThePublicOne()
+    {
+        ActivityModel activity;
+        activity.setClient(client.get());
+        activity.setPersonalNames(lookup);
+        connect(names.get(), &PersonalNames::changed, &activity,
+                &ActivityModel::personalNamesChanged);
+        const auto react = [&](const QString &id, const QString &sender,
+                               const QString &name, const QString &room) {
+            return activity.noteReaction(room, QStringLiteral("Bob"), id, kReply, sender,
+                                         name, QStringLiteral("+1"), 1700000002000, true);
+        };
+        QVERIFY(react(QStringLiteral("$one"), kCarol, QStringLiteral("Carol"), kTeam));
+        QVERIFY(react(QStringLiteral("$two"), QStringLiteral("@dan:example.org"),
+                      QStringLiteral("Dan"), kDm));
+        activity.setSearchQuery(QStringLiteral("zorro"));
+        QCOMPARE(activity.count(), 2);
+        activity.setSearchQuery(QStringLiteral("zorro cee"));
+        QCOMPARE(activity.count(), 1);
+        QVERIFY2(!flat(activity.entryAt(0)).contains(kSecret),
+                 qPrintable(flat(activity.entryAt(0))));
+        activity.setSearchQuery(QStringLiteral("zorro bee"));
+        QCOMPARE(activity.count(), 1);
+
+        names->refresh();
+        client->answer(PersonalNames::eventType(), true,
+                       { { QStringLiteral("version"), 1 },
+                         { QStringLiteral("names"), QVariantMap{} } });
+        QCOMPARE(activity.count(), 0);
     }
 
     void aMentionFoundByThePersonalNameInsertsThePublicOne()

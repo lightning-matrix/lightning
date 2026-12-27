@@ -154,6 +154,10 @@ public:
     Q_INVOKABLE void checkInflightTimeouts();
     void setInflightTimeoutMsForTest(qint64 ms) { m_inflightTimeoutMs = ms; }
     void setSaveTimeoutMsForTest(qint64 ms) { m_saveTimeoutMs = ms; }
+    void setProgressRevealMsForTest(qint64 ms) { m_progressRevealMs = ms; }
+    // {received, total} of this file's running download, total 0 while
+    // unknown; empty until it has run long enough to be worth showing.
+    Q_INVOKABLE QVariantMap downloadProgress(const QString &mediaKey) const;
 
     Q_INVOKABLE QVariantMap healthSnapshot() const;
     int inflightCountForTest() const { return m_inflight.size(); }
@@ -276,6 +280,7 @@ Q_SIGNALS:
     void videoDimensionsLearned(const QString &mediaKey, int width,
                                 int height);
     void playableSizeLearned(const QString &mediaKey, qint64 bytes);
+    void downloadProgressChanged(const QString &mediaKey);
 
 private Q_SLOTS:
     void onMediaReady(quint64 opId, const QString &mediaKey, int kind,
@@ -283,6 +288,7 @@ private Q_SLOTS:
                       const QString &filename);
     void onMediaFailed(quint64 opId, const QString &mediaKey, int kind,
                        const QString &category);
+    void onMediaProgress(quint64 opId, qint64 received, qint64 total);
     void onLoggedOut();
     void onClientReady();
 
@@ -315,6 +321,11 @@ private:
         int priority = 2;
         qint64 enqueuedAtMs = 0;
         qint64 dispatchedAtMs = 0;
+        qint64 received = 0;
+        qint64 total = 0;
+        qint64 progressAtMs = 0;
+        bool revealArmed = false;
+        bool progressShown = false;
     };
 
     void insertCache(const QString &cacheKey, const QByteArray &bytes);
@@ -443,7 +454,9 @@ private:
     void pruneKeptLoads();
     QStringList m_keptLoads;
     qint64 m_inflightTimeoutMs = 45 * 1000;
+    // Counted from the last progress: rust/src/mediastream.rs gives up first.
     qint64 m_saveTimeoutMs = 5 * 60 * 1000;
+    qint64 m_progressRevealMs = 700;
     qint64 m_playableTimeoutMs = 100 * 1000;
     qint64 m_statCompleted = 0;
     qint64 m_statFailed = 0;

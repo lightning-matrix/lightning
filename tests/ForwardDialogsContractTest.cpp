@@ -104,7 +104,7 @@ private slots:
         const QString row = withoutComments(read(QStringLiteral("ForwardRoomRow.qml")));
         QVERIFY2(row.contains(QStringLiteral("objectName: \"forwardDestinationAddress\"")),
                  "no second line distinguishes look-alike rows");
-        QVERIFY2(row.contains(QStringLiteral("Accessible.name: labels.fullName(name, detail)")),
+        QVERIFY2(row.contains(QStringLiteral("Accessible.name: labels.fullName(visibleName, detail)")),
                  "the screen-reader name does not include what tells the room apart");
     }
     void composerShowsTheAccountWhenSeveralAreSignedIn()
