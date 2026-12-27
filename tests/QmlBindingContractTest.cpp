@@ -1538,6 +1538,17 @@ private Q_SLOTS:
             delegate.count(QStringLiteral("function onMediaRetryable("));
         QCOMPARE(retryHandlers, failedHandlers);
 
+        const int cardAt = delegate.indexOf(QStringLiteral("id: linkPreviewComponent"));
+        QVERIFY(cardAt >= 0);
+        const int thumbAt = delegate.indexOf(QStringLiteral("id: thumb"), cardAt);
+        QVERIFY(thumbAt > cardAt);
+        const int srcAt = delegate.indexOf(QStringLiteral("source:"), thumbAt);
+        QVERIFY(srcAt > thumbAt);
+        const QString thumbSource = bracedBody(delegate, srcAt);
+        QVERIFY2(thumbSource.contains(QStringLiteral("mxcImageSource(card.p.imageMxc"))
+                     && thumbSource.contains(QStringLiteral("card.previewTick")),
+                 "linkPreviewComponent's imageMxc thumb ignores card.previewTick on mediaRetryable");
+
         for (const QString &file : { QStringLiteral("Avatar.qml"),
                                      QStringLiteral("MediaListThumbnail.qml") }) {
             const QString src = read(file);

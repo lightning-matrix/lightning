@@ -7692,6 +7692,7 @@ Item {
                                 property int resolveTick: 0
                                 source: {
                                     var _tick = resolveTick
+                                    var _previewTick = card.previewTick
                                     if (!root.mediaPixmapRetained)
                                         return ""
                                     return card.previewStatic.length > 0
