@@ -7,6 +7,7 @@
 #include "models/MentionSuggestionModel.h"
 #include "profile/PersonalNames.h"
 
+#include <QJSValue>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -363,7 +364,13 @@ RoomInfoPanel { width: 360; height: 600 }
         panel->setProperty("section", QStringLiteral("people"));
         auto *list = visualChild(panel, QStringLiteral("memberRoleList"));
         QVERIFY(list);
-        auto memberOrder = [list] {
+        auto memberMap = [](QQuickItem *row) {
+            QVariant value = row->property("member");
+            if (value.metaType() == QMetaType::fromType<QJSValue>())
+                value = value.value<QJSValue>().toVariant();
+            return value.toMap();
+        };
+        auto memberOrder = [list, memberMap] {
             QList<QQuickItem *> rows;
             const auto collect = [&rows](auto &&self, QQuickItem *from) -> void {
                 if (!from)
@@ -382,20 +389,19 @@ RoomInfoPanel { width: 360; height: 600 }
             });
             QStringList ids;
             for (QQuickItem *row : rows)
-                ids.append(row->property("member").toMap()
-                               .value(QStringLiteral("userId")).toString());
+                ids.append(memberMap(row).value(QStringLiteral("userId")).toString());
             return ids;
         };
         QTRY_COMPARE(memberOrder(), (QStringList{ kGuiTester, kCarol }));
-        const auto tooltipFor = [list](const QString &uid) {
+        const auto tooltipFor = [list, memberMap](const QString &uid) {
             QString tip;
             const auto walk = [&](auto &&self, QQuickItem *from) -> void {
                 if (!from || !tip.isEmpty())
                     return;
                 if (from->objectName() == QLatin1String("memberRosterRow")
                     && from->isVisible()
-                    && from->property("member").toMap()
-                           .value(QStringLiteral("userId")).toString() == uid) {
+                    && memberMap(from).value(QStringLiteral("userId")).toString()
+                           == uid) {
                     if (QObject *t = from->findChild<QObject *>(
                             QStringLiteral("memberUserIdTip")))
                         tip = t->property("text").toString();
@@ -432,8 +438,8 @@ import QtQuick
 import MatrixClient
 ThreadSummaryCard {
     replyCount: 2
-    latestSender: "Zorro Carol"
-    latestSenderId: "@carol:mock.local"
+    latestSender: "Someone Else"
+    latestSenderId: "@other:mock.local"
     latestPreview: "hi"
     participants: [{ userId: "@carol:mock.local", displayName: "Carol", avatarUrl: "" }]
 }
