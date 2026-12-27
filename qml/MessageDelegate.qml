@@ -7520,6 +7520,26 @@ Item {
     }
 
     Component {
+        id: groupHiddenCoverComponent
+        MediaHiddenPlaceholder {
+            hidden: true
+            onRevealRequested: if (parent) parent.revealHidden()
+        }
+    }
+
+    Component {
+        id: groupSpoilerCoverComponent
+        SpoilerCover {
+            covered: true
+            radius: parent ? parent.coverRadius : AppTheme.radiusMd
+            source: parent ? parent.spoilerSource : ""
+            reason: parent ? parent.spoilerReason : ""
+            interactive: root.rowActionsEnabled
+            onRevealRequested: if (parent) parent.revealSpoiler()
+        }
+    }
+
+    Component {
         id: imageGridComponent
         Item {
             id: imageGrid
@@ -7572,7 +7592,8 @@ Item {
                 sourceComponent: ImageGroupToggle {
                     group: imageGrid
                     rtl: root.rtl
-                    interactive: root.rowActionsEnabled
+                    visible: !root.spoilerHidden
+                    interactive: root.rowActionsEnabled && !root.spoilerHidden
                     highlighted: !imageGrid.expanded
                         && imageGrid.groupIds.slice(ImageGroup.collapsedCount - 1)
                                              .some(imageGrid.marked)
@@ -7623,7 +7644,8 @@ Item {
                     border.color: activeFocus ? AppTheme.focusRing
                                   : highlighted ? AppTheme.accent : AppTheme.border
                     border.width: activeFocus || highlighted ? 2 : 1
-                    activeFocusOnTab: root.rowActionsEnabled && !hiddenNow && !isMore
+                    activeFocusOnTab: root.rowActionsEnabled && !hiddenNow
+                                      && !spoilerNow && !isMore
                     Keys.onPressed: (event) => {
                         const activates = event.key === Qt.Key_Return
                             || event.key === Qt.Key_Enter
@@ -7648,6 +7670,14 @@ Item {
                     readonly property string key: picture.mediaKey || ""
                     readonly property string visibilityKey:
                         key.length > 0 ? key : eventId
+                    readonly property string tileSpoilerKey:
+                        eventId.length > 0 ? eventId : key
+                    readonly property bool spoilerNow: {
+                        var _revision = SpoilerState.revision
+                        return (picture.spoiler === true
+                                && !SpoilerState.isRevealed(tileSpoilerKey))
+                               || root.spoilerHidden
+                    }
                     readonly property bool highlighted: imageGrid.marked(eventId)
                     property bool hiddenNow: false
                     function refreshHidden() {
@@ -7727,6 +7757,13 @@ Item {
                     function activate() {
                         if (!root.rowActionsEnabled)
                             return
+                        if (gridTile.spoilerNow) {
+                            if (gridTile.picture.spoiler === true)
+                                SpoilerState.reveal(gridTile.tileSpoilerKey)
+                            if (root.spoilerHidden)
+                                root.revealSpoiler()
+                            return
+                        }
                         if (gridTile.isMore) {
                             root.toggleImageGroup(imageGrid)
                             return
@@ -7770,6 +7807,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 1
                         active: root.rowOnScreen && gridTile.wanted && gridTile.usesBridge
+                                && !gridTile.spoilerNow
                                 && !gridTile.failed && tileImage.status !== Image.Ready
                                 && tileImage.status !== Image.Error
                         readonly property int corners: gridTile.corners
@@ -7782,15 +7820,16 @@ Item {
                         height: gridTile.drawn.height
                         x: Math.round((gridTile.width - width) / 2)
                         y: Math.round((gridTile.height - height) / 2)
-                        visible: !gridTile.hiddenNow
-                        fillMode: Image.PreserveAspectCrop
+                        visible: !gridTile.hiddenNow && !gridTile.spoilerNow
+                        fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: root.mediaPixmapCacheAllowed
                         // Rounding other corners asks for the same picture again.
                         retainWhileLoading: true
-                        sourceSize.width: ImageGroup.decodeWidth(
-                            gridTile.picture, gridTile.width, gridTile.height)
-                        source: root.mediaPixmapRetained
+                        sourceSize.width: ImageGroup.decodeEdge(gridTile.width)
+                        sourceSize.height: ImageGroup.decodeEdge(gridTile.height)
+                        source: root.mediaPixmapRetained && !gridTile.hiddenNow
+                                && !gridTile.spoilerNow
                                 ? ImageGroup.shaped(gridTile.source, gridTile.drawn,
                                                     gridTile.corners,
                                                     AppTheme.radiusMd - 1) : ""
@@ -7804,7 +7843,8 @@ Item {
                     }
                     Icon {
                         anchors.centerIn: parent
-                        visible: !gridTile.hiddenNow && !gridTile.isMore
+                        visible: !gridTile.hiddenNow && !gridTile.spoilerNow
+                                 && !gridTile.isMore
                                  && (gridTile.failed || !tileImage.holdsPicture)
                         name: gridTile.failed ? "refresh" : "image"
                         size: 28
@@ -7845,12 +7885,27 @@ Item {
                     }
                     Loader {
                         anchors.fill: parent
-                        active: gridTile.hiddenNow && !gridTile.isMore
-                        sourceComponent: MediaHiddenPlaceholder {
-                            hidden: true
-                            onRevealRequested: app.mediaVisibility.setHidden(
-                                                   gridTile.visibilityKey, false)
+                        active: (gridTile.hiddenNow && !gridTile.isMore)
+                                || (gridTile.spoilerNow
+                                    && (!gridTile.isMore || root.spoilerHidden))
+                        readonly property real coverRadius:
+                            gridTile.corners !== 0 ? AppTheme.radiusMd : 0
+                        readonly property string spoilerSource:
+                            root.mediaPixmapRetained ? gridTile.source : ""
+                        readonly property string spoilerReason:
+                            gridTile.picture.spoilerReason
+                            || model.mediaSpoilerReason || ""
+                        function revealHidden() {
+                            app.mediaVisibility.setHidden(gridTile.visibilityKey, false)
                         }
+                        function revealSpoiler() {
+                            if (gridTile.picture.spoiler === true)
+                                SpoilerState.reveal(gridTile.tileSpoilerKey)
+                            if (root.spoilerHidden)
+                                root.revealSpoiler()
+                        }
+                        sourceComponent: gridTile.hiddenNow
+                            ? groupHiddenCoverComponent : groupSpoilerCoverComponent
                     }
                     HoverHandler {
                         id: tileHover
@@ -7967,11 +8022,36 @@ Item {
             implicitHeight: fileColumn.y + (fileItems.length > 0
                                             ? fileColumn.implicitHeight : 0)
 
+            property string spoilerSource: ""
+            Keys.onPressed: (event) => {
+                if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter
+                        && event.key !== Qt.Key_Space)
+                    return
+                for (var i = 0; i < galleryFirstTiles.count; ++i) {
+                    var tile = galleryFirstTiles.itemAt(i)
+                    if (tile && tile.activeFocus) {
+                        event.accepted = true
+                        tile.activate()
+                        return
+                    }
+                }
+                for (var j = 0; j < galleryMoreTiles.count; ++j) {
+                    var extra = galleryMoreTiles.itemAt(j)
+                    if (extra && extra.activeFocus) {
+                        event.accepted = true
+                        extra.activate()
+                        return
+                    }
+                }
+            }
+
             Repeater {
+                id: galleryFirstTiles
                 model: ImageGroup.range(0, galleryBox.firstCount)
                 delegate: galleryTileComponent
             }
             Repeater {
+                id: galleryMoreTiles
                 model: ImageGroup.range(galleryBox.firstCount, galleryBox.shownCount)
                 delegate: galleryTileComponent
             }
@@ -7982,7 +8062,9 @@ Item {
                 sourceComponent: ImageGroupToggle {
                     group: galleryBox
                     rtl: root.rtl
+                    visible: !root.mediaHidden && !root.spoilerHidden
                     interactive: root.rowActionsEnabled && !root.mediaHidden
+                                 && !root.spoilerHidden
                     onToggled: root.toggleImageGroup(galleryBox)
                 }
             }
@@ -8020,8 +8102,10 @@ Item {
                     bottomRightRadius: corners & 4 ? AppTheme.radiusMd : 0
                     bottomLeftRadius: corners & 8 ? AppTheme.radiusMd : 0
                     color: AppTheme.embedSurface
-                    border.color: AppTheme.border
-                    border.width: 1
+                    border.color: activeFocus ? AppTheme.focusRing : AppTheme.border
+                    border.width: activeFocus ? 2 : 1
+                    activeFocusOnTab: root.rowActionsEnabled && !hiddenNow
+                                      && !root.spoilerHidden && !isMore
                     readonly property string key: picture.mediaKey || ""
                     readonly property bool isVideo: picture.kind === "video"
                     readonly property bool drawable:
@@ -8038,6 +8122,7 @@ Item {
                     readonly property bool wanted:
                         drawable && app.mediaBridge.supported
                         && root.mediaInBand && !hiddenNow
+                        && (!root.spoilerHidden || position === 0)
                     property int resolveTick: 0
                     property bool failed: false
                     readonly property string bridgeSource: {
@@ -8046,16 +8131,48 @@ Item {
                             ? app.mediaBridge.mediaSource(key, fetchKind)
                             : ""
                     }
+                    onBridgeSourceChanged: if (position === 0)
+                                               galleryBox.spoilerSource = bridgeSource
+                    function activate() {
+                        if (root.mediaHidden || root.spoilerHidden
+                                || !root.rowActionsEnabled)
+                            return
+                        if (galleryTile.isMore) {
+                            root.toggleImageGroup(galleryBox)
+                            return
+                        }
+                        if (galleryTile.failed) {
+                            app.mediaBridge.retry(galleryTile.fetchKind
+                                                  + ":" + galleryTile.key)
+                            galleryTile.failed = false
+                            galleryTile.resolveTick++
+                            return
+                        }
+                        if (!galleryTile.isVideo) {
+                            if (root.timelineView && root.timelineView.openImage)
+                                root.timelineView.openImage(galleryTile.key, "")
+                        } else if (root.timelineView
+                                   && root.timelineView.saveMedia) {
+                            root.timelineView.saveMedia(
+                                galleryTile.key,
+                                galleryTile.picture.filename || "",
+                                galleryTile.picture.mimetype || "",
+                                false,
+                                galleryTile.picture.kind || "")
+                        }
+                    }
                     Accessible.role: Accessible.Button
                     Accessible.ignored: isMore
                     Accessible.name: (picture.filename || "").length > 0
                                      ? picture.filename
                                      : (isVideo ? qsTr("Video") : qsTr("Image"))
+                    Accessible.onPressAction: galleryTile.activate()
 
                     Loader {
                         anchors.fill: parent
                         anchors.margins: 1
                         active: root.rowOnScreen && galleryTile.wanted && galleryTile.drawable
+                                && !root.mediaHidden && !root.spoilerHidden
                                 && !galleryTile.failed && galleryImage.status !== Image.Ready
                                 && galleryImage.status !== Image.Error
                         readonly property int corners: galleryTile.corners
@@ -8063,18 +8180,20 @@ Item {
                     }
                     Image {
                         id: galleryImage
+                        objectName: "messageGalleryTileImage"
                         width: galleryTile.drawn.width
                         height: galleryTile.drawn.height
                         x: Math.round((galleryTile.width - width) / 2)
                         y: Math.round((galleryTile.height - height) / 2)
-                        visible: !root.mediaHidden
-                        fillMode: Image.PreserveAspectCrop
+                        visible: !root.mediaHidden && !root.spoilerHidden
+                        fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: root.mediaPixmapCacheAllowed
                         retainWhileLoading: true
-                        sourceSize.width: ImageGroup.decodeWidth(
-                            galleryTile.picture, galleryTile.width, galleryTile.height)
-                        source: root.mediaPixmapRetained
+                        sourceSize.width: ImageGroup.decodeEdge(galleryTile.width)
+                        sourceSize.height: ImageGroup.decodeEdge(galleryTile.height)
+                        source: root.mediaPixmapRetained && !root.mediaHidden
+                                && !root.spoilerHidden
                                 ? ImageGroup.shaped(galleryTile.bridgeSource,
                                                     galleryTile.drawn,
                                                     galleryTile.corners,
@@ -8082,7 +8201,8 @@ Item {
                     }
                     Icon {
                         anchors.centerIn: parent
-                        visible: !root.mediaHidden && !galleryTile.isMore
+                        visible: !root.mediaHidden && !root.spoilerHidden
+                                 && !galleryTile.isMore
                                  && (galleryTile.isVideo
                                      || galleryTile.failed
                                      || !galleryTile.drawable)
@@ -8117,7 +8237,8 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: !root.mediaHidden && root.rowActionsEnabled
+                        enabled: !root.mediaHidden && !root.spoilerHidden
+                                 && root.rowActionsEnabled
                         visible: enabled
                         cursorShape: Qt.PointingHandCursor
                         property point pressPos
@@ -8138,29 +8259,7 @@ Item {
                         onClicked: (mouse) => {
                             if (dragged)
                                 return
-                            if (galleryTile.isMore) {
-                                root.toggleImageGroup(galleryBox)
-                                return
-                            }
-                            if (galleryTile.failed) {
-                                app.mediaBridge.retry(galleryTile.fetchKind
-                                                      + ":" + galleryTile.key)
-                                galleryTile.failed = false
-                                galleryTile.resolveTick++
-                                return
-                            }
-                            if (!galleryTile.isVideo) {
-                                if (root.timelineView && root.timelineView.openImage)
-                                    root.timelineView.openImage(galleryTile.key, "")
-                            } else if (root.timelineView
-                                       && root.timelineView.saveMedia) {
-                                root.timelineView.saveMedia(
-                                    galleryTile.key,
-                                    galleryTile.picture.filename || "",
-                                    galleryTile.picture.mimetype || "",
-                                    false,
-                                    galleryTile.picture.kind || "")
-                            }
+                            galleryTile.activate()
                         }
                     }
                 }
@@ -8241,11 +8340,31 @@ Item {
 
             Loader {
                 anchors.fill: parent
-                active: root.mediaHidden
-                sourceComponent: MediaHiddenPlaceholder {
-                    hidden: root.mediaHidden
-                    onRevealRequested: root.setMediaHidden(false)
+                z: 2
+                active: root.mediaHidden || root.spoilerHidden
+                readonly property real coverRadius: AppTheme.radiusMd
+                readonly property string spoilerSource: {
+                    if (!root.spoilerHidden || !root.mediaPixmapRetained)
+                        return ""
+                    if (galleryBox.spoilerSource.length > 0)
+                        return galleryBox.spoilerSource
+                    if (galleryBox.pictures.length === 0
+                            || !app.mediaBridge.supported)
+                        return ""
+                    var pic = galleryBox.pictures[0]
+                    var k = pic && pic.mediaKey ? pic.mediaKey : ""
+                    if (k.length === 0
+                            || (pic.kind === "video" && pic.thumbAvailable !== true))
+                        return ""
+                    return app.mediaBridge.cachedSource(
+                        (pic.thumbAvailable === true ? "thumb:" : "full:") + k)
                 }
+                readonly property string spoilerReason:
+                    model.mediaSpoilerReason || ""
+                function revealHidden() { root.setMediaHidden(false) }
+                function revealSpoiler() { root.revealSpoiler() }
+                sourceComponent: root.mediaHidden
+                    ? groupHiddenCoverComponent : groupSpoilerCoverComponent
             }
         }
     }

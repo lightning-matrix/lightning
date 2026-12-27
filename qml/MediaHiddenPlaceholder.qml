@@ -19,7 +19,9 @@ Item {
         active: root.hidden
         visible: active
         sourceComponent: Rectangle {
+            id: hiddenRect
             objectName: "mediaHiddenPlaceholder"
+            clip: true
             radius: AppTheme.radiusSm
             color: AppTheme.cardElevated
             border.width: 1
@@ -38,7 +40,10 @@ Item {
                 Label {
                     objectName: "mediaShowImageLabel"
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth,
+                                    Math.max(0, hiddenRect.width - 34))
                     text: qsTr("Show image")
+                    elide: Label.ElideRight
                     font.pixelSize: AppTheme.textBody
                     color: AppTheme.link
                     font.underline: AppTheme.underlineLinks
