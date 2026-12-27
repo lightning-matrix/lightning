@@ -1905,6 +1905,81 @@ Flickable {
             flickHolder.reset();
             QCOMPARE(h.warnings, QStringList{});
         }
+
+        // A delegate built detached before parenting into a Flickable still
+        // discovers its viewport, stays torn down off screen, plays once
+        // scrolled into view, and tears down again when scrolled back out.
+        {
+            Harness h;
+            prepare(h, 0);
+            QQmlComponent flickComp(h.engine.get());
+            flickComp.setData(R"QML(
+import QtQuick
+Flickable {
+    width: 120; height: 60
+    contentWidth: 120; contentHeight: 400
+}
+)QML", QUrl());
+            QVERIFY2(flickComp.isReady(), qPrintable(flickComp.errorString()));
+            std::unique_ptr<QObject> flickHolder(
+                flickComp.create(h.engine->rootContext()));
+            auto *flick = qobject_cast<QQuickItem *>(flickHolder.get());
+            QVERIFY(flick);
+            h.window->resize(120, 60);
+            flick->setParentItem(h.window->contentItem());
+            h.window->show();
+            QVERIFY(QTest::qWaitForWindowExposed(h.window.get()));
+
+            QQmlComponent rowComp(h.engine.get());
+            rowComp.setData(R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    x: 0; y: 260; width: 24; height: 24
+    CustomEmojiImage {
+        objectName: "detachedChip"
+        anchors.fill: parent
+        mxc: "mxc://x/partyblob"
+    }
+}
+)QML", QUrl());
+            QVERIFY2(rowComp.isReady(), qPrintable(rowComp.errorString()));
+            std::unique_ptr<QObject> rowHolder(
+                rowComp.create(h.engine->rootContext()));
+            auto *row = qobject_cast<QQuickItem *>(rowHolder.get());
+            QVERIFY(row);
+            auto *contentItem = flick->property("contentItem").value<QQuickItem *>();
+            QVERIFY(contentItem);
+            row->setParentItem(contentItem);
+
+            auto *chip = row->findChild<QQuickItem *>(QStringLiteral("detachedChip"));
+            QVERIFY(chip);
+            QTest::qWait(200);
+            QCOMPARE(fetchIndex(h, mxc, 0), -1);
+            QVERIFY(!chip->property("animating").toBool());
+            QCOMPARE(h.bridge->motionSlotsInUseForTest(), 0);
+
+            flick->setProperty("contentY", 240);
+            int original = -1;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (original = fetchIndex(h, mxc, 0)) >= 0, kTimeoutMs);
+            h.client->succeed(h.client->fetches.at(original).opId,
+                              solidFramesGif(64, kFrames));
+            QTRY_VERIFY_WITH_TIMEOUT(chip->property("animating").toBool(),
+                                     kTimeoutMs);
+            QCOMPARE(h.bridge->motionSlotsInUseForTest(), 1);
+
+            flick->setProperty("contentY", 0);
+            QTRY_VERIFY_WITH_TIMEOUT(!chip->property("animating").toBool(),
+                                     kTimeoutMs);
+            QVERIFY(!chip->findChild<QQuickItem *>(
+                QStringLiteral("customEmojiAnimatedImage")));
+            QCOMPARE(h.bridge->motionSlotsInUseForTest(), 0);
+
+            rowHolder.reset();
+            flickHolder.reset();
+            QCOMPARE(h.warnings, QStringList{});
+        }
     }
 
     void everyAnimatedImageFollowsTheOneRule()

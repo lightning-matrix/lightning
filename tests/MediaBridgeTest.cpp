@@ -5482,6 +5482,16 @@ true),
         QVERIFY(bridge.claimMotionSlot(&extraSame, false, shared));
         QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
 
+        // Hovering an already-passive owner keeps its passive slot rather than
+        // freeing it to another passive waiter and losing animation on un-hover.
+        QObject *solo = others.first();
+        const QString soloKey = QStringLiteral("mxc://example.org/e1");
+        QVERIFY(bridge.claimMotionSlot(solo, true, soloKey));
+        QCoreApplication::processEvents();
+        QCOMPARE(freed.count(), 0);
+        QVERIFY(bridge.claimMotionSlot(solo, false, soloKey));
+        QCOMPARE(bridge.motionSlotsInUseForTest(), MediaBridge::kMaxMotionSlots);
+
         QObject extraNew, hoverNew;
         const QString extraKey = QStringLiteral("mxc://example.org/extra");
         QVERIFY(!bridge.claimMotionSlot(&extraNew, false, extraKey));

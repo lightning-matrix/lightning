@@ -916,7 +916,7 @@ bool MediaBridge::claimMotionSlot(QObject *owner, bool intent,
         return false;
     const auto held = m_motionOwners.find(owner);
     if (held != m_motionOwners.end()) {
-        if (held->intent == intent && held->key == key)
+        if (held->key == key && (intent || !held->intent))
             return true;
         int prevPassive = 0;
         const int prevTotal = motionSlotCount(&prevPassive);

@@ -24,6 +24,7 @@ Item {
                          ? app.mediaBridge : null
     readonly property bool _usable: mxc.indexOf("mxc://") === 0 && mxc.length > 6
                                     && !!bridge && bridge.supported === true
+    readonly property var _window: emoji.Window.window
     readonly property bool _windowShown:
         emoji.Window.visibility !== Window.Minimized
         && emoji.Window.visibility !== Window.Hidden
@@ -37,7 +38,9 @@ Item {
         return null
     }
     function _checkViewport() {
-        var f = _viewport
+        var f = _viewport || _findViewport()
+        if (f !== _viewport)
+            _viewport = f
         if (!f) {
             _inViewport = true
             return
@@ -52,16 +55,29 @@ Item {
     }
     onParentChanged: {
         _viewport = _findViewport()
-        viewportSettle.restart()
+        if (motionEligible)
+            viewportSettle.restart()
     }
-    onWidthChanged: if (_viewport && width > 0 && height > 0) viewportSettle.restart()
-    onHeightChanged: if (_viewport && width > 0 && height > 0) viewportSettle.restart()
-    onOnScreenChanged: if (_viewport) viewportSettle.restart()
-    onVisibleChanged: if (_viewport && visible) viewportSettle.restart()
+    on_WindowChanged: {
+        _viewport = _findViewport()
+        if (motionEligible)
+            _checkViewport()
+    }
+    onWidthChanged: if (motionEligible && _viewport) viewportSettle.restart()
+    onHeightChanged: if (motionEligible && _viewport) viewportSettle.restart()
+    onOnScreenChanged: if (motionEligible && _viewport) viewportSettle.restart()
+    onVisibleChanged: if (motionEligible && _viewport && visible) viewportSettle.restart()
     readonly property bool motionEligible:
         _usable && retained && onScreen && visible && _windowShown
         && MotionPolicy.plays(hovered)
-    onMotionEligibleChanged: if (motionEligible && _viewport) _checkViewport()
+    onMotionEligibleChanged: {
+        if (motionEligible) {
+            _checkViewport()
+        } else {
+            viewportSettle.stop()
+            _inViewport = false
+        }
+    }
     Connections {
         target: emoji._viewport
         enabled: emoji.motionEligible
@@ -75,7 +91,7 @@ Item {
     Timer {
         id: viewportSettle
         interval: 120
-        onTriggered: emoji._checkViewport()
+        onTriggered: if (emoji.motionEligible) emoji._checkViewport()
     }
 
     readonly property bool wantsMotion: motionEligible && _inViewport
@@ -83,6 +99,7 @@ Item {
     property int _motionTick: 0
     property bool _motionFailed: false
     property bool _motionRetried: false
+    property bool _motionReloading: false
     readonly property string motionSource: {
         var _ = _motionTick
         return (wantsMotion && !_motionFailed)
@@ -105,7 +122,7 @@ Item {
     }
     onMotionSourceChanged: _syncSlot()
     onHoveredChanged: {
-        if (hovered && _viewport)
+        if (hovered && motionEligible)
             _checkViewport()
         _syncSlot()
     }
@@ -113,13 +130,15 @@ Item {
     onMxcChanged: {
         _motionFailed = false
         _motionRetried = false
+        _motionReloading = false
         _syncSlot()
     }
     Component.onCompleted: {
         if (!bridge && typeof app !== "undefined" && app && app.mediaBridge)
             bridge = app.mediaBridge
         _viewport = _findViewport()
-        _checkViewport()
+        if (motionEligible)
+            _checkViewport()
         _syncSlot()
     }
     Component.onDestruction: if (_slotHeld && bridge) bridge.releaseMotionSlot(emoji)
@@ -131,7 +150,9 @@ Item {
         onTriggered: {
             if (!emoji._motionRetried) {
                 emoji._motionRetried = true
+                emoji._motionReloading = true
                 emoji._motionTick++
+                emoji._motionReloading = false
             } else {
                 emoji._motionFailed = true
                 emoji._syncSlot()
@@ -167,7 +188,8 @@ Item {
     Loader {
         id: motion
         anchors.fill: parent
-        active: emoji._slotHeld && emoji.motionSource !== "" && !emoji._motionFailed
+        active: emoji._slotHeld && emoji.motionSource !== ""
+                && !emoji._motionFailed && !emoji._motionReloading
         sourceComponent: AnimatedImage {
             id: motionImage
             objectName: "customEmojiAnimatedImage"
@@ -204,6 +226,9 @@ Item {
             if (cacheKey === "motion:" + emoji.mxc)
                 emoji._motionTick++
         }
-        function onMotionSlotFreed() { emoji._syncSlot() }
+        function onMotionSlotFreed() {
+            if (!emoji._slotHeld && emoji.motionSource !== "")
+                emoji._syncSlot()
+        }
     }
 }
