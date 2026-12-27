@@ -54,8 +54,8 @@ private Q_SLOTS:
         QVERIFY(timeline.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString c = QString::fromUtf8(controller.readAll());
         const QString qml = QString::fromUtf8(timeline.readAll());
-        QVERIFY(c.contains(QStringLiteral("m_roomHistory.visitThread(m_currentRoomId,")));
-        QVERIFY(c.contains(QStringLiteral("m_roomHistory.backPlace(openable)")));
+        QVERIFY(c.contains(QStringLiteral("roomHistory().visitThread(m_currentRoomId,")));
+        QVERIFY(c.contains(QStringLiteral("roomHistory().backPlace(openable)")));
         QVERIFY(c.contains(QStringLiteral("pagination()->jumpToEvent(place.eventId)")));
         QVERIFY(qml.contains(QStringLiteral("app.recordSearchResult(pane.roomId,")));
     }
