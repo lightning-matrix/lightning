@@ -15,7 +15,7 @@ ItemDelegate {
     required property bool encrypted
 
     required property ForwardRoomLabels labels
-    readonly property string visibleName: labels.visibleName(name)
+    readonly property string visibleName: labels.title(roomId, name)
     readonly property string detail: labels.detail(roomId)
 
     property bool pointed: false
@@ -31,7 +31,7 @@ ItemDelegate {
     leftPadding: AppTheme.spacing8
     rightPadding: AppTheme.spacing8
 
-    Accessible.name: labels.fullName(name, detail)
+    Accessible.name: labels.fullName(visibleName, detail)
     Accessible.description: encrypted ? qsTr("Encrypted") : ""
     Accessible.checkable: selectable
     Accessible.checked: chosen

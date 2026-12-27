@@ -12,6 +12,8 @@ FocusScope {
     property var timeline: null
     property string roomId: ""
     property string roomName: ""
+    readonly property string shownRoomName:
+        ShownNames.roomTitle(root.roomId, root.roomName)
     property var rows: []
     property real textWidth: 680
     property real lineHeight: 1.5
@@ -61,8 +63,8 @@ FocusScope {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
-                text: root.roomName.length > 0
-                      ? qsTr("Reader mode — %1").arg(root.roomName)
+                text: root.shownRoomName.length > 0
+                      ? qsTr("Reader mode — %1").arg(root.shownRoomName)
                       : qsTr("Reader mode")
                 textFormat: Text.PlainText
                 color: AppTheme.textPrimary
@@ -133,6 +135,8 @@ FocusScope {
             delegate: Item {
                 required property var modelData
                 required property int index
+                readonly property string shownSender:
+                    ShownNames.shown(modelData.senderId, modelData.sender)
                 width: list.width
                 height: messageColumn.implicitHeight
 
@@ -145,7 +149,7 @@ FocusScope {
                     Row {
                         spacing: AppTheme.spacing8
                         Label {
-                            text: modelData.sender
+                            text: shownSender
                             textFormat: Text.PlainText
                             color: AppTheme.textPrimary
                             font.pixelSize: AppTheme.textBody
@@ -173,7 +177,7 @@ FocusScope {
                         wrapMode: Text.Wrap
                         lineHeight: root.lineHeight
                         lineHeightMode: Text.ProportionalHeight
-                        Accessible.name: qsTr("Message from %1").arg(modelData.sender)
+                        Accessible.name: qsTr("Message from %1").arg(shownSender)
                     }
                     Text {
                         width: parent.width
@@ -185,7 +189,7 @@ FocusScope {
                         wrapMode: Text.Wrap
                         lineHeight: root.lineHeight
                         lineHeightMode: Text.ProportionalHeight
-                        Accessible.name: qsTr("Message from %1").arg(modelData.sender)
+                        Accessible.name: qsTr("Message from %1").arg(shownSender)
                         onLinkActivated: (link) => {
                             if (link === "spoiler:toggle")
                                 root.spoilerToggleRequested(modelData.eventId)

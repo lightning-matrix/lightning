@@ -239,6 +239,8 @@ AppDialog {
                 required property string body
                 readonly property string shownSender:
                     ShownNames.shown(sender, senderDisplayName)
+                readonly property string shownRoom:
+                    ShownNames.roomTitle(roomId, roomName)
 
                 width: resultsList.width
                 height: resultCol.implicitHeight + AppTheme.spacing8 * 2
@@ -255,7 +257,7 @@ AppDialog {
                     onTapped: root.activateResult(resultRow.index)
                 }
                 Accessible.role: Accessible.Button
-                Accessible.name: qsTr("Open result in %1").arg(roomName)
+                Accessible.name: qsTr("Open result in %1").arg(shownRoom)
 
                 RowLayout {
                     anchors.fill: parent
@@ -288,7 +290,7 @@ AppDialog {
                                 Layout.maximumWidth: 180
                             }
                             Label {
-                                text: qsTr("in %1").arg(resultRow.roomName)
+                                text: qsTr("in %1").arg(resultRow.shownRoom)
                                 textFormat: Text.PlainText
                                 color: AppTheme.stormTextMuted
                                 font.family: AppTheme.menuFont

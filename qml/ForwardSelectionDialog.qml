@@ -397,11 +397,12 @@ AppDialog {
                             // Left or removed since it was picked: Send refuses it.
                             readonly property bool gone: room.roomId === undefined
                             readonly property string detail: roomLabels.detail(roomId)
+                            readonly property string title:
+                                roomLabels.title(roomId, room.name)
                             readonly property string label:
                                 gone ? qsTr("Room unavailable")
                                 : destList.model.roomsNamedLike(roomId).length > 0
-                                  ? roomLabels.fullName(room.name, detail)
-                                  : roomLabels.visibleName(room.name)
+                                  ? roomLabels.fullName(title, detail) : title
                             radius: AppTheme.radiusPill
                             color: AppTheme.stormSelection
                             border.width: 1
@@ -419,7 +420,7 @@ AppDialog {
                                 Avatar {
                                     size: 18
                                     mxc: chip.room.avatarUrl || ""
-                                    name: chip.room.name || ""
+                                    name: chip.title
                                     colorKey: chip.room.identityColorKey || chip.roomId
                                     circle: chip.room.isDirect === true
                                     squareRadius: AppTheme.radiusSm
@@ -447,7 +448,7 @@ AppDialog {
                                     iconSize: 12
                                     Accessible.name:
                                         qsTr("Remove %1").arg(chip.gone ? chip.label
-                                            : roomLabels.fullName(chip.room.name, chip.detail))
+                                            : roomLabels.fullName(chip.title, chip.detail))
                                     onClicked: {
                                         filterField.forceActiveFocus()
                                         root.toggleTarget(chip.roomId)

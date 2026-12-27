@@ -127,7 +127,7 @@ AppDialog {
                 required property string name
                 required property string avatarUrl
                 readonly property string visibleName:
-                    name.length > 0 ? name : roomId
+                    ShownNames.roomTitle(roomId, name) || roomId
                 width: targetList.width
                 height: targetList.rowHeight
                 radius: AppTheme.radiusMd

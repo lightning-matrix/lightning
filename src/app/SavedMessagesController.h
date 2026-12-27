@@ -1,5 +1,7 @@
 #pragma once
 
+#include "profile/PersonalNameLookup.h"
+
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
@@ -43,6 +45,9 @@ public:
     static const QString &eventType();
     explicit SavedMessagesController(QObject *parent = nullptr);
     void setClient(MatrixClient *client);
+    // Search only: entries keep the public names.
+    void setPersonalNames(PersonalNameLookup lookup);
+    void personalNamesChanged();
     QVariantList entries() const;
     QVariantList rooms() const;
     QVariantList links() const;
@@ -168,6 +173,7 @@ private:
                        bool ok, const QString &json, const QVariantMap &meta);
 
     MatrixClient *m_client = nullptr;
+    PersonalNameLookup m_personalNames;
     QString m_userId;
     QVector<Ref> m_refs;
     QVector<Ref> m_beforeWrite;

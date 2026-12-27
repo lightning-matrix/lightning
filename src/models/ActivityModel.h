@@ -2,6 +2,7 @@
 
 #include "matrix/RoomInfo.h"
 #include "matrix/TimelineEvent.h"
+#include "profile/PersonalNameLookup.h"
 
 #include <QAbstractListModel>
 #include <QHash>
@@ -92,6 +93,9 @@ public:
     void setStore(Store store);
     void setIgnoredCheck(std::function<bool(const QString &userId)> isIgnored);
     void dropSender(const QString &userId);
+    /// Search only: rows keep the public names.
+    void setPersonalNames(PersonalNameLookup lookup);
+    void personalNamesChanged();
     void setClock(std::function<qint64()> now);
     /// A muted room is silent everywhere, the bell included (as Element): its
     /// rows are HIDDEN, not dropped, so unmuting brings them back, and they
@@ -221,6 +225,8 @@ private:
     bool roomStillUnread(const QString &roomId) const;
     bool markRoomReadIfClear(const QString &roomId);
     bool passesFilter(const Entry &e) const;
+    bool personalNameMatches(const QString &query, const QString &senderId,
+                             const QString &roomId) const;
     void rebuildVisible();
     bool addEntry(Entry entry);
     QStringList reconcileSeedAgainstRoomCounts(const QStringList &seededIds,
@@ -269,6 +275,7 @@ private:
     QSet<QString> m_ownThreadRoots;
     std::function<int(const QString &)> m_modeOf;
     std::function<bool(const QString &)> m_isIgnored;
+    PersonalNameLookup m_personalNames;
     std::function<qint64()> m_now;
     mutable QHash<QString, bool> m_muteCache;
     QString m_searchQuery;

@@ -44,7 +44,7 @@ ListView {
                 visible: problem.named
                 textFormat: Text.PlainText
                 text: root.labels
-                      ? root.labels.visibleName(problem.room.name) : ""
+                      ? root.labels.title(problem.modelData.roomId || "", problem.room.name) : ""
                 horizontalAlignment: Text.AlignLeft
                 color: AppTheme.stormText
                 font.pixelSize: AppTheme.textMeta

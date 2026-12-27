@@ -91,10 +91,11 @@ AppDialog {
                 required property string avatarUrl
                 required property bool isSpace
                 required property string membership
-                readonly property string visibleName: name.length > 0 ? name : roomId
+                readonly property string visibleName:
+                    ShownNames.roomTitle(roomId, name) || roomId
                 visible: !isSpace && membership === "joined"
                          && (root.searchText.trim().length === 0
-                             || visibleName.toLowerCase().indexOf(
+                             || (visibleName + "\n" + name).toLowerCase().indexOf(
                                     root.searchText.trim().toLowerCase()) !== -1)
                 width: targetList.width
                 height: visible ? 52 : 0

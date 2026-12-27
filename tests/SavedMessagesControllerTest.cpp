@@ -791,6 +791,34 @@ private Q_SLOTS:
         QCOMPARE(saved.entries().size(), 0);
     }
 
+    void aPersonalNameFindsAnEntryThatKeepsThePublicOne()
+    {
+        SavedFakeClient client;
+        client.useOps = true;
+        SavedMessagesController saved;
+        saved.setClient(&client);
+        QString own = QStringLiteral("Zorro Bee");
+        saved.setPersonalNames([&own](const QString &userId) {
+            return userId == QLatin1String("@bob:example.org") ? own : QString();
+        });
+        Q_EMIT client.accountPrefRead(client.lastType, true, savedList({
+            savedRef(QStringLiteral("!room:example.org"), QStringLiteral("$1"), 9)}));
+        saved.resolveVisible();
+        client.answer(QStringLiteral("$1"), client.opFor.value(QStringLiteral("$1")),
+                      QStringLiteral("hello"));
+
+        saved.setQuery(QStringLiteral("zorro"));
+        QCOMPARE(saved.entries().size(), 1);
+        const QVariantMap entry = saved.entries().constFirst().toMap();
+        for (const QVariant &value : entry)
+            QVERIFY(!value.toString().contains(QStringLiteral("Zorro")));
+        QSignalSpy changed(&saved, &SavedMessagesController::changed);
+        own.clear();
+        saved.personalNamesChanged();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(saved.entries().size(), 0);
+    }
+
     void aSupplementaryLetterQueryMatchesOnlyItsRow()
     {
         SavedFakeClient client;

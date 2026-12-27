@@ -1078,6 +1078,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_scheduledSends = std::make_unique<ScheduledSendController>(this);
     m_widgets = std::make_unique<WidgetController>(this);
     m_activity = std::make_unique<ActivityModel>(this);
+    m_activity->setPersonalNames(personalNameLookup());
+    connect(m_personalNames.get(), &PersonalNames::changed, m_activity.get(),
+            &ActivityModel::personalNamesChanged);
     m_outbox = std::make_unique<OutboxModel>(this);
     m_mediaHistory = std::make_unique<MediaHistoryModel>(this);
     connect(AppLocale::instance(), &AppLocale::changed,
@@ -1207,6 +1210,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_about->setGstreamerVersion(lightning::gst::versionString());
 #endif
     m_savedMessages = std::make_unique<SavedMessagesController>(this);
+    m_savedMessages->setPersonalNames(personalNameLookup());
+    connect(m_personalNames.get(), &PersonalNames::changed, m_savedMessages.get(),
+            &SavedMessagesController::personalNamesChanged);
     m_roomUpgrade  = std::make_unique<RoomUpgradeController>(this);
     connect(primaryPane()->thread(), &ThreadController::stateChanged, this, [this] {
         syncRoomTabThread();

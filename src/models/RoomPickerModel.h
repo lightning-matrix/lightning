@@ -44,6 +44,8 @@ protected:
 
 private:
     bool isJoinedRoom(const QModelIndex &index) const;
+    // The name the reader sees, which a personal name can change.
+    QString shownNameOf(const QModelIndex &index) const;
     QModelIndex sourceIndexOf(const QString &roomId) const;
     void onSourceDataChanged(const QModelIndex &topLeft, const QModelIndex &bottomRight,
                              const QList<int> &roles);
@@ -52,6 +54,7 @@ private:
     QStringList m_queryTokens;
     QString m_roomIdQuery;
     int m_nameRole = -1;
+    int m_shownNameRole = -1;
     int m_aliasRole = -1;
     int m_roomIdRole = -1;
     int m_isSpaceRole = -1;

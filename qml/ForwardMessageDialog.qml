@@ -212,7 +212,7 @@ AppDialog {
                         enabled: !app.forward.busy
                         text: qsTr("Send")
                         Accessible.name: qsTr("Forward to %1")
-                                        .arg(roomLabels.fullName(targetRow.name, targetRow.detail))
+                                        .arg(roomLabels.fullName(targetRow.visibleName, targetRow.detail))
                         Keys.forwardTo: [pickerKeys]
                         onClicked: root.sendTo(targetRow.roomId)
                         onActiveFocusChanged: {
