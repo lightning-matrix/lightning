@@ -1,7 +1,7 @@
 #include "models/MemberListModel.h"
 
-#include <QCoreApplication>
-#include <QPointer>
+#include <QFutureWatcher>
+#include <QPromise>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -70,11 +70,10 @@ MemberListModel::Lines MemberListModel::run(const Query &query)
         std::sort(kept.begin(), kept.end(), [&](const Item &a, const Item &b) {
             const qint64 left = members.at(a.index).joinedAtMs;
             const qint64 right = members.at(b.index).joinedAtMs;
-            if (left != right) {
-                if (left <= 0 || right <= 0)
-                    return right <= 0;
+            if ((left > 0) != (right > 0))
+                return left > 0;
+            if (left > 0 && left != right)
                 return newest ? left > right : left < right;
-            }
             return a.index < b.index;
         });
     } else {
@@ -163,6 +162,7 @@ void MemberListModel::setOrder(const QString &order)
 
 void MemberListModel::queryChanged()
 {
+    ++m_ticket;
     m_resetOwed = true;
     recompute();
 }
@@ -184,17 +184,19 @@ void MemberListModel::recompute()
         return;
     }
     setRunning(true);
-    QPointer<MemberListModel> self(this);
+    auto *watcher = new QFutureWatcher<Lines>(this);
+    connect(watcher, &QFutureWatcher<Lines>::finished, this,
+            [this, watcher, source = m_source, ticket = m_ticket, reset] {
+        watcher->deleteLater();
+        finish(ticket, source, watcher->result(), reset);
+    });
+    QPromise<Lines> promise;
+    watcher->setFuture(promise.future());
     QThreadPool::globalInstance()->start(
-        [self, query, source = m_source, ticket = m_ticket, reset] {
-            const Lines lines = run(query);
-            QCoreApplication *app = QCoreApplication::instance();
-            if (!app)
-                return;
-            QMetaObject::invokeMethod(app, [self, source, lines, ticket, reset] {
-                if (self)
-                    self->finish(ticket, source, lines, reset);
-            }, Qt::QueuedConnection);
+        [query, promise = std::move(promise)]() mutable {
+            promise.start();
+            promise.addResult(run(query));
+            promise.finish();
         });
 }
 
@@ -202,7 +204,7 @@ void MemberListModel::finish(quint64 ticket, const Source &source,
                              const Lines &lines, bool reset)
 {
     m_running = false;
-    if (ticket == m_ticket) {
+    if (ticket == m_ticket && m_active) {
         apply(source, lines, reset);
     } else {
         m_resetOwed = m_resetOwed || reset;

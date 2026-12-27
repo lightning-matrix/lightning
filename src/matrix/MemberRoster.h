@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QList>
+#include <QMetaType>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -59,10 +60,13 @@ using MemberRosterPtr = std::shared_ptr<const MemberRoster>;
 
 inline RosterMember::State rosterState(const QString &membership)
 {
-    return membership == QLatin1String("joined") ? RosterMember::Joined
-        : membership == QLatin1String("invited") ? RosterMember::Invited
-        : membership == QLatin1String("banned") ? RosterMember::Banned
-                                                : RosterMember::Other;
+    if (membership == QLatin1String("joined") || membership == QLatin1String("join"))
+        return RosterMember::Joined;
+    if (membership == QLatin1String("invited") || membership == QLatin1String("invite"))
+        return RosterMember::Invited;
+    if (membership == QLatin1String("banned") || membership == QLatin1String("ban"))
+        return RosterMember::Banned;
+    return RosterMember::Other;
 }
 
 inline QString rosterStateName(RosterMember::State state)
@@ -173,3 +177,5 @@ inline MemberRosterPtr rosterFromLines(const QByteArray &lines, const QString &o
 }
 
 } // namespace matrix
+
+Q_DECLARE_METATYPE(matrix::MemberRosterPtr)

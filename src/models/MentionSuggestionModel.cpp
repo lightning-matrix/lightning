@@ -3,8 +3,8 @@
 #include "matrix/MatrixClient.h"
 #include "models/UserLookup.h"
 
-#include <QCoreApplication>
-#include <QPointer>
+#include <QFutureWatcher>
+#include <QPromise>
 #include <QSet>
 #include <QThreadPool>
 
@@ -33,6 +33,8 @@ QString localpartOf(const QString &userId)
 MentionSuggestionModel::MentionSuggestionModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+    m_rosterRefresh.setSingleShot(true);
+    connect(&m_rosterRefresh, &QTimer::timeout, this, &MentionSuggestionModel::requestRoster);
 }
 
 void MentionSuggestionModel::setClient(MatrixClient *client)
@@ -42,6 +44,12 @@ void MentionSuggestionModel::setClient(MatrixClient *client)
     if (m_client)
         m_client->disconnect(this);
     clearRoster();
+    m_all.clear();
+    m_membersOp = 0;
+    m_membersRequestOwed = false;
+    setMembersLoaded(false);
+    setRoomMentionAllowed(true);
+    rebuild();
     m_client = client;
     if (m_client) {
         connect(m_client, &MatrixClient::roomMembersReceived, this,
@@ -52,6 +60,7 @@ void MentionSuggestionModel::setClient(MatrixClient *client)
                 &MentionSuggestionModel::onMembersChanged);
         connect(m_client, &MatrixClient::loggedOut, this,
                 &MentionSuggestionModel::onLoggedOut);
+        requestMembers();
     }
 }
 
@@ -138,8 +147,17 @@ void MentionSuggestionModel::onRoomMembersReceived(quint64 opId,
             },
             Qt::QueuedConnection);
     }
-    if (!snapshot.value(QStringLiteral("ok")).toBool())
+    if (!snapshot.value(QStringLiteral("ok")).toBool()) {
+        const QString own = snapshot.value(QStringLiteral("ownMembership")).toString();
+        if (!own.isEmpty() && own != QLatin1String("joined")) {
+            clearRoster();
+            m_all.clear();
+            setMembersLoaded(false);
+            setRoomMentionAllowed(false);
+            rebuild();
+        }
         return;
+    }
 
     if (snapshot.contains(QStringLiteral("canNotifyRoom")))
         setRoomMentionAllowed(
@@ -199,15 +217,18 @@ void MentionSuggestionModel::onRoomMembersReceived(quint64 opId,
 
 void MentionSuggestionModel::clearRoster()
 {
+    ++m_rosterRevision;
     m_cut = false;
     m_roster.reset();
     m_rosterNames.clear();
     m_rosterOwed = false;
     m_rosterOp = 0;
+    m_rosterRefresh.stop();
 }
 
 void MentionSuggestionModel::readRosterNames()
 {
+    ++m_rosterRevision;
     m_rosterNames.clear();
     if (!m_roster || !m_personalNames)
         return;
@@ -220,12 +241,18 @@ void MentionSuggestionModel::readRosterNames()
 
 void MentionSuggestionModel::requestRoster()
 {
-    if (!m_client || !m_cut || !m_rosterOwed || m_rosterOp != 0)
+    if (!m_client || !m_cut || !m_rosterOwed || m_rosterOp != 0
+        || m_query.trimmed().isEmpty())
         return;
-    if (m_roster && m_rosterAge.isValid() && m_rosterAge.elapsed() < kRosterGapMs)
+    const qint64 remaining = m_rosterAge.isValid() ? kRosterGapMs - m_rosterAge.elapsed() : 0;
+    if (m_roster && remaining > 0) {
+        if (!m_rosterRefresh.isActive())
+            m_rosterRefresh.start(int(remaining));
         return;
+    }
     m_rosterOwed = false;
     m_rosterOp = m_client->requestRoomRoster(m_roomId);
+    m_rosterOwed = m_rosterOp == 0;
 }
 
 void MentionSuggestionModel::onRosterReceived(quint64 opId, const QString &roomId,
@@ -236,6 +263,8 @@ void MentionSuggestionModel::onRosterReceived(quint64 opId, const QString &roomI
     const bool asked = opId != 0 && opId == m_rosterOp;
     if (asked)
         m_rosterOp = 0;
+    if (asked && !roster)
+        m_rosterOwed = true;
     // A newer copy another view asked for replaces ours, so only one is held.
     if (!roster || (!asked && !m_roster))
         return;
@@ -245,6 +274,7 @@ void MentionSuggestionModel::onRosterReceived(quint64 opId, const QString &roomI
         readRosterNames();
     }
     searchRoster();
+    requestRoster();
 }
 
 void MentionSuggestionModel::onMembersChanged(const QString &roomId)
@@ -346,8 +376,8 @@ QList<MentionSuggestionModel::Member> MentionSuggestionModel::bestInRoster(
         if (score >= 0)
             scored.append(Scored{ i, score, name });
     }
-    const auto wanted = scored.begin() + qMin(scored.size(), qsizetype(kMaxResults));
-    std::partial_sort(scored.begin(), wanted, scored.end(),
+    const qsizetype wanted = qMin(scored.size(), qsizetype(kMaxResults));
+    std::partial_sort(scored.begin(), scored.begin() + wanted, scored.end(),
                       [](const Scored &a, const Scored &b) {
                           if (a.score != b.score)
                               return a.score > b.score;
@@ -355,12 +385,13 @@ QList<MentionSuggestionModel::Member> MentionSuggestionModel::bestInRoster(
                           return order != 0 ? order < 0 : a.index < b.index;
                       });
     QList<Member> out;
-    for (auto it = scored.cbegin(); it != wanted; ++it) {
-        const matrix::RosterMember &row = roster.members.at(it->index);
+    for (qsizetype i = 0; i < wanted; ++i) {
+        const Scored &match = scored.at(i);
+        const matrix::RosterMember &row = roster.members.at(match.index);
         Member member;
         member.userId = row.userId;
         member.rawDisplayName = row.displayName;
-        member.displayName = it->name;
+        member.displayName = match.name;
         member.avatarMxc = row.avatarMxc;
         // The thresholds matrix-sdk suggests roles by; a creator is at 2^53.
         member.role = row.powerLevel >= (qlonglong(1) << 53) ? QStringLiteral("creator")
@@ -380,23 +411,25 @@ void MentionSuggestionModel::searchRoster()
     if (!m_roster || folded.isEmpty() || m_searching)
         return;
     m_searching = true;
-    QPointer<MentionSuggestionModel> self(this);
-    QThreadPool::globalInstance()->start([self, roster = m_roster, names = m_rosterNames, folded] {
-        const QList<Member> found = bestInRoster(*roster, names, folded);
-        QCoreApplication *app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, roster, folded, found] {
-            if (!self)
-                return;
-            self->m_searching = false;
-            if (self->m_roster == roster
-                && self->m_query.trimmed().toCaseFolded() == folded)
-                self->showResults(found);
-            else
-                self->searchRoster();
-        }, Qt::QueuedConnection);
+    auto *watcher = new QFutureWatcher<QList<Member>>(this);
+    connect(watcher, &QFutureWatcher<QList<Member>>::finished, this,
+            [this, watcher, revision = m_rosterRevision, folded] {
+        watcher->deleteLater();
+        m_searching = false;
+        if (revision == m_rosterRevision && m_query.trimmed().toCaseFolded() == folded)
+            showResults(watcher->result());
+        else
+            searchRoster();
     });
+    QPromise<QList<Member>> promise;
+    watcher->setFuture(promise.future());
+    QThreadPool::globalInstance()->start(
+        [roster = m_roster, names = m_rosterNames, folded,
+         promise = std::move(promise)]() mutable {
+            promise.start();
+            promise.addResult(bestInRoster(*roster, names, folded));
+            promise.finish();
+        });
 }
 
 static bool matchesRoomMention(const QString &query)

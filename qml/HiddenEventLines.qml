@@ -66,13 +66,16 @@ ColumnLayout {
                 elide: Text.ElideRight
                 Accessible.ignored: true
             }
-            Label {
-                visible: text.length > 0
-                text: line.time
-                textFormat: Text.PlainText
-                color: AppTheme.textMuted
-                font.pixelSize: AppTheme.textMeta
-                Accessible.ignored: true
+            Loader {
+                active: line.time.length > 0
+                visible: active
+                sourceComponent: Label {
+                    text: line.time
+                    textFormat: Text.PlainText
+                    color: AppTheme.textMuted
+                    font.pixelSize: AppTheme.textMeta
+                    Accessible.ignored: true
+                }
             }
         }
     }

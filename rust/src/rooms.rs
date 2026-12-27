@@ -2054,7 +2054,7 @@ pub(crate) fn set_space_child_suggested(
     spawn_room_terminal(bridge, "set_space_child_suggested", op_id, action)
 }
 
-const INVITE_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
+pub(crate) const INVITE_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 
 #[cfg(test)]
 pub(crate) static INVITE_PANIC_ON_OP: std::sync::atomic::AtomicU64 =
@@ -3499,6 +3499,7 @@ async fn members_snapshot_json(
         });
         // Set here: more keys would pass `json!`'s macro recursion limit.
         snapshot["cut"] = json!(cut);
+        snapshot["roster_total"] = json!(sorted.len());
         snapshot["complete"] = json!(room.are_members_synced());
         if can_invite || can_kick {
             snapshot["knocks"] = json!(knock_rows(knocks));
@@ -3675,8 +3676,8 @@ pub(crate) fn moderate_member(
         0 => (ModOp::Kick, "kick"),
         1 => (ModOp::Ban, "ban"),
         2 => (ModOp::Unban, "unban"),
-        3 | 4 => return crate::roster::withdraw_single_invite(
-            bridge, room_id, user_id, invite_event_id, reason, op == 4, op_id,
+        3..=5 => return crate::roster::answer_membership_event(
+            bridge, room_id, user_id, invite_event_id, reason, op != 3, op == 5, op_id,
         ),
         _ => return Err("invalid moderation op".to_owned()),
     };

@@ -31,7 +31,7 @@ Rectangle {
         target: app.roomInfo.memberPicker
         property: "needle"
         value: root.memberNeedle
-        when: root.memberSection !== ""
+        when: root.visible && root.memberSection !== ""
         restoreMode: Binding.RestoreNone
     }
     Binding {

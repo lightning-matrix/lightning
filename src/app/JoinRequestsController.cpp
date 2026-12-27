@@ -23,34 +23,32 @@ void JoinRequestsController::setClient(MatrixClient *client)
     if (!m_client)
         return;
     connect(m_client, &MatrixClient::roomMembersReceived, this,
-            [this](quint64, const QString &roomId, const QVariantMap &snapshot) {
-        onSnapshot(roomId, snapshot);
-    });
-    connect(m_client, &MatrixClient::inviteUserFinished, this,
-            [this](quint64 opId, const QString &, const QString &, bool ok,
-                   const QString &category) {
-        settle(opId, ok, category);
-    });
-    // A batch that ends without a result for the person did not invite them.
-    connect(m_client, &MatrixClient::inviteBatchFinished, this,
-            [this](quint64 opId, const QString &, int, int) {
-        settle(opId, false, QString());
-    });
+            &JoinRequestsController::onSnapshot);
     connect(m_client, &MatrixClient::moderationFinished, this,
-            [this](quint64 opId, const QString &, const QString &, const QString &,
-                   bool ok, const QString &category) {
-        settle(opId, ok, category);
-    });
+            &JoinRequestsController::settle);
     connect(m_client, &MatrixClient::loggedOut, this, &JoinRequestsController::clear);
 }
 
 void JoinRequestsController::clear()
 {
+    ++m_generation;
+    if (m_client) {
+        for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it)
+            m_client->stopWithdrawingInvites(it.key());
+    }
     m_rooms.clear();
+    m_snapshotOps.clear();
     m_pending.clear();
     m_errors.clear();
     m_answered.clear();
     touch();
+}
+
+void JoinRequestsController::setLogoutPending(bool pending)
+{
+    m_logoutPending = pending;
+    if (pending)
+        clear();
 }
 
 void JoinRequestsController::touch()
@@ -59,18 +57,26 @@ void JoinRequestsController::touch()
     Q_EMIT changed();
 }
 
-void JoinRequestsController::onSnapshot(const QString &roomId,
+void JoinRequestsController::onSnapshot(quint64 opId, const QString &roomId,
                                         const QVariantMap &snapshot)
 {
+    if (!opId || roomId.isEmpty() || m_logoutPending
+        || snapshot.value(QStringLiteral("partial")).toBool()
+        || opId < m_snapshotOps.value(roomId))
+        return;
     const bool known = m_rooms.contains(roomId);
     if (!snapshot.value(QStringLiteral("ok")).toBool()) {
         const QString own = snapshot.value(QStringLiteral("ownMembership")).toString();
-        if (known && !own.isEmpty() && own != QLatin1String("joined")) {
-            m_rooms.remove(roomId);
-            touch();
+        if (!own.isEmpty() && own != QLatin1String("joined")) {
+            m_snapshotOps.insert(roomId, opId);
+            if (known) {
+                m_rooms.remove(roomId);
+                touch();
+            }
         }
         return;
     }
+    m_snapshotOps.insert(roomId, opId);
     Room room;
     const QVariantList knocks = snapshot.value(QStringLiteral("knocks")).toList();
     QSet<QString> listed;
@@ -89,10 +95,15 @@ void JoinRequestsController::onSnapshot(const QString &roomId,
                        row.value(QStringLiteral("reason")).toString()).trimmed());
         room.rows.append(row);
     }
-    if (!snapshot.value(QStringLiteral("partial")).toBool()) {
-        m_answered.removeIf([&](const auto &answered) {
-            return answered.value() == roomId && !listed.contains(answered.key());
-        });
+    m_answered.removeIf([&](const auto &answered) {
+        return answered.value() == roomId && !listed.contains(answered.key());
+    });
+    if (known) {
+        for (const QVariant &value : m_rooms.value(roomId).rows) {
+            const QString eventId = value.toMap().value(QStringLiteral("eventId")).toString();
+            if (!listed.contains(eventId))
+                m_errors.remove(eventId);
+        }
     }
     if (room.rows.isEmpty()) {
         if (known) {
@@ -157,39 +168,45 @@ QVariantList JoinRequestsController::rowsFor(const QString &roomId) const
 }
 
 void JoinRequestsController::answer(const QString &roomId, const QString &userId,
-                                    bool accept)
+                                    const QString &eventId, bool accept)
 {
-    if (!m_client)
+    if (!m_client || m_logoutPending || eventId.isEmpty())
         return;
     const QVariantList rows = rowsFor(roomId);
     for (const QVariant &value : rows) {
         const QVariantMap row = value.toMap();
-        if (row.value(QStringLiteral("userId")).toString() != userId)
+        if (row.value(QStringLiteral("userId")).toString() != userId
+            || row.value(QStringLiteral("eventId")).toString() != eventId)
             continue;
-        const QString eventId = row.value(QStringLiteral("eventId")).toString();
         if (row.value(QStringLiteral("busy")).toBool()
             || !row.value(accept ? QStringLiteral("canAccept")
                                  : QStringLiteral("canRefuse")).toBool())
             return;
         const quint64 opId = accept
-            ? m_client->inviteUsers(roomId, { userId })
+            ? m_client->acceptJoinRequest(roomId, userId, eventId)
             : m_client->refuseJoinRequest(roomId, userId, eventId);
         if (opId == 0) {
             m_errors.insert(eventId, tr("The answer could not be sent."));
         } else {
             m_errors.remove(eventId);
-            m_pending.insert(opId, Pending{ roomId, userId, eventId, false });
-            QTimer::singleShot(m_answerMs, this, [this, opId] { expire(opId); });
+            m_pending.insert(opId, Pending{ roomId, userId, eventId, accept });
+            QTimer::singleShot(m_answerMs, this, [this, opId, generation = m_generation] {
+                if (generation == m_generation)
+                    expire(opId);
+            });
         }
         touch();
         return;
     }
 }
 
-void JoinRequestsController::settle(quint64 opId, bool ok, const QString &category)
+void JoinRequestsController::settle(quint64 opId, const QString &roomId,
+                                    const QString &userId, const QString &operation,
+                                    bool ok, const QString &category)
 {
     const auto it = m_pending.constFind(opId);
-    if (opId == 0 || it == m_pending.cend())
+    if (opId == 0 || it == m_pending.cend() || it->roomId != roomId || it->userId != userId
+        || operation != (it->accept ? QLatin1String("invite") : QLatin1String("kick")))
         return;
     const Pending done = *it;
     m_pending.erase(it);
@@ -204,6 +221,7 @@ void JoinRequestsController::settle(quint64 opId, bool ok, const QString &catego
             : category == QLatin1String("rate_limited")
                 ? tr("The server is rate limiting this action. Try again shortly.")
             : category == QLatin1String("uncertain") || category == QLatin1String("timeout")
+                || (done.late && category == QLatin1String("cancelled"))
                 ? tr("The server has not confirmed this.")
                 : tr("The action failed. Check your connection and retry."));
     }
@@ -218,5 +236,6 @@ void JoinRequestsController::expire(quint64 opId)
     // Kept, so a late answer still removes the request.
     it->late = true;
     m_errors.insert(it->eventId, tr("The server has not confirmed this."));
+    m_client->stopWithdrawingInvites(opId);
     touch();
 }

@@ -4418,9 +4418,11 @@ server name before deleting a server. Lightning offers the two honest pieces.
   them from the member snapshot (`knocks`, newest 200, with the reason) of any
   room whose members are read; the open room's are. They are never counted or
   listed as members. The count stands on the room information button and the
-  People tab. Accept is an ordinary invite. Refuse is a kick that first asks
-  the server whether that very request is still open, so somebody who was let
-  in meanwhile is not removed; nobody of the viewer's own level can be refused.
+  People tab. Accept is an ordinary invite, older message keys included, and
+  Refuse is a kick. Both first ask the server whether that user's exact request
+  is still open; Refuse asks again before any retry. The server offers no
+  conditional invite or kick, so a change between that check and the write can
+  still race. Nobody of the viewer's own level can be refused.
   A request seen only in the timeline makes the member list be read again. A
   lost answer is "not confirmed", never failed.
 - **The member list** (Room information › People, and the people picker in

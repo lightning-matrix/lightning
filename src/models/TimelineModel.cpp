@@ -373,6 +373,7 @@ void TimelineModel::setIgnoredUsers(const QStringList &users)
         }
     }
     m_ignoredUsers = next;
+    scheduleHiddenEvents();
     for (int i = 0; i < flippedRows.size(); ++i) {
         const int row = flippedRows.at(i);
         const auto idx = index(row);
@@ -772,11 +773,15 @@ void TimelineModel::setClient(MatrixClient *client)
         };
         connect(m_client, &MatrixClient::eventAppended, this, hiddenEventsStale);
         connect(m_client, &MatrixClient::eventReplaced, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventEdited, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventRedacted, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::reactionsChanged, this, hiddenEventsStale);
         connect(m_client, &MatrixClient::eventsPrepended, this, hiddenEventsStale);
         connect(m_client, &MatrixClient::eventInsertedAt, this, hiddenEventsStale);
         connect(m_client, &MatrixClient::eventsInsertedAt, this, hiddenEventsStale);
         connect(m_client, &MatrixClient::eventChangedAt, this, hiddenEventsStale);
         connect(m_client, &MatrixClient::eventRemovedAt, this, hiddenEventsStale);
+        connect(m_client, &MatrixClient::eventsTruncatedTo, this, hiddenEventsStale);
         connect(m_client, &MatrixClient::hiddenEventsReceived,
                 this, &TimelineModel::onHiddenEventsReceived);
         connect(m_client, &MatrixClient::editHistoryReceived, this,
@@ -2145,7 +2150,8 @@ QVariantMap TimelineModel::hiddenEventEntry(const QVariantMap &event) const
     const QString kind = event.value(QStringLiteral("kind")).toString();
     const QString key = event.value(QStringLiteral("key")).toString();
     const QString target = event.value(QStringLiteral("targetType")).toString();
-    const QString name = readerDisplayName(m_realRoomId, sender);
+    const QString seen = shownName(m_senderNameIndex.value(sender), sender);
+    const QString name = seen.isEmpty() ? memberDisplayName(m_realRoomId, sender) : seen;
     QString text;
     if (kind == QLatin1String("reaction")) {
         text = key.isEmpty() || key.startsWith(QLatin1String("mxc://"))
@@ -2162,6 +2168,7 @@ QVariantMap TimelineModel::hiddenEventEntry(const QVariantMap &event) const
     } else {
         text = tr("%1 removed an event").arg(name);
     }
+    const qint64 at = event.value(QStringLiteral("timestampMs")).toLongLong();
     return {
         { QStringLiteral("stableEventId"), eventId },
         { QStringLiteral("eventId"), eventId },
@@ -2169,9 +2176,7 @@ QVariantMap TimelineModel::hiddenEventEntry(const QVariantMap &event) const
         { QStringLiteral("actorUserId"), sender },
         { QStringLiteral("actorDisplayName"), name },
         { QStringLiteral("description"), text },
-        { QStringLiteral("timestamp"),
-          QDateTime::fromMSecsSinceEpoch(
-              event.value(QStringLiteral("timestampMs")).toLongLong()) },
+        { QStringLiteral("timestamp"), at > 0 ? QDateTime::fromMSecsSinceEpoch(at) : QDateTime{} },
         { QStringLiteral("count"), 1 },
     };
 }
@@ -2190,6 +2195,9 @@ void TimelineModel::onHiddenEventsReceived(quint64 opId, const QString &roomId,
     for (const QVariant &value : events) {
         const QVariantMap event = value.toMap();
         if (m_ignoredUsers.contains(event.value(QStringLiteral("sender")).toString()))
+            continue;
+        const int target = rowForEventId(event.value(QStringLiteral("targetId")).toString());
+        if (target >= 0 && !m_events.at(target).threadRootId.isEmpty())
             continue;
         const QStringList after = event.value(QStringLiteral("after")).toStringList();
         for (const QString &id : after) {
@@ -3576,6 +3584,7 @@ void TimelineModel::onTimelineReset(const QString &roomId)
 {
     if (roomId != m_roomId)
         return;
+    clearHiddenEvents();
     reload();
 }
 

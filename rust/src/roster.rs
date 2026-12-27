@@ -189,6 +189,7 @@ struct RoomInvites {
     lifecycle: u64,
     stop: tokio::sync::watch::Receiver<bool>,
     reason: Option<String>,
+    accept: bool,
     events: crate::EventQueueRef,
     op_id: u64,
 }
@@ -230,7 +231,7 @@ impl Invites for RoomInvites {
     }
 
     async fn kick(&self, user: &UserId) -> Kick {
-        kick_invite(&self.room, user, self.reason.as_deref()).await
+        write_membership(&self.room, user, self.reason.as_deref(), self.accept).await
     }
 
     async fn wait(&self, ms: u64) {
@@ -292,7 +293,21 @@ async fn check_invite(room: &matrix_sdk::Room, invite: &Invite) -> Check {
     }
 }
 
-async fn kick_invite(room: &matrix_sdk::Room, user: &UserId, reason: Option<&str>) -> Kick {
+async fn write_membership(
+    room: &matrix_sdk::Room, user: &UserId, reason: Option<&str>, accept: bool,
+) -> Kick {
+    if accept {
+        // The SDK's own invite: it also shares the room's older message keys.
+        let sent = tokio::time::timeout(
+            crate::rooms::INVITE_REQUEST_TIMEOUT, room.invite_user_by_id(user),
+        ).await;
+        return match sent {
+            Ok(Ok(())) => Kick::Done,
+            Ok(Err(matrix_sdk::Error::Http(err))) => membership_failure(&err),
+            Ok(Err(err)) => Kick::Failed(classify_room_error(&err.to_string())),
+            Err(_) => Kick::Uncertain,
+        };
+    }
     // Every POST needs its own fresh membership check, even after a token refresh.
     let mut request = kick_user::v3::Request::new(room.room_id().to_owned(), user.to_owned());
     request.reason = reason.filter(|r| !r.is_empty()).map(str::to_owned);
@@ -302,17 +317,23 @@ async fn kick_invite(room: &matrix_sdk::Room, user: &UserId, reason: Option<&str
         .timeout(STEP_TIMEOUT);
     match room.client().send(request).with_request_config(config).await {
         Ok(_) => Kick::Done,
-        Err(err) if matches!(err.client_api_error_kind(), Some(ErrorKind::UnknownToken(_))) =>
-            Kick::TokenExpired,
-        Err(err) if matches!(err, HttpError::RefreshToken(_))
-            || err.as_client_api_error().is_some_and(|e| e.status_code.as_u16() == 401) =>
-            Kick::AuthRejected,
-        Err(err) => match rate_limit(&err) {
-            Some(ms) => Kick::RateLimited(ms),
-            None if err.as_client_api_error().is_some_and(|e| e.status_code.is_client_error()) =>
-                Kick::Failed(classify_room_error(&err.to_string())),
-            None => Kick::Uncertain,
-        },
+        Err(err) => membership_failure(&err),
+    }
+}
+
+fn membership_failure(err: &HttpError) -> Kick {
+    if matches!(err.client_api_error_kind(), Some(ErrorKind::UnknownToken(_))) {
+        return Kick::TokenExpired;
+    }
+    let status = err.as_client_api_error().map(|e| e.status_code);
+    if matches!(err, HttpError::RefreshToken(_)) || status.is_some_and(|s| s.as_u16() == 401) {
+        return Kick::AuthRejected;
+    }
+    match rate_limit(err) {
+        Some(ms) => Kick::RateLimited(ms),
+        None if status.is_some_and(|s| s.is_client_error()) =>
+            Kick::Failed(classify_room_error(&err.to_string())),
+        None => Kick::Uncertain,
     }
 }
 
@@ -349,18 +370,17 @@ impl Drop for StopEntry {
     }
 }
 
-/// Removes one invited person, or with `knock` one who asked to join, only
-/// while the server still has exactly that invite or request.
-pub(crate) fn withdraw_single_invite(
+/// Acts on an invite or join request only while that exact event is current.
+pub(crate) fn answer_membership_event(
     bridge: &RustClient, room_id: String, user: String, event: String, reason: String,
-    knock: bool, op_id: u64,
+    knock: bool, accept: bool, op_id: u64,
 ) -> Result<(), String> {
     let invite = Invite {
         user_id: UserId::parse(user).map_err(|_| "invalid user id".to_owned())?,
         event_id: EventId::parse(event).map_err(|_| "invalid invite event".to_owned())?,
         knock,
     };
-    start(bridge, room_id, vec![invite], Some(reason), op_id)
+    start(bridge, room_id, vec![invite], Some(reason), accept, op_id)
 }
 
 pub(crate) fn withdraw_invites(
@@ -368,11 +388,12 @@ pub(crate) fn withdraw_invites(
 ) -> Result<(), String> {
     let users = serde_json::from_str::<Vec<Invite>>(&users_json)
         .map_err(|_| "invalid invite list".to_owned())?;
-    start(bridge, room_id, users, None, op_id)
+    start(bridge, room_id, users, None, false, op_id)
 }
 
 fn start(
-    bridge: &RustClient, room_id: String, mut users: Vec<Invite>, reason: Option<String>, op_id: u64,
+    bridge: &RustClient, room_id: String, mut users: Vec<Invite>, reason: Option<String>,
+    accept: bool, op_id: u64,
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
@@ -404,6 +425,7 @@ fn start(
         lifecycle,
         stop,
         reason,
+        accept,
         events: Arc::clone(&bridge.events),
         op_id,
     };
@@ -422,7 +444,8 @@ fn start(
             if timelines.lifecycle_current(lifecycle) {
                 enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_moderation_result", "op_id": op_id, "lifecycle": lifecycle,
-                    "room_id": room_id, "user_id": users[0].user_id, "op": "kick",
+                    "room_id": room_id, "user_id": users[0].user_id,
+                    "op": if accept { "invite" } else { "kick" },
                     "ok": category.is_empty(), "category": category,
                 }));
             }
@@ -691,7 +714,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_needs_the_same_open_request() {
+    fn both_answers_need_the_same_open_request() {
         let mut target = targets(&["alice"]).remove(0);
         target.knock = true;
         let check = |v: serde_json::Value| invited_only(&v.to_string(), "!r:x", &target);
@@ -702,6 +725,38 @@ mod tests {
         let mut again = full_event("alice", "knock");
         again["event_id"] = json!("$second");
         assert_eq!(check(again), Check::NotInvited);
+    }
+
+    #[tokio::test]
+    async fn an_accept_posts_only_for_the_exact_knock() {
+        use matrix_sdk::{ruma::room_id, test_utils::mocks::MatrixMockServer};
+        use wiremock::{matchers::{body_partial_json, method, path_regex}, Mock, ResponseTemplate};
+
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room = server.sync_joined_room(&client, room_id!("!requests:example.org")).await;
+        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let timelines = Arc::new(crate::timeline::TimelineRegistry::new(Arc::clone(&events)));
+        let lifecycle = timelines.lifecycle();
+        let (_sender, stop) = tokio::sync::watch::channel(false);
+        let invites = RoomInvites {
+            room, timelines, lifecycle, events, stop, reason: Some(String::new()),
+            accept: true, op_id: 1,
+        };
+        Mock::given(method("GET")).and(path_regex("/state/m.room.member/.*alice"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(full_event("alice", "knock")))
+            .expect(2).mount(server.server()).await;
+        Mock::given(method("POST")).and(path_regex("/invite$"))
+            .and(body_partial_json(json!({ "user_id": "@alice:example.org" })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .expect(1).mount(server.server()).await;
+        let mut knock = targets(&["alice"]).remove(0);
+        knock.knock = true;
+        let exact = std::mem::replace(&mut knock.event_id, EventId::parse("$wrong").unwrap());
+        assert!(matches!(withdraw_one(&invites, &knock).await, One::Skipped));
+        knock.event_id = exact;
+        assert!(matches!(withdraw_one(&invites, &knock).await, One::Withdrawn));
+        server.server().verify().await;
     }
 
     #[test]
@@ -847,7 +902,7 @@ mod tests {
 
         let (_sender, stop) = tokio::sync::watch::channel(false);
         let invites = RoomInvites {
-            room, timelines, lifecycle, events, stop, reason: None, op_id: 1,
+            room, timelines, lifecycle, events, stop, reason: None, accept: false, op_id: 1,
         };
         assert_eq!(
             withdraw_all(&invites, &targets(&["alice", "bob"])).await,

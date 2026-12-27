@@ -2251,7 +2251,7 @@ Rectangle {
                     objectName: "memberListPartial"
                     text: qsTr("Showing %1 of %2 members.")
                           .arg(app.roomInfo.rosterShown)
-                          .arg(app.roomInfo.joinedCount + app.roomInfo.invitedCount)
+                          .arg(app.roomInfo.rosterTotal)
                 }
             }
 
