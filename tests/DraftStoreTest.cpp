@@ -114,22 +114,23 @@ public:
     using MockMatrixClient::sendAttachment;
     using MockMatrixClient::sendThreadAttachment;
 
-    struct File { quint64 op; QString root; QString caption; };
+    struct File { quint64 op; QString root; QString caption; QString replyTo; };
     QList<File> files;
 
     quint64 sendAttachment(const QString &, const QString &, const QString &,
                            const QString &, const QString &caption, int, int,
-                           bool, qint64, const QString &) override
+                           bool, qint64, const QString &replyTo) override
     {
-        files.append({ ++m_nextOp, QString(), caption });
+        files.append({ ++m_nextOp, QString(), caption, replyTo });
         return m_nextOp;
     }
     quint64 sendThreadAttachment(const QString &, const QString &root,
                                  const QString &, const QString &,
                                  const QString &, const QString &caption, int,
-                                 int, bool, qint64, const QString &) override
+                                 int, bool, qint64,
+                                 const QString &replyTo) override
     {
-        files.append({ ++m_nextOp, root, caption });
+        files.append({ ++m_nextOp, root, caption, replyTo });
         return m_nextOp;
     }
     void finishLast(bool ok)
@@ -1801,6 +1802,56 @@ private Q_SLOTS:
         QCOMPARE(f.client.files.constLast().root, rootA);
         QCOMPARE(f.client.files.constLast().caption, QString());
         QCOMPARE(f.client.roomTextSendsForTest(), 1);
+    }
+
+    void retryFollowsAPlaceChosenAfterTheFailure()
+    {
+        FileTargetFixture f;
+        QVERIFY(openFixture(f));
+        const QString rootA = QStringLiteral("$rootA");
+        const QString rootB = QStringLiteral("$rootB");
+        QVERIFY(f.attach(QStringLiteral("notes.txt")));
+        f.composer.send();
+        QCOMPARE(f.client.files.constLast().root, QString());
+        f.client.finishLast(false);
+
+        f.composer.chooseThreadTarget(rootA);
+        f.composer.retryAttachment(0);
+        QCOMPARE(f.client.files.size(), 2);
+        QCOMPARE(f.client.files.constLast().root, rootA);
+        f.client.finishLast(false);
+        QCOMPARE(f.composer.sendThreadRootId(), rootA);
+
+        f.composer.chooseThreadTarget(rootB);
+        f.composer.retryAttachment(0);
+        QCOMPARE(f.client.files.size(), 3);
+        QCOMPARE(f.client.files.constLast().root, rootB);
+
+        // A choice made while the file was on its way is for the next message.
+        f.composer.chooseThreadTarget(rootA);
+        f.client.finishLast(false);
+        QCOMPARE(f.composer.sendThreadRootId(), rootA);
+        f.composer.retryAttachment(0);
+        QCOMPARE(f.client.files.size(), 4);
+        QCOMPARE(f.client.files.constLast().root, rootB);
+        QCOMPARE(f.composer.sendThreadRootId(), rootA);
+    }
+
+    void aStagedFileStillFollowsAReplyAfterARoomSwitch()
+    {
+        FileTargetFixture f;
+        QVERIFY(openFixture(f));
+        f.composer.chooseThreadTarget(QStringLiteral("$rootA"));
+        QVERIFY(f.attach(QStringLiteral("notes.txt")));
+        f.composer.setRoomId(kEncryptedRoom);
+        f.composer.setRoomId(kPlainRoom);
+        f.composer.beginReply(QStringLiteral("$plain"), QStringLiteral("Bob"),
+                              QStringLiteral("hi"));
+        QCOMPARE(f.composer.sendThreadRootId(), QString());
+        f.composer.send();
+        QCOMPARE(f.client.files.size(), 1);
+        QCOMPARE(f.client.files.constLast().root, QString());
+        QCOMPARE(f.client.files.constLast().replyTo, QStringLiteral("$plain"));
     }
 
     void undoOfARoomTextLeavesAStagedFileInItsThread()

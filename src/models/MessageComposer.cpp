@@ -1440,6 +1440,8 @@ void MessageComposer::chooseThreadTarget(const QString &rootEventId)
             entry.threadRootId.clear();
             entry.replyToEventId.clear();
             entry.threadChosen = false;
+            // A retry must ask the box again instead of using the old place.
+            entry.sendRequested = false;
         }
     }
     if (!changed)
@@ -1492,7 +1494,15 @@ void MessageComposer::returnTargetOfUnsentFiles()
          std::as_const(m_attachments->entries())) {
         if (entry.threadChosen && isUnsent(entry)) {
             returnThreadTarget(entry.threadRootId);
-            return;
+            break;
+        }
+    }
+    // Back in its own thread's box, a file follows the box again.
+    for (AttachmentQueueModel::Entry &entry : m_attachments->entries()) {
+        if (entry.threadChosen && !entry.sendRequested && isUnsent(entry)
+            && !chosenThread(entry.threadRootId).isEmpty()) {
+            entry.threadRootId.clear();
+            entry.threadChosen = false;
         }
     }
 }
@@ -1539,7 +1549,8 @@ void MessageComposer::retryAttachment(int row)
     pumpAttachments();
     updateCanSend();
     Q_EMIT ownMessageSent(root);
-    finishThreadTarget();
+    if (!chosenThread(root).isEmpty())
+        finishThreadTarget();
 }
 
 void MessageComposer::setVoiceWaiting(bool waiting)

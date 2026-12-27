@@ -43,7 +43,8 @@ public:
                       const QVariantMap &draft, const QString &accountId,
                       bool persistable, const QVariantMap &later = {});
     // One draft with the text of `first` above that of `later`. The reply
-    // target is `later`'s when it has one.
+    // target is `later`'s when it has one, unless `first` replies in a thread
+    // that `later` is not in.
     static QVariantMap merged(const QVariantMap &first, const QVariantMap &later);
     // Remembers, in memory only, the draft behind a text about to be handed to
     // the client, so that a send the client could not queue comes back as it
