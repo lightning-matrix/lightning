@@ -56,7 +56,10 @@ function rowHeightBounds(meta, from, to) {
     var maxH = maxNat < minRowHeight
         ? Math.max(smallestEdge, Math.round(maxNat))
         : Math.min(maxRowHeight, Math.floor(minNormalNat))
-    return { minH: Math.min(minRowHeight, maxH), maxH: maxH }
+    var rowMaxH = maxNat < minRowHeight
+        ? maxH
+        : Math.min(maxRowHeight, Math.floor(maxNat))
+    return { minH: Math.min(minRowHeight, maxH), maxH: maxH, rowMaxH: rowMaxH }
 }
 
 function partitionRows(meta, width) {
@@ -120,8 +123,8 @@ function partitionRows(meta, width) {
 // `corners` of a tile: 1 top left, 2 top right, 4 bottom right, 8 bottom left.
 function justifyRows(items, cap, rtl, limit) {
     var count = !items ? 0
-        : (limit !== undefined && limit >= 0
-           ? Math.min(items.length, limit) : items.length)
+        : (typeof limit === "number" && isFinite(limit) && limit >= 0
+           ? Math.min(items.length, Math.floor(limit)) : items.length)
     if (count === 0)
         return { width: 0, height: 0, tiles: [] }
     var safeCap = Math.max(1, Math.floor(cap > 0 && isFinite(cap)
@@ -158,7 +161,7 @@ function justifyRows(items, cap, rtl, limit) {
     var minAllowedW = Math.min(maxW, smallestEdge)
     var groupW = allMaxW >= allMinW
         ? Math.max(minAllowedW, Math.min(maxW, allMaxW))
-        : maxW
+        : Math.max(minAllowedW, Math.min(maxW, allMinW))
 
     var tiles = []
     var y = 0
@@ -172,7 +175,7 @@ function justifyRows(items, cap, rtl, limit) {
             sumR += meta[p].aspect
         var bounds = rowHeightBounds(meta, from, to)
         var rawH = (groupW - gaps) / sumR
-        var rowH = Math.max(bounds.minH, Math.min(bounds.maxH, Math.round(rawH)))
+        var rowH = Math.max(bounds.minH, Math.min(bounds.rowMaxH, Math.round(rawH)))
         var availW = Math.max(k, groupW - gaps)
         var cum = 0
         var prevRight = -gap
