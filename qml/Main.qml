@@ -1504,6 +1504,22 @@ ApplicationWindow {
     }
     property var archiveViewer: null
 
+    property var textFileViewerWindow: null
+    Component {
+        id: textFileViewerComponent
+        TextFileViewer {}
+    }
+    Connections {
+        target: app.textFile
+        function onShown() {
+            if (!window.textFileViewerWindow)
+                window.textFileViewerWindow = textFileViewerComponent.createObject(null)
+            window.textFileViewerWindow.show()
+            window.textFileViewerWindow.raise()
+            window.textFileViewerWindow.requestActivate()
+        }
+    }
+
     Connections {
         target: app
         function onArchiveViewerRequested() {

@@ -28,6 +28,7 @@
 #include "models/OfflinePackController.h"
 #include "models/RoomExport.h"
 #include "models/RoomExportController.h"
+#include "media/TextFileController.h"
 #include "models/WidgetController.h"
 #include "app/RoomInfoController.h"
 #include "matrix/PendingOps.h"
@@ -535,6 +536,7 @@ class AppController : public QObject
                    READ recoveryBundleExport CONSTANT)
     Q_PROPERTY(ArchiveExportController* archiveExport READ archiveExport CONSTANT)
     Q_PROPERTY(RoomExportController* roomExport READ roomExport CONSTANT)
+    Q_PROPERTY(TextFileController* textFile READ textFile CONSTANT)
     Q_PROPERTY(OfflinePackController* offlinePacks READ offlinePacks CONSTANT)
     Q_PROPERTY(ModerationController* moderation READ moderation CONSTANT)
     Q_PROPERTY(PushRulesController* pushRules READ pushRules CONSTANT)
@@ -984,6 +986,7 @@ public:
         return m_archiveExport.get();
     }
     RoomExportController *roomExport() const { return m_roomExport.get(); }
+    TextFileController *textFile() const { return m_textFile.get(); }
     OfflinePackController *offlinePacks() const
     {
         return m_offlinePacks.get();
@@ -2172,6 +2175,7 @@ private:
     std::unique_ptr<PortableBackupImportAdapter> m_portableKeyImporter;
     quint64 m_standaloneImportOp = 0;
     std::unique_ptr<RoomExportController> m_roomExport;
+    std::unique_ptr<TextFileController> m_textFile;
     std::unique_ptr<OfflinePackController> m_offlinePacks;
     std::unique_ptr<ModerationController> m_moderation;
     std::unique_ptr<PushRulesController> m_pushRules;

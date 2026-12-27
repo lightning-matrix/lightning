@@ -8565,6 +8565,28 @@ Item {
                                 font.pixelSize: AppTheme.textMicro
                             }
                             IconButton {
+                                objectName: "galleryFileViewButton"
+                                visible: app.mediaBridge.supported
+                                         && (galleryFile.modelData.mediaKey || "").length > 0
+                                         && !!app.textFile
+                                         && app.textFile.canView(
+                                                galleryFile.modelData.filename || "",
+                                                galleryFile.modelData.mimetype || "",
+                                                galleryFile.modelData.size || 0)
+                                iconName: "visibility"
+                                iconSize: 18
+                                implicitWidth: 30; implicitHeight: 30
+                                enabled: root.rowActionsEnabled
+                                Accessible.name: qsTr("View %1")
+                                    .arg(galleryFile.modelData.filename || qsTr("file"))
+                                ToolTip.text: qsTr("View")
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 600
+                                onClicked: app.textFile.open(
+                                    galleryFile.modelData.mediaKey,
+                                    galleryFile.modelData.filename || "")
+                            }
+                            IconButton {
                                 visible: app.mediaBridge.supported
                                          && (galleryFile.modelData.mediaKey || "").length > 0
                                          && !!root.timelineView
@@ -9912,6 +9934,12 @@ Item {
                 savedFlash && tlView.lastSaveOk === true
             readonly property bool savedCancelled:
                 savedFlash && !savedOk && tlView.lastSaveCancelled === true
+            readonly property bool viewable:
+                model.mediaSourceAvailable === true && app.mediaBridge.supported
+                && !!app.textFile
+                && app.textFile.canView(root.attachedFileName,
+                                        model.mediaMimetype || "",
+                                        model.mediaSize || 0)
 
             function fileTypeIcon(mime) {
                 var m = (mime || "").toLowerCase()
@@ -10049,6 +10077,24 @@ Item {
                     name: fileCard.savedOk ? "check_circle" : "error"
                     size: 20
                     color: fileCard.savedOk ? AppTheme.success : AppTheme.danger
+                }
+                Loader {
+                    active: fileCard.viewable
+                    visible: active
+                    sourceComponent: IconButton {
+                        objectName: "fileViewButton"
+                        iconName: "visibility"
+                        iconSize: 18
+                        implicitWidth: 30; implicitHeight: 30
+                        enabled: root.rowActionsEnabled
+                        Accessible.name: qsTr("View %1").arg(root.attachedFileName
+                                                             || qsTr("file"))
+                        ToolTip.text: qsTr("View")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        onClicked: app.textFile.open(model.mediaKey || "",
+                                                     root.attachedFileName)
+                    }
                 }
                 IconButton {
                     objectName: "fileSaveButton"

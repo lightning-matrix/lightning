@@ -636,7 +636,7 @@ private Q_SLOTS:
             { "image-png", "messagePresentationRow", 146 },
             { "image-png", "imageMedia", 31 },
             { "video", "videoMedia", 40 },
-            { "file", "fileCard", 30 },
+            { "file", "fileCard", 33 },
             { "sticker", "stickerMedia", 33 },
             { "gallery-3", "messageGallery", 46 },
         };

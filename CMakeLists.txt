@@ -1013,6 +1013,8 @@ set(APP_SOURCES
     src/models/RoomExportHtml.cpp
     src/models/RoomExportController.h
     src/models/RoomExportController.cpp
+    src/media/TextFileController.h
+    src/media/TextFileController.cpp
     src/models/OfflinePackController.h
     src/models/OfflinePackController.cpp
     src/models/WidgetController.cpp
@@ -1509,6 +1511,7 @@ set(APP_QML_FILES
     qml/AttachmentImageEditDialog.qml
     qml/AttachmentRenameDialog.qml
     qml/ArchiveViewer.qml
+    qml/TextFileViewer.qml
     qml/ArchiveOpenDialog.qml
     qml/AppProgressBar.qml
     qml/AppBusyIndicator.qml
@@ -6078,6 +6081,19 @@ if(BUILD_TESTING)
     target_include_directories(room-export-test PRIVATE src)
     target_link_libraries(room-export-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-export COMMAND room-export-test)
+
+    # Text attachments in the read-only viewer: which files open, decoding,
+    # the line caps, find, and late answers.
+    qt_add_executable(text-file-controller-test
+        tests/TextFileControllerTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(text-file-controller-test)
+    target_include_directories(text-file-controller-test PRIVATE src)
+    target_link_libraries(text-file-controller-test PRIVATE Qt6::Test)
+    add_test(NAME text-file-controller COMMAND text-file-controller-test)
+    set_tests_properties(text-file-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The offline archive model: paged/search reads over an injected index
     # backend (no Matrix client anywhere), stale-generation rejection, and
