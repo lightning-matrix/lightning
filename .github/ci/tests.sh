@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests.sh KIND SHARD SHARDS, run inside the nixos/nix image from the checkout.
+# tests.sh KIND SHARD SHARDS, run in the dev shell inside the nixos/nix image.
 set -eo pipefail
 kind=$1 shard=$2 shards=$3
 export NIX_CONFIG="experimental-features = nix-command flakes"

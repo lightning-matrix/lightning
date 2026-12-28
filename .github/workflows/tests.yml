@@ -60,7 +60,9 @@ jobs:
           docker run --rm -v "$PWD:/w" -w /w nixos/nix:latest bash -c '
             chown -R 0:0 /w
             trap "chown -R '"$(id -u):$(id -g)"' /w" EXIT
-            bash .github/ci/tests.sh ${{ matrix.kind }} ${{ matrix.shard }} ${{ matrix.shards }}'
+            export NIX_CONFIG="experimental-features = nix-command flakes"
+            git config --global --add safe.directory "*"
+            nix develop -c bash .github/ci/tests.sh ${{ matrix.kind }} ${{ matrix.shard }} ${{ matrix.shards }}'
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && matrix.kind != 'cargo'
         with:
