@@ -248,6 +248,18 @@ private Q_SLOTS:
         QCOMPARE(m_controller->composer()->text(), QStringLiteral("kept draft"));
     }
 
+    void keysThatReachTheLockPageGoToThePasscode()
+    {
+        lockNow();
+        auto *field = item("lockPasscodeField");
+        auto *page = item("appLockScreen");
+        QVERIFY(field && page);
+        QTRY_VERIFY(field->hasActiveFocus());
+        page->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        unlockNow();
+    }
+
     void popupsCloseOnLockAndADraftPopupReopens()
     {
         QObject *plain = makePopup(false);
