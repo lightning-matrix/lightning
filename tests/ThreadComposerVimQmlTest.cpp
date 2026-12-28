@@ -675,6 +675,7 @@ ApplicationWindow {
         QTRY_VERIFY(picker->property("opened").toBool());
         QVERIFY(threadTakes(QStringLiteral("emoji")));
         QTRY_VERIFY(!picker->property("opened").toBool());
+        composer->setProperty("threadCoversRoom", false);
 
         threadBox->forceActiveFocus();
         QTRY_VERIFY(threadBox->hasActiveFocus());
