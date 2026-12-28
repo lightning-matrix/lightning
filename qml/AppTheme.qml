@@ -1316,6 +1316,15 @@ QtObject {
     readonly property color fieldBorder:        _p.fieldBorder !== undefined
                                                 ? _p.fieldBorder : border
     readonly property color stormFieldBorder:   storm ? _stoBorder : fieldBorder
+    // Fields in dialogs and Settings: the page colour, unless a custom theme
+    // chose colours for text fields.
+    readonly property color fieldSurface:
+        _p === _custom && (customOverrides.inputBg !== undefined
+                           || customOverrides.fieldText !== undefined)
+        ? inputBackground : settingsPage
+    readonly property color fieldEdge:
+        _p === _custom && customOverrides.fieldBorder !== undefined
+        ? fieldBorder : settingsControlEdge
     readonly property color codeBlockBorder:    _p.codeBlockBorder !== undefined
                                                 ? _p.codeBlockBorder : border
     readonly property color channelFolderBorder: _p.channelFolderBorder !== undefined

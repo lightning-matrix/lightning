@@ -282,6 +282,17 @@ private slots:
                  QVariantList{QStringLiteral("Bob")});
     }
 
+    void aStoredValueWithOuterSpacesIsNoUnsavedChange()
+    {
+        auto *edit = item("edit");
+        QVERIFY(edit);
+        m_root->setProperty("name", QStringLiteral("Rokas "));
+        QTRY_VERIFY(!edit->property("changed").toBool());
+        m_root->setProperty("name", QStringLiteral("Dana"));
+        QTRY_COMPARE(item("editField")->property("text").toString(), QStringLiteral("Dana"));
+        QVERIFY(!edit->property("changed").toBool());
+    }
+
     void leavingTheFieldNeitherSavesNorForgets()
     {
         typeName("Bob");

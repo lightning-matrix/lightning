@@ -25,7 +25,7 @@ ColumnLayout {
     // Whose value this is: a draft never survives a change of owner.
     property string owner: ""
     readonly property string draft: input.text.trim()
-    readonly property bool changed: draft !== _stored
+    readonly property bool changed: draft !== _stored.trim()
     readonly property string stored: _stored
     readonly property bool editing: input.activeFocus || changed || busy
 
@@ -45,7 +45,7 @@ ColumnLayout {
         input.text = text
     }
     function _adopt() {
-        var saved = changed && value === draft
+        var saved = changed && value.trim() === draft
         var follow = !changed || saved
         _stored = value
         if (saved)
