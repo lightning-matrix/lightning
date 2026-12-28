@@ -2033,6 +2033,8 @@ Item {
 
     // The open thread's panel; its box answers these shortcuts while it has the keyboard.
     property var threadPanel: null
+    // Each pane has these shortcuts, and Qt fires none of several enabled ones.
+    readonly property bool inFocusedPane: !app.focusedPane || app.focusedPane === root.pane
     property bool threadCoversRoom: false
     function threadTakesShortcut(action) {
         return !!root.threadPanel
@@ -2053,7 +2055,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.emojiPicker")]
         }
-        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.inFocusedPane && root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: if (!root.threadTakesShortcut("emoji")) root.openEmojiPicker(false)
     }
     Shortcut {
@@ -2061,7 +2063,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.gifPicker")]
         }
-        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.inFocusedPane && root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
                  && !pane.timeline.searchActive
                  && (app.gif.available || app.stickers.available)
         onActivated: {
@@ -2077,7 +2079,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.attach")]
         }
-        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.inFocusedPane && root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: if (!root.threadTakesShortcut("attach")) root.openAttachFiles()
     }
     Shortcut {
@@ -2085,7 +2087,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.snippets")]
         }
-        enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1
+        enabled: root.inFocusedPane && root.enabled && !app.appLock.locked && app.currentScreen === 1
                  && pane.roomId !== "" && app.snippets !== null
         onActivated: snippetPicker.openPicker()
     }
