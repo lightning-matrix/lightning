@@ -5276,6 +5276,7 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
     )
     target_include_directories(state-activity-grouping-test PRIVATE src)
     target_link_libraries(state-activity-grouping-test PRIVATE Qt6::Core Qt6::Quick Qt6::Test)
@@ -5298,6 +5299,7 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
     )
     target_include_directories(profile-activity-test PRIVATE src)
     target_link_libraries(profile-activity-test PRIVATE Qt6::Core Qt6::Quick Qt6::Test)
@@ -5426,6 +5428,7 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
     )
     target_include_directories(timeline-state-flood-perf-test PRIVATE src)
     target_link_libraries(timeline-state-flood-perf-test PRIVATE Qt6::Core Qt6::Quick Qt6::Test)
@@ -6581,6 +6584,7 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
         src/matrix/MockMatrixClient.h
         src/matrix/MockMatrixClient.cpp
         src/matrix/MediaHelpers.h
@@ -7856,6 +7860,7 @@ if(BUILD_TESTING)
         src/media/VideoPosterExtractor.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
         src/matrix/MockMatrixClient.h
         src/matrix/MockMatrixClient.cpp
         src/matrix/MediaHelpers.h
@@ -7925,6 +7930,7 @@ if(BUILD_TESTING)
         src/media/VideoPosterExtractor.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
         src/matrix/MockMatrixClient.h
         src/matrix/MockMatrixClient.cpp
         src/matrix/MediaHelpers.h
@@ -9157,6 +9163,7 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
     )
     target_include_directories(pagination-controller-test PRIVATE src)
     target_link_libraries(pagination-controller-test PRIVATE Qt6::Core Qt6::Qml Qt6::Quick Qt6::Test)
@@ -9176,6 +9183,7 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
     )
     target_include_directories(reader-mode-test PRIVATE src)
     target_link_libraries(reader-mode-test PRIVATE Qt6::Core Qt6::Qml Qt6::Quick Qt6::Test)
@@ -9220,6 +9228,7 @@ if(BUILD_TESTING)
         src/models/UserLookup.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.cpp
     )
     target_include_directories(read-receipt-coordinator-test PRIVATE src)
     target_link_libraries(read-receipt-coordinator-test PRIVATE Qt6::Core Qt6::Quick Qt6::Test)
