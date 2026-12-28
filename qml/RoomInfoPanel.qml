@@ -377,6 +377,8 @@ Rectangle {
         }
     }
 
+    // The room the picture was chosen for: another one can open meanwhile.
+    property string avatarRoomId: ""
     NativeFileDialog {
         id: avatarDialog
         purpose: "image"
@@ -401,13 +403,19 @@ Rectangle {
     ImageCropDialog {
         id: myAvatarCrop
         role: "avatar"
-        onCropped: function (file) { app.roomInfo.setMyRoomAvatar(file) }
+        onCropped: function (file) {
+            if (app.roomInfo.roomId === root.avatarRoomId)
+                app.roomInfo.setMyRoomAvatar(file)
+        }
     }
 
     ImageCropDialog {
         id: avatarCrop
         role: "avatar"
-        onCropped: function (file) { app.roomInfo.setRoomAvatar(file) }
+        onCropped: function (file) {
+            if (app.roomInfo.roomId === root.avatarRoomId)
+                app.roomInfo.setRoomAvatar(file)
+        }
     }
 
     SegmentedControl {
@@ -927,7 +935,10 @@ Rectangle {
                         AppButton {
                             text: qsTr("Change avatar…")
                             enabled: !app.roomInfo.editPending
-                            onClicked: avatarDialog.open()
+                            onClicked: {
+                                root.avatarRoomId = app.roomInfo.roomId
+                                avatarDialog.open()
+                            }
                         }
                         AppButton {
                             objectName: "roomRemoveAvatarButton"
@@ -1050,7 +1061,10 @@ Rectangle {
                             kind: "ghost"
                             size: "sm"
                             enabled: !app.roomInfo.roomProfilePending
-                            onClicked: myAvatarDialog.open()
+                            onClicked: {
+                                root.avatarRoomId = app.roomInfo.roomId
+                                myAvatarDialog.open()
+                            }
                         }
                         SettingsButton {
                             objectName: "roomProfileResetButton"
