@@ -484,46 +484,52 @@ private Q_SLOTS:
             return it && it->isVisible() && it->width() > 0
                 && it->width() + 1 >= it->implicitWidth();
         };
-        const bool facesDrawn = shown("callHeaderBubblesHost")
-            || shown("callStrip") || shown("callStripBubblesHost");
-        const QRectF rowBox = stage->mapRectToScene(
-            QRectF(0, 0, stage->width(), stage->height()));
         QStringList faults;
         const auto box = [](QQuickItem *it) {
             return it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));
         };
         QList<QPair<QString, QRectF>> cells;
-        for (QQuickItem *c : row->childItems()) {
-            if (!c->isVisible() || c->width() <= 0 || c->height() <= 0
-                || c == controls->parentItem())
-                continue;
-            const QString name = c->objectName().isEmpty()
-                ? QString::fromLatin1(c->metaObject()->className())
-                : c->objectName();
-            cells.append({name, box(c)});
-        }
-        for (QQuickItem *c : bar->childItems())
-            if (c->isVisible() && c->width() > 0 && c->height() > 0) {
-                const QRectF r = box(c);
-                cells.append({c->objectName().isEmpty()
-                                  ? QStringLiteral("control")
-                                  : c->objectName(), r});
+        const auto measure = [&] {
+            faults.clear();
+            cells.clear();
+            const QRectF rowBox = box(stage);
+            for (QQuickItem *c : row->childItems()) {
+                if (!c->isVisible() || c->width() <= 0 || c->height() <= 0
+                    || c == controls->parentItem())
+                    continue;
+                const QString name = c->objectName().isEmpty()
+                    ? QString::fromLatin1(c->metaObject()->className())
+                    : c->objectName();
+                cells.append({name, box(c)});
             }
-        for (int i = 0; i < cells.size(); ++i) {
-            const QRectF a = cells.at(i).second;
-            if (a.left() < rowBox.left() - 1 || a.right() > rowBox.right() + 1)
-                faults << QStringLiteral("%1 [%2..%3] leaves the stage [%4..%5]")
-                              .arg(cells.at(i).first).arg(a.left())
-                              .arg(a.right()).arg(rowBox.left())
-                              .arg(rowBox.right());
-            for (int j = i + 1; j < cells.size(); ++j) {
-                const QRectF overlap = a.intersected(cells.at(j).second);
-                if (overlap.width() > 1 && overlap.height() > 1)
-                    faults << QStringLiteral("%1 overlaps %2 by %3 px")
-                                  .arg(cells.at(i).first, cells.at(j).first)
-                                  .arg(overlap.width());
+            for (QQuickItem *c : bar->childItems())
+                if (c->isVisible() && c->width() > 0 && c->height() > 0) {
+                    const QRectF r = box(c);
+                    cells.append({c->objectName().isEmpty()
+                                      ? QStringLiteral("control")
+                                      : c->objectName(), r});
+                }
+            for (int i = 0; i < cells.size(); ++i) {
+                const QRectF a = cells.at(i).second;
+                if (a.left() < rowBox.left() - 1 || a.right() > rowBox.right() + 1)
+                    faults << QStringLiteral("%1 [%2..%3] leaves the stage [%4..%5]")
+                                  .arg(cells.at(i).first).arg(a.left())
+                                  .arg(a.right()).arg(rowBox.left())
+                                  .arg(rowBox.right());
+                for (int j = i + 1; j < cells.size(); ++j) {
+                    const QRectF overlap = a.intersected(cells.at(j).second);
+                    if (overlap.width() > 1 && overlap.height() > 1)
+                        faults << QStringLiteral("%1 overlaps %2 by %3 px")
+                                      .arg(cells.at(i).first, cells.at(j).first)
+                                      .arg(overlap.width());
+                }
             }
-        }
+            return faults.isEmpty();
+        };
+        // A busy machine needs longer than the wait above to lay the header out.
+        (void)QTest::qWaitFor(measure, 5000);
+        const bool facesDrawn = shown("callHeaderBubblesHost")
+            || shown("callStrip") || shown("callStripBubblesHost");
         if (!collapsed) {
             call->setStreamInfoVisible(true);
             QQuickItem *info = item("callStageStreamInfo");

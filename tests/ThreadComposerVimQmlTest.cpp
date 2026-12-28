@@ -653,7 +653,8 @@ ApplicationWindow {
         auto *panel = item("threadPanel");
         auto *composer = item("messageComposer");
         auto *threadBox = item("threadComposerInput");
-        QVERIFY(panel && composer && threadBox);
+        auto *roomBox = item("composerInput");
+        QVERIFY(panel && composer && threadBox && roomBox);
         auto *picker = panel->findChild<QObject *>(QStringLiteral("threadEmojiPicker"));
         QVERIFY(picker);
         const auto threadTakes = [composer](const QString &action) {
@@ -664,8 +665,8 @@ ApplicationWindow {
             return called && taken.toBool();
         };
 
-        m_window->contentItem()->forceActiveFocus();
-        QTRY_VERIFY(!threadBox->hasActiveFocus());
+        roomBox->forceActiveFocus();
+        QTRY_VERIFY(roomBox->hasActiveFocus());
         QVERIFY(!threadTakes(QStringLiteral("emoji")));
         QVERIFY(!picker->property("opened").toBool());
 
