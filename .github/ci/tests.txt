@@ -1,0 +1,5 @@
+# kind:shards per line; kinds are rust, nonrust, nowebrtc (compile only) and cargo.
+rust:8
+nonrust:4
+nowebrtc:4
+cargo:1
