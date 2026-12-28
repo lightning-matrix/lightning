@@ -93,7 +93,10 @@ AppDialog {
                 radius: AppTheme.radiusMd
                 color: hover.hovered ? AppTheme.stormSelection : "transparent"
                 HoverHandler { id: hover }
-                TapHandler { onTapped: root.openResult(modelData) }
+                TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: root.openResult(modelData)
+                }
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Open reference in %1")
                     .arg(modelData.roomName || modelData.roomId)

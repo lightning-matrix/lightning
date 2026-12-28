@@ -642,6 +642,7 @@ AppDialog {
                             }
                         }
                         TapHandler {
+                            gesturePolicy: TapHandler.WithinBounds
                             enabled: addAnswerRow.enabled
                             onTapped: addAnswerRow.activateAdd()
                         }

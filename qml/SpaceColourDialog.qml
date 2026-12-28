@@ -95,6 +95,7 @@ AppDialog {
                     }
                     HoverHandler { id: hover }
                     TapHandler {
+                        gesturePolicy: TapHandler.WithinBounds
                         onTapped: root.applyColour(modelData)
                     }
                 }
