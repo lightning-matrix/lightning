@@ -3489,6 +3489,32 @@ private Q_SLOTS:
         QVERIFY(client.canPaginate(threadId));
     }
 
+    void aThreadCachedInTinyPiecesStillFillsThePanel()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        client.setPaginationDelayForTest(1);
+        ThreadController controller;
+        controller.setClient(&client);
+        QString rootId;
+        QVERIFY(openFixtureThread(client, controller, kGeneral, &rootId));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        const QString threadId = MatrixClient::threadTimelineId(kGeneral,
+                                                               rootId);
+        QList<TimelineEvent> replies = client.timeline(threadId);
+        QVERIFY(!replies.isEmpty());
+        replies.removeFirst();
+
+        client.setFilteredPaginationPagesForTest(20);
+        client.resetTimelineForTest(threadId, replies, 60);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.model()->rowCount() >= 24,
+                                 kSignalTimeoutMs);
+        QTest::qWait(100);
+        QVERIFY(controller.model()->rowCount() < 30);
+        QVERIFY(client.canPaginate(threadId));
+    }
+
     void anOfflineThreadFillWaitsAndFinishesOnceBackOnline()
     {
         OfflinePagesClient client;

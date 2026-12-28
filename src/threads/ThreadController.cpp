@@ -2272,9 +2272,14 @@ void ThreadController::continueHistoryFill()
     const QString id = timelineId();
     if (m_client->paginating(id))
         return;
-    if (m_fillBatches >= m_maxFillBatches || !m_client->canPaginate(id)) {
-        traceState(m_fillBatches >= m_maxFillBatches
-                       ? "fill_limit" : "history_exhausted");
+    // A page out of the event cache can hold a single reply or none, so a short
+    // thread goes on past the usual limit until it can fill the panel.
+    const bool limitReached = m_fillFailures >= m_maxFillBatches
+        || m_fillBatches >= m_maxShortFillBatches
+        || (m_fillBatches >= m_maxFillBatches
+            && m_model.rowCount() >= m_enoughFillRows);
+    if (limitReached || !m_client->canPaginate(id)) {
+        traceState(limitReached ? "fill_limit" : "history_exhausted");
         stopHistoryFill();
         return;
     }

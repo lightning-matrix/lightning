@@ -452,6 +452,8 @@ private:
     bool m_fillActive = false;
     int m_fillBatches = 0;
     int m_maxFillBatches = 8;
+    int m_maxShortFillBatches = 64;
+    int m_enoughFillRows = 24;
     int m_fillFailures = 0;
     QTimer m_fillRetryTimer;
     int m_maxNavigationBatches = 8;
