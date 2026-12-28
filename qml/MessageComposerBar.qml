@@ -2033,8 +2033,10 @@ Item {
 
     // The open thread's panel; its box answers these shortcuts while it has the keyboard.
     property var threadPanel: null
+    property bool threadCoversRoom: false
     function threadTakesShortcut(action) {
-        return !!root.threadPanel && root.threadPanel.takeComposerShortcut(action)
+        return !!root.threadPanel
+                && root.threadPanel.takeComposerShortcut(action, root.threadCoversRoom)
     }
     function openAttachFiles() {
         if (pane.roomId === "")

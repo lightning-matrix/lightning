@@ -134,6 +134,9 @@ public:
         QString threadRootId;
         // threadRootId was chosen as the destination of this one message.
         bool threadChosen = false;
+        // Attached for the room; a thread that came back with a returned
+        // message must not take it along.
+        bool roomChosen = false;
         bool spoiler = false;
         // A metadata strip for this send: held like a poster job (posterPending)
         // while it runs on a worker.

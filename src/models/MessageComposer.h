@@ -509,6 +509,7 @@ private:
           ? sendRoot : QString(); }
     void returnTargetOfUnsentFiles();
     void keepThreadOfUnsentFiles();
+    void keepRoomOfUnsentFiles();
     static bool isUnsent(const AttachmentQueueModel::Entry &entry);
     static bool keepsOwnThread(const AttachmentQueueModel::Entry &entry,
                                const QString &boxRoot);

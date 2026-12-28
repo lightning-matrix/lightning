@@ -2027,6 +2027,15 @@ private slots:
 
     void aTooltipWiderThanItsAnchorStillHangsOffTheRail()
     {
+        // Before the guard below, which still runs the event loop with them.
+        RailFakeClient wide;
+        wide.roomList = {
+            joinedSpace(QStringLiteral("!wide:example.org"),
+                        QStringLiteral("A Space whose name is longer than "
+                                       "any anchor floor")),
+        };
+        SpaceManager wideSpaces;
+        wideSpaces.setClient(&wide);
         const qreal railWidth = m_rail->width();
         const QSize windowSize = m_window->size();
         const auto restore = qScopeGuard([&] {
@@ -2041,14 +2050,6 @@ private slots:
         m_rail->setWidth(railWidth);
         QCoreApplication::processEvents();
 
-        RailFakeClient wide;
-        wide.roomList = {
-            joinedSpace(QStringLiteral("!wide:example.org"),
-                        QStringLiteral("A Space whose name is longer than "
-                                       "any anchor floor")),
-        };
-        SpaceManager wideSpaces;
-        wideSpaces.setClient(&wide);
         entries()->setSources(&wideSpaces, store());
         QCoreApplication::processEvents();
         QTest::qWait(80);

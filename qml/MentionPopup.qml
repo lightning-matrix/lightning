@@ -78,6 +78,24 @@ Popup {
             currentIndex = 0
     }
     onOpened: currentIndex = 0
+    // A new list must not put another person under a choice already made.
+    property string chosenBeforeReset: ""
+    Connections {
+        target: root.suggestions
+        ignoreUnknownSignals: true
+        function onModelAboutToBeReset() {
+            const row = root.currentIndex > 0 ? root.suggestions.get(root.currentIndex) : null
+            root.chosenBeforeReset = row && row.userId ? row.userId : ""
+        }
+        function onModelReset() {
+            var at = 0
+            for (var i = 0; root.chosenBeforeReset !== "" && i < root.suggestions.count; ++i) {
+                if (root.suggestions.get(i).userId === root.chosenBeforeReset)
+                    at = i
+            }
+            root.currentIndex = at
+        }
+    }
 
     function moveDown() {
         if (count > 0)

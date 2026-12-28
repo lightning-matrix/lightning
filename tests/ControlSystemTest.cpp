@@ -96,6 +96,9 @@ ApplicationWindow {
     Rectangle { objectName: "tokAccentOnSoft"; visible: false; color: AppTheme.accentOnSoft }
     Rectangle { objectName: "tokActivityFill"; visible: false; color: AppTheme.activityBadgeFill }
     Rectangle { objectName: "tokActivityInk"; visible: false; color: AppTheme.activityBadgeInk }
+    Rectangle { objectName: "tokFieldSurface"; visible: false; color: AppTheme.fieldSurface }
+    Rectangle { objectName: "tokFieldEdge"; visible: false; color: AppTheme.fieldEdge }
+    Rectangle { objectName: "tokSettingsPage"; visible: false; color: AppTheme.settingsPage }
 
     Column {
         x: 24
@@ -379,6 +382,32 @@ private slots:
         QVERIFY(selected);
         assertFlatFill(img, selected, token("tokSelected"),
                        "selected-segment-moss");
+        m_root->setProperty("themeMode", 9);
+        QCoreApplication::processEvents();
+    }
+
+    void aCustomThemesFieldColoursReachTheFields()
+    {
+        for (int mode = 1; mode <= 11; ++mode) {
+            m_root->setProperty("themeMode", mode);
+            QCoreApplication::processEvents();
+            QCOMPARE(token("tokFieldSurface").rgba(), token("tokSettingsPage").rgba());
+        }
+        m_root->setProperty("overrides", QVariantMap{
+            { QStringLiteral("surface"), QStringLiteral("#101820") },
+            { QStringLiteral("inputBg"), QStringLiteral("#FFFFFF") },
+            { QStringLiteral("fieldText"), QStringLiteral("#111111") },
+            { QStringLiteral("fieldBorder"), QStringLiteral("#336699") } });
+        m_root->setProperty("themeMode", 12);
+        QCoreApplication::processEvents();
+        QCOMPARE(token("tokFieldSurface").rgba(), QColor(Qt::white).rgba());
+        QCOMPARE(token("tokFieldEdge").rgba(), QColor(QStringLiteral("#336699")).rgba());
+        m_root->setProperty("overrides", QVariantMap{
+            { QStringLiteral("surface"), QStringLiteral("#101820") } });
+        QCoreApplication::processEvents();
+        QCOMPARE(token("tokFieldSurface").rgba(), token("tokSettingsPage").rgba());
+
+        m_root->setProperty("overrides", QVariantMap{});
         m_root->setProperty("themeMode", 9);
         QCoreApplication::processEvents();
     }

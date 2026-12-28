@@ -15,12 +15,12 @@ AppTextField {
 
     background: Rectangle {
         radius: root.cornerRadius
-        color: root.enabled ? AppTheme.settingsPage : AppTheme.stormInset
+        color: root.enabled ? AppTheme.fieldSurface : AppTheme.stormInset
         border.width: root.activeFocus ? AppTheme.focusRingWidth : 1
         border.color: root.invalid ? AppTheme.stormDanger
                     : root.activeFocus ? AppTheme.switchOnEdge
                     : !root.enabled ? AppTheme.stormBorderStrong
                     : root.hovered ? AppTheme.stormText
-                                   : AppTheme.settingsControlEdge
+                                   : AppTheme.fieldEdge
     }
 }

@@ -1873,6 +1873,55 @@ private Q_SLOTS:
         QCOMPARE(f.client.roomTextSendsForTest(), 1);
     }
 
+    void undoOfAThreadTextLeavesARoomFileInTheRoom()
+    {
+        FileTargetFixture f;
+        QVERIFY(openFixture(f));
+        f.composer.setUndoSendSeconds(10);
+        const QString rootA = QStringLiteral("$rootA");
+        f.composer.chooseThreadTarget(rootA);
+        f.composer.setText(QStringLiteral("thread text"));
+        f.composer.send();
+        QCOMPARE(f.composer.sendThreadRootId(), QString());
+        QVERIFY(f.attach(QStringLiteral("notes.txt")));
+        f.composer.undoPendingSend();
+        QCOMPARE(f.composer.text(), QStringLiteral("thread text"));
+        QCOMPARE(f.composer.sendThreadRootId(), rootA);
+        f.composer.send();
+        f.composer.sendPendingNow();
+        QCOMPARE(f.client.files.size(), 1);
+        QCOMPARE(f.client.files.constLast().root, QString());
+        QCOMPARE(f.client.lastThreadSendRootForTest(), rootA);
+    }
+
+    void anOlderRoomTextLeavesTheThreadChosenSince()
+    {
+        FileTargetFixture f;
+        QVERIFY(openFixture(f));
+        f.composer.setText(QStringLiteral("for the room"));
+        f.composer.preserveDraft();
+        f.composer.setText(QString());
+        f.composer.chooseThreadTarget(QStringLiteral("$rootA"));
+        f.store.save(f.composer.draftKey(), f.composer.roomId(),
+                     QVariantMap{ { QStringLiteral("text"),
+                                    QStringLiteral("for the room") } });
+        f.composer.reloadDraft();
+        QCOMPARE(f.composer.text(), QStringLiteral("for the room"));
+        QCOMPARE(f.composer.sendThreadRootId(), QString());
+    }
+
+    void aReplyWithNoEditOpenAnnouncesNoEditChange()
+    {
+        FileTargetFixture f;
+        QVERIFY(openFixture(f));
+        f.composer.setText(QStringLiteral("half a sentence"));
+        QSignalSpy edits(&f.composer, &MessageComposer::editStateChanged);
+        f.composer.beginReply(QStringLiteral("$m"), QStringLiteral("Bob"),
+                              QStringLiteral("hi"));
+        QVERIFY(f.composer.isReplying());
+        QCOMPARE(edits.count(), 0);
+    }
+
     void aLateFailureInAThreadDoesNotTakeARoomFileAlong()
     {
         FileTargetFixture f;

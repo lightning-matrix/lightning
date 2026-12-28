@@ -310,6 +310,7 @@ private Q_SLOTS:
     void senderIdentityRolesUseSdkProfileAndSafeAvatarMxc();
     void senderGroupingBoundariesAreDeterministic();
     void readMarkerDoesNotBreakSenderGroupButVisibleRowsDo();
+    void aThreadDrawsNoLineForTheRoomsReadMarker();
     void senderGroupsBreakAtThreadContextAndFollowTheWindowPolicy();
     void anUndecryptableThreadReplyIsANoticeNotAMessage();
     void mediaAndPaginationPreserveSenderGrouping();
@@ -2890,6 +2891,27 @@ void TimelineModelDiffTest::readMarkerDoesNotBreakSenderGroupButVisibleRowsDo()
     QVERIFY(m_model->data(m_model->index(4), TimelineModel::BeginsSenderGroupRole).toBool());
     QVERIFY(m_model->data(m_model->index(6), TimelineModel::BeginsSenderGroupRole).toBool());
     QVERIFY(!m_model->data(m_model->index(3), TimelineModel::ShowSenderIdentityRole).toBool());
+}
+
+void TimelineModelDiffTest::aThreadDrawsNoLineForTheRoomsReadMarker()
+{
+    TimelineEvent marker;
+    marker.roomId = kRoom;
+    marker.itemId = QStringLiteral("read-marker-stable");
+    marker.type = TimelineEvent::ReadMarker;
+    auto reply = makeEvent(QStringLiteral("$reply"), QStringLiteral("two"));
+    reply.sender = QStringLiteral("@bob:example.org");
+    m_client->mirror = { makeEvent(QStringLiteral("$root"), QStringLiteral("one")),
+                         marker, reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const auto drawn = [this] {
+        return m_model->data(m_model->index(1),
+                             TimelineModel::DividerIntroducesVisibleContentRole).toBool();
+    };
+    QVERIFY(drawn());
+    Q_EMIT m_client->timelineReset(openThreadModel());
+    QCOMPARE(m_model->rowCount(), 3);
+    QVERIFY(!drawn());
 }
 
 void TimelineModelDiffTest::anUndecryptableThreadReplyIsANoticeNotAMessage()

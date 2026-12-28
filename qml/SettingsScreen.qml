@@ -7743,7 +7743,7 @@ Item {
                                 RowLayout {
                                     Layout.topMargin: AppTheme.settingsLabelGap
                                     Layout.fillWidth: true
-                                    Layout.maximumWidth: 480
+                                    Layout.maximumWidth: AppTheme.scaled(480)
                                     spacing: AppTheme.spacing8
                                     SettingsLabel {
                                         text: qsTr("Notification volume")
@@ -8521,6 +8521,8 @@ Item {
                             Component.onCompleted: refreshAccountRecord()
                             readonly property bool hasDraft:
                                 displayNameEdit.changed || ownPronounsEdit.changed
+                                || (ownBioField.dirty && !!app.bio
+                                    && ownBioField.text !== app.bio.ownBio)
                             onHasDraftChanged: root.identityEditing = hasDraft
                             Component.onDestruction: root.identityEditing = false
                             Connections {
@@ -9028,12 +9030,12 @@ Item {
                                             background: Rectangle {
                                                 radius: AppTheme.radiusMd
                                                 color: ownBioField.enabled
-                                                    ? AppTheme.settingsPage : AppTheme.stormInset
+                                                    ? AppTheme.fieldSurface : AppTheme.stormInset
                                                 border.width: ownBioField.activeFocus
                                                     ? AppTheme.focusRingWidth : 1
                                                 border.color: ownBioField.activeFocus
                                                     ? AppTheme.switchOnEdge
-                                                    : AppTheme.settingsControlEdge
+                                                    : AppTheme.fieldEdge
                                             }
                                         }
                                     }
@@ -9178,7 +9180,14 @@ Item {
                                                  && app.profileFields.canEditPronouns)
                                         busy: changed && !!app.profileFields
                                               && app.profileFields.busy
-                                        onSave: (text) => app.profileFields.setOwnPronouns(text)
+                                        // As the server keeps the list, or the
+                                        // field would never read as saved.
+                                        onSave: (text) => {
+                                            const tidy = text.split(",").map(part => part.trim())
+                                                .filter(part => part.length > 0).join(", ")
+                                            field.text = tidy
+                                            app.profileFields.setOwnPronouns(tidy)
+                                        }
                                     }
                                     SettingsHint {
                                         objectName: "ownProfileFieldsUnsupportedNote"

@@ -7652,6 +7652,7 @@ Rectangle {
             id: messageComposer
             pane: root.pane
             threadPanel: root.threadPanelHoldsKeys ? threadPanel : null
+            threadCoversRoom: root.threadCoversRoom
             objectName: "messageComposer"
             Layout.fillWidth: true
             visible: pane.roomId !== "" && !root.invitePreview

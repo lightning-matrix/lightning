@@ -518,7 +518,8 @@ AppDialog {
                             id: spaceAvatarCrop
                             role: "avatar"
                             onCropped: function (file) {
-                                app.roomInfo.setRoomAvatar(file)
+                                if (root.infoIsOurs)
+                                    app.roomInfo.setRoomAvatar(file)
                             }
                         }
                         NativeFileDialog {

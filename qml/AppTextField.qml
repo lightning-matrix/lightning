@@ -26,14 +26,14 @@ TextField {
     background: Rectangle {
         radius: AppTheme.radiusMd
         color: !root.storm ? AppTheme.inputBackground
-             : root.enabled ? AppTheme.settingsPage : AppTheme.stormInset
+             : root.enabled ? AppTheme.fieldSurface : AppTheme.stormInset
         border.width: root.activeFocus ? AppTheme.focusRingWidth : 1
         border.color: {
             if (root.storm)
                 return root.activeFocus ? AppTheme.switchOnEdge
                      : !root.enabled ? AppTheme.stormBorderStrong
                      : root.hovered ? AppTheme.stormText
-                     : AppTheme.settingsControlEdge
+                     : AppTheme.fieldEdge
             return root.activeFocus ? AppTheme.focusRing
                  : root.hovered ? AppTheme.borderStrong
                  : AppTheme.fieldBorder

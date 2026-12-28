@@ -244,6 +244,7 @@ void MessageComposer::restoreDraft()
     const QVariantMap draft = m_drafts->load(draftKey());
     if (DraftStore::draftIsEmpty(draft))
         return;
+    const bool wasForRoom = sendThreadRootId().isEmpty();
     m_restoringDraft = true;
     m_text = draft.value(QStringLiteral("text")).toString();
     m_mentionRefs.clear();
@@ -281,12 +282,20 @@ void MessageComposer::restoreDraft()
     m_replyThreadRootId = replyRoot;
     const QString target =
         draft.value(QStringLiteral("threadTargetRootId")).toString();
-    const bool targetChanged = target.startsWith(QLatin1Char('$'))
+    bool targetChanged = target.startsWith(QLatin1Char('$'))
         && draftKey() == m_roomId && target != m_threadTargetRootId;
     if (targetChanged) {
         m_threadTargetRootId = target;
         m_threadTargetOnce = true;
+    } else if (target.isEmpty() && m_threadTargetOnce) {
+        // This text was written for the room, not for a thread chosen since.
+        keepThreadOfUnsentFiles();
+        m_threadTargetRootId.clear();
+        m_threadTargetOnce = false;
+        targetChanged = true;
     }
+    if (wasForRoom && !sendThreadRootId().isEmpty())
+        keepRoomOfUnsentFiles();
     m_restoringDraft = false;
     Q_EMIT textChanged();
     Q_EMIT mentionRangesChanged();
@@ -857,6 +866,7 @@ void MessageComposer::undoPendingSend()
     if (!m_editingEventId.isEmpty())
         cancelReplyOrEdit();
     keepThreadOfUnsentFiles();
+    const bool wasForRoom = sendThreadRootId().isEmpty();
     m_text = held.text;
     m_mentionRefs = held.mentionRefs;
     m_emoticonRefs = held.emoticonRefs;
@@ -869,6 +879,8 @@ void MessageComposer::undoPendingSend()
     m_threadPreview = held.threadPreview;
     m_threadTargetRootId = held.threadTargetRootId;
     m_threadTargetOnce = held.threadTargetOnce;
+    if (wasForRoom && !sendThreadRootId().isEmpty())
+        keepRoomOfUnsentFiles();
     Q_EMIT textChanged();
     Q_EMIT mentionRangesChanged();
     Q_EMIT replyStateChanged();
@@ -958,7 +970,8 @@ QPair<QString, QString> MessageComposer::sendTarget() const
 bool MessageComposer::keepsOwnThread(const AttachmentQueueModel::Entry &entry,
                                      const QString &boxRoot)
 {
-    return !entry.threadRootId.isEmpty() && entry.threadRootId != boxRoot;
+    return entry.roomChosen ? !boxRoot.isEmpty()
+                            : !entry.threadRootId.isEmpty() && entry.threadRootId != boxRoot;
 }
 
 void MessageComposer::captureSendTarget(AttachmentQueueModel::Entry &entry) const
@@ -1029,6 +1042,10 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
     for (const auto &entry : std::as_const(m_attachments->entries())) {
         if (entry.sendRequested)
             continue;
+        if (entry.roomChosen && keepsOwnThread(entry, threadRootId))
+            return refused(tr(
+                "An attached file is meant for the room. Send or remove it, "
+                "then schedule again."));
         if (keepsOwnThread(entry, threadRootId))
             return refused(tr(
                 "An attached file is meant for a thread. Send or remove it, "
@@ -1436,6 +1453,8 @@ void MessageComposer::chooseThreadTarget(const QString &rootEventId)
         cancelReplyOrEdit();
     // A file that failed on its way to another place follows the choice too.
     for (AttachmentQueueModel::Entry &entry : m_attachments->entries()) {
+        if (isUnsent(entry))
+            entry.roomChosen = false;
         if (isUnsent(entry) && entry.threadRootId != rootEventId) {
             entry.threadRootId.clear();
             entry.replyToEventId.clear();
@@ -1526,6 +1545,14 @@ void MessageComposer::keepThreadOfUnsentFiles()
             continue;
         entry.threadRootId = root;
         entry.threadChosen = true;
+    }
+}
+
+void MessageComposer::keepRoomOfUnsentFiles()
+{
+    for (AttachmentQueueModel::Entry &entry : m_attachments->entries()) {
+        if (!entry.sendRequested && isUnsent(entry) && entry.threadRootId.isEmpty())
+            entry.roomChosen = true;
     }
 }
 
@@ -3020,7 +3047,6 @@ void MessageComposer::beginReply(const QString &eventId,
     m_editPreview.clear();
     m_editingTimelineId.clear();
     m_editingMediaCaption = false;
-    Q_EMIT editStateChanged();
     m_replyingToEventId = eventId;
     m_replyingToSender  = sender;
     m_replyingToPreview = preview;
@@ -3119,7 +3145,6 @@ void MessageComposer::beginThreadReply(const QString &rootEventId,
     m_editPreview.clear();
     m_editingTimelineId.clear();
     m_editingMediaCaption = false;
-    Q_EMIT editStateChanged();
     m_replyingToEventId.clear();
     m_replyingToSender.clear();
     m_replyingToPreview.clear();

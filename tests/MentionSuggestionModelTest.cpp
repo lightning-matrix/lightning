@@ -412,6 +412,17 @@ false,false,
         QCOMPARE(model.get(0).value(QStringLiteral("role")).toString(),
                  QStringLiteral("moderator"));
 
+        // Somebody joining refreshes the first members; the match stays put.
+        client.emitMembersChanged(room);
+        QTRY_VERIFY(client.m_op > client.m_rosterOp);
+        QSignalSpy resets(&model, &QAbstractItemModel::modelReset);
+        client.deliver(client.m_op, room,
+                       { member(QStringLiteral("@near:hs"), QStringLiteral("Near")),
+                         member(QStringLiteral("@new:hs"), QStringLiteral("Newcomer")) },
+                       true, true);
+        QCOMPARE(resets.count(), 0);
+        QCOMPARE(model.count(), 1);
+
         // Only a few best matches come back, however many there are.
         model.setQuery(QStringLiteral("person"));
         QTRY_COMPARE(model.count(), 8);
@@ -429,9 +440,10 @@ false,false,
         QCOMPARE(model.count(), 0);
 
         // The next room starts without the last one's people.
+        const int asked = client.m_rosterRequests;
         model.setRoomId(QStringLiteral("!next:hs"));
         QCOMPARE(model.count(), 0);
-        QCOMPARE(client.m_rosterRequests, 1);
+        QCOMPARE(client.m_rosterRequests, asked);
     }
 };
 

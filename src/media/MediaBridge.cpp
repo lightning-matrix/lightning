@@ -1323,10 +1323,17 @@ void MediaBridge::keepPlayableLoading(const QString &mediaKey)
     if (!alreadyPending(cacheKey))
         return;
     m_prefetchWanted.insert(cacheKey);
-    if (!m_keptLoads.contains(mediaKey)) {
-        m_keptLoads.append(mediaKey);
-        Q_EMIT keptLoadsChanged();
+    // One at a time: each holds a media slot, and enough of them would keep
+    // pictures and the file just started waiting.
+    const QStringList earlier = std::exchange(m_keptLoads, {mediaKey});
+    for (const QString &key : earlier) {
+        const QString earlierKey = mediaCacheKey(key, 0);
+        if (key != mediaKey && m_playableWanted.value(earlierKey, 0) == 0
+            && !m_animatedWanted.contains(earlierKey))
+            abortFetch(earlierKey);
     }
+    if (earlier != m_keptLoads)
+        Q_EMIT keptLoadsChanged();
 }
 
 void MediaBridge::pruneKeptLoads()

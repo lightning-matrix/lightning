@@ -9,13 +9,13 @@ use std::time::Duration;
 
 use matrix_sdk::{
     config::RequestConfig,
-    deserialized_responses::SyncOrStrippedState,
+    deserialized_responses::{RawSyncOrStrippedState, SyncOrStrippedState},
     ruma::{
         api::{
             client::{membership::kick_user, state::get_state_event_for_key},
             error::ErrorKind,
         },
-        events::{StateEventType, SyncStateEvent},
+        events::{room::member::RoomMemberEventContent, StateEventType, SyncStateEvent},
         EventId, OwnedEventId, OwnedUserId, UserId,
     },
     HttpError, RoomMemberships, RoomState,
@@ -200,7 +200,24 @@ fn rate_limit(err: &HttpError) -> Option<Option<u64>> {
     limited.then_some(ms)
 }
 
-fn invited_only(raw: &str, room: &str, invite: &Invite) -> Check {
+/// Whether the server's member event is the invite. Synapse before mid-2025
+/// leaves `event_id` out, so the stored event vouches for it by its other fields.
+fn is_the_invite(
+    event: &serde_json::Value, invite: &Invite, stored: Option<&serde_json::Value>,
+) -> Option<bool> {
+    if let Some(id) = event.get("event_id") {
+        return Some(EventId::parse(id.as_str()?).ok()? == invite.event_id);
+    }
+    let stored = stored.filter(|stored| stored["event_id"] == invite.event_id.as_str())?;
+    let facts = |event: &serde_json::Value| {
+        Some((event["origin_server_ts"].as_u64()?, event["sender"].as_str()?.to_owned()))
+    };
+    Some(facts(event)? == facts(stored)?)
+}
+
+fn invited_only(
+    raw: &str, room: &str, invite: &Invite, stored: Option<&serde_json::Value>,
+) -> Check {
     let Ok(event) = serde_json::from_str::<serde_json::Value>(raw) else {
         return Check::Failed("unknown");
     };
@@ -209,12 +226,12 @@ fn invited_only(raw: &str, room: &str, invite: &Invite) -> Check {
     {
         return Check::Failed("unknown");
     }
-    let Some(id) = event["event_id"].as_str().and_then(|id| EventId::parse(id).ok()) else {
+    let Some(same) = is_the_invite(&event, invite, stored) else {
         return Check::Failed("unknown");
     };
     match event["content"]["membership"].as_str() {
         Some(now @ ("invite" | "knock"))
-            if (now == "knock") == invite.knock && id == invite.event_id => Check::Invited,
+            if (now == "knock") == invite.knock && same => Check::Invited,
         Some("invite" | "join" | "leave" | "ban" | "knock") => Check::NotInvited,
         _ => Check::Failed("unknown"),
     }
@@ -265,6 +282,12 @@ impl Invites for RoomInvites {
     }
 }
 
+async fn stored_member(room: &matrix_sdk::Room, user: &UserId) -> Option<serde_json::Value> {
+    let state = room.get_state_event_static_for_key::<RoomMemberEventContent, _>(user).await;
+    let RawSyncOrStrippedState::Sync(raw) = state.ok()?? else { return None };
+    serde_json::from_str(raw.json().get()).ok()
+}
+
 async fn check_invite(room: &matrix_sdk::Room, invite: &Invite) -> Check {
     let mut request = get_state_event_for_key::v3::Request::new(
         room.room_id().to_owned(),
@@ -274,7 +297,11 @@ async fn check_invite(room: &matrix_sdk::Room, invite: &Invite) -> Check {
     request.format = get_state_event_for_key::v3::StateEventFormat::Event;
     let config = RequestConfig::new().disable_retry().timeout(STEP_TIMEOUT);
     match room.client().send(request).with_request_config(config).await {
-        Ok(response) => invited_only(response.event_or_content.get(), room.room_id().as_str(), invite),
+        Ok(response) => {
+            let stored = stored_member(room, &invite.user_id).await;
+            invited_only(response.event_or_content.get(), room.room_id().as_str(), invite,
+                         stored.as_ref())
+        }
         Err(err) => {
             if matches!(err, HttpError::RefreshToken(_))
                 || err.as_client_api_error().is_some_and(|e| e.status_code.as_u16() == 401)
@@ -693,7 +720,7 @@ mod tests {
     #[test]
     fn only_the_invite_membership_may_be_withdrawn() {
         let target = &targets(&["alice"])[0];
-        let check = |v: serde_json::Value| invited_only(&v.to_string(), "!r:x", target);
+        let check = |v: serde_json::Value| invited_only(&v.to_string(), "!r:x", target, None);
         assert_eq!(check(full_event("alice", "invite")), Check::Invited);
         for other in ["join", "leave", "ban", "knock"] {
             assert_eq!(check(full_event("alice", other)), Check::NotInvited);
@@ -709,15 +736,41 @@ mod tests {
             event[key] = value;
             assert_eq!(check(event), Check::Failed("unknown"));
         }
-        assert_eq!(invited_only("", "!r:x", target), Check::Failed("unknown"));
+        assert_eq!(invited_only("", "!r:x", target, None), Check::Failed("unknown"));
         assert_eq!(check(json!({"membership":"invite"})), Check::Failed("unknown"));
+    }
+
+    #[test]
+    fn a_server_that_leaves_the_event_id_out_is_checked_against_the_stored_invite() {
+        let target = &targets(&["alice"])[0];
+        let mut stored = full_event("alice", "invite");
+        stored["origin_server_ts"] = json!(1000);
+        stored["sender"] = json!("@mod:example.org");
+        let mut answer = stored.clone();
+        answer.as_object_mut().unwrap().remove("event_id");
+        let check = |v: &serde_json::Value, s: Option<&serde_json::Value>|
+            invited_only(&v.to_string(), "!r:x", target, s);
+        assert_eq!(check(&answer, Some(&stored)), Check::Invited);
+        assert_eq!(check(&answer, None), Check::Failed("unknown"));
+        let mut later = answer.clone();
+        later["origin_server_ts"] = json!(2000);
+        assert_eq!(check(&later, Some(&stored)), Check::NotInvited);
+        let mut joined = answer.clone();
+        joined["content"]["membership"] = json!("join");
+        assert_eq!(check(&joined, Some(&stored)), Check::NotInvited);
+        let mut other = stored.clone();
+        other["event_id"] = json!("$second");
+        assert_eq!(check(&answer, Some(&other)), Check::Failed("unknown"));
+        let mut undated = answer.clone();
+        undated.as_object_mut().unwrap().remove("origin_server_ts");
+        assert_eq!(check(&undated, Some(&stored)), Check::Failed("unknown"));
     }
 
     #[test]
     fn both_answers_need_the_same_open_request() {
         let mut target = targets(&["alice"]).remove(0);
         target.knock = true;
-        let check = |v: serde_json::Value| invited_only(&v.to_string(), "!r:x", &target);
+        let check = |v: serde_json::Value| invited_only(&v.to_string(), "!r:x", &target, None);
         assert_eq!(check(full_event("alice", "knock")), Check::Invited);
         for other in ["invite", "join", "leave", "ban"] {
             assert_eq!(check(full_event("alice", other)), Check::NotInvited);

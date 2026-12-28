@@ -220,6 +220,7 @@ void MentionSuggestionModel::clearRoster()
     ++m_rosterRevision;
     m_cut = false;
     m_roster.reset();
+    m_rosterResultsFor.clear();
     m_rosterNames.clear();
     m_rosterOwed = false;
     m_rosterOp = 0;
@@ -416,10 +417,12 @@ void MentionSuggestionModel::searchRoster()
             [this, watcher, revision = m_rosterRevision, folded] {
         watcher->deleteLater();
         m_searching = false;
-        if (revision == m_rosterRevision && m_query.trimmed().toCaseFolded() == folded)
+        if (revision == m_rosterRevision && m_query.trimmed().toCaseFolded() == folded) {
             showResults(watcher->result());
-        else
+            m_rosterResultsFor = folded;
+        } else {
             searchRoster();
+        }
     });
     QPromise<QList<Member>> promise;
     watcher->setFuture(promise.future());
@@ -452,6 +455,13 @@ void MentionSuggestionModel::setRoomMentionAllowed(bool allowed)
 void MentionSuggestionModel::rebuild()
 {
     const QString q = m_query.trimmed().toCaseFolded();
+    if (m_roster && !q.isEmpty() && m_rosterResultsFor == q) {
+        // Already showing matches from the whole room: keep them until the
+        // worker has the new ones, or the choice moves to somebody else.
+        requestRoster();
+        searchRoster();
+        return;
+    }
     struct Scored {
         const Member *member;
         int score;
@@ -479,6 +489,7 @@ void MentionSuggestionModel::rebuild()
     for (int i = 0; i < scored.size() && i < kMaxResults; ++i)
         found.append(*scored.at(i).member);
     showResults(found);
+    m_rosterResultsFor.clear();
 
     // The first members answer at once; everyone else follows from the worker.
     if (!q.isEmpty()) {
