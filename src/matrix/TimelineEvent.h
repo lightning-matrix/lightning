@@ -94,6 +94,8 @@ struct TimelineEvent {
     // Room export only: the replacement event whose content this row shows.
     QString replacementEventId;
     bool redacted = false;
+    // A redacted edit: it was never a message of its own, so it has no row.
+    bool removedEdit = false;
 
     QString threadRootId;
     QString replyToEventId;

@@ -66,6 +66,7 @@ mod deduplicator;
 mod persistence;
 #[cfg(feature = "e2e-encryption")]
 mod redecryptor;
+mod removed_edits;
 mod search_backfill;
 mod states;
 mod tasks;
@@ -88,6 +89,7 @@ pub use self::{
         subscriber::Subscriber,
         thread::{ThreadEventCache, ThreadEventCacheUpdate, pagination::ThreadPagination},
     },
+    removed_edits::REDACTED_RELATION,
     search_backfill::SearchBackfillStrategy,
 };
 use self::{

@@ -925,19 +925,119 @@ async fn a_quote_loaded_after_an_edit_uses_the_current_target() {
     wait_field(&timeline, "$reply", "reply_to_preview", "edited quote").await;
 }
 
-// Protocol expectations retained as opt-in upstream regressions. SDK 0.18's
-// Aggregations::try_remove_aggregation leaves the previous display untouched
-// when no remaining valid edit can be applied. Do not call these fixed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "known matrix-sdk-ui 0.18 edit-redaction defect"]
 async fn sdk_edit_redaction_restores_the_original_after_the_only_edit() {
     sdk_edit_redaction(false).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "known matrix-sdk-ui 0.18 invalid edit blocks redaction fallback"]
+#[ignore = "known matrix-sdk-ui defect: an invalid edit blocks the fallback to an older one"]
 async fn sdk_edit_redaction_skips_a_forged_edit_when_restoring_the_previous_version() {
     sdk_edit_redaction(true).await;
+}
+
+async fn focused(client: &Client, focus: TimelineFocus) -> Timeline {
+    TimelineBuilder::new(&client.get_room(room_id!("!edits:localhost")).unwrap())
+        .event_filter(lightning_event_filter)
+        .with_focus(focus)
+        .build()
+        .await
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removing_all_edits_restores_a_bundled_original_and_marks_the_edits() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let mut original = message("$original", "original", 1000);
+    original["unsigned"] = json!({"m.relations": {
+        "m.replace": edit("$second", "$original", "second edit", 3000)}});
+    sync(&client, vec![original, message("$next", "next", 1500),
+        edit("$first", "$original", "first edit", 2000),
+        edit("$second", "$original", "second edit", 3000)], "1").await;
+    let timeline = build(&client).await;
+    let before = wait_body(&timeline, "$original", "second edit").await;
+
+    sync(&client, vec![redaction("$r1", "$first", 4000)], "2").await;
+    sync(&client, vec![redaction("$r2", "$second", 5000)], "3").await;
+    let after = wait_body(&timeline, "$original", "original").await;
+    assert_eq!(after["edited"], false);
+    assert_eq!(after["item_id"], before["item_id"]);
+
+    let reopened = build(&client).await;
+    wait_body(&reopened, "$original", "original").await;
+    for id in ["$first", "$second"] {
+        let row = row(&reopened, id).await;
+        assert!(row["removed_edit"] == true, "{id} is a removed message: {row}");
+    }
+
+    sync(&client, vec![redaction("$r3", "$next", 6000)], "4").await;
+    let removed = wait_field(&build(&client).await, "$next", "msgtype", "redacted").await;
+    assert!(removed["removed_edit"].is_null(), "a removed message lost its placeholder");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removing_the_edit_of_a_reply_restores_it_in_its_own_open_thread() {
+    let server = MatrixMockServer::new().await;
+    let client = threaded_client(&server).await;
+    let mut events = Vec::new();
+    for (n, root) in ["$rootA", "$rootB", "$rootC"].into_iter().enumerate() {
+        let ts = 1000 + 100 * n as u64;
+        events.push(message(root, "root", ts));
+        let mut reply = message(&format!("{root}-reply"), "reply", ts + 10);
+        reply["content"]["m.relates_to"] = json!({"rel_type":"m.thread", "event_id":root,
+            "is_falling_back":true, "m.in_reply_to":{"event_id":root}});
+        events.push(reply);
+    }
+    sync(&client, events, "1").await;
+    let mut threads = Vec::new();
+    for root in ["$rootA", "$rootB", "$rootC"] {
+        let thread_id = matrix_sdk::ruma::EventId::parse(root).unwrap();
+        threads.push((root, focused(&client, TimelineFocus::Thread { thread_id }).await));
+    }
+    for (root, thread) in &threads {
+        let reply = format!("{root}-reply");
+        let edit_id = format!("{root}-edit");
+        sync(&client, vec![edit(&edit_id, &reply, "reply edited", 3000)], "2").await;
+        wait_body(thread, &reply, "reply edited").await;
+        sync(&client, vec![redaction(&format!("{root}-gone"), &edit_id, 4000)], "3").await;
+        wait_body(thread, &reply, "reply").await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removing_an_edit_restores_the_original_in_a_context_view() {
+    use matrix_sdk::deserialized_responses::TimelineEvent;
+    use matrix_sdk::test_utils::mocks::RoomContextResponseTemplate;
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    sync(&client, vec![message("$live", "live", 9000)], "1").await;
+    let mut original = message("$original", "original", 1000);
+    original["unsigned"] = json!({"m.relations": {
+        "m.replace": edit("$edit", "$original", "edited", 2000)}});
+    let event = |value: serde_json::Value| {
+        TimelineEvent::from_plaintext(Raw::from_json_string(value.to_string()).unwrap())
+    };
+    server
+        .mock_room_event_context()
+        .ok(RoomContextResponseTemplate::new(event(original))
+            .events_after(vec![event(message("$after", "after", 1100))]))
+        .mount()
+        .await;
+    let focus = || TimelineFocus::Event {
+        target: matrix_sdk::ruma::EventId::parse("$original").unwrap(),
+        num_context_events: 10,
+        thread_mode: TimelineEventFocusThreadMode::Automatic { hide_threaded_events: true },
+    };
+    let context = focused(&client, focus()).await;
+    let before = wait_body(&context, "$original", "edited").await;
+
+    sync(&client, vec![redaction("$gone", "$edit", 10_000)], "2").await;
+    let after = wait_body(&context, "$original", "original").await;
+    assert_eq!(after["item_id"], before["item_id"]);
+    wait_body(&context, "$after", "after").await;
+    assert!(row(&context, "$gone").await.is_null());
+    wait_body(&focused(&client, focus()).await, "$original", "original").await;
 }
 
 async fn sdk_edit_redaction(with_forgery: bool) {

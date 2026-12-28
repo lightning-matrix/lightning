@@ -1438,6 +1438,8 @@ bool TimelineModel::dividerJoinsStateRun(int dividerRow) const
 // would have no entry point in the timeline (§8).
 bool TimelineModel::isOmittedRedaction(const TimelineEvent &e) const
 {
+    if (e.removedEdit)
+        return true;
     return !m_showRedactions && e.redacted && !e.isThreadRoot
         && !m_threadReplyCounts.contains(e.eventId);
 }
@@ -1448,13 +1450,16 @@ int TimelineModel::deletedGroupLeaderRow(int row) const
         return -1;
     if (!m_showRedactions)
         return row;
+    if (m_events.at(row).removedEdit)
+        return -1;
 
     int leader = row;
     int probe = row - 1;
     while (probe >= 0) {
         const auto &e = m_events.at(probe);
         if (e.redacted) {
-            leader = probe;
+            if (!e.removedEdit)
+                leader = probe;
             --probe;
             continue;
         }
@@ -1479,7 +1484,8 @@ int TimelineModel::deletedGroupLengthFrom(int leaderRow) const
     for (int row = leaderRow; row < m_events.size(); ++row) {
         const auto &e = m_events.at(row);
         if (e.redacted) {
-            ++count;
+            if (!e.removedEdit)
+                ++count;
             continue;
         }
         if (e.type == TimelineEvent::DateDivider)

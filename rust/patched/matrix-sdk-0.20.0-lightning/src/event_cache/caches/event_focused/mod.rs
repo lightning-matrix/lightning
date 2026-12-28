@@ -36,9 +36,13 @@ use matrix_sdk_base::{
     deserialized_responses::TimelineEvent,
     event_cache::{Event, Gap},
     linked_chunk::OwnedLinkedChunkId,
+    serde_helpers::extract_redaction_target,
 };
 use matrix_sdk_common::{linked_chunk::ChunkIdentifier, serde_helpers::extract_thread_root};
-use ruma::{OwnedEventId, OwnedRoomId, RoomId, UInt, api::Direction};
+use ruma::{
+    OwnedEventId, OwnedRoomId, RoomId, UInt, api::Direction,
+    events::room::redaction::SyncRoomRedactionEvent, room_version_rules::RedactionRules,
+};
 use tokio::sync::broadcast::{Receiver, Sender};
 use tracing::{instrument, trace};
 
@@ -47,6 +51,7 @@ use super::super::redecryptor::{MaybeResolvedEvent, TryResolveEvents};
 use super::{
     super::{
         EventCacheError, EventsOrigin, Result, RoomEventCacheLinkedChunkUpdate,
+        removed_edits::{event_losing_edit, redact_keeping_relation},
         states::{
             CacheStateLock, ReloadPreprocessing, StateLock, selectors::EventFocusedStateSelector,
         },
@@ -332,6 +337,52 @@ impl EventFocusedCacheState {
         if !diffs.is_empty() {
             let _ = self.update_sender.send(TimelineVectorDiffs { diffs, origin });
         }
+    }
+
+    /// Local addition: take the edit that `redaction` redacts away from the
+    /// event it edits, if they are here.
+    fn drop_redacted_edit(&mut self, redaction: &Event, rules: &RedactionRules) {
+        let Some(edit_id) = extract_redaction_target(redaction.raw(), rules) else { return };
+        let edit = self
+            .chunk
+            .events()
+            .find(|(_, event)| event.event_id() == Some(&edit_id))
+            .map(|(position, event)| (position, event.clone()));
+        let Some((edited_position, edited_event)) =
+            event_losing_edit(&self.chunk, &edit_id, edit.as_ref().map(|(_, event)| event))
+        else {
+            return;
+        };
+        let number_of_events = self.chunk.events().count();
+
+        self.chunk
+            .replace_event_at(edited_position, edited_event)
+            .expect("should have been a valid position of an item");
+
+        if let Some((position, mut edit)) = edit
+            && let Some(redacted) = redact_keeping_relation(
+                edit.raw(),
+                redaction.raw().cast_ref_unchecked::<SyncRoomRedactionEvent>(),
+                rules,
+            )
+        {
+            edit.replace_raw(redacted.cast_unchecked());
+            self.chunk
+                .replace_event_at(position, edit)
+                .expect("should have been a valid position of an item");
+        }
+
+        self.propagate_changes();
+
+        // The timeline also gets the redaction from the room cache, in another
+        // task. It must forget the edit before it builds the edited event
+        // again, so show it the redaction here too, without keeping it.
+        let mut diffs = vec![
+            VectorDiff::PushBack { value: redaction.clone() },
+            VectorDiff::Remove { index: number_of_events },
+        ];
+        diffs.extend(self.chunk.updates_as_vector_diffs());
+        let _ = self.update_sender.send(TimelineVectorDiffs { diffs, origin: EventsOrigin::Sync });
     }
 
     /// Return the first chunk as a gap, if it's one.
@@ -668,6 +719,21 @@ impl EventFocusedCache {
             EventFocusedPaginationMode::Thread { thread_root } => Some(thread_root.clone()),
             _ => None,
         })
+    }
+
+    /// Local addition: see [`EventFocusedCacheState::drop_redacted_edit`].
+    pub(super) async fn drop_redacted_edits(
+        &self,
+        redactions: &[&Event],
+        rules: &RedactionRules,
+    ) -> Result<()> {
+        let mut state = self.inner.write().await?;
+
+        for redaction in redactions {
+            state.drop_redacted_edit(redaction, rules);
+        }
+
+        Ok(())
     }
 
     /// Try to locate the events in the linked chunk corresponding to the given
