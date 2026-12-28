@@ -1,1 +1,0 @@
-^(button-system|thread-composer-vim-qml|small-window-qml)$

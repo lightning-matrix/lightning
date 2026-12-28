@@ -2,4 +2,4 @@
 # Names: windows macos deb deb-ubuntu rpm rpm-opensuse flatpak appimage
 # (rpm-opensuse installs the Fedora-built rpm on Tumbleweed, so it builds it too.)
 appimage
-macos
+windows

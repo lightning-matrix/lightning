@@ -1,4 +1,6 @@
 # kind:shards per line; kinds are rust, nonrust, nowebrtc (compile only) and cargo.
 # A full round is rust:8 nonrust:4 nowebrtc:4 cargo:1, with an empty tests-regex.txt.
-rust:1
-nonrust:1
+rust:8
+nonrust:4
+nowebrtc:4
+cargo:1
