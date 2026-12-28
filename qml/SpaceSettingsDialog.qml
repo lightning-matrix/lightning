@@ -2310,7 +2310,9 @@ AppDialog {
                 id: capabilityScroll
                 objectName: "spaceRoleCapabilityScroll"
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(260, capabilityColumn.implicitHeight)
+                Layout.preferredHeight: Math.min(
+                    capabilityColumn.implicitHeight,
+                    Math.max(120, roleConfirm.parent ? roleConfirm.parent.height - 380 : 120))
                 contentWidth: availableWidth
                 clip: true
                 ColumnLayout {
