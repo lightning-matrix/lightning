@@ -1079,26 +1079,6 @@ Popup {
                     }
                     if (switcher.handleDialogKey(event))
                         return
-                    if (!app.settings.roomTabsEnabled
-                            && !switcher.commandMode
-                            && switcher.replacePaneId === ""
-                            && app.workspaces && app.workspaces.canOpenPane
-                            && (event.modifiers & Qt.ControlModifier)
-                            && (event.key === Qt.Key_Return
-                                || event.key === Qt.Key_Enter)) {
-                        const current = resultList.currentIndex
-                        if (current >= 0
-                                && current < app.quickSwitcher.count) {
-                            const result = app.quickSwitcher.resultAt(current)
-                            if (result.roomId && !result.link
-                                    && !result.isSpace) {
-                                app.workspaces.openInNewPane(result.roomId, "")
-                                switcher.close()
-                                event.accepted = true
-                                return
-                            }
-                        }
-                    }
                     if (switcher.commandMode && event.key === Qt.Key_Backspace
                         && queryField.text.length === 0) {
                         switcher.commandMode = false
@@ -1146,8 +1126,31 @@ Popup {
                         resultList.currentIndex -= 1
                     }
                 }
-                Keys.onReturnPressed: switcher.acceptCurrent()
-                Keys.onEnterPressed: switcher.acceptCurrent()
+                // These run before Keys.onPressed, so Ctrl belongs here.
+                function openInPane(event) {
+                    if (!(event.modifiers & Qt.ControlModifier)
+                            || app.settings.roomTabsEnabled || switcher.commandMode
+                            || switcher.replacePaneId !== ""
+                            || !app.workspaces || !app.workspaces.canOpenPane)
+                        return false
+                    const current = resultList.currentIndex
+                    if (current < 0 || current >= app.quickSwitcher.count)
+                        return false
+                    const result = app.quickSwitcher.resultAt(current)
+                    if (!result.roomId || result.link || result.isSpace)
+                        return false
+                    app.workspaces.openInNewPane(result.roomId, "")
+                    switcher.close()
+                    return true
+                }
+                Keys.onReturnPressed: (event) => {
+                    if (!openInPane(event))
+                        switcher.acceptCurrent()
+                }
+                Keys.onEnterPressed: (event) => {
+                    if (!openInPane(event))
+                        switcher.acceptCurrent()
+                }
             }
 
             MenuKeycap {
