@@ -2620,7 +2620,9 @@ start; it goes with the account and is not exported or synced.
 - §8 holds: hidden events inside threads are not shown anywhere, in either
   thread style (the SDK cannot place an unknown type in a thread), and neither
   are reactions to, edits of or removals of a thread reply. A removed event no
-  longer says that it was in a thread, so that one line may still appear.
+  longer says that it was in a thread; the event cache keeps that when it applies
+  the removal itself (`rust/patched/README.md`), so the line may still appear for
+  an event the server already sent as removed.
 - The mock and HTTP backends ignore the setting.
 
 ### Removed messages
