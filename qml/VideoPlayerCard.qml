@@ -41,6 +41,7 @@ FocusScope {
 
     signal closeRequested()
 
+    readonly property alias mediaPlayer: player
     readonly property bool ready: player.source.toString().length > 0
     // A picture belongs on the card now: a source, not failed, not still
     // loading (the spinner has that). On Qt Quick's software renderer the
@@ -604,7 +605,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            player: player
+            player: root.mediaPlayer
             audio: audioOut
             trackIntent: root.trackIntent
             ownerKey: root.ownerKey
