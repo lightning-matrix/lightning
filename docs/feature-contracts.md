@@ -3495,11 +3495,15 @@ REACTIONS: an `m.reaction` whose key is the image's `mxc://` — the convention
 read out of Sable's own `Reaction.tsx`, not inferred. A reaction chip whose key
 is a plain mxc renders the image (`CustomEmojiImage`, animated under
 `MotionPolicy` using the shared motion slots); its accessible name is the
-shortcode when a pack is loaded and "custom emoji" otherwise, never a raw mxc.
+emoticon shortcode or sticker label (`StickerPackManager::reactionLabelForUrl`)
+when a pack is loaded and "custom emoji" otherwise, never a raw mxc.
 `EmojiPicker` offers a "Custom emoji" tab in both composer mode (inserts the
-bound `:shortcode:`) and reaction mode, plus a "Stickers" tab (reacting with a
-pack sticker's `mxc://`) and text reaction entry (up to 64 characters, control
-and bidi overrides stripped; text chips elide) in reaction mode. Pack
+bound `:shortcode:` in the room composer) and reaction mode, plus a "Stickers"
+tab (reacting with a pack sticker's `mxc://`) and text reaction entry in
+reaction mode (`EmojiCatalog::sanitizeTextReaction` caps at 64 code points on a
+grapheme boundary and rejects control characters, line/paragraph separators,
+bidi controls and `mxc://` prefixes; received non-`mxc://` keys strip controls
+and bidi overrides and cap at 64 characters; text chips elide). Pack
 reactions record into pack-side recents (`StickerPackManager::recordCustomUse`,
 keeping sticker-only recents and favourites out of `reactionEmoticons`), never
 into Unicode recents; text reactions do not record into Unicode recents.
@@ -3541,10 +3545,11 @@ code then stays literal, live and at send, for the session
 (`undoShortcodeAutoConvert`, `keepShortcodeLiteral`). `/plain <message>`
 sends the text exactly as typed: no Markdown, no shortcode or custom-emoji pass.
 
-**Pack management (v0.9.0):** add images (including several at once, to a room
-pack or the personal pack, with cancel and retry), remove an image, rename its
-shortcode, rename the pack, empty the pack — `StickerPackEditor.qml`, reached
-from the picker.
+**Pack management (v0.9.0):** add images (several at once, with cancel and
+retry, from `StickerPicker.qml` to the selected manageable pack or the personal
+pack, or from `StickerPackEditor.qml` to a room pack or the personal pack),
+remove an image, rename its shortcode, rename the pack, empty the pack —
+`StickerPackEditor.qml`, reached from the picker.
 One `PackEdit` enum and one shared writer serve BOTH the account pack
 (account data) and a room pack (room state, power-level gated exactly as
 adding is). Decisions worth keeping:
@@ -3688,8 +3693,10 @@ which account opens links, composes and receives a switch.
 Multi-select in the timeline, multi-destination picker
 (`ForwardSelectionDialog.qml`). N messages to M destinations, with two modes:
 "just the message" (a clean copy) and "with original sender" (a copy naming
-the sender, the source room, the time, and a `matrix.to` link when the source
-room is neither a 1:1 DM nor an invite-only encrypted room). Formatted text
+the sender, the source room, the time, and a `matrix.to` link only when
+encryption state is known, the source room is not a 1:1 DM, and any encrypted
+source room has join rule `public`, `restricted`, `knock` or
+`knock_restricted`). Formatted text
 keeps its sanitized HTML (quotes, lists, code, tables, custom emoji; `mx-reply`
 stripped). The mode is a CONSCIOUS choice and
 the dialog says what it discloses, because that context goes to whoever
@@ -4586,10 +4593,10 @@ two or more frames or an animated WebP.
   Repeater sites cannot bind `onScreen`). Off on the software scene graph,
   where the shape mask cannot draw.
 - **Bounds.** 24 passive motion slots plus 4 for hover, profile cards and
-  pickers, shared across avatars, banners and animated custom emoji
-  (deduplicated by `mxc`); avatar canvas 512 x 512, banner 4 MP, 8 MiB;
-  `cache: false`; the layer is torn down (`Loader active: false`) whenever it
-  may not play.
+  pickers, shared across avatars and animated custom emoji (custom emoji
+  deduplicated by `mxc`; banners do not claim slots); avatar canvas 512 x 512,
+  banner 4 MP, 8 MiB; `cache: false`; the layer is torn down
+  (`Loader active: false`) whenever it may not play.
 - **Security.** Nothing reaches a decoder before the markup/SVG and A/V byte
   sniff. Files are 0600 in the 0700 scratch directory, wiped on sign-out, and
   read by the app alone.
@@ -5091,7 +5098,7 @@ live, and the server answers presence. Research and design: vault note
   the local copy), Buffering (StalledMedia mid-playback). Downloading shows
   received/total byte progress via `MediaDownloadProgress` after 700 ms
   (determinate bar when the total is known); Preparing and Buffering remain
-  indeterminate, and `BufferedMedia` is not a wait.
+  indeterminate, and `BufferingMedia` is not a wait.
 - Audio-track and subtitle menus appear only when the container offers more
   than one audio track or any subtitle track (Qt's `audioTracks` /
   `subtitleTracks`); subtitles have Off; labels use the container's language
