@@ -1896,9 +1896,9 @@ Flickable {
                                      kTimeoutMs);
             QTRY_VERIFY_WITH_TIMEOUT(!chipB->property("animating").toBool(),
                                      kTimeoutMs);
-            QVERIFY(!chipA->findChild<QQuickItem *>(
+            QTRY_VERIFY(!chipA->findChild<QQuickItem *>(
                 QStringLiteral("customEmojiAnimatedImage")));
-            QVERIFY(!chipB->findChild<QQuickItem *>(
+            QTRY_VERIFY(!chipB->findChild<QQuickItem *>(
                 QStringLiteral("customEmojiAnimatedImage")));
             QCOMPARE(h.bridge->motionSlotsInUseForTest(), 0);
 
@@ -1972,7 +1972,7 @@ Item {
             flick->setProperty("contentY", 0);
             QTRY_VERIFY_WITH_TIMEOUT(!chip->property("animating").toBool(),
                                      kTimeoutMs);
-            QVERIFY(!chip->findChild<QQuickItem *>(
+            QTRY_VERIFY(!chip->findChild<QQuickItem *>(
                 QStringLiteral("customEmojiAnimatedImage")));
             QCOMPARE(h.bridge->motionSlotsInUseForTest(), 0);
 
