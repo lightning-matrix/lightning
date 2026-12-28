@@ -640,6 +640,7 @@ private:
     QString mentionNameFor(const QString &userId, bool ask) const;
     std::function<QString(const QString &)> m_inlineImageResolver;
     double inlineImageAspect(const QString &source) const;
+    QVariantList withInlineImages(const QVariantList &segments) const;
     std::function<double(const QString &)> m_inlineImageAspect;
     mutable bool m_hasInlineEmoji = false;
     mutable QHash<QString, QVariantList> m_messageSegmentsCache;

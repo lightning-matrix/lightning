@@ -327,6 +327,7 @@ private Q_SLOTS:
     void redactingATargetResignalsItsReplyCount();
     void anInsertedReplyKeepsTheRepliesInTimelineOrder();
     void repliesForEventRequiresItsTargetToBeLoaded();
+    void aCustomEmojiBesideACodeBlockIsResolved();
     void clientSwitchDoesNotLeakSenderProfile();
     void messageActionsUseStableIdentityAndSafeMetadata();
     void messagePermalinkUsesTheRoomRosterServers();
@@ -3790,6 +3791,33 @@ void TimelineModelDiffTest::aMentionPillInACodeBlockMessageAsksTheGlobalProfile(
     QVERIFY2(richText().contains(QStringLiteral("@Dave D.")),
              qPrintable(richText()));
     m_model->setProfileResolver(nullptr);
+}
+
+void TimelineModelDiffTest::aCustomEmojiBesideACodeBlockIsResolved()
+{
+    auto message = makeEvent(QStringLiteral("$code"), QStringLiteral("hi"));
+    message.formattedBody = QStringLiteral(
+        "<p>look <img data-mx-emoticon src=\"mxc://e.org/blob\" alt=\":blob:\" "
+        "title=\"blob\" height=\"32\"></p><pre><code>fn main() {}</code></pre>");
+    m_client->mirror = { message };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const QModelIndex idx = m_model->index(0);
+    const auto richText = [this, idx] {
+        return m_model->data(idx, TimelineModel::MessageSegmentsRole).toList()
+            .value(0).toMap().value(QStringLiteral("text")).toString();
+    };
+    QVERIFY(!richText().isEmpty());
+
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    m_model->setInlineImageResolver([](const QString &) {
+        return QStringLiteral("image://media/blob");
+    });
+    QVERIFY(!changed.isEmpty());
+    QVERIFY(changed.last().at(2).value<QList<int>>().contains(
+        TimelineModel::MessageSegmentsRole));
+    QVERIFY2(richText().contains(QStringLiteral("image://media/blob")),
+             qPrintable(richText()));
+    QVERIFY(!richText().contains(QStringLiteral("mxc://")));
 }
 
 void TimelineModelDiffTest::clientSwitchDoesNotLeakSenderProfile()
