@@ -242,6 +242,7 @@ private Q_SLOTS:
         QVERIFY(connBlock.contains(QStringLiteral("imageBox.refreshStarredState()")));
         QVERIFY(delegate.contains(QStringLiteral(
             "onMediaIdentityChanged: {\n"
+            "                if (!built) return\n"
             "                animatedSource = \"\"\n"
             "                bridgeSource = \"\"\n"
             "                bridgeFailed = false\n"
