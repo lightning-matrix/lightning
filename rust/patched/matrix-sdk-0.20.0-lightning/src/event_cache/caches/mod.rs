@@ -25,6 +25,7 @@ use matrix_sdk_base::{
     ThreadingSupport,
     event_cache::Event,
     linked_chunk::Position,
+    serde_helpers::extract_redaction_target,
     sync::{JoinedRoomUpdate, LeftRoomUpdate},
 };
 use ruma::{OwnedEventId, RoomId, room_version_rules::RoomVersionRules};
@@ -433,7 +434,20 @@ impl Caches {
         {
             // An event-focused cache isn't listening to live update.
             // Consequently, it is not interested by this kind of update.
-            let _ = event_focused;
+            //
+            // Local addition: except for the redaction of an edit it holds.
+            let redaction_rules = &internals.room_version_rules.redaction;
+            let redactions = original_timeline
+                .events
+                .iter()
+                .filter(|event| extract_redaction_target(event.raw(), redaction_rules).is_some())
+                .collect::<Vec<_>>();
+
+            if !redactions.is_empty() {
+                for event_focused in event_focused.read().await.values() {
+                    event_focused.drop_redacted_edits(&redactions, redaction_rules).await?;
+                }
+            }
         }
 
         Ok(())

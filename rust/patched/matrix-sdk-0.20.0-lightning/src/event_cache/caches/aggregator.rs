@@ -33,7 +33,7 @@ use ruma::{
 };
 
 use super::{
-    super::{Result, states::StateLockReadGuard},
+    super::{Result, removed_edits::is_loaded, states::StateLockReadGuard},
     read_receipts::MaybeReceiptEventContent,
     room::RoomEventCacheState,
     thread::ThreadEventCacheState,
@@ -144,11 +144,21 @@ pub async fn aggregate_timeline_and_read_receipts_for_threads<'sync, 'state>(
                 // Otherwise, this event might be a redaction that applies to a thread.
                 else if let Some(redaction_target) =
                     extract_redaction_target(event.raw(), redaction_rules)
-                    && match &maybe_room {
-                        Some(room) => room.find_event(&redaction_target).await?.is_some(),
-                        None => false,
-                    }
                 {
+                    // Local addition: a thread that has the event loaded comes
+                    // first. The search below also looks in the store, which
+                    // answers for every thread of the room.
+                    let mut associated_thread_root = existing_threads
+                        .values()
+                        .find(|thread| is_loaded(thread.thread_linked_chunk(), &redaction_target))
+                        .map(|thread| thread.thread_id.clone());
+
+                    let search_threads = associated_thread_root.is_none()
+                        && match &maybe_room {
+                            Some(room) => room.find_event(&redaction_target).await?.is_some(),
+                            None => false,
+                        };
+
                     // The redacted event exists (in the room, because it
                     // contains _all_ the events) **but** the event has been
                     // redacted (in the room). It's no more possible to extract
@@ -159,12 +169,12 @@ pub async fn aggregate_timeline_and_read_receipts_for_threads<'sync, 'state>(
                     // apply the redaction in the thread too. No other choice
                     // than doing a full search…
 
-                    let mut associated_thread_root = None;
-
-                    for thread in existing_threads.values() {
-                        if thread.find_event(&redaction_target).await?.is_some() {
-                            associated_thread_root = Some(thread.thread_id.clone());
-                            break;
+                    if search_threads {
+                        for thread in existing_threads.values() {
+                            if thread.find_event(&redaction_target).await?.is_some() {
+                                associated_thread_root = Some(thread.thread_id.clone());
+                                break;
+                            }
                         }
                     }
 

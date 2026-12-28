@@ -2620,7 +2620,9 @@ start; it goes with the account and is not exported or synced.
 - §8 holds: hidden events inside threads are not shown anywhere, in either
   thread style (the SDK cannot place an unknown type in a thread), and neither
   are reactions to, edits of or removals of a thread reply. A removed event no
-  longer says that it was in a thread, so that one line may still appear.
+  longer says that it was in a thread; the event cache keeps that when it applies
+  the removal itself (`rust/patched/README.md`), so the line may still appear for
+  an event the server already sent as removed.
 - The mock and HTTP backends ignore the setting.
 
 ### Removed messages
@@ -2637,6 +2639,12 @@ start; it goes with the account and is not exported or synced.
   had, and a root that arrives redacted is a root when the server bundles an
   `m.thread` count.
 - "Show hidden events" on shows the placeholders whatever this setting says.
+- A removed EDIT is never a "Message deleted" row, in any setting: the event
+  cache records that it was an edit (`TimelineEvent::removedEdit`). One removed
+  before that was recorded, or that the server first sent as removed, cannot be
+  told from a message and keeps the placeholder.
+- "Remove edits" shows the original again in place, in the room, an open thread
+  and a context view, once sync brings the redaction of the last edit.
 - The room-list preview never shows a removed message: matrix-sdk's latest
   event skips them and the preview backfill does too.
 

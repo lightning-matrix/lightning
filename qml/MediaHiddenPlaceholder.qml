@@ -42,6 +42,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth,
                                     Math.max(0, hiddenRect.width - 34))
+                    visible: hiddenRect.width - 34 >= implicitWidth * 0.6
                     text: qsTr("Show image")
                     elide: Label.ElideRight
                     font.pixelSize: AppTheme.textBody

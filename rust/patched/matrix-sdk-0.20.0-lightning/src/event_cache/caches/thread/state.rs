@@ -17,7 +17,7 @@ use std::iter::empty;
 use eyeball::{AsyncLock, ObservableWriteGuard, SharedObservable};
 use eyeball_im::VectorDiff;
 use matrix_sdk_base::{
-    apply_redaction, check_validity_of_replacement_events,
+    check_validity_of_replacement_events,
     deserialized_responses::ThreadSummary,
     event_cache::{Event, Gap, store::EventCacheStoreLockGuard, thread::ThreadInfo},
     linked_chunk::{
@@ -48,6 +48,7 @@ use super::{
                 find_event, find_event_with_relations, load_linked_chunk_metadata,
                 send_updates_to_store,
             },
+            removed_edits::{event_losing_edit, redact_keeping_relation},
             states::{ReloadPreprocessing, StateLockReadGuard, StateLockWriteGuard},
         },
         EventLocation,
@@ -661,8 +662,19 @@ impl<'a> StateLockWriteGuard<'a, ThreadEventCacheState> {
             return Ok(());
         };
 
+        let found = self.find_event(&event_id).await?;
+
+        // An edited event loses the redacted edit.
+        if let Some((position, edited_event)) = event_losing_edit(
+            &self.state.thread_linked_chunk,
+            &event_id,
+            found.as_ref().map(|(_, event)| event),
+        ) {
+            self.replace_event_at(EventLocation::Memory(position), edited_event).await?;
+        }
+
         // Replace the redacted event by a redacted form, if we knew about it.
-        let Some((location, mut target_event)) = self.find_event(&event_id).await? else {
+        let Some((location, mut target_event)) = found else {
             trace!("redacted event is missing from the linked chunk");
             return Ok(());
         };
@@ -676,7 +688,7 @@ impl<'a> StateLockWriteGuard<'a, ThreadEventCacheState> {
             return Ok(());
         }
 
-        if let Some(redacted_event) = apply_redaction(
+        if let Some(redacted_event) = redact_keeping_relation(
             target_event_raw,
             event.raw().cast_ref_unchecked::<SyncRoomRedactionEvent>(),
             &self.room_version_rules.redaction,

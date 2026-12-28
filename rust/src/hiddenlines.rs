@@ -5,6 +5,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
+use matrix_sdk::event_cache::REDACTED_RELATION;
 use matrix_sdk::ruma::{EventId, UserId};
 use serde_json::{json, Value};
 
@@ -30,8 +31,17 @@ fn text<'a>(event: &'a Value, key: &str) -> &'a str {
     event[key].as_str().unwrap_or_default()
 }
 
+fn redacted(event: &Value) -> bool {
+    !event["unsigned"]["redacted_because"].is_null()
+}
+
+/// For a redacted event the relation it had, if this client applied the redaction.
 fn relation(event: &Value) -> (&str, &str) {
-    let relation = &event["content"]["m.relates_to"];
+    let relation = if redacted(event) {
+        &event["unsigned"][REDACTED_RELATION]
+    } else {
+        &event["content"]["m.relates_to"]
+    };
     (text(relation, "rel_type"), text(relation, "event_id"))
 }
 
@@ -40,13 +50,25 @@ fn as_target(event: &Value) -> Target {
         kind: text(event, "type").to_owned(),
         sender: text(event, "sender").to_owned(),
         threaded: relation(event).0 == "m.thread",
-        parent: hidden(event).map(|(_, parent)| parent.to_owned()),
+        parent: acts_on(event).map(ToOwned::to_owned),
+    }
+}
+
+/// The event a reaction, edit or removal acts on, or acted on before it was redacted.
+fn acts_on(event: &Value) -> Option<&str> {
+    if let Some((_, target)) = hidden(event) {
+        return Some(target);
+    }
+    match relation(event) {
+        ("m.annotation" | "m.replace", target) if redacted(event) && !target.is_empty() =>
+            Some(target),
+        _ => None,
     }
 }
 
 /// The hidden line an event stands for, with the event it acts on.
 fn hidden(event: &Value) -> Option<(&'static str, &str)> {
-    if event.get("state_key").is_some() || !event["unsigned"]["redacted_because"].is_null() {
+    if event.get("state_key").is_some() || redacted(event) {
         return None;
     }
     let (kind, target) = match (text(event, "type"), relation(event)) {
@@ -82,7 +104,7 @@ fn missing_targets(events: &[Value]) -> Vec<String> {
         events.iter().map(|event| text(event, "event_id")).collect();
     let mut out: Vec<String> = Vec::new();
     for event in events.iter().rev() {
-        if let Some((_, target)) = hidden(event) {
+        if let Some(target) = acts_on(event) {
             if !known.contains(target) && !out.iter().any(|id| id == target) {
                 out.push(target.to_owned());
                 if out.len() == LOOKUP_LIMIT {
@@ -199,11 +221,18 @@ pub(crate) fn hidden_events(
                 .await
                 .is_ok();
             events.reverse();
-            for id in missing_targets(&events) {
+            let mut wanted: VecDeque<String> = missing_targets(&events).into();
+            for _ in 0..2 * LOOKUP_LIMIT {
+                let Some(id) = wanted.pop_front() else { break };
                 let Ok(event_id) = EventId::parse(&id) else { continue };
                 if let Ok(Some(event)) = cache.find_event(&event_id).await {
                     if let Ok(value) = serde_json::from_str::<Value>(event.raw().json().get()) {
-                        looked_up.insert(id, as_target(&value));
+                        let target = as_target(&value);
+                        wanted.extend(target.parent.clone().filter(|parent| {
+                            !looked_up.contains_key(parent)
+                                && !events.iter().any(|event| text(event, "event_id") == parent)
+                        }));
+                        looked_up.insert(id, target);
                     }
                 }
             }
@@ -298,6 +327,44 @@ mod tests {
                       reaction("$ok", "$1")];
         let rows = lines(&events, &HashMap::new(), |_| false);
         assert_eq!(short(&rows), [line("$ok", "reaction", &["$1"])]);
+    }
+
+    /// As the event cache leaves it: no content, the relation kept in `unsigned`.
+    fn after_redaction(event: Value) -> Value {
+        let (rel_type, target) = relation(&event);
+        let kept = json!({ "rel_type": rel_type, "event_id": target });
+        let mut out = event.clone();
+        out["content"] = json!({});
+        out["unsigned"] = json!({ "redacted_because": { "type": "m.room.redaction" } });
+        if !target.is_empty() {
+            out["unsigned"][REDACTED_RELATION] = kept;
+        }
+        out
+    }
+
+    #[test]
+    fn a_removal_applied_to_its_target_still_knows_the_thread() {
+        let events = [message("$1"), after_redaction(in_thread("$t")), removal("$x", "$t"),
+                      in_thread("$u"), after_redaction(reaction("$r", "$u")), removal("$xr", "$r"),
+                      after_redaction(edit("$e", "@ann:hs", "$u")), removal("$xe", "$e")];
+        assert!(lines(&events, &HashMap::new(), |_| false).is_empty());
+    }
+
+    #[test]
+    fn a_removal_in_the_main_timeline_keeps_its_line() {
+        let events = [after_redaction(message("$1")), removal("$x", "$1"), message("$2"),
+                      after_redaction(reaction("$r", "$2")), removal("$xr", "$r"),
+                      after_redaction(reaction("$s", "$old")), removal("$xs", "$s")];
+        assert_eq!(missing_targets(&events), ["$old"]);
+        let known = HashMap::from([("$old".to_owned(), as_target(&message("$old")))]);
+        let rows = lines(&events, &known, |_| false);
+        assert_eq!(short(&rows), [
+            line("$x", "removal", &["$1"]),
+            line("$xr", "removal", &["$2", "$1"]),
+            line("$xs", "removal", &["$2", "$1"]),
+        ]);
+        assert_eq!(rows[1]["target_id"], "$2");
+        assert_eq!(rows[1]["target_type"], "m.reaction");
     }
 
     #[test]
