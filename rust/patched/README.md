@@ -32,6 +32,17 @@ wait, `Exhausted` after the last attempt), waited out (`Retry-After` or
 `OAuth::cancel_rate_limit_retry` stops the wait and returns the 429
 instead. Without a listener nothing changes.
 
+Removed edits (`event_cache/removed_edits.rs`): matrix-sdk-ui leaves the edited
+text on screen when the last edit of a message is redacted. The room, thread and
+event-focused caches now replace the edited event, without that bundled edit, when
+they apply the redaction, so the timeline builds that one item again. Upstream's
+event-focused cache ignores live redactions altogether. The caches also keep the
+`rel_type` and `event_id` a redacted event had, in its `unsigned` under
+`org.lightning_matrix.redacted_relation`, because a redaction drops them. In
+`caches/aggregator.rs` a redaction goes to the thread that has its target loaded;
+upstream takes the first thread, as its lookup also reads the shared store. Drop
+this once matrix-sdk-ui restores the original itself.
+
 Invite withdrawal uses `RequestConfig::without_token_refresh_retry` so an
 expired token cannot cause the SDK to replay a kick without a fresh server
 membership check.

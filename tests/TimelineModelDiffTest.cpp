@@ -250,6 +250,7 @@ private Q_SLOTS:
     void anImageGridRegroupsWhenARowIsInsertedOrRemovedInTheMiddle();
     void anImageGridRowHostsItsMembersReceipts();
     void removedMessagesLeaveNoRowWithThePlaceholderOff();
+    void aRemovedEditIsNoDeletedMessage();
     void aRootRedactedInPlaceStaysAThreadEntry();
     void isThreadRootEventAnswersForARootAndNotForAPlainEventOrAnUnknownOne();
     void init();
@@ -1204,6 +1205,43 @@ void TimelineModelDiffTest::consecutiveDeletionsCollapseIntoOneRow()
     QVERIFY(leader(4));
     QVERIFY(leader(6));
     QCOMPARE(count(0), 0);
+}
+
+void TimelineModelDiffTest::aRemovedEditIsNoDeletedMessage()
+{
+    const auto redacted = [](const QString &id, bool edit) {
+        auto e = makeEvent(id, QString());
+        e.redacted = true;
+        e.removedEdit = edit;
+        return e;
+    };
+    m_client->mirror = {
+        makeEvent(QStringLiteral("$a"), QStringLiteral("m0")),
+        redacted(QStringLiteral("$e1"), true),
+        makeEvent(QStringLiteral("$b"), QStringLiteral("m1")),
+        redacted(QStringLiteral("$e2"), true),
+        redacted(QStringLiteral("$r1"), false),
+        redacted(QStringLiteral("$e3"), true),
+        redacted(QStringLiteral("$r2"), false),
+    };
+    for (const bool placeholders : { true, false }) {
+        m_model->setShowRedactions(placeholders);
+        Q_EMIT m_client->timelineReset(kRoom);
+        QCOMPARE(m_model->rowCount(), 7);
+        QList<int> leaders;
+        for (int row = 0; row < 7; ++row) {
+            if (m_model->data(m_model->index(row),
+                              TimelineModel::DeletedGroupLeaderRole).toBool())
+                leaders.append(row);
+        }
+        QCOMPARE(leaders, placeholders ? QList<int>({ 0, 2, 4 }) : QList<int>({ 0, 2 }));
+        if (placeholders) {
+            QCOMPARE(m_model->data(m_model->index(4),
+                                   TimelineModel::DeletedGroupCountRole).toInt(), 2);
+        }
+        QVERIFY(m_model->data(m_model->index(2),
+                              TimelineModel::ContinuesSenderGroupRole).toBool());
+    }
 }
 
 void TimelineModelDiffTest::removedMessagesLeaveNoRowWithThePlaceholderOff()

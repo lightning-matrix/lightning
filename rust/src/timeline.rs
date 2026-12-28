@@ -7762,6 +7762,17 @@ fn bundled_thread_count(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>
         .as_u64()
 }
 
+/// Known only for a redaction the event cache applied itself: the server sends
+/// a redacted event without the relation it had.
+fn is_removed_edit(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> bool {
+    raw.get_field::<serde_json::Value>("unsigned")
+        .ok()
+        .flatten()
+        .is_some_and(|unsigned| {
+            unsigned[matrix_sdk::event_cache::REDACTED_RELATION]["rel_type"] == "m.replace"
+        })
+}
+
 pub(crate) fn is_redacted(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> bool {
     raw.get_field::<serde_json::Value>("unsigned")
         .ok()
@@ -10147,6 +10158,9 @@ fn event_item_to_json(
                     out["msgtype"] = "redacted".into();
                     out["redacted"] = true.into();
                     out["body"] = "".into();
+                    if event.original_json().is_some_and(is_removed_edit) {
+                        out["removed_edit"] = true.into();
+                    }
                     // matrix-sdk gives a redacted root no thread summary; the
                     // server's bundled count keeps its thread reachable.
                     if msg_like.thread_summary.is_none() {

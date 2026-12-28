@@ -83,6 +83,17 @@ class RustTimelineIngestTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void aRemovedEditIsToldFromARemovedMessage()
+    {
+        QJsonObject item = itemJson(QStringLiteral("i1"), QStringLiteral("$e"), QString());
+        item.insert(QStringLiteral("msgtype"), QStringLiteral("redacted"));
+        item.insert(QStringLiteral("redacted"), true);
+        QVERIFY(!eventFromItemJson(item, kRoom).removedEdit);
+        item.insert(QStringLiteral("removed_edit"), true);
+        QVERIFY(eventFromItemJson(item, kRoom).removedEdit);
+        QVERIFY(eventFromItemJson(item, kRoom).redacted);
+    }
+
     void parsesEventItem();
     void parsesEffectiveReplacementId();
     void aWhitespaceOnlyDisplayNameIsNoName();

@@ -338,6 +338,43 @@ public:
     }
 };
 
+/// Fails every page a moment after it was asked for, as the SDK does offline.
+class OfflinePagesClient final : public MockMatrixClient
+{
+public:
+    bool offline = false;
+    int requests = 0;
+
+    void loadOlderMessages(const QString &roomId) override
+    {
+        ++requests;
+        m_failed = false;
+        if (!offline) {
+            MockMatrixClient::loadOlderMessages(roomId);
+            return;
+        }
+        m_loading = true;
+        Q_EMIT paginationStateChanged(roomId);
+        QTimer::singleShot(1, this, [this, roomId] {
+            m_loading = false;
+            m_failed = true;
+            Q_EMIT paginationStateChanged(roomId);
+        });
+    }
+    bool paginating(const QString &roomId) const override
+    {
+        return m_loading || MockMatrixClient::paginating(roomId);
+    }
+    bool paginationFailed(const QString &roomId) const override
+    {
+        return m_failed || MockMatrixClient::paginationFailed(roomId);
+    }
+
+private:
+    bool m_loading = false;
+    bool m_failed = false;
+};
+
 class ThreadControllerTest : public QObject
 {
     Q_OBJECT
@@ -3450,6 +3487,35 @@ private Q_SLOTS:
         QTest::qWait(150);
         QCOMPARE(model->rowCount(), again + 24);
         QVERIFY(client.canPaginate(threadId));
+    }
+
+    void anOfflineThreadFillWaitsAndFinishesOnceBackOnline()
+    {
+        OfflinePagesClient client;
+        QVERIFY(login(client));
+        client.setPaginationDelayForTest(5);
+        ThreadController controller;
+        controller.setClient(&client);
+        QString rootId;
+        QVERIFY(openFixtureThread(client, controller, kGeneral, &rootId));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        const QString threadId = MatrixClient::threadTimelineId(kGeneral,
+                                                               rootId);
+        QList<TimelineEvent> replies = client.timeline(threadId);
+        QVERIFY(!replies.isEmpty());
+        replies.removeFirst();
+
+        client.offline = true;
+        client.requests = 0;
+        client.resetTimelineForTest(threadId, replies, 3);
+        const int before = controller.model()->rowCount();
+        QTest::qWait(300);
+        QCOMPARE(client.requests, 1);
+
+        client.offline = false;
+        QTRY_COMPARE_WITH_TIMEOUT(controller.model()->rowCount(), before + 9,
+                                  5 * kSignalTimeoutMs);
     }
 
     void aMissingRootIsPendingWhileTheFillRunsThenUnavailable()

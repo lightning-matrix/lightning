@@ -77,6 +77,9 @@ ThreadController::ThreadController(QObject *parent)
     m_navigationHighlightTimer.setSingleShot(true);
     m_navigationMessageTimer.setSingleShot(true);
     m_navigationBatchTimer.setSingleShot(true);
+    m_fillRetryTimer.setSingleShot(true);
+    connect(&m_fillRetryTimer, &QTimer::timeout, this,
+            &ThreadController::continueHistoryFill);
     connect(&m_navigationHighlightTimer, &QTimer::timeout, this, [this] {
         m_navigationHighlightEventId.clear();
         Q_EMIT navigationChanged();
@@ -135,8 +138,14 @@ ThreadController::ThreadController(QObject *parent)
     connect(&m_model, &TimelineModel::paginationChanged, this, [this] {
         const bool wasPaginating = m_modelPaginating;
         m_modelPaginating = m_model.paginating();
-        if (m_fillActive && wasPaginating && !m_modelPaginating)
-            continueHistoryFill();
+        if (m_fillActive && wasPaginating && !m_modelPaginating) {
+            if (m_model.paginationFailed()) {
+                retryHistoryFillLater();
+            } else {
+                m_fillFailures = 0;
+                continueHistoryFill();
+            }
+        }
         if (m_navigationEventId.isEmpty() || m_modelPaginating)
             return;
         if (!wasPaginating)
@@ -2232,6 +2241,8 @@ void ThreadController::startHistoryFill()
 {
     m_fillActive = true;
     m_fillBatches = 0;
+    m_fillFailures = 0;
+    m_fillRetryTimer.stop();
     Q_EMIT rootInfoChanged();
     continueHistoryFill();
 }
@@ -2241,6 +2252,8 @@ void ThreadController::stopHistoryFill()
     const bool wasActive = m_fillActive;
     m_fillActive = false;
     m_fillBatches = 0;
+    m_fillFailures = 0;
+    m_fillRetryTimer.stop();
     if (wasActive)
         Q_EMIT rootInfoChanged();
 }
@@ -2269,6 +2282,16 @@ void ThreadController::continueHistoryFill()
     traceState("page_requested");
     m_model.requestOlder();
     m_modelPaginating = m_client->paginating(id);
+    if (!m_modelPaginating && m_model.paginationFailed())
+        retryHistoryFillLater();
+}
+
+// Offline a page fails within milliseconds, so asking again at once would spend
+// every page of the fill before the connection can come back.
+void ThreadController::retryHistoryFillLater()
+{
+    m_fillRetryTimer.start(1000 << qMin(m_fillFailures, 5));
+    ++m_fillFailures;
 }
 
 void ThreadController::beginNavigationBatch()

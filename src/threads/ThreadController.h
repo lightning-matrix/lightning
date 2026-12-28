@@ -398,6 +398,7 @@ private:
     void startHistoryFill();
     void continueHistoryFill();
     void stopHistoryFill();
+    void retryHistoryFillLater();
     void beginNavigationBatch();
     void continueNavigation();
     void locateNavigationTarget(int row);
@@ -451,6 +452,8 @@ private:
     bool m_fillActive = false;
     int m_fillBatches = 0;
     int m_maxFillBatches = 8;
+    int m_fillFailures = 0;
+    QTimer m_fillRetryTimer;
     int m_maxNavigationBatches = 8;
     QString m_navigationHighlightEventId;
     QString m_navigationMessage;
