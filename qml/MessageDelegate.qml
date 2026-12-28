@@ -8897,7 +8897,7 @@ Item {
                 enabled: imageBox.usesBridge
                 function onMediaRetryable(cacheKey) {
                     if (cacheKey === imageBox.bridgeCacheKey)
-                        imageBox.refreshBridgeSource()
+                        imageBox.refreshBridgeSource(true)
                     else if (cacheKey === imageBox.animatedCacheKey && imageBox.isGif
                              && MotionPolicy.allowed && !imageBox.pendingMedia
                              && root.mediaInBand && !root.mediaHidden)
@@ -9379,6 +9379,10 @@ Item {
                     if (!root.mediaHidden)
                         stickerBox.refreshBridgeSource()
                 }
+                function onMediaPixmapRetainedChanged() {
+                    if (!root.mediaPixmapRetained)
+                        stickerBox.reloads = 0
+                }
                 function onMediaInBandChanged() {
                     if (root.mediaInBand && stickerBox.bridgeSource.length === 0)
                         stickerBox.refreshBridgeSource(true)
@@ -9400,7 +9404,7 @@ Item {
                 }
                 function onMediaRetryable(cacheKey) {
                     if (cacheKey === stickerBox.bridgeCacheKey && root.mediaInBand)
-                        stickerBox.refreshBridgeSource()
+                        stickerBox.refreshBridgeSource(true)
                 }
                 function onAnimatedMediaReady(cacheKey) {
                     if (cacheKey === stickerBox.animatedCacheKey)
@@ -9579,9 +9583,9 @@ Item {
                 "thumb:" + (model.mediaKey || "")
             property string bridgeSource: ""
             property bool bridgeFailed: false
-            function refreshBridgeSource() {
+            function refreshBridgeSource(keepFailure) {
                 if (!usesBridge || !model.mediaKey) return
-                if (bridgeFailed)
+                if (bridgeFailed && keepFailure !== true)
                     app.mediaBridge.retry(bridgeCacheKey)
                 bridgeFailed = false
                 var prefetchSize = app.settings.videoPrefetchEnabled
@@ -9678,7 +9682,7 @@ Item {
                     if (cacheKey !== videoBox.bridgeCacheKey)
                         return
                     if (root.mediaInBand)
-                        videoBox.refreshBridgeSource()
+                        videoBox.refreshBridgeSource(true)
                     else
                         videoBox.bridgeFailed = false
                 }
