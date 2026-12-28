@@ -205,7 +205,8 @@ Popup {
                     prominent: true
                     hovered: emojiRow.hovered
                     onScreen: root.visible
-                    mxc: !isUnicode && modelData.url ? modelData.url : ""
+                    // Not isUnicode: its first read, from here, is a binding loop.
+                    mxc: modelData.kind !== "unicode" && modelData.url ? modelData.url : ""
                 }
                 Label {
                     objectName: "emojiCompletionGlyph"

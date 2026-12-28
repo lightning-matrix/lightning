@@ -7619,7 +7619,7 @@ Rectangle {
                     forwardSelectedButton.clicked()
                 }
                 Shortcut {
-                    sequence: StandardKey.Copy
+                    sequences: [StandardKey.Copy]
                     autoRepeat: false
                     enabled: selectionBar.shown && app.forward.selectedCount > 0
                              && !app.appLock.locked && app.currentScreen === 1

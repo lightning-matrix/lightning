@@ -467,7 +467,7 @@ Item {
             }
             Label {
                 textFormat: Text.PlainText
-                visible: model.inviteError && model.inviteError.length > 0
+                visible: (model.inviteError || "").length > 0
                 text: model.inviteError || ""
                 color: AppTheme.error
                 font.pixelSize: AppTheme.textMeta
