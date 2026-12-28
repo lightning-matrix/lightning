@@ -639,7 +639,10 @@ ApplicationWindow {
         editor->forceActiveFocus();
         QTRY_VERIFY(editor->hasActiveFocus());
         QTest::keyClick(m_window, Qt::Key_Return);
-        QTRY_COMPARE(sentThreadEmoticonUrl(), url);
+        QTRY_COMPARE(mock()->lastThreadSendSpecForTest()
+                         .value(QStringLiteral("emoticons")).toMap()
+                         .value(QStringLiteral(":lc_bl:")).toString(),
+                     url);
     }
 
     // The thread "+" menu is the only UI path to a thread poll; it must reach

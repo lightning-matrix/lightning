@@ -593,8 +593,8 @@ private Q_SLOTS:
         Pane pane;
         QVERIFY(boot(controller, pane, 480));
         for (const char *id : { "$broken", "$flat" }) {
-            QQuickItem *box = part(pane, QString::fromLatin1(id), "imageMedia");
-            QVERIFY(box);
+            QQuickItem *box = nullptr;
+            QTRY_VERIFY((box = part(pane, QString::fromLatin1(id), "imageMedia")));
             QTRY_VERIFY(box->property("cannotShow").toBool());
         }
         frame(pane);

@@ -382,7 +382,14 @@ RoomInfoPanel { width: 360; height: 600 }
                 for (QQuickItem *child : children)
                     self(self, child);
             };
-            collect(collect, list);
+            // Not childItems: rows kept for reuse still count as visible.
+            const int count = list->property("count").toInt();
+            for (int i = 0; i < count; ++i) {
+                QQuickItem *row = nullptr;
+                QMetaObject::invokeMethod(list, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, i));
+                collect(collect, row);
+            }
             std::sort(rows.begin(), rows.end(), [](QQuickItem *a, QQuickItem *b) {
                 return a->mapToItem(nullptr, QPointF(0, 0)).y()
                      < b->mapToItem(nullptr, QPointF(0, 0)).y();

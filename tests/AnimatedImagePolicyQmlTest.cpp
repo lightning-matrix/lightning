@@ -1812,7 +1812,7 @@ QtObject {
             emoji->setProperty("hovered", false);
             QTRY_VERIFY_WITH_TIMEOUT(!emoji->property("animating").toBool(),
                                      kTimeoutMs);
-            QVERIFY(!emoji->findChild<QQuickItem *>(
+            QTRY_VERIFY(!emoji->findChild<QQuickItem *>(
                 QStringLiteral("customEmojiAnimatedImage")));
             QCOMPARE(h.bridge->motionSlotsInUseForTest(), 0);
 

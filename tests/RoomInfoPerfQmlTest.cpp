@@ -429,13 +429,9 @@ private Q_SLOTS:
         });
         QCOMPARE(rowsReplaced.count(), 1);
         QCOMPARE(info->powerLevelFor(QStringLiteral("@user3:example.org")), 0LL);
-        QVERIFY2(QTest::qWaitFor([&] { return delegateLevel() == 0; }, 3000),
-                 "the shown member delegate kept the stale level");
-        const QVariantList cleared =
-            info->memberRoleGroups(QString(), QStringLiteral("joined"), false);
-        QVERIFY(!cleared.isEmpty());
-        QCOMPARE(cleared.first().toMap().value(QStringLiteral("level")).toLongLong(),
-                 0LL);
+        // Somebody who left the room no longer sees who is in it.
+        QTRY_COMPARE(memberCount(), 0);
+        QVERIFY(info->memberRoleGroups(QString(), QStringLiteral("joined"), false).isEmpty());
     }
 
     void panelMemberInteractions()

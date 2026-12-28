@@ -2387,7 +2387,8 @@ private Q_SLOTS:
         QVERIFY(own(&first));
         QVERIFY(own(second.get()));
         bridge.playableSource(key);
-        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.cancels, QList<quint64>{client.fetches.first().opId});
         QVERIFY(QMetaObject::invokeMethod(&bridge, "releaseVideoPoster",
                                           Q_ARG(QObject *, &first)));
         QCOMPARE(bridge.healthSnapshot().value(QStringLiteral("wantedPosters")).toInt(), 1);
@@ -2396,7 +2397,7 @@ private Q_SLOTS:
         QByteArray mp4(12000, 'p');
         mp4.replace(4, 4, "ftyp");
         QSignalSpy ready(&bridge, &MediaBridge::playableMediaReady);
-        client.succeed(client.fetches.first().opId, mp4, QStringLiteral("video/mp4"));
+        client.succeed(client.fetches.last().opId, mp4, QStringLiteral("video/mp4"));
         QVERIFY(waitForPlayableCount(ready, 1));
         QVERIFY(!bridge.playableSource(key).isEmpty());
     }
@@ -4876,9 +4877,11 @@ private Q_SLOTS:
         bridge.setClient(&client);
         bridge.animatedSource(QStringLiteral("$shared"));
         bridge.playableSource(QStringLiteral("$shared"));
-        QCOMPARE(client.fetches.size(), 1);
+        // Playing starts the fetch again, as one that shows its progress.
+        QCOMPARE(client.fetches.size(), 2);
+        QCOMPARE(client.cancels, QList<quint64>{client.fetches.first().opId});
         bridge.cancelPlayable(QStringLiteral("$shared"));
-        QCOMPARE(client.cancels.size(), 0);
+        QCOMPARE(client.cancels.size(), 1);
         QCOMPARE(bridge.inflightCountForTest(), 1);
     }
 

@@ -332,10 +332,15 @@ Item {
             : nullptr;
         if (!inner)
             return rows;
-        for (QQuickItem *child : inner->childItems()) {
-            if (child->objectName() == QLatin1String("messageSegmentRow"))
-                rows << child;
-        }
+        const auto collect = [&rows](auto &self, QQuickItem *from) -> void {
+            for (QQuickItem *child : from->childItems()) {
+                if (child->objectName() == QLatin1String("messageSegmentRow"))
+                    rows << child;
+                else
+                    self(self, child);
+            }
+        };
+        collect(collect, inner);
         return rows;
     }
 
