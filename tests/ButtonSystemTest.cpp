@@ -55,6 +55,7 @@ ApplicationWindow {
     Rectangle { objectName: "tokHover"; visible: false; color: AppTheme.hover }
     Rectangle { objectName: "tokAccentSoft"; visible: false; color: AppTheme.accentSoft }
     Rectangle { objectName: "tokAccent"; visible: false; color: AppTheme.accent }
+    Rectangle { objectName: "tokAccentOnSoft"; visible: false; color: AppTheme.accentOnSoft }
     Rectangle { objectName: "tokFocusRing"; visible: false; color: AppTheme.focusRing }
     Rectangle { objectName: "tokIcon"; visible: false; color: AppTheme.icon }
     Rectangle { objectName: "tokOnAccent"; visible: false; color: AppTheme.accentText }
@@ -198,7 +199,7 @@ private slots:
                              token("tokAccentSoft")) <= kTolerance);
         auto *icon = chip->property("contentItem").value<QQuickItem *>();
         QVERIFY(icon);
-        QCOMPARE(icon->property("color").value<QColor>(), token("tokAccent"));
+        QCOMPARE(icon->property("color").value<QColor>(), token("tokAccentOnSoft"));
     }
 
     void accentFillUsesAccentAndOnAccentInk()
@@ -330,7 +331,7 @@ private slots:
                              token("tokAccentSoft")) <= kTolerance);
         auto *icon = chip->property("contentItem").value<QQuickItem *>();
         QVERIFY(icon);
-        QCOMPARE(icon->property("color").value<QColor>(), token("tokAccent"));
+        QCOMPARE(icon->property("color").value<QColor>(), token("tokAccentOnSoft"));
         m_root->setProperty("themeMode", 9);
     }
 };

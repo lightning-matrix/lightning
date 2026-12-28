@@ -254,6 +254,7 @@ AppDialog {
                 objectName: "globalSearchResultRow"
                 HoverHandler { id: resultHover }
                 TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
                     onTapped: root.activateResult(resultRow.index)
                 }
                 Accessible.role: Accessible.Button

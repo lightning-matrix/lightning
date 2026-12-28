@@ -2456,7 +2456,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return QVariantList{};
         const auto memo = m_messageSegmentsCache.constFind(e.eventId);
         if (memo != m_messageSegmentsCache.constEnd())
-            return memo.value();
+            return withInlineImages(memo.value());
         QList<QPair<QString, QString>> deps;
         const QList<MessageHtml::Segment> parsed = MessageHtml::segments(
             e.formattedBody,
@@ -2499,7 +2499,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             if (!deps.isEmpty())
                 m_htmlMemberDeps.insert(e.eventId, deps);
         }
-        return out;
+        return withInlineImages(out);
     }
     case TimestampRole: {
         if (e.type == TimelineEvent::DateDivider && m_roomId == m_realRoomId) {
@@ -4870,7 +4870,29 @@ void TimelineModel::notifyInlineImagesChanged()
     if (!m_hasInlineEmoji || m_events.isEmpty())
         return;
     Q_EMIT dataChanged(index(0), index(int(m_events.size()) - 1),
-                       { FormattedBodyRole });
+                       { FormattedBodyRole, MessageSegmentsRole });
+}
+
+QVariantList TimelineModel::withInlineImages(const QVariantList &segments) const
+{
+    QVariantList out = segments;
+    for (QVariant &entry : out) {
+        QVariantMap segment = entry.toMap();
+        const QString html = segment.value(QStringLiteral("text")).toString();
+        if (segment.value(QStringLiteral("kind")).toInt()
+                != static_cast<int>(MessageHtml::SegmentKind::RichText)
+            || !html.contains(QLatin1String("data-mx-emoticon")))
+            continue;
+        m_hasInlineEmoji = true;
+        segment.insert(QStringLiteral("text"),
+                       MessageHtml::resolveInlineImages(
+                           html, m_inlineImageResolver,
+                           [this](const QString &source) {
+                               return inlineImageAspect(source);
+                           }));
+        entry = segment;
+    }
+    return out;
 }
 
 QString TimelineModel::sanitizedHtmlForEvent(const QString &eventId) const

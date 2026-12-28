@@ -376,7 +376,10 @@ AppDialog {
                             id: navHover
                             cursorShape: Qt.PointingHandCursor
                         }
-                        TapHandler { onTapped: root.section = navRow.sectionIndex }
+                        TapHandler {
+                            gesturePolicy: TapHandler.WithinBounds
+                            onTapped: root.section = navRow.sectionIndex
+                        }
                         activeFocusOnTab: true
                         function _goto(i) {
                             var n = root.roomMode ? 1 : root.sections.length
@@ -2304,12 +2307,17 @@ AppDialog {
                 color: AppTheme.stormTextSecondary
             }
             ScrollView {
+                id: capabilityScroll
+                objectName: "spaceRoleCapabilityScroll"
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(160, capabilityColumn.implicitHeight)
+                Layout.preferredHeight: Math.min(
+                    capabilityColumn.implicitHeight,
+                    Math.max(120, roleConfirm.parent ? roleConfirm.parent.height - 380 : 120))
+                contentWidth: availableWidth
                 clip: true
                 ColumnLayout {
                     id: capabilityColumn
-                    width: parent.width
+                    width: capabilityScroll.availableWidth
                     Repeater {
                         model: {
                             var tick = root.rosterTick

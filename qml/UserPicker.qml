@@ -57,7 +57,7 @@ ColumnLayout {
         Layout.fillWidth: true
         searchIcon: !root.omniboxStyle
         clearButton: true
-        leftPadding: root.omniboxStyle ? 38 : (searchIcon ? 32 : 12)
+        iconSidePadding: root.omniboxStyle ? 38 : (searchIcon ? 32 : 12)
         font.pixelSize: root.omniboxStyle ? AppTheme.textTitle
                                           : AppTheme.textBody
         placeholderText: root.omniboxStyle

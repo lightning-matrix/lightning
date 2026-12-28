@@ -141,7 +141,10 @@ AppDialog {
                 color: AppTheme.stormText
                 font.family: AppTheme.uiFont
                 font.pixelSize: AppTheme.textBody
-                TapHandler { onTapped: root.ctl.cascade = !root.ctl.cascade }
+                TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: root.ctl.cascade = !root.ctl.cascade
+                }
             }
         }
 

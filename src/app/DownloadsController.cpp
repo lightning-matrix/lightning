@@ -488,11 +488,11 @@ void DownloadsController::download(const QString &mediaKey,
 
 void DownloadsController::saveAs(const QString &mediaKey,
                                  const QString &rawName, const QString &mime,
-                                 const QString &msgtype)
+                                 const QString &msgtype, QObject *inAppHost)
 {
     if (mediaKey.isEmpty())
         return;
-    startAsking(mediaKey, rawName, mime, msgtype);
+    startAsking(mediaKey, rawName, mime, msgtype, inAppHost);
 }
 
 void DownloadsController::startDirect(const QString &mediaKey,
@@ -522,7 +522,8 @@ void DownloadsController::startDirect(const QString &mediaKey,
 void DownloadsController::startAsking(const QString &mediaKey,
                                       const QString &rawName,
                                       const QString &mime,
-                                      const QString &msgtype)
+                                      const QString &msgtype,
+                                      QObject *inAppHost)
 {
     if (!m_chooser || !m_bridge)
         return;
@@ -535,6 +536,8 @@ void DownloadsController::startAsking(const QString &mediaKey,
     request.nameFilters = savenaming::saveDialogFilters(leaf);
     request.selectedNameFilter = request.nameFilters.value(0);
     request.purpose = QStringLiteral("save");
+    request.inAppHost = inAppHost;
+    request.hasInAppHost = inAppHost != nullptr;
     const QString folder = downloadFolder();
     if (!folder.isEmpty() && QFileInfo(folder).isDir())
         request.folder = QUrl::fromLocalFile(folder);

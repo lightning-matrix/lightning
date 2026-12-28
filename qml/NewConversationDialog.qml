@@ -525,7 +525,10 @@ AppDialog {
                     }
                 }
                 HoverHandler { id: suggestionHover }
-                TapHandler { onTapped: createRoomSuggestion.activateSuggestion() }
+                TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: createRoomSuggestion.activateSuggestion()
+                }
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: -3
@@ -935,6 +938,7 @@ AppDialog {
                         wrapMode: Text.WordWrap
                     }
                     TapHandler {
+                        gesturePolicy: TapHandler.WithinBounds
                         enabled: roomEncryptSwitch.enabled
                         onTapped: roomEncryptSwitch.toggled()
                     }
@@ -995,6 +999,7 @@ AppDialog {
                     color: AppTheme.stormText
                     font.pixelSize: AppTheme.textBody
                     TapHandler {
+                        gesturePolicy: TapHandler.WithinBounds
                         enabled: addToSpaceSwitch.enabled
                         onTapped: addToSpaceSwitch.toggled()
                     }
@@ -1286,6 +1291,7 @@ AppDialog {
                         color: AppTheme.stormText
                         font.pixelSize: AppTheme.textBody
                         TapHandler {
+                            gesturePolicy: TapHandler.WithinBounds
                             enabled: nestSpaceSwitch.enabled
                             onTapped: nestSpaceSwitch.toggled()
                         }
