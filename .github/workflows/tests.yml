@@ -61,6 +61,8 @@ jobs:
             trap "chown -R '"$(id -u):$(id -g)"' /w" EXIT
             export NIX_CONFIG="experimental-features = nix-command flakes"
             git config --global --add safe.directory "*"
+            # A download can fail for a moment; ask again before giving up.
+            for wait in 60 180 0; do nix develop -c true && break; sleep $wait; done
             nix develop -c bash .github/ci/tests.sh ${{ matrix.kind }} ${{ matrix.shard }} ${{ matrix.shards }}'
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && matrix.kind != 'cargo'
