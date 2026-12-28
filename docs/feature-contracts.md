@@ -860,8 +860,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   checked. `media_progress` reports the bytes at most
   four times a second; the cards and the download notice show them once a
   download has run for 700 ms. Pressing play replaces an in-flight Matrix
-  preload with the interactive download. Other requests keep the SDK's fixed
-  limits.
+  preload with the interactive download. Text-file previews (timeout class 4)
+  also stream through `rust/src/mediastream.rs` (1 MiB cap, 90 s overall,
+  uncached, no progress); other requests (classes 0 and 1) keep the SDK's
+  fixed limits.
 - **The SDK media store is encrypted at rest, and encrypted-room media is
   kept in it (2026-09-30).** `rust/src/mediastore.rs` opens the media store
   on its own, in `lightning-media-store/` inside the account's store
@@ -1103,8 +1105,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   the model text; otherwise (a pill or inline image painted differently) it
   copies the whole message. Media without a caption, state and virtual rows
   are left out. A new left press in the view, Escape, or a room/thread change
-  clears it; a click outside the view does not. Disabled while forwarding or
-  bulk-deleting. Live GUI NOT TESTED.
+  clears it; a click outside the view does not. Drag selection is disabled
+  while forwarding or bulk-deleting; in Select messages mode, Ctrl+C copies
+  the checked messages with the same formatter unless an editable field or a
+  text selection has focus. Live GUI NOT TESTED.
 
 ### Several pictures in a row
 
@@ -1266,9 +1270,10 @@ moves when pictures load.
   * **§8 still holds for sending**: while narrowed, the ROOM composer targets
     the thread (`setThreadTargetRootId`: the thread's own draft and tray, and
     it stays across sends). Text, rich text, replies, attachments, voice,
-    polls, GIFs, stickers and scheduled messages go through the SDK THREAD send
-    paths (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
-    thread, never a room send.
+    polls, GIFs and stickers go through the SDK THREAD send paths
+    (`sendThreadReplyTo`, `sendThread*`) when the effective target is a thread,
+    never a room send; scheduled messages carry the thread relation through the
+    room send path (see "The message box (composer) controls").
   * **A thread as the destination of the next message, in both styles**
     (`MessageComposer::chooseThreadTarget`). The chip above the message box, or
     `thread.chooseComposerTarget` (unbound by default), opens a picker over the
@@ -2376,8 +2381,9 @@ per-SHA evidence is at the top of `docs/matrixrtc.md`.
   2026-10-20): Play automatically / Play on hover / Don't play, the ONE
   switch over every animated image — avatars (people, rooms, Spaces),
   banners, the chat background, GIFs and animated WebP in messages and link
-  previews, stickers, the GIF and sticker pickers and the composer's GIF
-  chip, all through `qml/MotionPolicy.qml`. It governs animation and the
+  previews, stickers, custom emoji and reactions, the GIF and sticker pickers
+  and the composer's GIF chip, all through `qml/MotionPolicy.qml`. It governs
+  animation and the
   fetch of animated bytes ONLY; speculative video/audio downloads are the
   Privacy › Media **"Preload videos and audio"** switch
   (`videoPrefetchEnabled`, historical name). Reduce motion turns Play
@@ -2526,10 +2532,11 @@ invites, moderation, verification and identity review, reports, other
 accounts' notifications and the unified inbox, and stored workspace names.
 
 **Finding people.** @-completion, the quick switcher, the room and member
-filters, the people and room pickers, Activity and saved messages match both
-names; a mention inserts the public one. A people search that finds a personal
-name (the start of any of its words) is answered locally: no directory or
-profile request is sent, and the text is not offered as a new room's name.
+filters, the people and room pickers, Activity, saved messages and thread
+search match both names; a mention inserts the public one. A people search
+that finds a personal name (the start of any of its words) is answered
+locally: no directory or profile request is sent, and the text is not offered
+as a new room's name.
 
 **Storage.** Global account data `org.lightning_matrix.personal_names`,
 `{version: 1, names: {mxid: name}}`, at most 16 KiB. It is not encrypted: the
@@ -3247,7 +3254,10 @@ nothing in the batch can take it. With several attachments the text rides on
 the first one this send owns. A pasted image (raw bytes) takes its caption
 through `sendCaptionedAttachmentBytes`, the clipboard twins of the file sends
 with a caption argument; a pasted image with no relation keeps the room-scoped
-send, which works without the room's timeline open.
+send, which works without the room's timeline open. An own media message's
+caption can be added, edited or removed in both room and thread composers,
+preserving file metadata, encryption, a file replaced by an earlier edit and
+MSC4193 spoiler markers.
 
 A picker button TOGGLES. The pickers carry `Popup.CloseOnPressOutside` and the
 icon that opens them is outside, so a second press closed the panel and the
@@ -3471,8 +3481,9 @@ Nothing is applied optimistically anywhere: every write completes, the
 authoritative snapshot is re-read, and a refusal cannot leave a surface showing
 state the account does not have.
 
-**The picker is its own popup** (`qml/StickerPicker.qml`), not a tab on the
-emoji picker: a pack is remote content with an owner, an attribution and a room
+**The composer sticker picker is its own popup** (`qml/StickerPicker.qml`),
+not a tab on the composer emoji picker: a pack is remote content with an owner,
+an attribution and a room
 it may belong to, and its failure modes need words the emoji grid has no place
 for. It follows GifPicker's chrome, remembered size, press-sink and one-shot
 activation latch. Its sticker button's glyph is `emoji_symbols` only because
@@ -3487,10 +3498,20 @@ Room navigation only MARKS the snapshot stale.
 **Custom emoji** are the same packs' `emoticon`-usage images. Implemented as
 REACTIONS: an `m.reaction` whose key is the image's `mxc://` — the convention
 read out of Sable's own `Reaction.tsx`, not inferred. A reaction chip whose key
-is a plain mxc renders the image; its accessible name is the shortcode when a
-pack is loaded and "custom emoji" otherwise, never a raw mxc. The reaction
-picker gains a "Custom emoji" strip; composer mode does not, and the strip
-never records into the Unicode recents.
+is a plain mxc renders the image (`CustomEmojiImage`, animated under
+`MotionPolicy` using the shared motion slots); its accessible name is the
+emoticon shortcode or sticker label (`StickerPackManager::reactionLabelForUrl`)
+when a pack is loaded and "custom emoji" otherwise, never a raw mxc.
+`EmojiPicker` offers a "Custom emoji" tab in both composer mode (inserts the
+bound `:shortcode:` in the room composer) and reaction mode, plus a "Stickers"
+tab (reacting with a pack sticker's `mxc://`) and text reaction entry in
+reaction mode (`EmojiCatalog::sanitizeTextReaction` caps at 64 code points on a
+grapheme boundary and rejects control characters, line/paragraph separators,
+bidi controls and `mxc://` prefixes; received non-`mxc://` keys strip controls
+and bidi overrides and cap at 64 characters; text chips elide). Pack
+reactions record into pack-side recents (`StickerPackManager::recordCustomUse`,
+keeping sticker-only recents and favourites out of `reactionEmoticons`), never
+into Unicode recents; text reactions do not record into Unicode recents.
 
 **Custom emoji INSIDE a message body are IMPLEMENTED (v0.9.0).** Both halves
 landed in one round, because sending before the receive side existed would
@@ -3529,8 +3550,11 @@ code then stays literal, live and at send, for the session
 (`undoShortcodeAutoConvert`, `keepShortcodeLiteral`). `/plain <message>`
 sends the text exactly as typed: no Markdown, no shortcode or custom-emoji pass.
 
-**Pack management (v0.9.0):** remove an image, rename its shortcode, rename
-the pack, empty the pack — `StickerPackEditor.qml`, reached from the picker.
+**Pack management (v0.9.0):** add images (several at once, with cancel and
+retry, from `StickerPicker.qml` to the selected manageable pack or the personal
+pack, or from `StickerPackEditor.qml` to a room pack or the personal pack),
+remove an image, rename its shortcode, rename the pack, empty the pack —
+`StickerPackEditor.qml`, reached from the picker.
 One `PackEdit` enum and one shared writer serve BOTH the account pack
 (account data) and a room pack (room state, power-level gated exactly as
 adding is). Decisions worth keeping:
@@ -3674,7 +3698,12 @@ which account opens links, composes and receives a switch.
 Multi-select in the timeline, multi-destination picker
 (`ForwardSelectionDialog.qml`). N messages to M destinations, with two modes:
 "just the message" (a clean copy) and "with original sender" (a copy naming
-the sender, the source room and the time). The mode is a CONSCIOUS choice and
+the sender, the source room, the time, and a `matrix.to` link only when
+encryption state is known, the source room is not a 1:1 DM, and any encrypted
+source room has join rule `public`, `restricted`, `knock` or
+`knock_restricted`). Formatted text
+keeps its sanitized HTML (quotes, lists, code, tables, custom emoji; `mx-reply`
+stripped). The mode is a CONSCIOUS choice and
 the dialog says what it discloses, because that context goes to whoever
 receives the copy — who may not be in the source room. The copy also links to
 the original (room id and via servers), except from a direct chat between two
@@ -4570,8 +4599,10 @@ two or more frames or an animated WebP.
   its nearest Flickable's viewport (checked by the avatar itself, because
   Repeater sites cannot bind `onScreen`). Off on the software scene graph,
   where the shape mask cannot draw.
-- **Bounds.** 24 playing avatars plus 4 for hover and the profile card; avatar
-  canvas 512 x 512, banner 4 MP, 8 MiB; `cache: false`; the layer is torn down
+- **Bounds.** 24 passive motion slots plus 4 for hover, profile cards and
+  pickers, shared across avatars and animated custom emoji (custom emoji
+  deduplicated by `mxc`; banners do not claim slots); avatar canvas 512 x 512,
+  banner 4 MP, 8 MiB; `cache: false`; the layer is torn down
   (`Loader active: false`) whenever it may not play.
 - **Security.** Nothing reaches a decoder before the markup/SVG and A/V byte
   sniff. Files are 0600 in the 0700 scratch directory, wiped on sign-out, and
@@ -5071,8 +5102,10 @@ live, and the server answers presence. Research and design: vault note
   media clock reads h:mm:ss from an hour on (`AppTheme.clockText`).
 - The card names its wait (`VideoPlayerCard.loadPhase`): Downloading (the
   bridge is still fetching the whole file), Preparing (the player is opening
-  the local copy), Buffering (StalledMedia mid-playback). No byte count
-  exists, so all are indeterminate; BufferingMedia is not a wait.
+  the local copy), Buffering (StalledMedia mid-playback). Downloading shows
+  received/total byte progress via `MediaDownloadProgress` after 700 ms
+  (determinate bar when the total is known); Preparing and Buffering remain
+  indeterminate, and `BufferingMedia` is not a wait.
 - Audio-track and subtitle menus appear only when the container offers more
   than one audio track or any subtitle track (Qt's `audioTracks` /
   `subtitleTracks`); subtitles have Off; labels use the container's language
