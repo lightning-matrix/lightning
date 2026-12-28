@@ -138,5 +138,7 @@ private:
     QTimer m_rosterRefresh;
     quint64 m_rosterRevision = 0;
     bool m_searching = false;
+    // The folded query whose whole-room matches are on screen.
+    QString m_rosterResultsFor;
     QList<Member> m_results;
 };
