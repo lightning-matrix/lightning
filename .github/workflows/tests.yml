@@ -6,8 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: tests-${{ github.run_id }}
 
 jobs:
   plan:
