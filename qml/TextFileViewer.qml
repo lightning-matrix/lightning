@@ -25,6 +25,10 @@ Window {
 
     onClosing: if (root.file) root.file.close()
 
+    FileChooserDialog {
+        inAppHost: root.contentItem
+    }
+
     function showMatch() {
         if (!root.file || root.file.matchStart < 0) {
             content.deselect()
@@ -131,7 +135,8 @@ Window {
                 onClicked: {
                     root.saveNote = ""
                     app.downloads.saveAs(root.file.mediaKey,
-                                         root.file.fileName, "", "m.file")
+                                         root.file.fileName, "", "m.file",
+                                         root.contentItem)
                 }
             }
         }

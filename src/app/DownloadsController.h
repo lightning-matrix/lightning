@@ -76,9 +76,11 @@ public:
     Q_INVOKABLE void download(const QString &mediaKey, const QString &rawName,
                               const QString &mime,
                               const QString &msgtype = {});
+    // inAppHost: an item in the window that shows Lightning's own save dialog.
     Q_INVOKABLE void saveAs(const QString &mediaKey, const QString &rawName,
                             const QString &mime,
-                            const QString &msgtype = {});
+                            const QString &msgtype = {},
+                            QObject *inAppHost = nullptr);
     Q_INVOKABLE bool open(int id);
     Q_INVOKABLE bool showInFolder(int id);
     Q_INVOKABLE void cancel(int id);
@@ -127,7 +129,8 @@ private:
     void startDirect(const QString &mediaKey, const QString &rawName,
                      const QString &mime, const QString &msgtype);
     void startAsking(const QString &mediaKey, const QString &rawName,
-                     const QString &mime, const QString &msgtype);
+                     const QString &mime, const QString &msgtype,
+                     QObject *inAppHost = nullptr);
     int addItem(const QString &mediaKey, const QString &rawName,
                 const QString &mime, const QString &msgtype, bool asked,
                 const QString &fileName, quint64 saveId = 0);
