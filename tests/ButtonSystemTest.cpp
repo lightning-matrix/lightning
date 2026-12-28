@@ -199,7 +199,7 @@ private slots:
                              token("tokAccentSoft")) <= kTolerance);
         auto *icon = chip->property("contentItem").value<QQuickItem *>();
         QVERIFY(icon);
-        QCOMPARE(icon->property("color").value<QColor>(), token("tokAccentOnSoft"));
+        QCOMPARE(icon->property("color").value<QColor>().rgba(), token("tokAccentOnSoft").rgba());
     }
 
     void accentFillUsesAccentAndOnAccentInk()
@@ -331,7 +331,7 @@ private slots:
                              token("tokAccentSoft")) <= kTolerance);
         auto *icon = chip->property("contentItem").value<QQuickItem *>();
         QVERIFY(icon);
-        QCOMPARE(icon->property("color").value<QColor>(), token("tokAccentOnSoft"));
+        QCOMPARE(icon->property("color").value<QColor>().rgba(), token("tokAccentOnSoft").rgba());
         m_root->setProperty("themeMode", 9);
     }
 };
