@@ -8863,7 +8863,9 @@ Item {
                 refreshStarredState()
             }
             onGifModeChanged: if (isGif) refreshBridgeSource()
+            // Before that, onCompleted asks: a second call would drop a known failure.
             onMediaIdentityChanged: {
+                if (!built) return
                 animatedSource = ""
                 bridgeSource = ""
                 bridgeFailed = false
@@ -9361,6 +9363,7 @@ Item {
                 refreshBridgeSource()
             }
             onMediaIdentityChanged: {
+                if (!built) return
                 animatedSource = ""
                 bridgeSource = ""
                 bridgeFailed = false
