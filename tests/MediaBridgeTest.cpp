@@ -2726,6 +2726,22 @@ private Q_SLOTS:
         QCOMPARE(bridge.inflightCountForTest(), 1);
     }
 
+    void onlyTheNewestEarlierFileKeepsLoading()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        for (const QString &key : { QStringLiteral("$a"), QStringLiteral("$b"),
+                                    QStringLiteral("$c") }) {
+            bridge.playableSource(key);
+            bridge.keepPlayableLoading(key);
+        }
+        bridge.playableSource(QStringLiteral("$d"));
+        QCOMPARE(bridge.keptLoads(), QStringList{ QStringLiteral("$c") });
+        QCOMPARE(client.cancels.size(), 2);
+        QCOMPARE(bridge.inflightCountForTest(), 2);
+    }
+
     void dispatchCarriesTimeoutClasses()
     {
         FakeClient client;
