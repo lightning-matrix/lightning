@@ -628,12 +628,20 @@ void SfuCallController::setRtcController(RtcController *rtc)
                 if (m_state == State::Connected && m_sfuGeneration != 0) {
                     QStringList desired{m_focusUrl};
                     for (const QString &url : m_rtc->subscriberFocusUrlsFor(roomId)) {
-                        if (!containsFocusUrl(desired, url) && desired.size() < 8)
+                        if (!containsFocusUrl(desired, url)
+                            && !containsFocusUrl(m_refusedFocusUrls, url)
+                            && desired.size() < 8)
                             desired.append(url);
                     }
-                    if (desired.size() != m_connectionFocusUrls.size()
+                    QStringList current;
+                    for (int id = 0; id < m_connectionFocusUrls.size(); ++id) {
+                        const QString &url = m_connectionFocusUrls.at(id);
+                        if (id == 0 || !containsFocusUrl(m_refusedFocusUrls, url))
+                            current.append(url);
+                    }
+                    if (desired.size() != current.size()
                         || !std::equal(desired.cbegin(), desired.cend(),
-                                       m_connectionFocusUrls.cbegin(),
+                                       current.cbegin(),
                                        RtcController::sameFocusUrl))
                         beginReconnect(QStringLiteral("focus_plan_changed"));
                 }
@@ -2293,6 +2301,7 @@ bool SfuCallController::joinRoom(const QString &roomId, bool withVideo,
     ++m_callGeneration;
     m_callGenerationArmed = true;
     m_publishFallbackTried = false;
+    m_refusedFocusUrls.clear();
     m_publicationProtocol.clear();
     m_stableFallbackTried = false;
     m_sfuGeneration = 0;
@@ -2568,6 +2577,27 @@ void SfuCallController::clearSubscriberEngines()
 #endif
 }
 
+// Another member's server that will not have us costs only the people on it;
+// the call on our own connection goes on.
+void SfuCallController::dropRefusedConnection(int id, const QString &category)
+{
+    const QString url = m_connectionFocusUrls.value(id);
+    if (id < 1 || url.isEmpty() || containsFocusUrl(m_refusedFocusUrls, url))
+        return;
+    qCWarning(lcSfuCall) << "another member's call service refused us; leaving it out"
+                         << "connection=" << id << "category=" << category;
+    m_refusedFocusUrls.append(url);
+    m_subscriberResumeSnapshotPending.remove(id);
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (auto engine = m_subscriberEngines.take(id); !engine.isNull()) {
+        engine->stop();
+        engine->deleteLater();
+    }
+#endif
+    if (m_subscriberParticipants.contains(id))
+        updateSubscriberParticipants(id, {}, true);
+}
+
 void SfuCallController::logRemoteSubscription(
     int id, const QString &sid, const QString &trackSid, const QString &kind) const
 {
@@ -2690,6 +2720,7 @@ quint64 SfuCallController::connectFocusPlan()
     for (const QString &url : m_rtc ? m_rtc->subscriberFocusUrlsFor(m_roomId)
                                     : QStringList()) {
         if (!containsFocusUrl(m_connectionFocusUrls, url)
+            && !containsFocusUrl(m_refusedFocusUrls, url)
             && m_connectionFocusUrls.size() < 8)
             m_connectionFocusUrls.append(url);
     }
@@ -2785,12 +2816,17 @@ void SfuCallController::onSfuConnectionEvent(const QVariantMap &event)
             onSubscriberSignalResumed(id);
             return;
         }
+        const QString category = event.value(QStringLiteral("category")).toString();
+        if (state == QLatin1String("failed") && sfuFailureIsRefusal(category)) {
+            dropRefusedConnection(id, category);
+            return;
+        }
 #ifdef HAVE_LIGHTNING_WEBRTC
         if (state == QLatin1String("failed")
             || state == QLatin1String("reconnecting")
             || state == QLatin1String("closed")
             || state == QLatin1String("ended")) {
-            onSfuState(state, event.value(QStringLiteral("category")).toString());
+            onSfuState(state, category);
         }
 #endif
         return;

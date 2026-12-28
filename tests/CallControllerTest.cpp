@@ -3197,6 +3197,63 @@ private Q_SLOTS:
         QCOMPARE(call.state(), SfuCallController::State::Reconnecting);
     }
 
+    void aRefusingServerOfAnotherMemberIsLeftOutOfTheCall()
+    {
+        RecordingCallClient client;
+        RtcController rtc;
+        rtc.setClient(&client);
+        const QString room = QStringLiteral("!multi:example.org");
+        const QString own = QStringLiteral("https://own.example.org");
+        const QString refusing = QStringLiteral("wss://native.other.org");
+        rtc.discover(room);
+        client.answerTransports({own});
+        RtcSessionData session;
+        session.roomId = room;
+        RtcParticipant remote;
+        remote.rtcIdentity = QStringLiteral("@b:other.org:B");
+        remote.focusSelection = QStringLiteral("multi_sfu");
+        remote.focusServiceUrl = refusing;
+        remote.expiresAtMs = std::numeric_limits<qint64>::max();
+        session.participants = {remote};
+        session.focusServiceUrl = refusing;
+        rtc.refresh(room);
+        client.answerSession(client.lastSessionOp, session);
+
+        SfuCallController call;
+        call.setClient(&client);
+        call.setRtcController(&rtc);
+        const quint64 op = call.beginMembershipPublishForTest(room, own);
+        client.answerPublish(op, true, QString());
+        QVERIFY(setSfuGeneration(call, 7));
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        QCOMPARE(call.connectionFocusUrlsForTest(), QStringList({own, refusing}));
+
+        QSignalSpy failed(&call, &SfuCallController::callFailed);
+        Q_EMIT client.sfuConnectionEvent(QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("sfu_state")},
+            {QStringLiteral("generation"), 7},
+            {QStringLiteral("connection_id"), 1},
+            {QStringLiteral("state"), QStringLiteral("failed")},
+            {QStringLiteral("category"), QStringLiteral("token_endpoint_missing")}});
+        QCOMPARE(call.state(), SfuCallController::State::Connected);
+        QCOMPARE(failed.count(), 0);
+
+        // The same plan again must not reconnect to the server that refused.
+        rtc.refresh(room);
+        client.answerSession(client.lastSessionOp, session);
+        QCOMPARE(call.state(), SfuCallController::State::Connected);
+
+        // A new member on a working server still changes the plan.
+        const QString third = QStringLiteral("https://third.example.org");
+        RtcParticipant more = remote;
+        more.rtcIdentity = QStringLiteral("@c:third.org:C");
+        more.focusServiceUrl = third;
+        session.participants.append(more);
+        rtc.refresh(room);
+        client.answerSession(client.lastSessionOp, session);
+        QCOMPARE(call.state(), SfuCallController::State::Reconnecting);
+    }
+
     void foreignPublisherDenialMovesHomeOnceAndRejectsStaleGeneration()
     {
         RecordingCallClient client;

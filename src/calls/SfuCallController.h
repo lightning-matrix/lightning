@@ -872,6 +872,7 @@ private Q_SLOTS:
                                const QString &trackSid, const QString &kind) const;
     quint64 connectFocusPlan();
     void clearSubscriberEngines();
+    void dropRefusedConnection(int id, const QString &category);
     void onSfuJoined(const QString &identity,
                      const QVariantList &participants,
                      const QVariantList &iceServers,
@@ -1211,6 +1212,8 @@ private:
     QHash<QString, QVariantMap> m_publisherParticipants;
     QHash<int, QString> m_connectionOwnIdentity;
     QStringList m_connectionFocusUrls;
+    // Other members' servers that refused us during this call.
+    QStringList m_refusedFocusUrls;
     quint64 m_sfuGeneration = 0;
     quint64 m_callGeneration = 0;
     // A teardown before the first call must not make early keys look stale.
