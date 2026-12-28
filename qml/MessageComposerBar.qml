@@ -2031,6 +2031,11 @@ Item {
         id: createCardDialog
     }
 
+    // The open thread's panel; its box answers these shortcuts while it has the keyboard.
+    property var threadPanel: null
+    function threadTakesShortcut(action) {
+        return !!root.threadPanel && root.threadPanel.takeComposerShortcut(action)
+    }
     function openAttachFiles() {
         if (pane.roomId === "")
             return
@@ -2047,7 +2052,7 @@ Item {
             return [app.shortcuts.sequenceFor("composer.emojiPicker")]
         }
         enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
-        onActivated: root.openEmojiPicker(false)
+        onActivated: if (!root.threadTakesShortcut("emoji")) root.openEmojiPicker(false)
     }
     Shortcut {
         sequences: {
@@ -2058,6 +2063,8 @@ Item {
                  && !pane.timeline.searchActive
                  && (app.gif.available || app.stickers.available)
         onActivated: {
+            if (root.threadTakesShortcut("media"))
+                return
             if (!gifPicker.opened && !stickerPicker.opened)
                 root.mediaPickerKind = "gif"
             root.openMediaPicker(false)
@@ -2069,7 +2076,7 @@ Item {
             return [app.shortcuts.sequenceFor("composer.attach")]
         }
         enabled: root.enabled && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
-        onActivated: root.openAttachFiles()
+        onActivated: if (!root.threadTakesShortcut("attach")) root.openAttachFiles()
     }
     Shortcut {
         sequences: {
@@ -4575,8 +4582,8 @@ Item {
             if (input.text !== pane.composer.text) input.text = pane.composer.text
         }
         function onEditStateChanged() {
-            if (pane.composer.isEditing)
-                Qt.callLater(root.placeEditCaret)
+            Qt.callLater(pane.composer.isEditing ? root.placeEditCaret
+                                                 : root.placeDraftCaret)
         }
         function onReplyStateChanged() {
             if (!pane.composer.isReplying

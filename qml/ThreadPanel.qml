@@ -5199,6 +5199,30 @@ Rectangle {
             pane.thread.text = threadComposerInput.text
         editor.forceActiveFocus()
     }
+    // True when the thread's box holds the keyboard, so the room's box must
+    // not answer this shortcut.
+    function takeComposerShortcut(action) {
+        if (!panel.visible || !panel.composerFocusable
+                || !(panel.activeThreadEditor().activeFocus || threadEmojiPicker.opened
+                     || threadGifPicker.opened || threadStickerPicker.opened))
+            return false
+        if (action === "attach") {
+            if (pane.thread.attachmentsSupported)
+                threadAttachDialog.open()
+        } else if (action === "emoji") {
+            if (threadEmojiPicker.opened) {
+                threadEmojiPicker.close()
+            } else {
+                threadGifPicker.close()
+                threadStickerPicker.close()
+                threadEmojiPicker.anchorItem = threadMiniComposer
+                threadEmojiPicker.open()
+            }
+        } else if (action === "media") {
+            panel.openThreadMediaPicker()
+        }
+        return true
+    }
     readonly property bool composerFocusable:
         pane.thread.state === ThreadController.Ready
         && panel.activeThreadEditor().enabled

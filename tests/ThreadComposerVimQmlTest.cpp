@@ -645,6 +645,38 @@ ApplicationWindow {
                      url);
     }
 
+    void composerShortcutsFollowTheKeyboardIntoTheThread()
+    {
+        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
+        openThreadPanel();
+        QTRY_VERIFY(m_controller->thread()->state() == ThreadController::Ready);
+        auto *panel = item("threadPanel");
+        auto *composer = item("messageComposer");
+        auto *threadBox = item("threadComposerInput");
+        QVERIFY(panel && composer && threadBox);
+        auto *picker = panel->findChild<QObject *>(QStringLiteral("threadEmojiPicker"));
+        QVERIFY(picker);
+        const auto threadTakes = [composer](const QString &action) {
+            QVariant taken;
+            const bool called = QMetaObject::invokeMethod(
+                composer, "threadTakesShortcut", Q_RETURN_ARG(QVariant, taken),
+                Q_ARG(QVariant, action));
+            return called && taken.toBool();
+        };
+
+        m_window->contentItem()->forceActiveFocus();
+        QTRY_VERIFY(!threadBox->hasActiveFocus());
+        QVERIFY(!threadTakes(QStringLiteral("emoji")));
+        QVERIFY(!picker->property("opened").toBool());
+
+        threadBox->forceActiveFocus();
+        QTRY_VERIFY(threadBox->hasActiveFocus());
+        QVERIFY(threadTakes(QStringLiteral("emoji")));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QVERIFY(threadTakes(QStringLiteral("emoji")));
+        QTRY_VERIFY(!picker->property("opened").toBool());
+    }
+
     // The thread "+" menu is the only UI path to a thread poll; it must reach
     // the thread send path with the root, never the room composer.
     void threadPlusMenuSendsAPollIntoTheThread()

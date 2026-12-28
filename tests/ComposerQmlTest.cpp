@@ -2099,6 +2099,8 @@ private slots:
         QTest::qWait(30);
         QCOMPARE(input->property("text").toString(),
                  QStringLiteral("compose draft"));
+        QTRY_COMPARE(input->property("cursorPosition").toInt(),
+                     input->property("length").toInt());
         QVERIFY(composer->isReplying());
         QVERIFY(!composer->isEditing());
 
