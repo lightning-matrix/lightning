@@ -2062,6 +2062,9 @@ bool TimelineModel::dividerIntroducesVisibleContent(int dividerRow) const
         || !dividerIntroducesVisibleContentIgnoringChronology(dividerRow))
         return false;
     const auto &e = m_events.at(dividerRow);
+    // The marker follows the room's m.fully_read, which reading a thread never moves.
+    if (e.type == TimelineEvent::ReadMarker && MatrixClient::isThreadTimelineId(m_roomId))
+        return false;
     if (e.type != TimelineEvent::DateDivider || m_roomId != m_realRoomId)
         return true;
     const QDate latest = latestShownDividerDateBefore(dividerRow);
