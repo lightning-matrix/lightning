@@ -1,0 +1,246 @@
+# Builds and validates the packages on GitHub's runners, running the
+# gitlab.com lane's own packaging-ci scripts. Publishes and signs nothing and
+# uses no secret. Edit .github/ci/packages.txt to run single formats.
+name: packages
+
+on:
+  push:
+    branches: [next-0112]
+    paths: ['.github/ci/packages.txt']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.pick.outputs.linux }}
+      fedora: ${{ steps.pick.outputs.fedora }}
+      opensuse: ${{ steps.pick.outputs.opensuse }}
+      windows: ${{ steps.pick.outputs.windows }}
+      macos: ${{ steps.pick.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pick
+        run: |
+          declare -A want=()
+          while read -r name; do
+            case "$name" in
+              windows|macos|deb|deb-ubuntu|rpm|rpm-opensuse|flatpak|appimage) want[$name]=1 ;;
+              *) echo "::error::unknown job name in .github/ci/packages.txt: $name"; exit 1 ;;
+            esac
+          done < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' .github/ci/packages.txt)
+          linux=()
+          for f in deb deb-ubuntu rpm flatpak appimage; do
+            if [[ -n ${want[$f]:-} || ( $f == rpm && -n ${want[rpm-opensuse]:-} ) ]]; then linux+=("\"$f\""); fi
+          done
+          {
+            echo "linux=[$(IFS=,; echo "${linux[*]}")]"
+            echo "fedora=$([[ -n ${want[rpm]:-} ]] && echo true || echo false)"
+            echo "opensuse=$([[ -n ${want[rpm-opensuse]:-} ]] && echo true || echo false)"
+            echo "windows=$([[ -n ${want[windows]:-} ]] && echo true || echo false)"
+            echo "macos=$([[ -n ${want[macos]:-} ]] && echo true || echo false)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  linux:
+    name: ${{ matrix.format }}
+    needs: select
+    if: needs.select.outputs.linux != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        format: ${{ fromJSON(needs.select.outputs.linux) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+      # At most four caches of 200 MB.
+      - if: matrix.format != 'flatpak'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-ccache
+          key: pkg-ccache-${{ matrix.format }}-${{ hashFiles('rust/Cargo.lock', 'CMakeLists.txt') }}
+          restore-keys: pkg-ccache-${{ matrix.format }}-
+      - name: Build
+        run: .github/ci/pkg-linux.sh build ${{ matrix.format }}
+      - name: Hand the cache to the runner user
+        if: always() && matrix.format != 'flatpak'
+        run: sudo chown -R "$(id -u):$(id -g)" .ci-ccache || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightning-${{ matrix.format }}
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.flatpak
+            dist/*.AppImage
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Validate
+        env:
+          RUN_FEDORA: ${{ needs.select.outputs.fedora }}
+          RUN_OPENSUSE: ${{ needs.select.outputs.opensuse }}
+        run: .github/ci/pkg-linux.sh validate ${{ matrix.format }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-${{ matrix.format }}
+          path: |
+            dist/**/*.txt
+            dist/**/*.log
+            dist/**/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows:
+    needs: select
+    if: needs.select.outputs.windows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+      - name: Build, validate and smoke test
+        run: .github/ci/pkg-windows.sh
+      # always(): the validators run inside the build script, after packaging.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightning-windows
+          path: |
+            dist/windows/*-portable.zip
+            dist/windows/*.msi
+            dist/windows/*-setup.exe
+            dist/windows/*.sha256
+          if-no-files-found: warn
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-windows
+          path: |
+            dist/windows/reports/
+            dist/version.env
+            dist/source-info.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The macOS build reads the version resolved on Linux (it needs GNU date).
+  resolve:
+    needs: select
+    if: needs.select.outputs.macos == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: .github/ci/pkg-linux.sh resolve
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resolved-source
+          path: |
+            dist/source-info.json
+            dist/version.env
+            dist/version.json
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    needs: resolve
+    runs-on: macos-26
+    timeout-minutes: 350
+    env:
+      CI_PROJECT_DIR: ${{ github.workspace }}
+      CI_COMMIT_SHA: ${{ github.sha }}
+      SOURCE_REF: ${{ github.sha }}
+      EXPECTED_SOURCE_SHA: ${{ github.sha }}
+      LIGHTNING_SOURCE_FROM_CHECKOUT: "true"
+      LIGHTNING_REPOSITORY: https://gitlab.smetonis.net/Mizerd/lightning.git
+      PUBLISH_PACKAGES: "false"
+      BUILD_TYPE: Release
+      BUILD_JOBS: "3"
+      LIGHTNING_MACOS_RUNNER_KIND: github-hosted-macos-vm
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      CARGO_HOME: ${{ github.workspace }}/.ci-macos/cargo
+      CARGO_BIN: ${{ github.workspace }}/.ci-macos/cargo/bin
+      LIGHTNING_MACOS_GSTREAMER_PREFIX: ${{ github.workspace }}/.ci-macos/gstreamer/GStreamer.framework/Versions/1.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: resolved-source
+          path: dist
+      # The downloads are checked against pinned digests on every run.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-macos/gstreamer/download
+          key: pkg-macos-gst-${{ hashFiles('packaging-ci/scripts/install-macos-gstreamer.sh') }}
+      - name: Toolchain
+        env:
+          RUSTUP_VERSION: "1.29.1"
+          RUST_TOOLCHAIN: "1.98.1"
+          RUSTUP_INIT_SHA256: ec1b9233e7f72990ecd8e62063fa7f6c3dfc2bec8e97f88bff165f9100ac696a
+        run: |
+          for formula in qt openssl@3 cmake ninja pkgconf; do
+            brew list --versions "$formula" >/dev/null || brew install "$formula"
+          done
+          brew list --versions qt openssl@3 cmake ninja pkgconf
+          curl --fail --show-error --silent --location --max-redirs 3 --proto '=https' --tlsv1.2 \
+            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/aarch64-apple-darwin/rustup-init" \
+            --output "$RUNNER_TEMP/rustup-init"
+          printf '%s  %s\n' "$RUSTUP_INIT_SHA256" "$RUNNER_TEMP/rustup-init" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/rustup-init"
+          "$RUNNER_TEMP/rustup-init" -y --no-modify-path --profile minimal --default-toolchain "$RUST_TOOLCHAIN"
+          "$CARGO_BIN/rustup" default "$RUST_TOOLCHAIN"
+          ./packaging-ci/scripts/install-macos-gstreamer.sh
+      - name: Build and validate
+        run: |
+          ./packaging-ci/scripts/prepare-pinned-source-macos.sh
+          ./packaging-ci/scripts/build-macos.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightning-macos
+          path: |
+            dist/macos/*.zip
+            dist/macos/*.sha256
+          if-no-files-found: warn
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-macos
+          path: |
+            dist/macos/build-info.json
+            dist/macos/reports/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -2,7 +2,7 @@ name: tests
 on:
   push:
     branches: [next-0112]
-    paths: ['.github/ci/tests*', '.github/ci/*.sh', '.github/workflows/tests.yml']
+    paths: ['.github/ci/tests*']
 permissions:
   contents: read
 concurrency:
