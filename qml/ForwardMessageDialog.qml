@@ -19,7 +19,7 @@ AppDialog {
                      parent ? parent.height - AppTheme.spacing24 * 2 : wantedHeight)
 
     property string searchText: ""
-    onOpened: searchField.forceActiveFocus()
+    onOpened: roomSearchField.forceActiveFocus()
 
     function sendTo(roomId) {
         if (root.visible && root.active && !app.forward.busy
@@ -31,7 +31,7 @@ AppDialog {
         id: pickerKeys
         parent: root.background
         list: targetList
-        searchField: searchField
+        searchField: roomSearchField
         ready: root.visible && root.active && !app.forward.busy
         handlesDismiss: root.visible
         onDismissRequested: if (!app.forward.busy) root.close()
@@ -161,7 +161,7 @@ AppDialog {
         }
 
         AppTextField {
-            id: searchField
+            id: roomSearchField
             objectName: "forwardRoomSearchField"
             Keys.forwardTo: [pickerKeys]
             Layout.fillWidth: true
