@@ -2244,6 +2244,14 @@ async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
     let client = server.client_builder().build().await;
     let own_id = client.user_id().unwrap().to_owned();
     let own = own_id.as_str();
+    // The permissions of a key are a set: ruma may write them in any order.
+    let sorted_ops = |file: &serde_json::Value| {
+        let mut file = file.clone();
+        if let Some(ops) = file.pointer_mut("/key/key_ops").and_then(|v| v.as_array_mut()) {
+            ops.sort_by_key(|op| op.to_string());
+        }
+        file
+    };
     let enc_file = json!({
         "v": "v2",
         "url": "mxc://localhost/enc1",
@@ -2385,7 +2393,7 @@ async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
             .unwrap_or_default()
             .contains("<strong>sunset</strong>")
     );
-    assert_eq!(added_json["m.new_content"]["file"], enc_file);
+    assert_eq!(sorted_ops(&added_json["m.new_content"]["file"]), sorted_ops(&enc_file));
     assert_eq!(added_json["m.new_content"]["info"]["size"], 482_113);
     assert_eq!(
         added_json["m.new_content"]["info"]["xyz.amorgan.blurhash"],
@@ -2406,7 +2414,7 @@ async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
     assert!(removed_json["m.new_content"].get("filename").is_none());
     assert!(removed_json["m.new_content"].get("format").is_none());
     assert!(removed_json["m.new_content"].get("formatted_body").is_none());
-    assert_eq!(removed_json["m.new_content"]["file"], enc_file);
+    assert_eq!(sorted_ops(&removed_json["m.new_content"]["file"]), sorted_ops(&enc_file));
     assert_eq!(removed_json["m.new_content"]["info"]["size"], 482_113);
     assert_eq!(
         removed_json["m.new_content"]["info"]["xyz.amorgan.blurhash"],
@@ -2472,7 +2480,7 @@ async fn editing_media_captions_preserves_metadata_encryption_and_spoiler() {
     .unwrap();
     assert_eq!(spoiler_added["m.new_content"]["body"], "spoiler note");
     assert_eq!(spoiler_added["m.new_content"]["filename"], "secret.png");
-    assert_eq!(spoiler_added["m.new_content"]["file"], enc_file);
+    assert_eq!(sorted_ops(&spoiler_added["m.new_content"]["file"]), sorted_ops(&enc_file));
     assert_eq!(spoiler_added["m.new_content"]["info"]["size"], 22_222);
     assert_eq!(
         spoiler_added["m.new_content"]["info"]["xyz.amorgan.blurhash"],
