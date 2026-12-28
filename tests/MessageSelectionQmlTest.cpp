@@ -11,6 +11,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QStyleHints>
 #include <QFile>
 #include <QPointingDevice>
 #include <QTemporaryDir>
@@ -2195,6 +2196,24 @@ SelectionBar {
         QVERIFY(!withContext.isEmpty());
         copy(Qt::ShiftModifier);
         QTRY_COMPARE(clipboard->text(), withContext);
+    }
+
+    void aClickOnAMessagesWordsSelectsItInSelectMessages()
+    {
+        openJoinedRoom();
+        auto *forward = m_controller->forward();
+        forward->beginSelecting(m_controller->currentRoomId());
+        QTRY_VERIFY(forward->selecting());
+        QTest::qWait(300);
+        const QList<QQuickItem *> bodies = bodiesOnScreen();
+        QVERIFY(bodies.size() >= 2);
+        const QPoint words = scenePoint(bodies.at(1), 4, 4);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, words);
+        QTRY_COMPARE(forward->selectedCount(), 1);
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, words);
+        QTRY_COMPARE(forward->selectedCount(), 0);
+        forward->cancelSelecting();
     }
 
     void aForwardSelectionCarriesEachRowsTimeAndGoesOutInTimelineOrder()

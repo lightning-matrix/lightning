@@ -430,8 +430,8 @@ Item {
     Item {
         anchors.fill: parent
         z: 1001
-        // Above the row's content and exclusive, so a shift-click on a link or
-        // picture extends the range without also opening it.
+        // Above the row's content and exclusive, so a click on a link or
+        // picture selects without also opening it.
         TapHandler {
             acceptedModifiers: Qt.ShiftModifier
             gesturePolicy: TapHandler.WithinBounds
@@ -439,6 +439,11 @@ Item {
                      && !!root.timelineView
                      && !!root.timelineView.extendMessageRangeTo
             onTapped: root.timelineView.extendMessageRangeTo(model.eventId)
+        }
+        TapHandler {
+            gesturePolicy: TapHandler.WithinBounds
+            enabled: root.selectionMode && root.rowSelectable
+            onTapped: root.toggleSelectionForThisRow()
         }
     }
     // isSelected() is a plain call Qt cannot observe; selectedCount changes on
@@ -2504,12 +2509,6 @@ Item {
             }
         }
     }
-    TapHandler {
-        enabled: root.selectionMode && root.rowSelectable
-        grabPermissions: PointerHandler.CanTakeOverFromAnything
-        onTapped: root.toggleSelectionForThisRow()
-    }
-
     Rectangle {
         id: rowHighlight
         readonly property bool navigationLanded:
