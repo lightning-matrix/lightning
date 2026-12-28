@@ -118,6 +118,11 @@ resolve)
     "$S/resolve-version.sh"
     ;;
 build)
+    # flatpak-builder needs its state on the checkout's filesystem.
+    if [[ "$format" == flatpak ]]; then
+        mkdir -p .ci-pkgcache
+        ln -sfnT "$PWD/.ci-pkgcache" /cache
+    fi
     build_deps
     git config --global --add safe.directory '*'
     "$S/prepare-pinned-source.sh"

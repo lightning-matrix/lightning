@@ -1,11 +1,4 @@
 # One job name per line; only the jobs listed here run. '#' starts a comment.
 # Names: windows macos deb deb-ubuntu rpm rpm-opensuse flatpak appimage
 # (rpm-opensuse installs the Fedora-built rpm on Tumbleweed, so it builds it too.)
-windows
-macos
-deb
-deb-ubuntu
-rpm
-rpm-opensuse
 flatpak
-appimage
