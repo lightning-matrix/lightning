@@ -1270,9 +1270,10 @@ moves when pictures load.
   * **§8 still holds for sending**: while narrowed, the ROOM composer targets
     the thread (`setThreadTargetRootId`: the thread's own draft and tray, and
     it stays across sends). Text, rich text, replies, attachments, voice,
-    polls, GIFs, stickers and scheduled messages go through the SDK THREAD send
-    paths (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
-    thread, never a room send.
+    polls, GIFs and stickers go through the SDK THREAD send paths
+    (`sendThreadReplyTo`, `sendThread*`) when the effective target is a thread,
+    never a room send; scheduled messages carry the thread relation through the
+    room send path (see "The message box (composer) controls").
   * **A thread as the destination of the next message, in both styles**
     (`MessageComposer::chooseThreadTarget`). The chip above the message box, or
     `thread.chooseComposerTarget` (unbound by default), opens a picker over the
