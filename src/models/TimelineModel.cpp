@@ -1438,10 +1438,18 @@ bool TimelineModel::dividerJoinsStateRun(int dividerRow) const
 // would have no entry point in the timeline (§8).
 bool TimelineModel::isOmittedRedaction(const TimelineEvent &e) const
 {
-    if (e.removedEdit)
+    if (isRedactedElsewhere(e))
         return true;
     return !m_showRedactions && e.redacted && !e.isThreadRoot
         && !m_threadReplyCounts.contains(e.eventId);
+}
+
+// A deleted edit was never a row, and a deleted thread reply has its row in
+// the thread (§8).
+bool TimelineModel::isRedactedElsewhere(const TimelineEvent &e) const
+{
+    return e.removedEdit
+        || (e.removedThreadReply && m_roomId == m_realRoomId && !m_threadRepliesInline);
 }
 
 int TimelineModel::deletedGroupLeaderRow(int row) const
@@ -1450,7 +1458,7 @@ int TimelineModel::deletedGroupLeaderRow(int row) const
         return -1;
     if (!m_showRedactions)
         return row;
-    if (m_events.at(row).removedEdit)
+    if (isRedactedElsewhere(m_events.at(row)))
         return -1;
 
     int leader = row;
@@ -1458,7 +1466,7 @@ int TimelineModel::deletedGroupLeaderRow(int row) const
     while (probe >= 0) {
         const auto &e = m_events.at(probe);
         if (e.redacted) {
-            if (!e.removedEdit)
+            if (!isRedactedElsewhere(e))
                 leader = probe;
             --probe;
             continue;
@@ -1484,7 +1492,7 @@ int TimelineModel::deletedGroupLengthFrom(int leaderRow) const
     for (int row = leaderRow; row < m_events.size(); ++row) {
         const auto &e = m_events.at(row);
         if (e.redacted) {
-            if (!e.removedEdit)
+            if (!isRedactedElsewhere(e))
                 ++count;
             continue;
         }

@@ -96,6 +96,7 @@ struct TimelineEvent {
     bool redacted = false;
     // A redacted edit: it was never a message of its own, so it has no row.
     bool removedEdit = false;
+    bool removedThreadReply = false;
 
     QString threadRootId;
     QString replyToEventId;
