@@ -4866,12 +4866,13 @@ Rectangle {
 
     EmojiPicker {
         id: threadEmojiPicker
+        objectName: "threadEmojiPicker"
         mode: "composer"
         closeAfterSelection: false
-        onEmojiChosen: (emoji) => {
-            threadComposerInput.insert(threadComposerInput.cursorPosition,
-                                       emoji)
-        }
+        onEmojiChosen: (emoji) => panel.insertPickedEmoji(emoji)
+        // Sending looks the name up again.
+        onCustomChosen: (row) => panel.insertPickedEmoji(
+            ":" + (row.key || row.shortcode) + ": ")
         onClosed: Qt.callLater(function () {
             panel.activeThreadEditor().forceActiveFocus()
         })
@@ -5092,6 +5093,10 @@ Rectangle {
             next.forceActiveFocus(Qt.TabFocusReason)
     }
 
+    function insertPickedEmoji(text) {
+        var editor = panel.activeThreadEditor()
+        editor.insert(editor.cursorPosition, text)
+    }
     function activeThreadEditor() {
         return panel.richMode ? threadRichInput : threadComposerInput
     }

@@ -602,6 +602,46 @@ ApplicationWindow {
         QCOMPARE(sentThreadEmoticonUrl(), packA);
     }
 
+    void thePickerWritesIntoTheVisibleThreadBox_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("markdown") << QStringLiteral("markdown");
+        QTest::newRow("rich") << QStringLiteral("rich");
+    }
+
+    void thePickerWritesIntoTheVisibleThreadBox()
+    {
+        QFETCH(QString, mode);
+        m_controller->settings()->setComposerMode(mode);
+        openThreadPanel();
+        const QString url = QStringLiteral("mxc://lightning.example/packA");
+        m_controller->stickers()->applySnapshotForTest(
+            QString::fromLatin1(kDevRoom), false,
+            { emoticonPack(QStringLiteral("packA"), url) });
+        auto *editor = item(mode == QLatin1String("rich")
+                                ? "threadRichInput" : "threadComposerInput");
+        QVERIFY(editor);
+        auto *panel = item("threadPanel");
+        QVERIFY(panel);
+        auto *picker = panel->findChild<QObject *>(QStringLiteral("threadEmojiPicker"));
+        QVERIFY(picker);
+        const QString smile = QString::fromUtf8("\xf0\x9f\x98\x80");
+        QVERIFY(QMetaObject::invokeMethod(picker, "emojiChosen", Q_ARG(QString, smile)));
+        const QVariant row = QVariantMap{
+            { QStringLiteral("shortcode"), QStringLiteral("lc_bl") },
+            { QStringLiteral("url"), url } };
+        QVERIFY(QMetaObject::invokeMethod(picker, "customChosen", Q_ARG(QVariant, row)));
+        auto *quickDoc = editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quickDoc);
+        const QString shown = quickDoc->textDocument()->toPlainText();
+        QVERIFY2(shown.startsWith(smile + QStringLiteral(":lc_bl:")), qPrintable(shown));
+
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(sentThreadEmoticonUrl(), url);
+    }
+
     // The thread "+" menu is the only UI path to a thread poll; it must reach
     // the thread send path with the root, never the room composer.
     void threadPlusMenuSendsAPollIntoTheThread()
