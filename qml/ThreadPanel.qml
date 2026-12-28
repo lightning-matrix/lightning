@@ -5199,13 +5199,21 @@ Rectangle {
             pane.thread.text = threadComposerInput.text
         editor.forceActiveFocus()
     }
-    // True when the thread's box holds the keyboard, so the room's box must
-    // not answer this shortcut.
-    function takeComposerShortcut(action) {
-        if (!panel.visible || !panel.composerFocusable
-                || !(panel.activeThreadEditor().activeFocus || threadEmojiPicker.opened
-                     || threadGifPicker.opened || threadStickerPicker.opened))
+    function holdsKeyboard() {
+        for (var it = panel.Window.activeFocusItem; it; it = it.parent) {
+            if (it === panel)
+                return true
+        }
+        return threadEmojiPicker.opened || threadGifPicker.opened
+                || threadStickerPicker.opened
+    }
+    // True when this shortcut belongs to the thread, so the room's box must
+    // not answer it: the keyboard is in the thread, or it covers the room.
+    function takeComposerShortcut(action, coversRoom) {
+        if (!panel.visible || !(coversRoom || panel.holdsKeyboard()))
             return false
+        if (!panel.composerFocusable || panel.threadPostBlocked)
+            return true
         if (action === "attach") {
             if (pane.thread.attachmentsSupported)
                 threadAttachDialog.open()

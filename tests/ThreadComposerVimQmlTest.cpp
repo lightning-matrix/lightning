@@ -669,6 +669,12 @@ ApplicationWindow {
         QTRY_VERIFY(roomBox->hasActiveFocus());
         QVERIFY(!threadTakes(QStringLiteral("emoji")));
         QVERIFY(!picker->property("opened").toBool());
+        // With the room hidden behind the thread, its box must never answer.
+        composer->setProperty("threadCoversRoom", true);
+        QVERIFY(threadTakes(QStringLiteral("emoji")));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QVERIFY(threadTakes(QStringLiteral("emoji")));
+        QTRY_VERIFY(!picker->property("opened").toBool());
 
         threadBox->forceActiveFocus();
         QTRY_VERIFY(threadBox->hasActiveFocus());
