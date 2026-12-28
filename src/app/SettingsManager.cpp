@@ -3307,8 +3307,7 @@ bool SettingsManager::storeProtectionCapabilityAvailable(bool rustBackend,
 bool SettingsManager::labsMessageExpiry() const
 {
     // Off unless switched on: only a stored true turns it on.
-    const QVariant v = m_store->value(QLatin1String(kLabsMessageExpiry));
-    return v.metaType().id() == QMetaType::Bool && v.toBool();
+    return storedTrue(m_store->value(QLatin1String(kLabsMessageExpiry)));
 }
 
 void SettingsManager::setLabsMessageExpiry(bool on)
